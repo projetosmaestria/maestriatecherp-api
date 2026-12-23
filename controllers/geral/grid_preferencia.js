@@ -395,6 +395,11 @@ const TELAS = {
 		const f = require('../contabil/correcao_inventario_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil e Escrita > Escrita fiscal > SPED > Ressarcimento de ST
+	contabil_ressarcimento_st: () => {
+		const f = require('../contabil/ressarcimento_st_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Contábil e Escrita > Escrita fiscal > SPED > CIAP
 	contabil_ciap: () => {
 		const f = require('../contabil/ciap_filtros');

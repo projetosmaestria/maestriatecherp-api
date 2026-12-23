@@ -21,9 +21,16 @@ const { arredondar } = require('./formatar');
  *         opção `cstInventario`; BC_ICMS = custo unitário e VL_ICMS = custo × alíquota interna (opção `aliquotaInterna`)
  *         nos CST tributados [suposição: o Guia pede "valor unitário" sem dizer a base].
  *
+ * Produtos com ST (opção `inventarioSt`, à parte do inventário acima: os dois podem sair no mesmo arquivo): um segundo H005
+ * com MOT_INV 06 e DT_INV = véspera do início do período (o Guia só aceita essa data), os H010 só dos produtos do regime e
+ * um H030 por item com o ICMS próprio, a base e o valor do ST e o FCP médios por unidade (ressarcimento_st/estoque.js). O PR
+ * pede esse estoque sempre que há recuperação do ST (NPF 3/2020, art. 6º, § 2º).
+ *
  * Correções frente ao desktop (levantamento, defeitos 17 e 18): H020 só nos motivos 02–05; CST sem o "000" fixo; H005 de
  * fevereiro com DT_INV 31/12 (não o último dia de fevereiro) e unidade do 0200 (não a padrão de entrada).
  */
+
+const { mediasDoEstoque } = require('../contabil/ressarcimento_st/estoque');
 
 const PRI = bancoEmpresa.banco('principal');
 const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
@@ -32,6 +39,8 @@ const r2 = (v) => arredondar(n(v), 2);
 const texto = (v) => String(v ?? '').trim();
 const isoData = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').slice(0, 10));
 const MOTIVOS = { '01': 'no final do período', '02': 'na mudança de forma de tributação da mercadoria (ICMS)', '03': 'na solicitação da baixa cadastral, paralisação temporária e outras situações', '04': 'na alteração de regime de pagamento – condição do contribuinte', '05': 'por determinação dos fiscos' };
+
+const MOTIVO_ST = '06'; // controle das mercadorias sujeitas à ST: só pela opção `inventarioSt`
 
 /** Inventários encerrados da empresa (para a tela). */
 async function encerrados(filial) {
@@ -72,7 +81,7 @@ function cstPorProduto(dados) {
  * Devolve { registros, avisos, bloqueios, resumo }. O UNID e o COD_CTA do H010 ficam com `_unid`/`_conta` para o motor
  * completar depois do bloco 0 (que monta o 0200 e o 0500).
  */
-async function montar(ctx, ref, dados, normalizarCst) {
+async function montarPrincipal(ctx, ref, dados, normalizarCst) {
 	const { filial, dtIni, dtFin, opcoes = {}, parametros = {} } = ctx;
 	const avisos = [];
 	const bloqueios = [];
@@ -143,6 +152,66 @@ async function montar(ctx, ref, dados, normalizarCst) {
 	resumo.itens = h010.filter((x) => x.REG === 'H010').length;
 	resumo.valor = total;
 	return { registros, avisos, bloqueios, resumo };
+}
+
+const dataBr = (iso) => iso.split('-').reverse().join('/');
+function vespera(iso) {
+	const d = new Date(`${iso}T00:00:00Z`);
+	d.setUTCDate(d.getUTCDate() - 1);
+	return d.toISOString().slice(0, 10);
+}
+
+/** Inventário dos produtos com ST (motivo 06). ctx.inventarioSt e ctx.mediasSt: já lidos (testes). */
+async function montarSt(ctx, ref) {
+	const { filial, dtIni, opcoes = {}, parametros = {} } = ctx;
+	const saida = { registros: [], avisos: [], bloqueios: [], resumo: null };
+	if (!opcoes.inventarioSt) return saida;
+	const bloquear = (reg, mensagem) => { saida.bloqueios.push({ reg, chave: String(opcoes.inventarioSt), mensagem }); return saida; };
+	const inv = ctx.inventarioSt || await lerInventario(filial, opcoes.inventarioSt);
+	if (!inv) return bloquear('H005', `O inventário ${opcoes.inventarioSt} não existe nesta empresa.`);
+	if (inv.SITUACAO !== 'E') return bloquear('H005', `O inventário ${inv.CODIGO} ainda não foi encerrado: encerre-o em Contábil e Escrita > Inventários antes de gerar o arquivo.`);
+	const dtInv = isoData(inv.DATA_FINAL);
+	const esperada = vespera(dtIni);
+	if (dtInv !== esperada) return bloquear('H005', `O inventário dos produtos com ST tem de ser de ${dataBr(esperada)}, o dia anterior ao início do período, e o ${inv.CODIGO} é de ${dataBr(dtInv)}.`);
+	const comEstoque = (inv.itens || []).filter((it) => n(it.QUANTIDADE) > 0);
+	const medias = ctx.mediasSt || await mediasDoEstoque(filial, dtInv, comEstoque.map((it) => ({ produto: Number(it.PRODUTO), quantidade: n(it.QUANTIDADE) })));
+	const itens = comEstoque.filter((it) => medias.has(Number(it.PRODUTO)));
+	const perfil = String(opcoes.perfil || 'A').toUpperCase();
+	const contaCod = opcoes.contaInventario || parametros.contaInventario || null;
+	const conta = perfil !== 'C' && contaCod ? ref.conta(contaCod) : null;
+	if (itens.length && perfil !== 'C' && !conta) bloquear('H010', 'Informe a conta contábil do inventário (perfis A e B): nas opções da geração ou em Empresas > Parâmetros da empresa > Contábil: SPED Fiscal.');
+	const linhas = [];
+	let total = 0;
+	for (const it of itens) {
+		const m = medias.get(Number(it.PRODUTO));
+		const chave = `P${it.PRODUTO}`;
+		const cod = ref.item(chave);
+		if (!cod) continue;
+		const qtd = arredondar(n(it.QUANTIDADE), 3);
+		const unit = arredondar(n(it.CUSTO_DIGIT), 6);
+		const vlItem = r2(qtd * unit);
+		total += vlItem;
+		if (unit <= 0) saida.avisos.push({ reg: 'H010', chave, mensagem: 'item do inventário sem custo: valor zero no livro' });
+		if (m.semNenhum) saida.avisos.push({ reg: 'H030', chave, mensagem: 'produto com ST em estoque sem o valor do ST em nenhuma compra: médias zeradas, confira antes de enviar' });
+		else if (m.semValor.length) saida.avisos.push({ reg: 'H030', chave, mensagem: 'produto com ST em estoque com compras sem o valor do ST: elas ficaram fora da média' });
+		else if (!m.cobre) saida.avisos.push({ reg: 'H030', chave, mensagem: 'as compras encontradas não cobrem o estoque do produto com ST: a média saiu só delas' });
+		linhas.push(
+			{ REG: 'H010', COD_ITEM: cod, UNID: '', QTD: qtd, VL_UNIT: unit, VL_ITEM: vlItem, IND_PROP: '0', COD_PART: '', TXT_COMPL: '', COD_CTA: '', VL_ITEM_IR: '', _conta: conta },
+			{ REG: 'H030', VL_ICMS_OP: m.icms, VL_BC_ICMS_ST: m.base_st, VL_ICMS_ST: m.st, VL_FCP: m.fcp },
+		);
+	}
+	total = r2(total);
+	saida.registros.push({ REG: 'H005', DT_INV: dtInv, VL_INV: total, MOT_INV: MOTIVO_ST }, ...(total > 0 ? linhas : []));
+	if (!itens.length) saida.avisos.push({ reg: 'H005', chave: dtInv, mensagem: 'o inventário escolhido não tem produto com ST em estoque: o motivo 06 saiu com valor zero' });
+	saida.resumo = { inventario: Number(inv.CODIGO), itens: linhas.length / 2, valor: total, fora: comEstoque.length - itens.length };
+	return saida;
+}
+
+/** Bloco H inteiro: o inventário escolhido e o dos produtos com ST. */
+async function montar(ctx, ref, dados, normalizarCst) {
+	const h = await montarPrincipal(ctx, ref, dados, normalizarCst);
+	const st = await montarSt(ctx, ref);
+	return { registros: [...h.registros, ...st.registros], avisos: [...h.avisos, ...st.avisos], bloqueios: [...h.bloqueios, ...st.bloqueios], resumo: st.resumo ? { ...h.resumo, st: st.resumo } : h.resumo };
 }
 
 /** Completa UNID (UNID_INV do 0200) e COD_CTA (0500) dos H010 depois do bloco 0. */

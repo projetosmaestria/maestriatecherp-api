@@ -1,4 +1,5 @@
 const { arredondar, algarismos } = require('./formatar');
+const ressarcimentoSt = require('./ressarcimentoSt');
 const moedaBr = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const { motivoExclusao, temItens, serieFiscal, MODELOS_C100, MODELOS_C500, MODELOS_D100, MODELOS_D500 } = require('./referencias');
 
@@ -369,10 +370,13 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 	// C170 (+C176)
 	const recuperacao = opcoes.gerarC176 && !entrada ? (dados.recuperacaoPorNota || new Map()).get(Number(nota.CODIGO)) || [] : [];
 	const comItens = temItens(nota);
-	const itensC170 = comItens ? calculados : calculados.filter((v) => recuperacao.some((r) => Number(r.ITEM_SAI) === Number(v.item.ITEM)));
+	const ressarcimento = opcoes.gerarC176 && !entrada ? (dados.ressarcimentoPorNota || new Map()).get(Number(nota.CODIGO)) || [] : [];
+	const itensC170 = comItens ? calculados : calculados.filter((v) => [...recuperacao, ...ressarcimento].some((r) => Number(r.ITEM_SAI) === Number(v.item.ITEM)));
 	for (const v of itensC170) {
 		saida.push(montarC170(nota, v, opcoes, ref, avisos));
 		for (const r of recuperacao.filter((x) => Number(x.ITEM_SAI) === Number(v.item.ITEM))) saida.push(montarC176(nota, v, r, ref));
+		const { qtd } = unidadeDoc(v.item);
+		saida.push(...ressarcimentoSt.montarC176(nota, ressarcimento.filter((x) => Number(x.ITEM_SAI) === Number(v.item.ITEM)), qtd, qtd > 0 ? n(v.item.QUANTIDADE) / qtd : 1, ref));
 	}
 	if (comItens && !calculados.length && servicos.length) {
 		for (const s of nota.servicos.filter((x) => Number(x.SERVICO) > 0)) saida.push(montarC170Servico(nota, s, opcoes, ref));
@@ -458,7 +462,8 @@ function montarC170Servico(nota, s, opcoes, ref) {
 }
 
 /**
- * C176 básico (ressarcimento de ST na saída), a partir de sped_efd.recuperacao_mvto: a última entrada do item.
+ * C176 básico (ressarcimento de ST na saída) da empresa que ainda calcula no SAX desktop, a partir de
+ * sped_efd.recuperacao_mvto: a última entrada do item. O calculado no SAX Web está em ressarcimentoSt.js.
  * COD_RESP_RET 1 (remetente direto) e COD_MOT_RES 1 (saída para outra UF) ou 9 (outros) [suposição: o desktop
  * deixava o motivo vazio e o responsável 2 com a chave da própria saída].
  */
@@ -544,13 +549,16 @@ function montar(ctx, dados, ref) {
 	const c = { ...ctx, opcoes };
 	const avisos = [];
 	const { grupos, resumo } = classificar(dados.notas || [], c);
-	const recuperacaoPorNota = new Map();
-	for (const r of dados.recuperacao || []) {
-		const k = Number(r.CHAVE_MVTO_SAI);
-		if (!recuperacaoPorNota.has(k)) recuperacaoPorNota.set(k, []);
-		recuperacaoPorNota.get(k).push(r);
-	}
-	const d = { ...dados, recuperacaoPorNota };
+	const porNota = (linhas) => {
+		const mapa = new Map();
+		for (const r of linhas || []) {
+			const k = Number(r.CHAVE_MVTO_SAI);
+			if (!mapa.has(k)) mapa.set(k, []);
+			mapa.get(k).push(r);
+		}
+		return mapa;
+	};
+	const d = { ...dados, recuperacaoPorNota: porNota(dados.recuperacao), ressarcimentoPorNota: porNota(ressarcimentoSt.linhasC176(dados.ressarcimentoSt)) };
 	const registros = [];
 	for (const nota of grupos.C100) montarC100(nota, c, d, ref, avisos, registros);
 	for (const nota of grupos.C500) montarC500(nota, c, d, ref, avisos, registros);
