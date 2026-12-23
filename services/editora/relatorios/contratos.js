@@ -110,13 +110,17 @@ const LISTAS = {
 const NUMEROS = ['quantidade', 'unitario', 'desconto', 'total', 'edicoes', 'parcela', 'dias'];
 const limparNumeros = (l) => Object.fromEntries(Object.entries(l).map(([k, v]) => [k, NUMEROS.includes(k) ? Number(v) || 0 : v]));
 
+/** Nomes dos periódicos de cada contrato. Tabela derivada: calcular contrato a contrato levava 10 s numa base com 29 mil deles. */
+const NOMES_PERIODICOS = () => `(SELECT x.ORCAMENTO, GROUP_CONCAT(DISTINCT TRIM(per.nomePeriodico) ORDER BY per.nomePeriodico SEPARATOR ', ') AS periodicos
+		FROM (SELECT ORCAMENTO, PERIODICO_ID FROM ${PRI()}.pro_orca WHERE PERIODICO_ID > 0 UNION SELECT ORCAMENTO, PERIODICO_ID FROM ${PRI()}.ser_orca WHERE PERIODICO_ID > 0) x
+		JOIN ${PRI()}.editora_periodico per ON per.id = x.PERIODICO_ID GROUP BY x.ORCAMENTO)`;
+
 async function analitico(q, filtro) {
 	const agrupar = AGRUPAMENTOS[q.agrupar] ? q.agrupar : 'nenhum';
 	const g = AGRUPAMENTOS[agrupar];
 	const linhas = await c.b.consultar(`SELECT ${DADOS()}, ${VENCIDO()} AS vencido, a.OBSERVACOES AS observacoes,
-			(SELECT GROUP_CONCAT(DISTINCT TRIM(per.nomePeriodico) ORDER BY per.nomePeriodico SEPARATOR ', ') FROM ${PRI()}.editora_periodico per
-				WHERE per.id IN (SELECT x.PERIODICO_ID FROM ${PRI()}.pro_orca x WHERE x.ORCAMENTO = a.CODIGO UNION SELECT y.PERIODICO_ID FROM ${PRI()}.ser_orca y WHERE y.ORCAMENTO = a.CODIGO)) AS periodicos
-		FROM ${FROM()} WHERE ${filtro.where} ORDER BY ${g.ordem ? `${g.ordem}, ` : ''}${ORDENS[q.ordenar] || ORDENS.codigo} LIMIT ${LIMITE + 1}`, filtro.repl);
+			nomes.periodicos
+		FROM ${FROM()} LEFT JOIN ${NOMES_PERIODICOS()} nomes ON nomes.ORCAMENTO = a.CODIGO WHERE ${filtro.where} ORDER BY ${g.ordem ? `${g.ordem}, ` : ''}${ORDENS[q.ordenar] || ORDENS.codigo} LIMIT ${LIMITE + 1}`, filtro.repl);
 	const exibir = base.textos(q.exibir, EXIBIR.map((x) => x.valor));
 	const contratos = linhas.slice(0, LIMITE).map((l) => Number(l.codigo));
 	const listas = await Promise.all(exibir.filter((x) => LISTAS[x]).map(async (x) => [x, await base.porContrato(LISTAS[x](), contratos)]));
@@ -185,4 +189,16 @@ async function opcoes(condicaoEmpresa = '') {
 	return { modelos: MODELOS, exibir: EXIBIR, situacoes: base.SITUACOES, agrupamentos: Object.entries(AGRUPAMENTOS).map(([valor, g]) => ({ valor, texto: g.rotulo })), status, periodicos, empresas };
 }
 
-module.exports = { MODELOS, EXIBIR, AGRUPAMENTOS, montarFiltro, relatorio, opcoes };
+/**
+ * Empresa que já vem escolhida no filtro: com o parâmetro do sistema "Exigir empresa" (EXIGIR_EMPRESA), a do login, como o
+ * desktop; senão, 0 (todas). Só vale se estiver entre as liberadas ao usuário.
+ */
+async function empresaInicial(empresas) {
+	const [p] = await c.b.consultar(`SELECT EXIGIR_EMPRESA AS exigir FROM ${PRI()}.parametros LIMIT 1`).catch(() => []);
+	if (!p || p.exigir !== 'S') return 0;
+	const login = await require('../../../utils/parametros_cliente').empresaDoLogin().catch(() => null);
+	const filial = login ? Number(login.filial) || 0 : 0;
+	return empresas.some((e) => Number(e.codigo) === filial) ? filial : 0;
+}
+
+module.exports = { MODELOS, EXIBIR, AGRUPAMENTOS, montarFiltro, relatorio, opcoes, empresaInicial };

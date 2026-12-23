@@ -23,6 +23,10 @@ function validarFiltros(f) {
 	return filtros;
 }
 
+/** Itens que já viraram comissão. Tabela derivada: lida uma vez só, pois direitosautorais_apurados não tem índice pelo título. */
+const COMISSIONADOS = () => `(SELECT DISTINCT FATURA_ID, PROJETO_ID, ATIVIDADE_ID, RECEB_ID, PRODUTO_ID, AUTOR_ID, PARCELA
+			FROM ${c.PRI()}.direitosautorais_apurados WHERE LIG_ID_COMIS > 0)`;
+
 async function itensPendentes(f, t) {
 	const where = ["a.LIG_ID_COMIS = 0 AND a.AUTOR_ID > 0 AND o.LIG_ID_FILIAL = :empresa AND r.VENCIMENTO <= :fim"];
 	if (f.inicio) where.push('r.VENCIMENTO >= :inicio');
@@ -31,11 +35,12 @@ async function itensPendentes(f, t) {
 	return c.b.consultar(`SELECT a.ID AS id, a.PROJETO_ID AS projeto_id, a.ATIVIDADE_ID AS atividade_id, a.PRODUTO_ID AS produto_id, a.AUTOR_ID AS autor_id, a.PARCELA AS parcela,
 			n.NUMERO_NF AS numero_nf, a.PERC_COMIS AS perc_comis, a.VALOR_BASE AS valor_base, TRIM(f.RAZAO_SOCIAL) AS autor, TRIM(p.DESCRICAO) AS produto,
 			CONCAT_WS('|', a.FATURA_ID, a.PROJETO_ID, a.ATIVIDADE_ID, a.RECEB_ID, a.PRODUTO_ID, a.AUTOR_ID, a.PARCELA) AS chave,
-			EXISTS (SELECT 1 FROM ${c.PRI()}.direitosautorais_apurados x WHERE x.FATURA_ID = a.FATURA_ID AND x.PROJETO_ID = a.PROJETO_ID AND x.ATIVIDADE_ID = a.ATIVIDADE_ID
-				AND x.RECEB_ID = a.RECEB_ID AND x.PRODUTO_ID = a.PRODUTO_ID AND x.AUTOR_ID = a.AUTOR_ID AND x.PARCELA = a.PARCELA AND x.LIG_ID_COMIS > 0) AS ja_comissionado
+			x.RECEB_ID IS NOT NULL AS ja_comissionado
 		FROM ${c.PRI()}.direitosautorais_apurados a
 		JOIN ${c.PRI()}.direitosautorais_ordem o ON o.ID_ORDEM = a.LIG_ID_ORDEM
 		JOIN ${FIN()}.ct_receb r ON r.CODIGO = a.RECEB_ID
+		LEFT JOIN ${COMISSIONADOS()} x ON x.FATURA_ID = a.FATURA_ID AND x.PROJETO_ID = a.PROJETO_ID AND x.ATIVIDADE_ID = a.ATIVIDADE_ID
+			AND x.RECEB_ID = a.RECEB_ID AND x.PRODUTO_ID = a.PRODUTO_ID AND x.AUTOR_ID = a.AUTOR_ID AND x.PARCELA = a.PARCELA
 		LEFT JOIN ${c.PRI()}.cad_nf n ON n.CODIGO = a.FATURA_ID
 		LEFT JOIN ${c.PUB()}.cad_forn f ON f.CODIGO = a.AUTOR_ID
 		LEFT JOIN ${c.PUB()}.cad_prod p ON p.CODIGO = a.PRODUTO_ID

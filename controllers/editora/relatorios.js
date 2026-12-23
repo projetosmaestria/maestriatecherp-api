@@ -29,7 +29,8 @@ module.exports.contratos = rota(PERMISSOES.contratos, 'emitir o relatório de co
 	res.json(await contratos.relatorio(req.query, { restricao: await filiais.condicao(req, 'a.FILIAL'), proprio: await proprioDe(req) }));
 });
 module.exports.contratosOpcoes = rota(PERMISSOES.contratos, 'carregar as opções do relatório', async (req, res) => {
-	res.json({ ...await contratos.opcoes(await filiais.condicao(req, 'e.FILIAL')), so_proprios: await proprioDe(req) ? 'S' : 'N' });
+	const opcoes = await contratos.opcoes(await filiais.condicao(req, 'e.FILIAL'));
+	res.json({ ...opcoes, filial_inicial: await contratos.empresaInicial(opcoes.empresas), so_proprios: await proprioDe(req) ? 'S' : 'N' });
 });
 
 module.exports.exportar = rota(PERMISSOES.exportar, 'carregar os contratos para exportação', async (req, res) => {
