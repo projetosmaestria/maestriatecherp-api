@@ -67,7 +67,7 @@ module.exports.estornar = async function (req, res) {
  * apontamentos, entradas, pausas, movimento de estoque, separação ou lote/série não é excluída (409 com os motivos,
  * e nenhuma é excluída). O motivo (mínimo de 20 caracteres) é obrigatório, como no desktop, e vai para o log.
  * Sem uso, apaga a OP e os dependentes numa transação: operações (apontamento, operacao_producao), componentes
- * (ajuste_empenho, apon_perda), pedidos de origem (ped_prod), características (carac_prod) e etiquetas_producoes.
+ * (ajuste_empenho, apon_perda), pedidos de origem (ped_prod), características (carac_prod), imagens (fotos_producao) e etiquetas_producoes.
  * O pedido de venda não muda (só o vínculo com a produção é removido), como no desktop.
  */
 module.exports.excluir = async function (req, res) {
@@ -151,7 +151,7 @@ module.exports.etiquetasRegistrar = async function (req, res) {
 
 /**
  * GET /ordens_producao/:id/relatorio — dados do relatório da OP (relatorioModeloOrdemDeProducao.fr3 do desktop):
- * cabeçalho, componentes, roteiro de operações e pedidos. Como o desktop (ImprimeRelatorioLOG), cada emissão fica
+ * cabeçalho, componentes, características, roteiro de operações, pedidos e imagens (JPG em base64). Como o desktop (ImprimeRelatorioLOG), cada emissão fica
  * em impressao_relatorios e a reimpressão exige 424.10 (Reimprimir relatórios).
  */
 module.exports.relatorio = async function (req, res) {
@@ -173,11 +173,12 @@ module.exports.relatorio = async function (req, res) {
 			VALUES (:usuario, 'PCP', :descricao, 0, NOW(), 'SAX Web', :registro, 'codigo')`, { usuario: Number(req.userId) || 0, descricao: DESCRICAO, registro: String(id) })
 			.catch((e) => console.error('Relatório da OP: não foi possível registrar a emissão', e.message));
 
-		const [operacoes, componentes, pedidos, [empresa]] = await Promise.all([
+		const [operacoes, componentes, pedidos, [empresa], caracteristicas, imagens] = await Promise.all([
 			consulta.interno.lerOperacoes(id), consulta.interno.lerComponentes(id), consulta.interno.lerPedidos(id),
 			consultar(dbPrincipal, `SELECT TRIM(RAZAO_SOCIAL) razao_social, COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ) nome FROM empresas WHERE FILIAL = :filial`, { filial: op.filial }),
+			require('../../services/ppcp/caracteristicas_producao').daOrdem(id), require('../../services/ppcp/imagens_producao').paraRelatorio(id),
 		]);
-		res.json({ ...op, empresa_dados: empresa || null, operacoes, componentes, pedidos, reimpressao });
+		res.json({ ...op, empresa_dados: empresa || null, operacoes, componentes, pedidos, caracteristicas, imagens, reimpressao });
 	} catch (erro) {
 		console.error('Erro ao montar o relatório da ordem de produção:', erro);
 		res.status(500).json({ message: 'Não foi possível montar o relatório da ordem de produção agora.' });
@@ -208,12 +209,14 @@ module.exports.criarSaldo = async function (req, res) {
 		if (existe) return res.status(409).json({ message: `A ordem ${existe.CODIGO} já foi criada com o saldo desta ordem.` });
 
 		// Mesmo serviço da tela e do Gerador de OPs (services/ppcp/ordem_producao.js): roteiro, componentes e operações do
-		// produto pela regra de sempre, na empresa da OP de origem (se liberada; senão, a do login), com a auditoria de inclusão
+		// produto pela regra de sempre, com as características da OP de origem, na empresa dela (se liberada; senão, a do
+		// login), com a auditoria de inclusão
 		const servico = require('../../services/ppcp/ordem_producao');
 		let nova;
 		try {
 			nova = await servico.criarOrdem({
 				produto: op.PRODUTO, quantidade: restante, filial: (await filiaisLiberada(req, op.FILIAL)) ? op.FILIAL : undefined,
+				caracteristicas: await require('../../services/ppcp/caracteristicas_producao').daOrdem(id),
 				inicio: servico.formatarDataHora(new Date()), observacoes: `${marca} (${qtd(restante)} de ${qtd(op.QUANTIDADE)}).`,
 			}, { req, origem: 'saldo', descricao: `saldo da OP ${id}`, extra: { origem: `OP ${id}` } });
 		} catch (erroServico) {
