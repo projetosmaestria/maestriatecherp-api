@@ -56,7 +56,7 @@ const LOG = {
         integrar_produto: 'Enviar o cadastro dos produtos', integrar_grade: 'Enviar as grades', integrar_kit: 'Enviar os kits', alterar_produto: 'Alterar os que já estão na loja', integrar_foto: 'Enviar as fotos',
         formato_produto: 'Identificação do produto na loja', descricao_produto: 'Descrição enviada', fator_peso: 'Fator do peso', caracteristica_tamanho_id: 'Característica das variações',
         caracteristica_largura_id: 'Característica da largura', caracteristica_altura_id: 'Característica da altura', caracteristica_comprimento_id: 'Característica do comprimento',
-        integrar_nota: 'Enviar a nota fiscal', enviado_ao_faturar: 'Marcar como faturado ao enviar a nota', integrar_reversa: 'Enviar a postagem reversa',
+        integrar_nota: 'Enviar a nota fiscal', enviado_ao_faturar: 'Marcar como enviado ao faturar', integrar_reversa: 'Enviar a postagem reversa',
         ...ligacoes.ROTULOS,
     },
 };
