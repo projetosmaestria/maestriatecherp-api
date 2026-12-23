@@ -274,6 +274,11 @@ filial 2 vão para o SMTP de teste em 127.0.0.1:2525 (suba um servidor falso nes
 transmitir, cancelar ou enviar carta de correção, suba o SysNF de verdade com `SEFAZ_MODO=simulado` e um certificado de teste para o CNPJ da filial 2, e gere os dados
 com `PORTA_SYSNF_CTE=<porta>`. Sem isso a listagem, a prévia e a lista de pendências funcionam; a transmissão, não.
 
+**MDF-e pelo SysNF** (`demo/dados/mdfe_emissao.js`; tela Venda e Faturamento > MDF-e): a mesma filial 2 emite MDF-e rodoviário em homologação, série do modelo 58: 901 pronto (carga
+própria com duas NF-e), 902 pronto (prestador com um CT-e: CIOT, NCM, seguro e pagamento em duas parcelas), 903 com pendências, 904 rejeitado e já corrigido, 905 autorizado e 906 encerrado
+com o XML guardado, 907 autorizado sem o XML e 908 pendente. Reexecutável; rode depois do `cte_emissao.js`, que grava os documentos da filial só com "cte". Como no CT-e, a transmissão e o
+DAMDFE precisam do SysNF de verdade com `SEFAZ_MODO=simulado` (`PORTA_SYSNF_MDFE=<porta>` troca o endereço). No modo simulado a consulta na SEFAZ volta sempre "desconhecida" e não muda nada.
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:

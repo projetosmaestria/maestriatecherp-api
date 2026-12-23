@@ -135,8 +135,8 @@ describe('configuração (empresas.SYSNF_*)', () => {
 	test('documentos: só os conhecidos, na ordem do cadastro e sem repetir', () => {
 		expect(parametros.normalizarTipos('NFE, nfse nfe')).toEqual(['nfse', 'nfe']);
 		expect(parametros.normalizarTipos([])).toEqual([]);
-		expect(parametros.normalizarTipos('cte, NFE')).toEqual(['nfe', 'cte']);
-		expect(() => parametros.normalizarTipos('nfse,mdfe')).toThrow(/mdfe/);
+		expect(parametros.normalizarTipos('mdfe,cte, NFE')).toEqual(['nfe', 'cte', 'mdfe']);
+		expect(() => parametros.normalizarTipos('nfse,bpe')).toThrow(/bpe/);
 	});
 
 	test('ler: os documentos habilitados valem só com o endereço preenchido', async () => {

@@ -2,24 +2,30 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const mdfes = require('../../services/vendas/mdfe');
+const { mdfe: sysnf } = require('../../services/fiscal/sysnf');
 const filtrosMdfe = require('./mdfe_filtros');
+const { SITUACOES } = require('../../services/vendas/mdfe_tabelas');
 const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 
 /*
  * Consulta de MDF-e (SAX desktop: _Shared/uConsMDFe.pas): só a parte HTTP (permissões, empresas do usuário,
- * resposta e auditoria). As regras ficam em services/vendas/mdfe.js.
- * Permissões do desktop (033 - Gerenciador de faturamentos): baixar o XML exige a 033.20 e excluir exige a
- * 033.04 e a 033.09, como no desktop.
+ * resposta e auditoria). As regras ficam em services/vendas/mdfe.js e, na transmissão pelo SysNF, em
+ * services/fiscal/sysnf/mdfe.js.
+ * Permissões do desktop (033 - Gerenciador de faturamentos): baixar o XML, transmitir e consultar na SEFAZ exigem a
+ * 033.20, o DAMDFE a 033.02 e excluir a 033.04 e a 033.09, como no desktop.
  */
 
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos';
 const PERMISSOES = {
 	xml: [{ codigo: '033.20', funcao: 'Nota Fiscal Eletrônica (NF-e) (033.20)' }],
+	transmitir: [{ codigo: '033.20', funcao: 'Nota Fiscal Eletrônica (NF-e) (033.20)' }],
+	damdfe: [{ codigo: '033.02', funcao: '(Re)Imprimir faturamento (033.02)' }],
 	excluir: [{ codigo: '033.04', funcao: 'Excluir (Saída) (033.04)' }, { codigo: '033.09', funcao: 'Excluir (Entrada) (033.09)' }],
 };
 const STATUS_DO_ERRO = { invalido: 422, nao_encontrado: 404, nao_permitido: 409, sem_xml: 422, sem_acesso: 403, sem_tabela: 409 };
 
+const nomeSituacao = (s) => SITUACOES[s] || s;
 const opcoesDoUsuario = (req) => ({ filialLiberada: (filial) => filiais.liberada(req, filial) });
 
 /** 403 com o caminho das permissões que faltam; null quando o usuário tem todas. */
@@ -96,6 +102,100 @@ module.exports.xml = async function (req, res) {
 		res.send(conteudo);
 	} catch (erro) {
 		responderErro(res, erro, 'baixar o XML do MDF-e');
+	}
+};
+
+// ------------------------------------------------------------------ SysNF (transmitir, consultar na SEFAZ, DAMDFE)
+
+/** MDF-e da empresa liberada ao usuário; o de outra empresa responde 404, como se não existisse. */
+async function lerLiberado(req) {
+	try { return await mdfes.ler(req.params.id, opcoesDoUsuario(req)); } catch (erro) {
+		if (erro instanceof mdfes.ErroMdfe && erro.tipo === 'sem_acesso') throw new mdfes.ErroMdfe('nao_encontrado', `MDF-e ${req.params.id} não encontrado.`);
+		throw erro;
+	}
+}
+
+/** Erro do SysNF (ErroDocumento) com o status e o que a tela precisa; o resto segue para responderErro. */
+function responderSysnf(res, e, contexto) {
+	if (e instanceof mdfes.ErroMdfe || !e || !(Number(e.status) >= 400)) return responderErro(res, e, contexto);
+	return res.status(e.status).json({
+		message: e.message, erros: Array.isArray(e.erros) && e.erros.length ? e.erros : [e.message],
+		situacao: e.situacao || null, codigo: e.codigo || null, chave_acesso: e.chave_acesso || null,
+	});
+}
+
+const codigoReal = (req) => Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+const rotulo = (m) => `${m.serie_nome || m.serie || ''}-${String(m.numero).padStart(9, '0')}`;
+const ROTULOS_SITUACAO = { situacao: 'Situação', chave: 'Chave de acesso', protocolo: 'Protocolo' };
+
+/** GET /mdfe/:id/previa_emissao — tudo que falta para transmitir, sem enviar (exige 033.20). */
+module.exports.previaEmissao = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.transmitir, 'transmitir MDF-e')) return;
+		await lerLiberado(req);
+		res.json(await sysnf.previa(codigoReal(req)));
+	} catch (erro) {
+		responderSysnf(res, erro, 'conferir o MDF-e antes de transmitir');
+	}
+};
+
+/** POST /mdfe/:id/transmitir — transmite pelo SysNF (exige 033.20). */
+module.exports.transmitir = async function (req, res) {
+	const titulo = 'TRANSMISSÃO DE MDF-e PELO SYSNF';
+	let m = null;
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.transmitir, 'transmitir MDF-e')) return;
+		m = await lerLiberado(req);
+		const r = await sysnf.emitir(codigoReal(req));
+		await auditoria.logDesktop(req, '5', `${titulo}: ${rotulo(m)}; AUTORIZADO; Chave: ${r.chave_acesso}; Protocolo: ${r.protocolo || ''}; Ambiente: ${r.ambiente === 'producao' ? 'Produção' : 'Homologação'}`);
+		await auditoria.registrar(req, {
+			tabela: 'cad_mdfe', entidade: 'MDF-e', registroId: m.codigo, acao: 'A', descricao: `MDF-e ${rotulo(m)} transmitido e autorizado`,
+			antes: { situacao: m.situacao_nome, chave: '', protocolo: m.transmissao.protocolo },
+			depois: { situacao: 'Autorizado', chave: r.chave_acesso, protocolo: r.protocolo || '' }, rotulos: ROTULOS_SITUACAO,
+		});
+		res.json(r);
+	} catch (erro) {
+		if (m && erro && erro.situacao) {
+			await auditoria.logDesktop(req, '5', `${titulo}: ${rotulo(m)}; Situação: ${sysnf.SITUACOES[erro.situacao] || erro.situacao}; ${String(erro.message || '').slice(0, 600)}`);
+			if (erro.situacao !== m.situacao && !(erro.situacao === 'C' && m.cancelada)) {
+				await auditoria.registrar(req, {
+					tabela: 'cad_mdfe', entidade: 'MDF-e', registroId: m.codigo, acao: 'A', descricao: `MDF-e ${rotulo(m)} transmitido: ${sysnf.SITUACOES[erro.situacao] || erro.situacao}`,
+					antes: { situacao: m.situacao_nome }, depois: { situacao: nomeSituacao(erro.situacao) }, rotulos: ROTULOS_SITUACAO,
+				});
+			}
+		}
+		responderSysnf(res, erro, 'transmitir o MDF-e');
+	}
+};
+
+/** POST /mdfe/:id/consultar_sefaz — consulta a SEFAZ e atualiza a situação (exige 033.20). */
+module.exports.consultarSefaz = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.transmitir, 'consultar MDF-e na SEFAZ')) return;
+		const m = await lerLiberado(req);
+		const r = await sysnf.consultar(codigoReal(req));
+		await auditoria.logDesktop(req, '5', `CONSULTA/ATUALIZAÇÃO DE MDF-e PELO SYSNF: ${rotulo(m)}; SEFAZ: ${r.situacao_sefaz}${r.atualizado ? `; atualizado para ${sysnf.SITUACOES[r.situacao] || r.situacao}` : ''}`);
+		if (r.atualizado) {
+			await auditoria.registrar(req, {
+				tabela: 'cad_mdfe', entidade: 'MDF-e', registroId: m.codigo, acao: 'A', descricao: `MDF-e ${rotulo(m)} atualizado pela consulta na SEFAZ`,
+				antes: { situacao: m.situacao_nome }, depois: { situacao: nomeSituacao(r.situacao) }, rotulos: ROTULOS_SITUACAO,
+			});
+		}
+		res.json(r);
+	} catch (erro) {
+		responderSysnf(res, erro, 'consultar o MDF-e na SEFAZ');
+	}
+};
+
+/** GET /mdfe/:id/damdfe — DAMDFE em PDF (exige 033.02). */
+module.exports.damdfe = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.damdfe, 'imprimir o DAMDFE')) return;
+		await lerLiberado(req);
+		const r = await sysnf.damdfe(codigoReal(req));
+		res.set('Content-Type', r.tipo).set('Content-Disposition', `inline; filename="${r.nome.replace(/[^\w.-]/g, '')}"`).send(r.buffer);
+	} catch (erro) {
+		responderSysnf(res, erro, 'gerar o DAMDFE');
 	}
 };
 
