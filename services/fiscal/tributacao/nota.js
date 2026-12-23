@@ -45,7 +45,7 @@ function cfopComPonto(cfop) {
  * @param {object[]} produtos linhas de mvto_produtos (TIPO 'F', na ordem do ITEM)
  * @param {object[]} servicos linhas de mvto_servicos (na ordem do ITEM)
  */
-function entradaDaNota(nf, produtos = [], servicos = []) {
+function entradaDaNota(nf, produtos = [], servicos = [], tributosServicos = null) {
 	const entrada = {
 		empresa_id: num(nf.FILIAL),
 		transacao: num(nf.TRANSACAO),
@@ -81,6 +81,7 @@ function entradaDaNota(nf, produtos = [], servicos = []) {
 	entrada.servicos = servicos.map((l, i) => ({
 		sequencia: num(l.ITEM) || i + 1, servico: num(l.SERVICO), quantidade: num(l.QUANTIDADE), valor_unitario: num(l.VALOR_UNITARIO),
 		desconto: arred(num(l.VALOR_DESCONTO), 2), status: texto(l.STATUS) || 'A',
+		...(tributosServicos && tributosServicos.get(num(l.ITEM)) ? { tributos: tributosServicos.get(num(l.ITEM)) } : {}),
 	}));
 	if (entrada.servicos.length) {
 		const subtrair = {};
@@ -342,12 +343,14 @@ const latin1 = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [
  * @param {object} opcoes.transaction transação do Sequelize (obrigatória para gravar)
  * @param {boolean} [opcoes.espelho] lê e grava nas tabelas do espelho fiscal (cad_nf_espelho, mvto_*_espelho), usado pelo
  *   recálculo do Espelho fiscal; IBS/CBS não têm espelho e ficam de fora
+ * @param {Map} [opcoes.tributosServicos] ITEM de mvto_servicos → impostos digitados no serviço (servico.tributos do corpo);
+ *   sem ele, os serviços seguem a regra fiscal
  * @param {boolean} [opcoes.somenteCalcular] não grava: devolve em `previsto` as colunas que seriam gravadas (itens,
  *   tributos e cabeçalho) para comparar com o que está na nota
  * @returns {Promise<{ total: number, totais: object, avisos: string[], resultado: object }>}
  * @throws {ErroCalculo} 422 com a lista dos problemas do cálculo
  */
-async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false } = {}) {
+async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false, tributosServicos = null } = {}) {
 	if (!somenteCalcular) conexao(transaction);
 	const sx = espelho ? '_espelho' : '';
 	const T = { nf: `cad_nf${sx}`, produtos: `mvto_produtos${sx}`, servicos: `mvto_servicos${sx}`, tributos: `mvto_tributos${sx}` };
@@ -364,7 +367,7 @@ async function gravarTributos(codigo, { transaction, espelho = false, somenteCal
 	const regrasInformadas = new Map();
 	digitados.forEach((d, i) => { if (d) regrasInformadas.set(i, regrasDigitadas(produtos[i])); });
 
-	const entrada = entradaDaNota(nf, produtos, servicos);
+	const entrada = entradaDaNota(nf, produtos, servicos, tributosServicos);
 	const somas = {
 		produtosBruto: produtos.reduce((s, l) => s + num(l.TOTAL), 0),
 		descontoProdutos: produtos.reduce((s, l) => s + num(l.VALOR_DESCONTO), 0),

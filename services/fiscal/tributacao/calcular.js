@@ -131,6 +131,7 @@ function validarItens(lista, rotulo, chave) {
 			if (typeof it.tributos !== 'object') problemas.push(`${n}: tributos inválido (informe um objeto)`);
 			else problemas.push(...digitados.colunasDigitadas(it.tributos, n).erros);
 		}
+		if (chave === 'servico') problemas.push(...digitados.servicoDigitado(it.tributos, n).erros);
 		if (informado(it.sequencia)) {
 			const s = String(it.sequencia);
 			if (sequencias.has(s)) problemas.push(`${n}: sequência ${s} repetida`);
@@ -236,6 +237,8 @@ function itemServico(it) {
 	copiar('status', 'status');
 	copiar('percentualServico', 'percentual_servico', 'percentualServico');
 	copiar('nbs', 'nbs');
+	const { digitados: tributos } = digitados.servicoDigitado(it.tributos);
+	if (tributos) r.tributosDigitados = tributos;
 	return r;
 }
 
