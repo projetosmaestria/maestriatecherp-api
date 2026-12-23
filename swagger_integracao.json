@@ -16987,6 +16987,36 @@
         ]
       }
     },
+    "/sysnf/sefaz/situacao": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "Situação do serviço da SEFAZ (no ar ou parado) para a NF-e e a NFC-e de uma empresa, consultada pelo SysNF. Só consulta: não emite nem grava nada.\r \t Devolve { filial, empresa, uf, usa_sysnf, mensagem, documentos: [{ tipo, nome, situacao, situacao_texto, mensagem, cstat, motivo, ambiente, autorizador, previsao_retorno, observacao, consultado_em }], empresas }.\r \t situacao: operando, paralisada, recusada, sem_resposta ou nao_consultada. A resposta da SEFAZ vale por 1 minuto. Empresa sem o SysNF volta com usa_sysnf false. Exige 033.20 (403); empresa não liberada: 404.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (sem ela, a primeira liberada que usa o SysNF)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
     "/sysnf/faturamento/{id}": {
       "get": {
         "tags": [
