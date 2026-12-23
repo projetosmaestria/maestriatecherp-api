@@ -4,6 +4,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const helper = require('../../utils/helper.util');
 const estoque = require('../estoque/movimento');
 const roteiros = require('./roteiro');
+const { gtinValido } = require('./importacao_parametros');
 
 /*
  * PPCP > Importador de estruturas: a planilha da engenharia vira produtos, estruturas (com_prod) e roteiros.
@@ -17,8 +18,12 @@ const roteiros = require('./roteiro');
  *
  * Regras:
  *   - a linha 1 é sempre o produto do pedido, mesmo com outro código na planilha (vira aviso, não produto novo);
- *   - o componente é procurado pelo código original, código do fabricante e código do cadastro, nesta ordem; código
- *     repetido no cadastro usa o produto ativo de menor código, com aviso;
+ *   - o componente é procurado pela identificação 1 (código original), código do fabricante, código do cadastro,
+ *     identificação 2 (outro código) e referências, nesta ordem; o código escolhido em COD_PROD_PRODUCAO vem antes.
+ *     Código repetido no cadastro usa o produto ativo de menor código, com aviso;
+ *   - o produto novo segue os parâmetros do cadastro de produtos (dados.regras, de importacao_parametros.js): nível,
+ *     M.P.T., código de barras repetido e GTIN;
+ *   - a quantidade é gravada inteira (até 7 casas); passar das casas da empresa ou da unidade não fracionável só avisa;
  *   - produto novo só com a unidade cadastrada e com grupo, subgrupo, marca, categoria e classificação fiscal para usar;
  *   - etapa nova só com célula e recurso ativos; a etapa que já está no roteiro continua como está;
  *   - unidade MM num produto cadastrado em metro é convertida (/1000); outra unidade diferente do cadastro impede a gravação;
@@ -31,6 +36,13 @@ const roteiros = require('./roteiro');
  */
 
 const TEMPO_PADRAO = '00:01:00';
+const TIPO_MATERIA_PRIMA = 1;
+const TIPO_PRODUTO_ACABADO = 7;
+// Sem as regras (chamada sem parâmetros), valem os padrões do cadastro de produtos
+const REGRAS_PADRAO = {
+	cod_prod_producao: 0, exigir_nivel: false, nivel_padrao: '', niveis: [], mov_saldo_padrao: 'N', usar_desc_padrao: 'N', barras_repetido: true,
+	validar_gtin: false, casas_qtde: 7, rotulo_identificacao_1: 'Referência', rotulo_identificacao_2: 'Outro código', peso_unidade: '',
+};
 const MAX_ITENS = 3000;
 const PUB = () => bancoEmpresa.banco('publico');
 const PRI = () => bancoEmpresa.banco('principal');
@@ -131,7 +143,7 @@ function normalizar(itens, problemas, avisos) {
 			else if (!quantidade) { avisos.push(`Posição ${code}: sem quantidade na planilha; será gravada com 1`); quantidade = 1; }
 		}
 		const operacoes = Array.isArray(item.operacoes) ? item.operacoes : (Array.isArray(item.etapas_adicionais) ? item.etapas_adicionais : []);
-		lista.push({ ...lerIdentificacao(item), code, quantidade, unidade: texto(item.unit) || 'UN', marca: texto(item.marca), peso: numero(item.peso) || 0, ehCor: !!item.is_cor, operacoes });
+		lista.push({ ...lerIdentificacao(item), code, quantidade, unidade: texto(item.unit) || 'UN', marca: texto(item.marca), peso: numero(item.peso) || 0, operacoes });
 	}
 	for (const i of lista) {
 		if (i.code === '1') continue;
@@ -160,22 +172,44 @@ function chavePrimaria(valor) {
 }
 
 const SELECT_PRODUTO = () => `SELECT p.CODIGO codigo, TRIM(p.DESCRICAO) descricao, TRIM(p.NUM_ORIGINAL) num_original, TRIM(p.NUM_FABRICANTE) num_fabricante,
-	COALESCE(p.ATIVO, 'S') ativo, u.SIGLA sigla, u.DESCRICAO unidade_descricao
+	TRIM(COALESCE(p.OUTRO_COD, '')) outro_cod, COALESCE(p.ATIVO, 'S') ativo, u.SIGLA sigla, u.FRACIONAVEL fracionavel, u.DESCRICAO unidade_descricao
 	FROM ${PUB()}.cad_prod p
 	LEFT JOIN ${PUB()}.unid_prod u ON u.CODIGO = (SELECT u2.CODIGO FROM ${PUB()}.unid_prod u2 WHERE u2.PRODUTO = p.CODIGO AND u2.PADR_SAI = 'S' ORDER BY u2.ITEM LIMIT 1)`;
 
-/** Liga cada linha ao produto do cadastro, com as buscas em lote (a ordem de prioridade é a de sempre do importador). */
-async function localizar(lista, avisos, transaction) {
+/** Referências do produto (cad_prod_referencia): [{ codigo, referencia }]. Base antiga pode não ter a tabela. */
+async function referencias(onde, replacements, transaction) {
+	try {
+		return await consultar(`SELECT LIG_COD_PRODUTO codigo, TRIM(REFERENCIA) referencia FROM ${PUB()}.cad_prod_referencia WHERE ${onde}`, replacements, transaction);
+	} catch (erro) {
+		if (((erro && (erro.original || erro.parent)) || {}).code === 'ER_NO_SUCH_TABLE') return [];
+		throw erro;
+	}
+}
+
+/**
+ * Liga cada linha ao produto do cadastro, com as buscas em lote. preferido = COD_PROD_PRODUCAO: 1 código do fabricante,
+ * 2 identificação 1, 3 identificação 2, 4 referência (procurado antes dos outros); 0 mantém a ordem do importador.
+ */
+async function localizar(lista, avisos, preferido, transaction) {
 	const textos = [...new Set(lista.flatMap((i) => [i.cor, i.extraido, i.coluna]).filter(Boolean))];
 	if (!textos.length) return new Map();
 	const pks = [...new Set(textos.map(chavePrimaria).filter(Boolean))];
 	const buscar = (onde, r) => consultar(`${SELECT_PRODUTO()} WHERE ${onde} ORDER BY p.CODIGO`, r, transaction);
-	const [originais, fabricantes, codigos] = await Promise.all([
+	const [originais, fabricantes, codigos, outros, refs] = await Promise.all([
 		buscar('p.NUM_ORIGINAL IN (:textos)', { textos }), buscar('p.NUM_FABRICANTE IN (:textos)', { textos }), pks.length ? buscar('p.CODIGO IN (:pks)', { pks }) : [],
+		buscar('p.OUTRO_COD IN (:textos)', { textos }), referencias('REFERENCIA IN (:textos)', { textos }, transaction),
 	]);
+	const idsRefs = [...new Set(refs.map((r) => Number(r.codigo)).filter(Boolean))];
+	const produtosRefs = new Map((idsRefs.length ? await buscar('p.CODIGO IN (:pks)', { pks: idsRefs }) : []).map((p) => [Number(p.codigo), p]));
+	const comReferencia = [...new Map(refs.filter((r) => produtosRefs.has(Number(r.codigo)))
+		.map((r) => [`${r.codigo}|${texto(r.referencia).toLowerCase()}`, { ...produtosRefs.get(Number(r.codigo)), referencia: r.referencia }])).values()]
+		.sort((a, b) => a.codigo - b.codigo);
 	const original = porChave(originais, 'num_original');
 	const fabricante = porChave(fabricantes, 'num_fabricante');
 	const codigo = new Map(codigos.map((p) => [Number(p.codigo), p]));
+	const outro = porChave(outros, 'outro_cod');
+	const referencia = porChave(comReferencia, 'referencia');
+	const primeiro = { 1: fabricante, 2: original, 3: outro, 4: referencia }[preferido];
 	const de = (mapa, valor) => {
 		const iguais = (valor && mapa.get(valor.toLowerCase())) || null;
 		return iguais && { p: iguais[0], valor, quantos: iguais.length };
@@ -183,8 +217,9 @@ async function localizar(lista, avisos, transaction) {
 	const pk = (valor) => { const p = codigo.get(chavePrimaria(valor)); return p && { p, quantos: 1 }; };
 	const achados = new Map();
 	for (const i of lista) {
-		const achado = de(original, i.cor) || pk(i.cor) || de(original, i.extraido) || de(original, i.coluna)
-			|| de(fabricante, i.extraido) || pk(i.extraido) || pk(i.coluna);
+		const em = (mapa) => de(mapa, i.cor) || de(mapa, i.extraido) || de(mapa, i.coluna);
+		const achado = (primeiro && em(primeiro)) || de(original, i.cor) || pk(i.cor) || de(original, i.extraido) || de(original, i.coluna)
+			|| de(fabricante, i.extraido) || pk(i.extraido) || pk(i.coluna) || em(fabricante) || em(outro) || em(referencia);
 		if (!achado) continue;
 		achados.set(i.code, achado.p);
 		if (achado.quantos > 1 && i.code !== '1') {
@@ -226,6 +261,50 @@ async function conferirNovos(novos, problemas, avisos, transaction) {
 		n.unidade_id = Number(unidade.codigo);
 		n.unidade = unidade.sigla;
 	}
+}
+
+/**
+ * Aplica os parâmetros do cadastro de produtos nos produtos novos: tipo, nível, M.P.T., desconto, GTIN e código de barras
+ * repetido. Os códigos dos produtos novos não existem no cadastro (senão a linha teria achado o produto): a repetição
+ * só pode acontecer entre eles.
+ */
+function aplicarRegras(novos, fabricados, regras, problemas, avisos) {
+	const onde = (lista) => `${lista.length === 1 ? 'Posição' : 'Posições'} ${lista.map((n) => n.code).join(', ')}`;
+	const semGtin = [];
+	for (const n of novos) {
+		n.tipo = fabricados.has(n.chave) ? TIPO_PRODUTO_ACABADO : TIPO_MATERIA_PRIMA;
+		n.nivel = regras.nivel_padrao;
+		n.mov_saldo = regras.mov_saldo_padrao;
+		n.usar_desc = regras.usar_desc_padrao;
+		n.outro_cod = '';
+		n.sem_gtin = 'S';
+		if (!regras.validar_gtin || !n.num_fabricante) continue;
+		if (gtinValido(n.num_fabricante)) { n.sem_gtin = 'N'; continue; }
+		if (n.num_fabricante.toLowerCase() !== n.num_original.toLowerCase()) n.outro_cod = n.num_fabricante;
+		n.num_fabricante = '';
+		if (n.outro_cod) semGtin.push(n);
+	}
+	if (semGtin.length) avisos.push(`${onde(semGtin)}: o código não é um GTIN válido e o código de barras vai para a NF-e desta empresa; será gravado em ${regras.rotulo_identificacao_2}`);
+	if (novos.length && regras.exigir_nivel && regras.niveis.length) avisos.push('Os produtos novos serão criados sem o nível, que é obrigatório no cadastro: escolha o nível ao completar o cadastro de cada um');
+	const porBarras = new Map();
+	for (const n of novos) if (n.num_fabricante) porBarras.set(n.num_fabricante.toLowerCase(), [...(porBarras.get(n.num_fabricante.toLowerCase()) || []), n]);
+	for (const iguais of porBarras.values()) {
+		if (iguais.length < 2) continue;
+		if (regras.barras_repetido) avisos.push(`${onde(iguais)}: produtos novos com o mesmo código de barras (${iguais[0].num_fabricante})`);
+		else problemas.push(`${onde(iguais)}: produtos novos com o mesmo código de barras (${iguais[0].num_fabricante}), e o parâmetro "Permitir código de barras repetido" está em Não`);
+	}
+}
+
+const qtdTexto = (v) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 7 });
+/** Avisa as quantidades com mais casas do que a empresa ou a unidade usam (gravadas sem arredondar). */
+function conferirCasas(linhas, casas, avisos) {
+	const alemDe = (n) => (l) => Math.abs(l.quantidade - Number(l.quantidade.toFixed(n))) > 1e-9;
+	const componentes = linhas.filter((l) => l.code !== '1');
+	const citar = (lista) => `${lista.slice(0, 5).map((l) => `${l.code} (${qtdTexto(l.quantidade)} ${l.unidade})`).join(', ')}${lista.length > 5 ? ` e mais ${lista.length - 5}` : ''}`;
+	const inteiras = componentes.filter((l) => l.fracionavel === 'N' && alemDe(0)(l));
+	if (inteiras.length) avisos.push(`Quantidade com casas decimais em unidade não fracionável: ${citar(inteiras)}. Confira a quantidade ou a unidade no cadastro do produto`);
+	const demais = componentes.filter((l) => l.fracionavel !== 'N' && alemDe(casas)(l));
+	if (demais.length) avisos.push(`Quantidade com mais de ${casas} ${casas === 1 ? 'casa decimal' : 'casas decimais'}, o usado nesta empresa: ${citar(demais)}. Será gravada sem arredondar`);
 }
 
 /** Operações da linha com a célula, o recurso e o tempo conferidos nos cadastros. */
@@ -304,7 +383,8 @@ async function acharCiclo(estruturas, transaction) {
 const assinatura = (linhas) => JSON.stringify(linhas);
 
 /** Lê a planilha contra o cadastro e devolve o plano completo da importação, sem gravar nada. */
-async function planejar({ pedido, produto, itens, filial = '' }, transaction) {
+async function planejar({ pedido, produto, itens, filial = '', regras: informadas = {} }, transaction) {
+	const regras = { ...REGRAS_PADRAO, ...informadas };
 	const problemas = [];
 	const avisos = [];
 	const vazio = { problemas, avisos, linhas: [], novos: [], estruturas: [], roteiros: [] };
@@ -323,8 +403,9 @@ async function planejar({ pedido, produto, itens, filial = '' }, transaction) {
 
 	const lista = normalizar(itens, problemas, avisos);
 	const [celulaComAtivo, recursoComAtivo] = await Promise.all([roteiros.temColuna('celulas_trab', 'ATIVO'), roteiros.temColuna('recursos', 'ATIVO')]);
-	const [achados, celulas, recursos] = await Promise.all([
-		localizar(lista, avisos, transaction),
+	const [achados, refsRaiz, celulas, recursos] = await Promise.all([
+		localizar(lista, avisos, regras.cod_prod_producao, transaction),
+		referencias('LIG_COD_PRODUTO = :produto', { produto }, transaction),
 		consultar(`SELECT CODIGO codigo, TRIM(NOME) nome, ${celulaComAtivo ? 'ATIVO' : "'S'"} ativo FROM celulas_trab ORDER BY CODIGO`, {}, transaction),
 		// Só o recurso do tipo máquina tem célula: no tipo operador, COD_TIPO é o código do operador
 		consultar(`SELECT r.CODIGO codigo, TRIM(r.NOME) nome, m.CELULA_TRAB celula, ${recursoComAtivo ? 'r.ATIVO' : "'S'"} ativo FROM recursos r
@@ -335,7 +416,7 @@ async function planejar({ pedido, produto, itens, filial = '' }, transaction) {
 	const linha1 = lista.find((i) => i.code === '1');
 	if (linha1) {
 		const informado = [linha1.coluna, linha1.extraido].filter(Boolean);
-		const dele = [raiz.num_original, raiz.num_fabricante, String(raiz.codigo), texto(helper.verificarCodificarPk(raiz.codigo))].map((v) => texto(v).toLowerCase());
+		const dele = [raiz.num_original, raiz.num_fabricante, raiz.outro_cod, ...refsRaiz.map((r) => r.referencia), String(raiz.codigo), texto(helper.verificarCodificarPk(raiz.codigo))].map((v) => texto(v).toLowerCase());
 		if (informado.length && !informado.some((c) => dele.includes(c.toLowerCase()) || (chavePrimaria(c) === Number(raiz.codigo)))) {
 			avisos.push(`A linha 1 da planilha tem o código ${informado[0]}, diferente do produto do pedido (${raiz.descricao}). A estrutura será gravada no produto do pedido; confira se a planilha é a certa`);
 		}
@@ -367,7 +448,7 @@ async function planejar({ pedido, produto, itens, filial = '' }, transaction) {
 			if (!novo) {
 				novo = {
 					chave: `novo:${i.code}`, code: i.code, descricao: (i.nome || 'Produto sem descrição').slice(0, 150), num_original: i.coluna.slice(0, 80),
-					num_fabricante: i.extraido.slice(0, 80), unidade: ehM2(i.unidade.toUpperCase()) ? 'M2' : i.unidade, peso: i.peso, marca: i.marca, tipo: i.ehCor ? 1 : 0,
+					num_fabricante: i.extraido.slice(0, 80), unidade: ehM2(i.unidade.toUpperCase()) ? 'M2' : i.unidade, peso: i.peso, marca: i.marca,
 				};
 				novos.push(novo);
 				if (codigo) novoPorCodigo.set(codigo, novo);
@@ -378,7 +459,7 @@ async function planejar({ pedido, produto, itens, filial = '' }, transaction) {
 			descricao = novo.descricao;
 		}
 		porCode.set(i.code, { chave, descricao });
-		linhas.push({ code: i.code, chave, descricao, novo: !existente, quantidade, unidade, codigo: existente ? Number(existente.codigo) : 0, num_original: existente ? texto(existente.num_original) : i.coluna, operacoes: lerOperacoes(i, cadastros, problemas, avisos) });
+		linhas.push({ code: i.code, chave, descricao, novo: !existente, quantidade, unidade, codigo: existente ? Number(existente.codigo) : 0, num_original: existente ? texto(existente.num_original) : i.coluna, fracionavel: existente ? existente.fracionavel : 'S', operacoes: lerOperacoes(i, cadastros, problemas, avisos) });
 	}
 
 	if (novos.length) await conferirNovos(novos, problemas, avisos, transaction);
@@ -403,6 +484,9 @@ async function planejar({ pedido, produto, itens, filial = '' }, transaction) {
 		if (pai && filhos) guardar(estruturas, pai.chave, pai.descricao, code, filhos, 'estrutura');
 	}
 	for (const l of linhas) if (l.operacoes.length) guardar(roteirosPlano, l.chave, l.descricao, l.code, l.operacoes, 'roteiro');
+
+	aplicarRegras(novos, new Set([...estruturas, ...roteirosPlano].map((x) => x.chave)), regras, problemas, avisos);
+	conferirCasas(linhas, regras.casas_qtde, avisos);
 
 	const ciclo = await acharCiclo(estruturas, transaction);
 	if (ciclo) {
@@ -441,7 +525,7 @@ async function planejar({ pedido, produto, itens, filial = '' }, transaction) {
 		const resumo = (ls) => ls.map((l) => [semAcento(l.descricao), l.celula, l.recurso, roteiros.segundos(l.tempo)]);
 		r.igual = assinatura(resumo(r.antes)) === assinatura(resumo(r.linhas));
 	}
-	return { problemas, avisos: [...new Set(avisos)], produto: { codigo: Number(raiz.codigo), descricao: raiz.descricao }, linhas, novos, estruturas, roteiros: roteirosPlano };
+	return { problemas, avisos: [...new Set(avisos)], produto: { codigo: Number(raiz.codigo), descricao: raiz.descricao }, linhas, novos, estruturas, roteiros: roteirosPlano, regras };
 }
 
 /** Permissões que o plano exige além da 424.02: 009.02 para criar produtos e 009.03 para mudar os que já existem. */
@@ -478,8 +562,9 @@ async function marcaDoProduto(marca, padrao, transaction, criadas) {
 async function criarProduto(novo, base, transaction, req, marcas) {
 	const valores = {
 		DESCRICAO: novo.descricao, GRUPO: base.grupo, SUBGRUPO: base.subgrupo, MARCA: await marcaDoProduto(novo.marca, base.marca, transaction, marcas),
-		CATEGORIA: base.categoria, CLASS_FISCAL: base.class_fiscal, NUM_FABRICANTE: novo.num_fabricante, NUM_ORIGINAL: novo.num_original, OUTRO_COD: '',
-		TIPO: novo.tipo, peso: novo.peso, ORIGEM: '0', PRODUTO_SEM_GTIN: 'S', CONTR_LOTE_SERIE: 'N', ATIVO: 'S', MOV_SALDO: 'N', APLICACAO: '', OBSERVACOES1: '', OBSERVACOES2: '',
+		CATEGORIA: base.categoria, CLASS_FISCAL: base.class_fiscal, NUM_FABRICANTE: novo.num_fabricante, NUM_ORIGINAL: novo.num_original, OUTRO_COD: novo.outro_cod,
+		TIPO: novo.tipo, peso: novo.peso, NIVEL: novo.nivel, USAR_DESC: novo.usar_desc, ORIGEM: '0', PRODUTO_SEM_GTIN: novo.sem_gtin,
+		CONTR_LOTE_SERIE: 'N', ATIVO: 'S', MOV_SALDO: novo.mov_saldo, APLICACAO: '', OBSERVACOES1: '', OBSERVACOES2: '',
 	};
 	const colunas = Object.keys(valores);
 	const [id] = await executar(`INSERT INTO ${PUB()}.cad_prod (${colunas.map((c) => `\`${c}\``).join(', ')}, DATA_CADASTRO, DATA_RECAD, DATA_LANCAMENTO)
@@ -536,8 +621,12 @@ async function gravar(plano, transaction, req, salvarRoteiro) {
 		codigos.set(n.chave, id);
 		logs.push({
 			tabela: 'cad_prod', entidade: 'Produto', registroId: id, acao: 'I', descricao: `${n.descricao} (importador de estrutura)`,
-			depois: { descricao: n.descricao, num_original: n.num_original, num_fabricante: n.num_fabricante, unidade: n.unidade, peso: n.peso },
-			rotulos: { descricao: 'Descrição', num_original: 'Código original', num_fabricante: 'Código do fabricante', unidade: 'Unidade', peso: 'Peso' },
+			depois: { descricao: n.descricao, num_original: n.num_original, num_fabricante: n.num_fabricante, outro_cod: n.outro_cod, unidade: n.unidade, peso: n.peso,
+				tipo: n.tipo === TIPO_PRODUTO_ACABADO ? 'Produto acabado' : 'Matéria-prima', nivel: n.nivel, mov_saldo: n.mov_saldo },
+			rotulos: {
+				descricao: 'Descrição', num_original: plano.regras.rotulo_identificacao_1, num_fabricante: 'Código de barras', outro_cod: plano.regras.rotulo_identificacao_2,
+				unidade: 'Unidade', peso: 'Peso', tipo: 'Tipo', nivel: 'Nível', mov_saldo: 'Movimenta M.P.T.',
+			},
 		});
 	}
 	for (const m of marcas) logs.push({ tabela: 'cad_pmar', entidade: 'Marca', registroId: m.codigo, acao: 'I', descricao: `${m.descricao} (importador de estrutura)`, depois: { descricao: m.descricao }, rotulos: { descricao: 'Descrição' } });
@@ -568,5 +657,5 @@ async function gravar(plano, transaction, req, salvarRoteiro) {
 
 module.exports = {
 	planejar, travar, gravar, permissoesDoPlano, TEMPO_PADRAO,
-	interno: { normalizar, lerIdentificacao, converterUnidade, lerTempo, lerOperacoes, acharCiclo, acharUnidade },
+	interno: { normalizar, lerIdentificacao, converterUnidade, lerTempo, lerOperacoes, acharCiclo, acharUnidade, aplicarRegras, conferirCasas },
 };

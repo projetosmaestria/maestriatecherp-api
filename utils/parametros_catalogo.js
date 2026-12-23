@@ -1195,6 +1195,23 @@ const ASSUNTOS = {
 		},
 	},
 	ppcp_apontamento: { rotulo: 'PPCP: operações e apontamentos', icone: 'fa-stopwatch', sistema: PPCP_APONTAMENTO_SISTEMA },
+	// PPCP > Importador de estruturas (services/ppcp/importacao_parametros.js): os produtos criados seguem o cadastro de produtos
+	ppcp_importador: {
+		rotulo: 'PPCP: importador de estruturas', icone: 'fa-file-import',
+		sistema: {
+			COD_PROD_PRODUCAO: { ...PPCP_SISTEMA.COD_PROD_PRODUCAO, ajuda: `${PPCP_SISTEMA.COD_PROD_PRODUCAO.ajuda} No Importador de estruturas do SAX Web, o código da planilha é procurado primeiro neste campo e depois nos outros; com "Código do produto", a ordem é Identificação 1, código de barras/fabricante, código do produto, Identificação 2 e referências.` },
+			EXIGIR_NIVEL: { ...PRODUTOS_SISTEMA.EXIGIR_NIVEL, ajuda: `${PRODUTOS_SISTEMA.EXIGIR_NIVEL.ajuda} No Importador de estruturas, com "Não" os produtos criados recebem o primeiro nível ativo; com "Sim", são criados sem nível e a revisão avisa para completar o cadastro.` },
+			MPT_PADRAO: { ...PRODUTOS_SISTEMA.MPT_PADRAO, ajuda: `${PRODUTOS_SISTEMA.MPT_PADRAO.ajuda} Vale também nos produtos criados pelo Importador de estruturas.` },
+			CODIGO_BARRA_REPETIDO: { ...PRODUTOS_SISTEMA.CODIGO_BARRA_REPETIDO, ajuda: `${PRODUTOS_SISTEMA.CODIGO_BARRA_REPETIDO.ajuda} No Importador de estruturas, vale para dois produtos novos da planilha com o mesmo código de barras: "Sim" avisa na revisão e "Não" impede a importação.` },
+			DESCRICAO_IDENTIFICACAO_1: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1.ajuda} A revisão do Importador de estruturas usa este nome; em branco, aparece "Referência".` },
+			DESCRICAO_IDENTIFICACAO_2: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2.ajuda} A revisão do Importador de estruturas usa este nome; em branco, aparece "Outro código".` },
+			DEFINICAO_KILO_GRAMA: { ...PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA, ajuda: `${PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA.ajuda} No Importador de estruturas, o peso da planilha é gravado como está, sem converter, e a revisão mostra esta unidade ao lado dele.` },
+		},
+		empresa: {
+			DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda} No Importador de estruturas, a quantidade com mais casas que estas só gera um aviso: ela é gravada sem arredondar (até 7 casas), para não mudar o consumo de peças pequenas.` },
+			INSERIR_COD_BARRAS_XML: { ...PRODUTOS_EMPRESA.INSERIR_COD_BARRAS_XML, ajuda: `${PRODUTOS_EMPRESA.INSERIR_COD_BARRAS_XML.ajuda} No Importador de estruturas, com "Sim" o código da planilha só vai para o código de barras do produto novo quando é um GTIN válido; os outros ficam na Identificação 2, com aviso.` },
+		},
+	},
 	// PPCP > Retrabalhos (docs/retrabalhos/decisoes.md; só do SAX Web, em empresa_parametros)
 	retrabalhos: {
 		rotulo: 'PPCP: retrabalhos', icone: 'fa-redo',

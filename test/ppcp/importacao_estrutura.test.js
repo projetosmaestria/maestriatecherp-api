@@ -8,6 +8,7 @@
 jest.mock('../../utils/banco_empresa', () => ({ banco: (n) => `x_${n}`, prefixo: () => 'x', multiEmpresa: () => false, config: () => '', chave: () => 'x', porEmpresa: (f) => { const v = f(); return () => v; } }));
 jest.mock('../../databases/sq_producao', () => ({ query: jest.fn(), transaction: jest.fn() }));
 jest.mock('../../services/estoque/movimento', () => ({ criarLinhasSetores: jest.fn(async () => 1) }));
+jest.mock('../../services/ppcp/importacao_parametros', () => ({ gtinValido: (c) => c === '7891000100103' }));
 jest.mock('../../services/ppcp/roteiro', () => {
 	const real = jest.requireActual('../../services/ppcp/roteiro');
 	return { hhmmss: real.hhmmss, segundos: real.segundos, temColuna: jest.fn(async () => true), roteiroProprio: jest.fn(async () => null), etapasDoRoteiro: jest.fn(async () => []) };
@@ -37,6 +38,8 @@ beforeEach(() => {
 		if (/p\.NUM_FABRICANTE IN/.test(sql)) return base.produtos.filter((p) => r.textos.includes(p.num_fabricante));
 		if (/p\.CODIGO IN/.test(sql)) return base.produtos.filter((p) => r.pks.includes(p.codigo));
 		if (/p\.CODIGO = :produto/.test(sql)) return base.produtos.filter((p) => p.codigo === r.produto);
+		if (/p\.OUTRO_COD IN/.test(sql)) return base.produtos.filter((p) => r.textos.includes(p.outro_cod));
+		if (/FROM x_publico\.cad_prod_referencia/.test(sql)) return (base.referencias || []).filter((x) => (r.textos ? r.textos.includes(x.referencia) : x.codigo === r.produto));
 		if (/FROM celulas_trab/.test(sql)) return base.celulas;
 		if (/FROM recursos/.test(sql)) return base.recursos;
 		if (/FROM x_publico\.cad_unid/.test(sql)) return base.unidades;
@@ -179,6 +182,71 @@ describe('vínculos conferidos antes de gravar', () => {
 		await servico.travar(plano, { id: 't' });
 		expect(db.query.mock.calls[0][0]).toMatch(/FOR UPDATE/);
 		expect(db.query.mock.calls[0][1].replacements.codigos).toEqual([10, 30]);
+	});
+});
+
+describe('parâmetros do cadastro de produtos e da produção', () => {
+	const comRegras = (itens, regras) => servico.planejar({ pedido: 1, produto: 10, itens, regras });
+	const niveis = [{ sigla: 'B', ativo: 'S' }];
+
+	test('acha o produto também pela identificação 2 e pela referência', async () => {
+		base.produtos = [PORTAO, { ...TUBO, sigla: 'UN', outro_cod: 'OC-1' }, QUADRO];
+		base.referencias = [{ codigo: 30, referencia: 'REF-9' }, { codigo: 30, referencia: 'ref-9' }];
+		const p = await planejar([linha('1'), linha('1.1', { codigo: 'OC-1' }), linha('1.2', { codigo: 'REF-9' })]);
+		expect(p.linhas.map((l) => l.codigo)).toEqual([10, 20, 30]);
+		expect(p.avisos).toEqual([]);
+	});
+	test('o código escolhido no parâmetro vem antes; sem ele, a ordem de sempre', async () => {
+		base.produtos = [PORTAO, { ...QUADRO, codigo: 31, num_original: 'X-1', num_fabricante: '' }, { ...QUADRO, codigo: 32, num_original: '', num_fabricante: 'X-1' }, { ...QUADRO, codigo: 33, num_original: '', outro_cod: 'X-1' }];
+		base.referencias = [{ codigo: 30, referencia: 'X-1' }];
+		base.produtos.push(QUADRO);
+		const achado = async (cod) => (await comRegras([linha('1'), linha('1.1', { codigo: 'X-1' })], { cod_prod_producao: cod })).linhas[1].codigo;
+		expect([await achado(0), await achado(1), await achado(2), await achado(3), await achado(4)]).toEqual([31, 32, 31, 33, 30]);
+	});
+	test('base sem a tabela de referências continua importando; outro erro do banco não é escondido', async () => {
+		const original = db.query.getMockImplementation();
+		const falhar = (code) => db.query.mockImplementation(async (sql, o) => { if (/cad_prod_referencia/.test(sql)) throw Object.assign(new Error(code), { original: { code } }); return original(sql, o); });
+		falhar('ER_NO_SUCH_TABLE');
+		expect((await planejar([linha('1'), linha('1.1', { codigo: 'PCP-06' })])).problemas).toEqual([]);
+		falhar('ER_LOCK_WAIT_TIMEOUT');
+		await expect(planejar([linha('1'), linha('1.1', { codigo: 'PCP-06' })])).rejects.toThrow('ER_LOCK_WAIT_TIMEOUT');
+	});
+	test('produto novo: tipo, nível, M.P.T. e desconto gravados pelos parâmetros', async () => {
+		const itens = [linha('1'), linha('1.1', { codigo: 'N-1' }), linha('1.1.1', { codigo: 'N-2' }), linha('1.2', { codigo: 'N-3', operacoes: [{ name: '1 - Corte' }] })];
+		const p = await comRegras(itens, { nivel_padrao: 'B', niveis, mov_saldo_padrao: 'S', usar_desc_padrao: 'N' });
+		expect(p.problemas).toEqual([]);
+		expect(p.novos.map((n) => [n.tipo, n.nivel])).toEqual([[7, 'B'], [1, 'B'], [7, 'B']]);
+		await servico.gravar(p, {}, {}, jest.fn(async () => null));
+		const { r } = base.gravados.find((g) => /^INSERT INTO x_publico\.cad_prod /.test(g.sql));
+		expect(r).toMatchObject({ TIPO: 7, NIVEL: 'B', MOV_SALDO: 'S', USAR_DESC: 'N', PRODUTO_SEM_GTIN: 'S' });
+	});
+	test('nível exigido: cria sem nível e avisa; sem produto novo não avisa', async () => {
+		const regras = { exigir_nivel: true, nivel_padrao: '', niveis };
+		const p = await comRegras([linha('1'), linha('1.1', { codigo: 'N-1' })], regras);
+		expect(p.novos[0].nivel).toBe('');
+		expect(p.avisos).toEqual([expect.stringContaining('sem o nível')]);
+		expect((await comRegras([linha('1'), linha('1.1', { codigo: 'PCP-06' })], regras)).avisos).toEqual([]);
+	});
+	test('GTIN na NF-e: código inválido vai para a identificação 2; o válido fica e sai da marca "sem GTIN"', async () => {
+		const p = await comRegras([linha('1'), linha('1.1', { codigo: 'N-1', codigo_sax: 'FAB-1' }), linha('1.2', { codigo: 'N-2', codigo_sax: '7891000100103' }), linha('1.3', { codigo: 'N-3', codigo_sax: 'N-3' })],
+			{ validar_gtin: true, rotulo_identificacao_2: 'Desenho' });
+		expect(p.novos.map((n) => [n.num_fabricante, n.outro_cod, n.sem_gtin])).toEqual([['', 'FAB-1', 'S'], ['7891000100103', '', 'N'], ['', '', 'S']]);
+		expect(p.avisos).toEqual([expect.stringMatching(/^Posição 1\.1: .*Desenho$/)]);
+	});
+	test('código de barras repetido entre os novos: avisa ou impede', async () => {
+		const itens = [linha('1'), linha('1.1', { codigo: 'N-1', codigo_sax: 'B-1' }), linha('1.2', { codigo: 'N-2', codigo_sax: 'b-1' })];
+		const sim = await comRegras(itens, { barras_repetido: true });
+		expect(sim.problemas).toEqual([]);
+		expect(sim.avisos[0]).toContain('Posições 1.1, 1.2');
+		expect((await comRegras(itens, { barras_repetido: false })).problemas[0]).toContain('Permitir código de barras repetido');
+	});
+	test('casas decimais: avisa e grava sem arredondar', async () => {
+		base.produtos = [PORTAO, TUBO, { ...QUADRO, fracionavel: 'N' }];
+		const p = await comRegras([linha('1'), linha('1.1', { codigo: '4567', unit: 'MM', qty: '12,5' }), linha('1.2', { codigo: 'PCP-06', qty: '0,5' })], { casas_qtde: 2 });
+		expect(p.problemas).toEqual([]);
+		expect(p.linhas[1].quantidade).toBe(0.0125);
+		expect(p.avisos).toEqual([expect.stringContaining('não fracionável: 1.2 (0,5 PC)'), expect.stringContaining('mais de 2 casas decimais, o usado nesta empresa: 1.1 (0,0125 M)')]);
+		expect((await comRegras([linha('1'), linha('1.1', { codigo: '4567', unit: 'MM', qty: '1250' })], { casas_qtde: 2 })).avisos).toEqual([]);
 	});
 });
 

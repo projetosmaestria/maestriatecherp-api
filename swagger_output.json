@@ -1141,7 +1141,7 @@
         "tags": [
           "PPCP - Importador de estruturas"
         ],
-        "description": "Confere a planilha da engenharia com o cadastro, sem gravar. Corpo: { pedido_id, produto_pai_id, itens: [{ code (posição 1, 1.1...), name, codigo, material, unit (UN, MM ou M2), qty, operacoes: [{ name, tempo, recurso }] }] }. Responde pode_gravar, problemas, avisos, permissoes (as que faltam ao usuário), linhas, novos (produtos a criar), estruturas e roteiros (situacao igual, criar ou substituir, com antes e depois). Permissão 424.02.",
+        "description": "Confere a planilha da engenharia com o cadastro, sem gravar. Corpo: { pedido_id, produto_pai_id, itens: [{ code (posição 1, 1.1...), name, codigo, material, unit (UN, MM ou M2), qty, operacoes: [{ name, tempo, recurso }] }] }. Responde pode_gravar, problemas, avisos, permissoes (as que faltam ao usuário), linhas, novos (produtos a criar, com tipo e nível conforme os parâmetros), rotulos (nomes das identificações e unidade do peso), estruturas e roteiros (situacao igual, criar ou substituir, com antes e depois). Permissão 424.02.",
         "responses": {
           "200": {
             "description": "OK"

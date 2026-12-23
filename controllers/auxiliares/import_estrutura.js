@@ -6,6 +6,7 @@ const Marca = require('../../models/geral/marca');
 const UnidProd = require('../../models/geral/unid_prod');
 const roteiroServico = require('../../services/ppcp/roteiro');
 const importacao = require('../../services/ppcp/importacao_estrutura');
+const parametrosImportacao = require('../../services/ppcp/importacao_parametros');
 const roteiro = require('../ppcp/roteiro');
 const dbProducao = require('../../databases/sq_producao');
 const auditoria = require('../../utils/auditoria');
@@ -191,6 +192,7 @@ async function dadosDaImportacao(req) {
         produto: Number(helper.verificarDecodificarPk(body.produto_pai_id)) || 0,
         itens: body.itens,
         filial: await filiais.condicao(req, 'o.FILIAL'),
+        regras: await parametrosImportacao.regras(),
     };
 }
 
@@ -211,7 +213,7 @@ const erro422 = (res, problemas) => res.status(422).json({ success: false, messa
  */
 module.exports.analisar = async function(req, res) {
     /* #swagger.tags = ['PPCP - Importador de estruturas']
-       #swagger.description = 'Confere a planilha da engenharia com o cadastro, sem gravar. Corpo: { pedido_id, produto_pai_id, itens: [{ code (posição 1, 1.1...), name, codigo, material, unit (UN, MM ou M2), qty, operacoes: [{ name, tempo, recurso }] }] }. Responde pode_gravar, problemas, avisos, permissoes (as que faltam ao usuário), linhas, novos (produtos a criar), estruturas e roteiros (situacao igual, criar ou substituir, com antes e depois). Permissão 424.02.' */
+       #swagger.description = 'Confere a planilha da engenharia com o cadastro, sem gravar. Corpo: { pedido_id, produto_pai_id, itens: [{ code (posição 1, 1.1...), name, codigo, material, unit (UN, MM ou M2), qty, operacoes: [{ name, tempo, recurso }] }] }. Responde pode_gravar, problemas, avisos, permissoes (as que faltam ao usuário), linhas, novos (produtos a criar, com tipo e nível conforme os parâmetros), rotulos (nomes das identificações e unidade do peso), estruturas e roteiros (situacao igual, criar ou substituir, com antes e depois). Permissão 424.02.' */
     try {
         const plano = await importacao.planejar(await dadosDaImportacao(req));
         res.json({
@@ -222,7 +224,11 @@ module.exports.analisar = async function(req, res) {
                 quantidade: l.quantidade, unidade: l.unidade,
                 operacoes: l.operacoes.map((o) => ({ descricao: o.descricao, celula: o.celula, celula_nome: o.celula_nome || '', tempo: o.tempo, sem_tempo: o.semTempo })),
             })),
-            novos: plano.novos.map((n) => ({ code: n.code, descricao: n.descricao, codigo: n.num_original || n.num_fabricante, unidade: n.unidade })),
+            novos: plano.novos.map((n) => ({
+                code: n.code, descricao: n.descricao, num_original: n.num_original, num_fabricante: n.num_fabricante, outro_cod: n.outro_cod || '', unidade: n.unidade, peso: n.peso,
+                tipo: n.tipo === 7 ? 'Produto acabado' : 'Matéria-prima', nivel: n.nivel || '',
+            })),
+            rotulos: plano.regras ? { identificacao_1: plano.regras.rotulo_identificacao_1, identificacao_2: plano.regras.rotulo_identificacao_2, peso_unidade: plano.regras.peso_unidade } : {},
             estruturas: plano.estruturas.map((e) => ({
                 code: e.code, descricao: e.descricao, situacao: e.igual ? 'igual' : (e.antes.length ? 'substituir' : 'criar'),
                 antes: e.antes.map((l) => ({ descricao: l.descricao, quantidade: l.quantidade })), depois: e.linhas.map((l) => ({ descricao: l.descricao, quantidade: l.quantidade, unidade: l.unidade })),
