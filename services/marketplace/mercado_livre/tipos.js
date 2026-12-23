@@ -54,9 +54,19 @@ const ROTULOS_PLATAFORMA = {
         cupom: 'Desconto Pix (abatido nas taxas da Shopee)',
         devolucao: 'Devolução ao comprador (Shopee)',
     },
+    'PAGAR.ME': {
+        venda: 'Venda (recebimento)',
+        comissao: 'Tarifa do Pagar.me',
+        parcelamento: 'Taxa de antecipação do Pagar.me',
+        devolucao: 'Estorno ao comprador',
+    },
+    MERCADO_PAGO: {
+        comissao: 'Tarifa do Mercado Pago',
+        cobranca: 'Cobrança do Mercado Pago',
+    },
 };
 
-/** Rótulo do tipo para o marketplace da conta (MERCADO_LIVRE, SHOPEE). */
+/** Rótulo do tipo para o marketplace da conta (MERCADO_LIVRE, SHOPEE, PAGAR.ME, MERCADO_PAGO). */
 function rotulo(tipo, plataforma = '') {
     const p = ROTULOS_PLATAFORMA[String(plataforma || '').toUpperCase()];
     return (p && p[tipo]) || (TIPOS[tipo] || TIPOS.outro).rotulo;

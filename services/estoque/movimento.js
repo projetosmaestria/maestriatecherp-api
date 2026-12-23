@@ -918,6 +918,20 @@ async function alterarCustoItemFaturamento({ faturamento, item, custo }, opcoes 
 }
 
 /**
+ * Nota de entrada de compra que recalculou o custo médio (services/precos/nota_entrada.js): os itens do produto na nota
+ * (TIPO F) passam a ter o custo novo do cadastro, multiplicado pelo índice no produto indexado. Não mexe em quantidade
+ * nem em saldo.
+ */
+async function atualizarCustoProdutoNota({ faturamento, produto, indice = 1 }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const nota = numero(faturamento);
+	if (!(nota > 0) || !(numero(produto) > 0)) throw new ErroEstoque(422, 'Nota ou produto não informado para atualizar o custo do item.');
+	await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos MP JOIN ${amb.PUB}.cad_prod P ON P.CODIGO = MP.PRODUTO
+		SET MP.CUSTO_MEDIO = P.CUSTO_MEDIO * :indice, MP.ULT_CUSTO = P.ULT_CUSTO * :indice
+		WHERE MP.CHAVE_MVTO = :nota AND MP.TIPO = 'F' AND MP.PRODUTO = :produto`, { indice: numero(indice) || 1, nota, produto: numero(produto) });
+}
+
+/**
  * Gerenciador de faturamentos > Alterar dados (data de saída): os movimentos de estoque do faturamento (itens e saldos)
  * passam para a nova data e hora, como o desktop. Não mexe em quantidade nem em saldo.
  */
@@ -1131,7 +1145,7 @@ function responderErro(res, erro) {
 
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
-	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento, expedirSeparadoFaturamentos, devolverExpedidoItemFaturamento, expedirItemFaturamento, estornarExpedicaoItem, alterarCustoItemFaturamento, alterarDataFaturamento, atualizarFiscalItemFaturamento,
+	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento, expedirSeparadoFaturamentos, devolverExpedidoItemFaturamento, expedirItemFaturamento, estornarExpedicaoItem, alterarCustoItemFaturamento, atualizarCustoProdutoNota, alterarDataFaturamento, atualizarFiscalItemFaturamento,
 	gravarDiferencasInventario, apagarDiferencasInventario, gravarCorrecaoInventario, apagarCorrecoesInventario, gravarMovimentoCorretor, corrigirSaldoCorretor,
 	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, reservarLotesProducao, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };

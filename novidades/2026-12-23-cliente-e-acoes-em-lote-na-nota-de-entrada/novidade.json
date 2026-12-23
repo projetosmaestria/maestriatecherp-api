@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de entrada: devolução de cliente e ações em lote",
+  "descricao": "A nota de entrada agora aceita cliente: devolução de venda, retorno de demonstração ou de locação.\nEscolha uma transação de cliente e a Nota de origem: os itens vêm com o saldo que ainda pode ser devolvido, o preço, os impostos e os lotes da venda. Ao salvar, o valor vira crédito do cliente ou conta a receber, conforme a transação.\nAções em lote: marque os itens e mude de uma vez o CFOP, a origem do CST, os impostos ou a ordem de compra.\nRatear parcelas: divida as parcelas por plano financeiro, centro de custo, projeto e atividade antes de salvar.\nOnde fica: Compra e Estoque > Faturamentos > Nova nota de entrada.\nPermissões: 032 - Entradas para a nota; 033.19 para mudar os impostos; 115.21 ou 102.33 para ratear parcelas a pagar ou a receber.",
+  "modulo": 2,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

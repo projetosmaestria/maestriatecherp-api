@@ -198,3 +198,17 @@ As duas últimas estão no cálculo comum (`services/fiscal/tributacao`), não n
 
 - **Moeda nos títulos a receber:** a nota (manual ou pelo pedido) em moeda estrangeira gravava só a moeda no título. Agora grava também o índice (cotação) e o valor convertido (valor ÷ índice), como o desktop (`FuncoesVendas.pas` l. 8345-8359). Sem índice, os dois ficam nulos. O contas a pagar (destinatário fornecedor) continua sem moeda, como a nota de entrada da web.
 - **Conferido no demo pela API:** serviços (série SV), produto com lote, devolução de compra a fornecedor com contas a pagar e rateio (e a exclusão desfazendo a devolução e o rateio), complementar com nota referenciada (sem estoque), exportação com moeda e cliente com venda bloqueada (409 sem a 031.08; liberada pelo supervisor com o aviso na nota).
+
+## Serviços: tributos, CFOP e custo digitados (23/12/2026)
+
+Primeira entrega das ações do menu do desktop que faltavam na nota de saída (`NF.pas`: tributação do ISSQN e do Cofins, CFOP e custo do serviço).
+
+- **Corpo:** `servicos[].cfop`, `servicos[].custo_unitario`, `servicos[].tributos` com `iss` (`aliquota`, `reter`, `percentual_base`) e `pis_cofins` (`cst_pis`, `aliquota_pis`, `cst_cofins`, `aliquota_cofins`, `aliquota_csll`, `reter`, `totaliza_em_csll`), e `subtrair_iss_retido` na nota.
+- **Grupos independentes:** o grupo informado fica no lugar da regra fiscal e grava a regra 0; o outro continua pela regra. O item da lista de serviço, a tributação do município e o valor mínimo de retenção continuam os da regra.
+- **Permissões:** 033.19 nos tributos (dispensada quando a transação tem `TRANSF_IMPOSTOS = 'S'`, como nos produtos) e 031.15 no custo. Transação que não calcula tributos recusa os digitados (422).
+- **Alíquotas:** até 2 casas decimais, o que `mvto_servicos` guarda.
+- **ISS retido:** só sai do total e das parcelas com `subtrair_iss_retido: 'S'` (`cad_nf.SUBTR_ISSQN`, padrão N, como no desktop). Antes, a prévia descontava e a gravação não.
+- **Dados da NFS-e:** a gravação passa a preencher em `cad_nf` o item da lista de serviço, a tributação do município, o responsável pela retenção e a situação do ISS. Sem item na regra de ISS, vale o do cadastro do serviço; o que faltar na série de NFS-e volta em `avisos`.
+- **IBS/CBS:** só consulta, pela regra.
+- **Limites:** `percentual_base` não tem coluna em `mvto_servicos` (o desktop também não guarda): fica gravada a base já calculada. O recálculo do Espelho fiscal volta a usar as regras nos serviços.
+- **Defeito do desktop não copiado:** "PIS/COFINS de todos" altera só a linha atual; na web, "Aplicar a todos" vale para todos.

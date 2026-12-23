@@ -27,6 +27,17 @@ describe('gravações do faturamento na rotina de estoque', () => {
 		expect(gravacoes[0].transaction).toBe(t);
 	});
 
+	test('custo do produto na nota de entrada: só os itens F do produto, com o índice', async () => {
+		const { t, gravacoes } = transacao();
+		await estoque.atualizarCustoProdutoNota({ faturamento: 10, produto: 50, indice: 2 }, { transaction: t });
+		expect(gravacoes).toHaveLength(1);
+		expect(gravacoes[0].sql).toMatch(/SET MP\.CUSTO_MEDIO = P\.CUSTO_MEDIO \* :indice, MP\.ULT_CUSTO = P\.ULT_CUSTO \* :indice\s+WHERE MP\.CHAVE_MVTO = :nota AND MP\.TIPO = 'F' AND MP\.PRODUTO = :produto/);
+		expect(gravacoes[0].sql).not.toMatch(/QUANTIDADE|ESTOQUE/);
+		expect(gravacoes[0].replacements).toEqual({ indice: 2, nota: 10, produto: 50 });
+		expect(gravacoes[0].transaction).toBe(t);
+		await expect(estoque.atualizarCustoProdutoNota({ faturamento: 10, produto: 0 }, { transaction: t })).rejects.toMatchObject({ status: 422 });
+	});
+
 	test('data da nota: itens (F e ORIGEM) e saldos, sem quantidade', async () => {
 		const { t, gravacoes } = transacao();
 		await estoque.alterarDataFaturamento({ faturamento: 10, data: '2026-11-30', hora: '10:00:00' }, { transaction: t });

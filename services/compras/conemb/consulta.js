@@ -306,4 +306,6 @@ async function previa(req, arquivo, corpo = {}) {
 module.exports = {
 	opcoes, fornecedores, vendedores, contexto, dadosDoCorpo, lerArquivo, analisar, previa, existente, notasDaTransportadora,
 	fornecedoresPorDocumento, resumo, SITUACOES_NOTA,
+	// Também no lançamento do CT-e recebido (services/compra/documento_recebido/cte.js)
+	empresas, planos, centrosCusto, tiposPagamento, fornecedor,
 };

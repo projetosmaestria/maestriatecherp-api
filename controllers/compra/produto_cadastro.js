@@ -1118,6 +1118,6 @@ module.exports.fotoRemover = async function (req, res) {
 
 module.exports.tipoImagem = tipoImagem;
 // Usados pelo cadastro de grades, que grava os produtos das variações com as mesmas regras
-module.exports.interno = { CAMPOS, USOS, montarProduto, conferirUnidadeBase, montarVinculos, paraLog, consultar, executar, inserir, numero, texto, dataValida, montarUnidades, montarPrecos, gravarUnidades, gravarPrecos, lerProduto, hoje, SEM_DATA, conferirTrocaDeFator };
+module.exports.interno = { CAMPOS, USOS, montarProduto, conferirUnidadeBase, montarVinculos, paraLog, consultar, executar, inserir, numero, texto, dataValida, montarUnidades, montarPrecos, gravarUnidades, gravarPrecos, lerProduto, hoje, SEM_DATA, conferirTrocaDeFator, conferirSerie, colunasProduto, campoDe, valoresGravacao, logCom };
 module.exports.PERMISSAO = PERMISSAO;
 module.exports.semPermissao = semPermissao;

@@ -161,17 +161,19 @@ function componentesDaCompra(m, refer = { frete: 0, seguro: 0, outras: 0 }, stUn
 
 /**
  * Novo custo médio do produto pela última compra (ver o comentário do arquivo).
+ * custoDoCadastro: usa o custo atual do produto como custo anterior, sem procurar no log de preços (nota de entrada que
+ * acabou de ser gravada: RecalcCustoMedioProd com CustoAtual = True, DADOS.pas:13916).
  * @returns {Promise<{produto:number, custoAtual:number, custoAnterior:number, novoCusto:number, manual:boolean,
  *   compra:object|null, estoque:number, componentes:object|null, variacao:number|null}>}
  */
-async function novoCustoPelaUltimaCompra(produto, { transaction = null, ctx = null, indice = null } = {}) {
+async function novoCustoPelaUltimaCompra(produto, { transaction = null, ctx = null, indice = null, custoDoCadastro = false } = {}) {
 	const c = ctx || await tabelas.contexto(produto, { transaction });
 	if (!c) return null;
 	const idx = indice !== null ? indice : c.indice;
 	const indexado = c.produto.indexado && idx > 0;
 	const custoCadastro = indexado ? c.produto.custo * idx : c.produto.custo;
 	const compra = await ultimaCompra(produto, { transaction });
-	const custoAnterior = await custoAntesDaCompra(produto, indexado, compra, custoCadastro, transaction);
+	const custoAnterior = custoDoCadastro ? custoCadastro : await custoAntesDaCompra(produto, indexado, compra, custoCadastro, transaction);
 	let novo = c.produto.custo;
 	let componentes = null;
 	let estoque = 0;
@@ -294,7 +296,7 @@ async function atualizarCompostos(materiaPrima, { transaction, usuario = 0, tipo
 				let novo = num(s.c) + num(sv.c);
 				if (ctx.produto.indexado && indice > 0) novo /= indice;
 				await gravarCusto({ produto, custoMedio: novo, ultCusto: novo }, { transaction, origem: 'CP' });
-				await tabelas.gravar(ctx, tabelas.recalcular(ctx, novo), { transaction, usuario, origem: 'CP', ultCusto: novo });
+				await tabelas.gravar(ctx, tabelas.semZerarPreco(tabelas.recalcular(ctx, novo)).gravar, { transaction, usuario, origem: 'CP', ultCusto: novo });
 				atualizados.push(produto);
 				proxima.push(produto);
 			}

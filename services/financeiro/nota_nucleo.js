@@ -179,7 +179,7 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
     }, { transaction });
 
     // mvto_tributos: gravado depois de todos os itens por tributacaoNota.gravarTributos (em gravar)
-    return { avisos: [...(mov.avisos || []), ...(rastro.aviso ? [rastro.aviso] : []), ...locacao.avisos] };
+    return { lotes: mov.lotes || [], avisos: [...(mov.avisos || []), ...(rastro.aviso ? [rastro.aviso] : []), ...locacao.avisos] };
 }
 
 module.exports = { numeroFixoDaSerie, hojeLocal, numero, inteiro, dataIso, arred, gravarItem, regraNumero, numeroDaSerie, ErroNumeracao };

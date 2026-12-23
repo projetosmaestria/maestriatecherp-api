@@ -351,7 +351,17 @@ async function calcularProdutos(ctx, itens, opcoes = {}) {
 		const informadas = campo(lista[i], 'regrasInformadas');
 		if (informadas && typeof informadas === 'object') {
 			const ibscbs = informadas.ibscbs || await regraIbsCbs.buscar(ctxCalc, { produto }, { transaction, cache: cacheIbsCbs });
-			regrasItens.push({ ...semRegras(produto.origem), ...informadas, ibscbs });
+			const { buscar = [], ...digitadas } = informadas;
+			let pelaRegra = {};
+			if (buscar.length) {
+				// Nota de entrada pelo XML: a transação manda calcular só estes impostos; os outros são os do documento
+				const chaveRegra = `${codigo}|0`;
+				if (!cache.has(chaveRegra)) cache.set(chaveRegra, await buscarRegras(ctxCalc, produto, { transaction, data, padronizado: 0, cache: cacheIbsCbs }));
+				const r = cache.get(chaveRegra);
+				pelaRegra = { cfop: r.cfop, ...Object.fromEntries(buscar.map((g) => [g, r[g]])) };
+				if (buscar.includes('icms') && !(r.icms && r.icms.regraId > 0)) avisar(`Sem regra de ICMS para a transação ${ctx.transacao ? ctx.transacao.codigo : ''}`.trim());
+			}
+			regrasItens.push({ ...semRegras(produto.origem), ...digitadas, ...pelaRegra, ibscbs });
 			continue;
 		}
 		const o = origens[i].origem;

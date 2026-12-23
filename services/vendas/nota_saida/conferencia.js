@@ -8,6 +8,7 @@ const balanco = require('../../estoque/balanco');
 const precos = require('../../precos');
 const precoVenda = require('../../precos/venda');
 const tributacaoNota = require('../../fiscal/tributacao/nota');
+const { servicoDigitado } = require('../../fiscal/tributacao/digitados');
 const transacaoVenda = require('../../fiscal/tributacao/transacao_venda');
 const devolucao = require('../../fiscal/tributacao/devolucao');
 const calcDevolucao = require('../../fiscal/tributacao/calculo/devolucao');
@@ -211,7 +212,19 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 		if (s.unitario < 0) erros.push(`${rot}: preço unitário inválido.`);
 		const bruto = arred(s.quantidade * s.unitario, 2);
 		if (s.desconto < 0 || s.desconto > bruto + 0.004) erros.push(`${rot}: desconto inválido.`);
-		servicos.push({ ...s, cad, bruto, rotulo: rot });
+		if (s.custo !== null) {
+			if (s.custo < 0) erros.push(`${rot}: custo inválido.`);
+			exigir(PERMISSOES.custo, 'alterar o custo dos serviços da nota');
+		}
+		if (s.cfop && !/^[567]\d{3}$/.test(regras.cfopDigitos(s.cfop))) erros.push(`${rot}: CFOP inválido (${s.cfop}); na saída, use 4 dígitos começando com 5, 6 ou 7.`);
+		// Impostos digitados: ISS e/ou PIS/COFINS (o que não vier segue a regra fiscal), com a mesma permissão dos produtos
+		const digitado = servicoDigitado(s.tributos, rot);
+		erros.push(...digitado.erros);
+		if (digitado.digitados) {
+			if (!sn(tr && tr.TRANSF_IMPOSTOS)) exigir(PERMISSOES.tributos, 'alterar os tributos dos serviços da nota');
+			if (tr && texto(tr.TRIBUT).toUpperCase() === 'N') erros.push(`${rot}: a transação ${tr.CODIGO} - ${texto(tr.NOME)} não calcula tributos; retire os tributos digitados.`);
+		}
+		servicos.push({ ...s, cad, bruto, rotulo: rot, cfop: tributacaoNota.cfopComPonto(s.cfop), tributosDigitados: digitado.digitados });
 	}
 	if (texto(empresa && empresa.VER_REPETIDO).toUpperCase() === 'S') {
 		const vistos = new Set();

@@ -13,7 +13,9 @@ const DIGITOS = (c) => `REPLACE(REPLACE(REPLACE(${c}, '.', ''), '-', ''), '/', '
 
 const SQL = {
 	xml_completo: () => `IF(EXISTS (SELECT 1 FROM ${PRI()}.dfe_documento_xml x WHERE x.NFE_DESTINADAS_ID = n.ID AND x.TIPO = 'COMPLETO') OR (n.TIPO_NFE = 'CTE' AND n.IMPORTOU_XML = 'S'), 'S', 'N')`,
-	nota_lancada: () => `IFNULL(NULLIF(n.NOTA_FISCAL_CTE_ID, 0), (SELECT nf.CODIGO FROM ${PRI()}.cad_nf nf WHERE nf.CHAVE_NFE = n.CHAVE_NFE AND n.TIPO_NFE = 'NFE' LIMIT 1))`,
+	nota_lancada: () => `IFNULL(NULLIF(n.NOTA_FISCAL_CTE_ID, 0), (SELECT nf.CODIGO FROM ${PRI()}.cad_nf nf WHERE nf.CHAVE_NFE = n.CHAVE_NFE AND nf.FILIAL = n.EMPRESA AND nf.CANCELADA <> 'S' AND n.TIPO_NFE = 'NFE' LIMIT 1))`,
+	// XML completo para lançar: o baixado pelo SAX Web ou o que o SAX desktop guardou na linha
+	tem_xml: () => `IF(EXISTS (SELECT 1 FROM ${PRI()}.dfe_documento_xml x WHERE x.NFE_DESTINADAS_ID = n.ID AND x.TIPO = 'COMPLETO') OR n.XML LIKE '%<infNFe %' OR n.XML LIKE '%<infCte %', 'S', 'N')`,
 	lancada: () => `IF(${SQL.nota_lancada()} IS NULL, 'N', 'S')`,
 	fornecedor: () => `(SELECT f.CODIGO FROM ${PUB()}.cad_forn f WHERE ${DIGITOS('f.CNPJ')} = n.CNPJ AND n.CNPJ <> '' ORDER BY f.CODIGO LIMIT 1)`,
 	eventos: () => `(SELECT COUNT(*) FROM ${PRI()}.eve_manifesto e WHERE e.ID_NFE_DESTINADAS = n.ID)`,

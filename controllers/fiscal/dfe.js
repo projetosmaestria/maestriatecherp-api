@@ -5,13 +5,14 @@ const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const dfe = require('../../services/fiscal/dfe');
 const { ErroSefaz } = require('../../services/fiscal/dfe/cliente');
+const recebido = require('../../services/compra/documento_recebido');
 
 /*
  * Vendas > Documentos fiscais recebidos (MD-e e Distribuição DF-e de NF-e e CT-e): só a parte HTTP (permissão, leitura
  * da requisição, auditoria e resposta). Regras em services/fiscal/dfe. Rotas /dfe (routes/fiscal/dfe.js).
  *
  * Permissão 1043 - Documentos fiscais recebidos (MD-e): .01 Consultar, .02 Buscar na SEFAZ, .03 Manifestar,
- * .04 Lançar entrada (etapa 6), .05 Relatórios, .06 Certificado e configuração. Para consultar valem também as do
+ * .04 Lançar entrada (com a 032.01, da nota de entrada; services/compra/documento_recebido), .05 Relatórios, .06 Certificado e configuração. Para consultar valem também as do
  * desktop (decisão 11): 033.20 (Nota Fiscal Eletrônica) dá acesso às NF-e e 485.01 (Manifesto do Destinatário CTe) aos CT-e.
  */
 
@@ -21,6 +22,7 @@ const FUNCOES = {
 	'1043.01': ['Consultar', 'consultar os documentos fiscais recebidos'],
 	'1043.02': ['Buscar na SEFAZ', 'buscar os documentos fiscais recebidos na SEFAZ'],
 	'1043.03': ['Manifestar', 'manifestar os documentos fiscais recebidos'],
+	'1043.04': ['Lançar entrada', 'lançar a entrada a partir dos documentos fiscais recebidos'],
 	'1043.05': ['Relatórios', 'exportar os documentos fiscais recebidos'],
 	'1043.06': ['Certificado e configuração', 'configurar o certificado digital e os documentos fiscais recebidos'],
 };
@@ -226,6 +228,76 @@ module.exports.xmlCompleto = async function (req, res) {
 		res.json({ ok: true, baixado: r.baixado, ciencia, message: r.baixado ? 'XML completo baixado da SEFAZ.' : 'O XML completo já estava gravado.' });
 	} catch (erro) {
 		responderErro(res, erro, 'baixar o XML completo');
+	}
+};
+
+// ------------------------------------------------------------------------------------------------ lançar a entrada
+
+const CAMINHO_ENTRADA = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 032 - Entradas &gt; Marcar Acessar (032.01)';
+
+/** Lançar pede a 1043.04 e a da nota de entrada (032.01), além da consulta do tipo do documento. */
+async function podeLancar(req, res, tipo) {
+	if (!await podeConsultar(req, res)) return false;
+	if (!await permitido(req, res, '1043.04')) return false;
+	if (!await helper.verificarPermissao('032.01', req.userId)) {
+		res.status(403).json({ message: `Você não tem permissão para lançar notas de entrada.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_ENTRADA}</small>`, permissao: '032.01' });
+		return false;
+	}
+	if (!req.tiposDfe.includes(tipo)) {
+		res.status(404).json({ message: 'Documento não encontrado.' });
+		return false;
+	}
+	return true;
+}
+
+/** GET /dfe/documentos/:id/entrada — XML da NF-e para a tela da nota de entrada. */
+module.exports.entrada = async function (req, res) {
+	try {
+		if (!await podeLancar(req, res, 'NFE')) return;
+		res.json(await recebido.entradaDaNfe(req, Number(req.params.id)));
+	} catch (erro) {
+		responderErro(res, erro, 'abrir a NF-e para o lançamento');
+	}
+};
+
+/** POST /dfe/documentos/cte/conferir { ids, dados } — o que será lançado, sem gravar. */
+module.exports.conferirCte = async function (req, res) {
+	try {
+		if (!await podeLancar(req, res, 'CTE')) return;
+		res.json(await recebido.cte.conferir(req, req.body || {}));
+	} catch (erro) {
+		responderErro(res, erro, 'conferir os CT-e');
+	}
+};
+
+const LOG_FRETE = {
+	tabela: 'cad_nf', entidade: 'Faturamento',
+	rotulos: { filial: 'Empresa', numero_nf: 'Número', codigo_cli_for: 'Código do cliente/fornecedor', cfop: 'CFOP', total_nf: 'Total da nota', parcelas: 'Parcelas', origem: 'Origem' },
+};
+
+/** POST /dfe/documentos/cte/lancar { ids, dados, confirmados } — grava cada CT-e como nota de frete. */
+module.exports.lancarCte = async function (req, res) {
+	try {
+		if (!await podeLancar(req, res, 'CTE')) return;
+		const r = await recebido.cte.lancar(req, req.body || {});
+		for (const x of r.resultados.filter((y) => y.ok)) {
+			await auditoria.registrar(req, {
+				...LOG_FRETE, registroId: x.nota, acao: 'I', descricao: `nº ${x.numero}`,
+				depois: { filial: r.empresa, numero_nf: x.numero, codigo_cli_for: x.fornecedor.codigo, cfop: x.cfop, total_nf: x.valor, parcelas: x.titulo ? '1 parcela(s)' : '', origem: 'CT-e de Documentos recebidos' },
+			});
+			if (x.titulo) {
+				await auditoria.registrar(req, {
+					tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: x.titulo.codigo, acao: 'I', rotulos: { documento: 'Documento', valor: 'Valor', vencimento: 'Vencimento', fornecedor: 'Fornecedor' },
+					depois: { documento: x.titulo.documento, valor: x.titulo.valor, vencimento: x.titulo.vencimento, fornecedor: x.titulo.fornecedor }, descricao: `doc. ${x.titulo.documento}`,
+				});
+			}
+			await auditoria.registrar(req, {
+				...LOG_DOC, rotulos: { nota: 'Nota lançada' }, registroId: x.id, acao: 'A', descricao: `CT-e ${x.numero} de ${x.emitente}`, antes: { nota: '' }, depois: { nota: x.nota },
+			});
+		}
+		res.json({ ...r, message: `${r.lancados} de ${r.resultados.length} CT-e lançado(s).` });
+	} catch (erro) {
+		responderErro(res, erro, 'lançar os CT-e');
 	}
 };
 
