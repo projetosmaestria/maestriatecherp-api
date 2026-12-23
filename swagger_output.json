@@ -35917,6 +35917,27 @@
         ]
       }
     },
+    "/faturamentos/{id}/xml": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "null1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
     "/faturamentos/{id}/resumo": {
       "get": {
         "tags": [
@@ -35940,27 +35961,6 @@
           },
           "500": {
             "description": "Internal Server Error"
-          }
-        }
-      }
-    },
-    "/faturamentos/{id}/xml": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "null1",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "403": {
-            "description": "Forbidden"
           }
         }
       }
@@ -54690,6 +54690,19 @@
           },
           "500": {
             "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/necessidade_montagem/filtros": {
+      "get": {
+        "tags": [
+          "Lotes de montagem"
+        ],
+        "description": "Filtro avançado das necessidades de montagem: campos (pedido, cliente, produto e números da conta) com os operadores e as opções das listas, e os filtros prontos. Exige 335.01.",
+        "responses": {
+          "default": {
+            "description": ""
           }
         }
       }
@@ -88616,6 +88629,838 @@
         }
       }
     },
+    "/contabil_sped_contribuicoes/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Histórico dos arquivos do SPED PIS/COFINS (EFD-Contribuições), um por pessoa jurídica (raiz do CNPJ) e mês, no padrão das listagens. Só aparecem as pessoas jurídicas com todas as empresas liberadas ao usuário. Situação: PROCESSANDO, CONCLUIDA, ERRO ou TRANSMITIDA. Responde <code>{ total, data }</code> (só <code>{ total }</code> com somente_total=1). Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Busca no nome do arquivo, recibo, período (MM/AAAA), empresa e usuário."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Qualquer empresa da pessoa jurídica."
+          },
+          {
+            "name": "periodo_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "AAAA-MM."
+          },
+          {
+            "name": "periodo_fim",
+            "in": "query",
+            "type": "string",
+            "description": "AAAA-MM."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "Uma ou mais, separadas por vírgula."
+          },
+          {
+            "name": "finalidade",
+            "in": "query",
+            "type": "string",
+            "description": "ORIGINAL ou RETIFICADORA."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON) com os campos de /contabil_sped_contribuicoes/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = só a contagem."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "JSON [{ campo, ordem }]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 50, até 1000; -1 = todas (exportação)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Catálogo do filtro avançado do histórico (campos, comparações, opções das listas e filtros prontos). Permissão 383.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Opções da geração: pessoas jurídicas (pessoas, com as empresas e se todas estão liberadas), mês sugerido, versão do leiaute, contador, sincronização do espelho fiscal por empresa, saldo de créditos anterior, situação dos últimos 24 meses e a sugestão das opções, do último arquivo. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Qualquer empresa da pessoa jurídica."
+          },
+          {
+            "name": "ano",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "integer"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/tabelas": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Listas fixas dos formulários: tipos de lançamento, naturezas do crédito e do frete, códigos de crédito e de contribuição, motivos de ajuste e outras. Permissão 383.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/validar": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Validação prévia: monta o arquivo em memória, sem gravar, e devolve os bloqueios e os avisos agrupados, a apuração do PIS e da COFINS, os créditos em que a natureza pode ser trocada (creditos) e os fretes (fretes) que podem ser marcados para crédito. Regime: NAO_CUMULATIVO, CUMULATIVO ou AMBOS (sem ele, vale o lucro do cadastro); apropriacao: 2 rateio pela receita bruta, 1 direta; naturezas: <code>{ \"nota|item\": \"03\" }</code>; fretes: <code>{ \"nota\": { indNatFrt, cst } }</code>. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ano": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "mes": {
+                  "type": "number",
+                  "example": 11
+                },
+                "finalidade": {
+                  "type": "string",
+                  "example": "ORIGINAL"
+                },
+                "opcoes": {
+                  "type": "object",
+                  "properties": {
+                    "regime": {
+                      "type": "string",
+                      "example": "NAO_CUMULATIVO"
+                    },
+                    "apropriacao": {
+                      "type": "string",
+                      "example": "2"
+                    },
+                    "naturezas": {
+                      "type": "object",
+                      "properties": {
+                        "1001|1": {
+                          "type": "string",
+                          "example": "03"
+                        }
+                      }
+                    },
+                    "fretes": {
+                      "type": "object",
+                      "properties": {
+                        "1002": {
+                          "type": "object",
+                          "properties": {
+                            "indNatFrt": {
+                              "type": "string",
+                              "example": "2"
+                            },
+                            "cst": {
+                              "type": "string",
+                              "example": "50"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/gerar": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Abre a geração (202 com o id) e monta o arquivo em segundo plano; o sino avisa. Uma geração por pessoa jurídica de cada vez (409). Mês transmitido só aceita RETIFICADORA, que pede o recibo_anterior (41 letras e números, com ou sem a pontuação). O arquivo pronto fecha o saldo de créditos do mês. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ano": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "mes": {
+                  "type": "number",
+                  "example": 11
+                },
+                "finalidade": {
+                  "type": "string",
+                  "example": "RETIFICADORA"
+                },
+                "recibo_anterior": {
+                  "type": "string",
+                  "example": "A1B2C3D4E5F60718293A4B5C6D7E8F90123456789"
+                },
+                "opcoes": {
+                  "type": "object",
+                  "properties": {
+                    "regime": {
+                      "type": "string",
+                      "example": "NAO_CUMULATIVO"
+                    },
+                    "apropriacao": {
+                      "type": "string",
+                      "example": "2"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/cadastros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Contas contábeis por CFOP, naturezas das receitas sem tributação, saldo inicial dos créditos (com pode_mudar, falso depois do primeiro arquivo) e o saldo do último arquivo. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Qualquer empresa da pessoa jurídica."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/contas": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Substitui a lista de contas contábeis da pessoa jurídica. Tipo RECEITA ou CREDITO; cfop vazio é a conta geral do tipo; conta é o código reduzido de uma conta analítica. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "contas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tipo": {
+                        "type": "string",
+                        "example": "CREDITO"
+                      },
+                      "cfop": {
+                        "type": "string",
+                        "example": "1556"
+                      },
+                      "conta": {
+                        "type": "number",
+                        "example": 60
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/naturezas": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Substitui a lista de naturezas das receitas sem tributação (CST 04, 06, 07, 08 e 09), por CST e NCM inteiro ou só o começo (vazio = todos). Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "naturezas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "cst": {
+                        "type": "string",
+                        "example": "06"
+                      },
+                      "ncm": {
+                        "type": "string",
+                        "example": "3004"
+                      },
+                      "natureza": {
+                        "type": "string",
+                        "example": "110"
+                      },
+                      "descricao": {
+                        "type": "string",
+                        "example": "Medicamentos"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/saldo": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "mes": {
+                  "type": "string",
+                  "example": "2026-10"
+                },
+                "linhas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "origem": {
+                        "type": "string",
+                        "example": "2026-08"
+                      },
+                      "tributo": {
+                        "type": "string",
+                        "example": "PIS"
+                      },
+                      "codigo": {
+                        "type": "string",
+                        "example": "101"
+                      },
+                      "apurado": {
+                        "type": "number",
+                        "example": 1000
+                      },
+                      "descontado": {
+                        "type": "number",
+                        "example": 200
+                      },
+                      "ressarcido": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "compensado": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "outros": {
+                        "type": "number",
+                        "example": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/lancamentos": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Lançamentos digitados do SPED PIS/COFINS (outras receitas e créditos, depreciação, imobilizado, retenções, deduções, ajustes e uso de crédito), no padrão das listagens. Responde <code>{ total, totais, data }</code>. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Busca na descrição, documento, CNPJ e cliente ou fornecedor."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "OUTRA_OPERACAO, DEPRECIACAO, AQUISICAO_IMOBILIZADO, RETENCAO, DEDUCAO, AJUSTE_CREDITO, AJUSTE_CONTRIBUICAO ou USO_CREDITO."
+          },
+          {
+            "name": "mes_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "AAAA-MM."
+          },
+          {
+            "name": "mes_final",
+            "in": "query",
+            "type": "string",
+            "description": "AAAA-MM."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = só a contagem."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "JSON [{ campo, ordem }]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 50, até 1000; -1 = todas."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Inclui um lançamento. Os campos exigidos dependem do tipo (422 com a lista do que falta). Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "tipo": {
+                  "type": "string",
+                  "example": "RETENCAO"
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "2026-11"
+                },
+                "descricao": {
+                  "type": "string",
+                  "example": "Retenção da nota 55"
+                },
+                "cnpj": {
+                  "type": "string",
+                  "example": "11222333000181"
+                },
+                "natureza_retencao": {
+                  "type": "string",
+                  "example": "EMPRESA_PRIVADA"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 1000
+                },
+                "valor_pis": {
+                  "type": "number",
+                  "example": 6.5
+                },
+                "valor_cofins": {
+                  "type": "number",
+                  "example": 30
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Exclui os lançamentos escolhidos, todos ou nenhum. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/lancamentos/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Catálogo do filtro avançado dos lançamentos. Permissão 383.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/lancamentos/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Um lançamento digitado. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Altera um lançamento (o tipo não muda). Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "2026-11"
+                },
+                "descricao": {
+                  "type": "string",
+                  "example": "Retenção da nota 55"
+                },
+                "cnpj": {
+                  "type": "string",
+                  "example": "11222333000181"
+                },
+                "natureza_retencao": {
+                  "type": "string",
+                  "example": "EMPRESA_PRIVADA"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 1000
+                },
+                "valor_pis": {
+                  "type": "number",
+                  "example": 6.5
+                },
+                "valor_cofins": {
+                  "type": "number",
+                  "example": 30
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Exclui um lançamento. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Uma geração, com a apuração, os avisos, o motivo do erro e, em regerar, o primeiro mês seguinte que precisa ser gerado de novo. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/{id}/arquivo": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Baixa o arquivo (TXT em ISO-8859-1). 409 sem arquivo e 410 se ele não está mais no servidor. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/{id}/transmitida": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Marca o arquivo concluído como transmitido, com a data e o recibo. Pede também a permissão 383.03. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "string",
+                  "example": "2026-12-15"
+                },
+                "recibo": {
+                  "type": "string",
+                  "example": "A1B2C3D4E5F60718293A4B5C6D7E8F90123456789"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_sped_creditos/": {
       "get": {
         "tags": [
@@ -108484,6 +109329,649 @@
         }
       }
     },
+    "/integracao/commerceplus/empresa/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Configuração da integração Commerceplus da empresa (as senhas nunca voltam: só possui_senha e possui_ftp_senha), setores de estoque, ambiente (chamadas liberadas, rotina agendada, chave de criptografia) e contagens. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava a configuração . Ativa e processada pela WEB exige uma das importações, vendedor_padrao_id e tipo_recebimento_padrao_id. 422 com a lista dos campos. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "setores_estoque": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/testar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Testa o acesso (primeira página de cada consulta de pedidos e, com FTP informado, a entrada nele) com o gravado da empresa e o digitado na tela: { empresa_id, url?, usuario?, senha?, ftp_servidor?, ftp_usuario?, ftp_senha?, ftp_seguro?, ftp_url_imagens? }. Devolve { ok, etapa, motivo, pedidos, orcamentos, formas_pagamento, canais, transportadoras, ftp, avisos }. Só consultas. 1014.06 ou 315.03.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa_id": {
+                  "example": "any"
+                },
+                "empresa": {
+                  "example": "any"
+                },
+                "url": {
+                  "example": "any"
+                },
+                "usuario": {
+                  "example": "any"
+                },
+                "senha": {
+                  "example": "any"
+                },
+                "ftp_usuario": {
+                  "example": "any"
+                },
+                "ftp_senha": {
+                  "example": "any"
+                },
+                "ftp_seguro": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/pagamentos": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Ligação da instituição de pagamento da loja (CNPJ, cnpjinstituicaopagamento) com o tipo de recebimento e a forma de pagamento, o tipo padrão, as instituições vistas nos pedidos sem ligação e o fornecedor do SAX com o mesmo CNPJ (fornecedor; null = o pedido entra sem o intermediador do pagamento). 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava a lista inteira: { formas: [{ forma (CNPJ da instituição), descricao, tipo_recebimento_id, forma_pagamento_id? }], tipo_recebimento_padrao_id? }. Instituições fora da lista são removidas. 422 com a lista dos problemas. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "formas": {
+                  "example": "any"
+                },
+                "tipo_recereq": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/canais": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Canais de venda da loja ligados ao fornecedor intermediador (fornecedor_marketplaces_ids, MARKETPLACE = COMMERCEPLUS) e tipos de frete ligados à transportadora (cad_forn.COMMERCEPLUS_ID). Valem para todas as empresas. { canais: [{ id, canal, fornecedor, fornecedor_nome }], envios: [{ forma_envio, fornecedor, fornecedor_nome }] }. 1014.01 ou 315.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava as listas inteiras . Canal ou tipo repetido, transportadora em dois tipos e fornecedor inexistente voltam 422 com a lista. Grava o log no fornecedor. 1014.03 ou 315.03.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pedidos lidos da loja: offset, limit, ordem, busca (número, cliente, documento, canal, pendência ou pedido do SAX), situacao (P,I,E,G), com_pendencia=1, empresa, data_inicial, data_final (data do pedido na loja), avancado, somente_total=1. { total, data: [{ id, empresa, numero, data_pedido, cliente_nome, cliente_documento, valor_total, status_loja, canal_venda, forma_pagamento, situacao, pendencia, tentativas, pedido_id, pedido_situacao, pedido_total, pode_reprocessar, pode_descartar }] }. 1014.01 ou 315.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos/filtros": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Catálogo do filtro avançado dos pedidos da loja.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos/reprocessar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Lê de novo na loja (GET v1/pedidos/<id>) e importa: { ids }. Tudo ou nada (409 se algum não pode). 433.54.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos/descartar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Descarta a pendência: { ids }. Com erro/aguardando vira descartado (não entra no SAX); importado só perde o aviso. Tudo ou nada. 433.55.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pedido da loja: dados da importação, resumo (itens, totais, pagamento, canal, envio, entrega), pendências, o pedido do SAX e falta { transportadora, intermediador } (true = precisa ser ligado para o pedido entrar). 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos/{id}/ligar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Liga o que falta para o pedido entrar: { tipo (transportadora|intermediador), fornecedor }. A ligação (tipo do frete com a transportadora, ou canal de venda com o fornecedor intermediador) vale para todas as empresas e pedidos; em seguida reprocessa os pedidos com erro que esperavam a mesma ligação (até 20). { message, codigo, resultados: [{ id, numero, resultado, pedido_id, pendencia }] }. 404 pedido inexistente ou de empresa não liberada; 409 se já está no SAX, se não falta a ligação ou se a transportadora já tem outro tipo de frete; 422 sem o fornecedor. 433.54.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/sincronizar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Importa agora os pedidos aprovados e os que aguardam pagamento, conforme a configuração (todas as páginas; os que já entraram com o mesmo status são pulados; os com erro tentam de novo). { lidos, importados, aprovados, com_pendencia, com_erro, sem_mudanca, ignorados, mensagens }. 409 se desligada, processada pelo desktop ou sem importação ligada. 433.54.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/log": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Log das chamadas à loja: offset, limit, erros=1. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/fila": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pendências COMMERCEPLUS da empresa (pendencias_integracao): situacao (aguardando, com_erro, esgotada, nao_enviado = objeto que a integração não envia; várias por vírgula), objeto (PRODUTO, ESTOQUE_PRODUTO, PRECO_PRODUTO, NOTA_FISCAL, XML_NOTA_FISCAL, RASTREIO_TRANSPORTADORA), busca (código, produto, descrição ou resultado), offset, limit. { total, contagem: { total, aguardando, com_erro, esgotada, nao_enviado }, data: [{ id, objeto, objeto_nome, id_objeto (código do que será enviado), produto_id, descricao, resultado, tentativas, situacao, situacao_nome, data_cadastro, data_integracao, pode_reenviar }] }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Exclui as pendências escolhidas: { ids }, tudo ou nada (404 se alguma não existe mais). Grava o log de alteração de cada uma. 433.55.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/fila/reenviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Envia agora as pendências escolhidas, mesmo as que esgotaram as tentativas: { ids }. Tudo ou nada: 404 se alguma não existe mais, 409 se alguma for de objeto que a integração não envia ou a empresa for processada pelo desktop, 422 sem ids. { message, processadas, enviadas, erros, itens: [{ id, objeto, id_objeto, ok, aguardar, mensagem }] }. 433.53.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/fila/enviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Envia agora a fila da empresa (como a rotina de cada minuto). { message, processadas, enviadas, erros, itens }. 409 se desligada ou processada pelo desktop. 433.53.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/fila/conferir": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Põe na fila o estoque e o preço de todos os produtos ligados à loja na empresa (a conferência noturna, sob demanda). { message, estoque, preco }. 409 se desligada ou processada pelo desktop. 433.53.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/vinculos/{tipo}/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Vínculo com a Commerceplus do registro (tipo = produto ou grade; id = código do SAX) em cada empresa com a integração e liberada ao usuário. { tipo, id, descricao, ativo, grade (só produto), pode_alterar, pode_enviar, empresas: [{ empresa_id, empresa_nome, integracao_ativa (S/N), processado_por (WEB|DESKTOP), integrar (S/N), ativo (S/N: liberado para venda na loja), codigos: [SKUs do registro na loja; vazio = o próprio código do produto] }] }. 404 tipo ou registro inexistente; 422 código inválido. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava o vínculo nas empresas enviadas . Troca a lista de códigos de cada empresa enviada, numa transação, e grava o log de alteração no registro. 422 com a lista dos problemas, inclusive código já usado por outro registro do mesmo tipo na mesma empresa (usados: [{ empresa, codigo, registro, descricao }]). 409 sem empresa com a integração. Responde como o GET, com message. 1014.03, 315.03 ou 433.53.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/vinculos/{tipo}/{id}/enviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Enviar agora: põe na fila o cadastro, o estoque e o preço do produto (tipo produto) ou de cada variação ativa da grade (tipo grade) em cada empresa liberada, com a integração ligada e em que o produto está marcado. Empresas processadas pelo desktop recebem a pendência para o desktop enviar. { message, empresas: [{ empresa, produtos, cadastro, estoque, preco, por (WEB|DESKTOP) }] }. 409 sem empresa marcada. 433.53.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/integracao/anymarket/ativa": {
       "get": {
         "tags": [
@@ -124250,662 +125738,6 @@
         "tags": [
           "Geral"
         ]
-      }
-    },
-    "/necessidade_montagem/filtros": {
-      "get": {
-        "tags": [
-          "Lotes de montagem"
-        ],
-        "description": "Filtro avançado das necessidades de montagem: campos (pedido, cliente, produto e números da conta) com os operadores e as opções das listas, e os filtros prontos. Exige 335.01.",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/empresa/{id}": {
-      "get": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Configuração da integração Commerceplus da empresa (as senhas nunca voltam: só possui_senha e possui_ftp_senha), setores de estoque, ambiente (chamadas liberadas, rotina agendada, chave de criptografia) e contagens. 404 com a empresa não liberada. 1014.01 ou 315.01.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Grava a configuração . Ativa e processada pela WEB exige uma das importações, vendedor_padrao_id e tipo_recebimento_padrao_id. 422 com a lista dos campos. 1014.03 ou 315.03.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "setores_estoque": {
-                  "example": "any"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/testar": {
-      "post": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Testa o acesso (primeira página de cada consulta de pedidos e, com FTP informado, a entrada nele) com o gravado da empresa e o digitado na tela: { empresa_id, url?, usuario?, senha?, ftp_servidor?, ftp_usuario?, ftp_senha?, ftp_seguro?, ftp_url_imagens? }. Devolve { ok, etapa, motivo, pedidos, orcamentos, formas_pagamento, canais, transportadoras, ftp, avisos }. Só consultas. 1014.06 ou 315.03.",
-        "parameters": [
-          {
-            "name": "empresa",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "empresa_id": {
-                  "example": "any"
-                },
-                "empresa": {
-                  "example": "any"
-                },
-                "url": {
-                  "example": "any"
-                },
-                "usuario": {
-                  "example": "any"
-                },
-                "senha": {
-                  "example": "any"
-                },
-                "ftp_usuario": {
-                  "example": "any"
-                },
-                "ftp_senha": {
-                  "example": "any"
-                },
-                "ftp_seguro": {
-                  "example": "any"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/empresa/{id}/pagamentos": {
-      "get": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Ligação da instituição de pagamento da loja (CNPJ, cnpjinstituicaopagamento) com o tipo de recebimento e a forma de pagamento, o tipo padrão, as instituições vistas nos pedidos sem ligação e o fornecedor do SAX com o mesmo CNPJ (fornecedor; null = o pedido entra sem o intermediador do pagamento). 1014.01 ou 315.01.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Grava a lista inteira: { formas: [{ forma (CNPJ da instituição), descricao, tipo_recebimento_id, forma_pagamento_id? }], tipo_recebimento_padrao_id? }. Instituições fora da lista são removidas. 422 com a lista dos problemas. 1014.03 ou 315.03.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "formas": {
-                  "example": "any"
-                },
-                "tipo_recereq": {
-                  "example": "any"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/canais": {
-      "get": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Canais de venda da loja ligados ao fornecedor intermediador (fornecedor_marketplaces_ids, MARKETPLACE = COMMERCEPLUS) e tipos de frete ligados à transportadora (cad_forn.COMMERCEPLUS_ID). Valem para todas as empresas. { canais: [{ id, canal, fornecedor, fornecedor_nome }], envios: [{ forma_envio, fornecedor, fornecedor_nome }] }. 1014.01 ou 315.01.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Grava as listas inteiras . Canal ou tipo repetido, transportadora em dois tipos e fornecedor inexistente voltam 422 com a lista. Grava o log no fornecedor. 1014.03 ou 315.03.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/pedidos": {
-      "get": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Pedidos lidos da loja: offset, limit, ordem, busca (número, cliente, documento, canal, pendência ou pedido do SAX), situacao (P,I,E,G), com_pendencia=1, empresa, data_inicial, data_final (data do pedido na loja), avancado, somente_total=1. { total, data: [{ id, empresa, numero, data_pedido, cliente_nome, cliente_documento, valor_total, status_loja, canal_venda, forma_pagamento, situacao, pendencia, tentativas, pedido_id, pedido_situacao, pedido_total, pode_reprocessar, pode_descartar }] }. 1014.01 ou 315.01.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/pedidos/filtros": {
-      "get": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Catálogo do filtro avançado dos pedidos da loja.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/pedidos/reprocessar": {
-      "post": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Lê de novo na loja (GET v1/pedidos/<id>) e importa: { ids }. Tudo ou nada (409 se algum não pode). 433.54.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/pedidos/descartar": {
-      "post": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Descarta a pendência: { ids }. Com erro/aguardando vira descartado (não entra no SAX); importado só perde o aviso. Tudo ou nada. 433.55.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/pedidos/{id}": {
-      "get": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Pedido da loja: dados da importação, resumo (itens, totais, pagamento, canal, envio, entrega), pendências, o pedido do SAX e falta { transportadora, intermediador } (true = precisa ser ligado para o pedido entrar). 1014.01 ou 315.01.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/pedidos/{id}/ligar": {
-      "post": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Liga o que falta para o pedido entrar: { tipo (transportadora|intermediador), fornecedor }. A ligação (tipo do frete com a transportadora, ou canal de venda com o fornecedor intermediador) vale para todas as empresas e pedidos; em seguida reprocessa os pedidos com erro que esperavam a mesma ligação (até 20). { message, codigo, resultados: [{ id, numero, resultado, pedido_id, pendencia }] }. 404 pedido inexistente ou de empresa não liberada; 409 se já está no SAX, se não falta a ligação ou se a transportadora já tem outro tipo de frete; 422 sem o fornecedor. 433.54.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          },
-          "502": {
-            "description": "Bad Gateway"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/empresa/{id}/sincronizar": {
-      "post": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Importa agora os pedidos aprovados e os que aguardam pagamento, conforme a configuração (todas as páginas; os que já entraram com o mesmo status são pulados; os com erro tentam de novo). { lidos, importados, aprovados, com_pendencia, com_erro, sem_mudanca, ignorados, mensagens }. 409 se desligada, processada pelo desktop ou sem importação ligada. 433.54.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "502": {
-            "description": "Bad Gateway"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/empresa/{id}/log": {
-      "get": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Log das chamadas à loja: offset, limit, erros=1. 1014.01 ou 315.01.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/empresa/{id}/fila": {
-      "get": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Pendências COMMERCEPLUS da empresa (pendencias_integracao): situacao (aguardando, com_erro, esgotada, nao_enviado = objeto que a integração não envia; várias por vírgula), objeto (PRODUTO, ESTOQUE_PRODUTO, PRECO_PRODUTO, NOTA_FISCAL, XML_NOTA_FISCAL, RASTREIO_TRANSPORTADORA), busca (código, produto, descrição ou resultado), offset, limit. { total, contagem: { total, aguardando, com_erro, esgotada, nao_enviado }, data: [{ id, objeto, objeto_nome, id_objeto (código do que será enviado), produto_id, descricao, resultado, tentativas, situacao, situacao_nome, data_cadastro, data_integracao, pode_reenviar }] }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Exclui as pendências escolhidas: { ids }, tudo ou nada (404 se alguma não existe mais). Grava o log de alteração de cada uma. 433.55.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/empresa/{id}/fila/reenviar": {
-      "post": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Envia agora as pendências escolhidas, mesmo as que esgotaram as tentativas: { ids }. Tudo ou nada: 404 se alguma não existe mais, 409 se alguma for de objeto que a integração não envia ou a empresa for processada pelo desktop, 422 sem ids. { message, processadas, enviadas, erros, itens: [{ id, objeto, id_objeto, ok, aguardar, mensagem }] }. 433.53.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/empresa/{id}/fila/enviar": {
-      "post": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Envia agora a fila da empresa (como a rotina de cada minuto). { message, processadas, enviadas, erros, itens }. 409 se desligada ou processada pelo desktop. 433.53.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/empresa/{id}/fila/conferir": {
-      "post": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Põe na fila o estoque e o preço de todos os produtos ligados à loja na empresa (a conferência noturna, sob demanda). { message, estoque, preco }. 409 se desligada ou processada pelo desktop. 433.53.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/vinculos/{tipo}/{id}": {
-      "get": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Vínculo com a Commerceplus do registro (tipo = produto ou grade; id = código do SAX) em cada empresa com a integração e liberada ao usuário. { tipo, id, descricao, ativo, grade (só produto), pode_alterar, pode_enviar, empresas: [{ empresa_id, empresa_nome, integracao_ativa (S/N), processado_por (WEB|DESKTOP), integrar (S/N), ativo (S/N: liberado para venda na loja), codigos: [SKUs do registro na loja; vazio = o próprio código do produto] }] }. 404 tipo ou registro inexistente; 422 código inválido. 1014.01 ou 315.01.",
-        "parameters": [
-          {
-            "name": "tipo",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Grava o vínculo nas empresas enviadas . Troca a lista de códigos de cada empresa enviada, numa transação, e grava o log de alteração no registro. 422 com a lista dos problemas, inclusive código já usado por outro registro do mesmo tipo na mesma empresa (usados: [{ empresa, codigo, registro, descricao }]). 409 sem empresa com a integração. Responde como o GET, com message. 1014.03, 315.03 ou 433.53.",
-        "parameters": [
-          {
-            "name": "tipo",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          }
-        }
-      }
-    },
-    "/integracao/commerceplus/vinculos/{tipo}/{id}/enviar": {
-      "post": {
-        "tags": [
-          "Integrações"
-        ],
-        "description": "Enviar agora: põe na fila o cadastro, o estoque e o preço do produto (tipo produto) ou de cada variação ativa da grade (tipo grade) em cada empresa liberada, com a integração ligada e em que o produto está marcado. Empresas processadas pelo desktop recebem a pendência para o desktop enviar. { message, empresas: [{ empresa, produtos, cadastro, estoque, preco, por (WEB|DESKTOP) }] }. 409 sem empresa marcada. 433.53.",
-        "parameters": [
-          {
-            "name": "tipo",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          }
-        }
       }
     }
   },
