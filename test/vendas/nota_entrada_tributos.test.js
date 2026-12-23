@@ -34,7 +34,7 @@ jest.mock('../../services/fiscal/tributacao/nota', () => ({
 	gravarTributos: jest.fn(async () => ({ total: 112.5, totais: { TOTAL_NF: 112.5, VALOR_IPI: 5 }, avisos: ['aviso do cálculo'] })),
 }));
 jest.mock('../../models/financeiro/vend_nf', () => ({ create: jest.fn() }));
-jest.mock('../../services/precos', () => ({ bloqueio: { transacaoConfere: () => false, conferir: jest.fn(async () => []), marcarPelaNota: jest.fn(async () => []) } }));
+jest.mock('../../services/precos', () => ({ notaEntrada: { querAtualizarMedio: () => true, recalculaMedio: () => false, aplicar: jest.fn(async () => ({ produtos: [], avisos: [] })) }, bloqueio: { transacaoConfere: () => false, conferir: jest.fn(async () => []), marcarPelaNota: jest.fn(async () => []) } }));
 jest.mock('../../services/estoque/movimento', () => ({ movimentar: jest.fn(async () => ({ codigo: 1 })) }));
 jest.mock('../../services/financeiro/teto_gastos', () => ({ exigir: jest.fn(async () => {}), ErroTetoGastos: class extends Error {} }));
 jest.mock('../../utils/helper.util', () => ({

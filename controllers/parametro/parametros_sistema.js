@@ -155,6 +155,11 @@ function validar(cat, body) {
 			v = String(v ?? '').trim();
 			if (v && !/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(v)) { problemas.push(`${def.rotulo}: informe só o IP ou o nome do computador, sem "http://" e sem a porta (ex.: 192.168.0.20)`); continue; }
 			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
+		} else if (def.tipo === 'texto' && def.formato === 'cfop_entrada') {
+			// CFOP de entrada como o desktop grava (1.353); vazio = nenhum
+			const c = String(v ?? '').trim();
+			if (c && !/^[123]\.?\d{3}$/.test(c)) { problemas.push(`${def.rotulo}: informe um CFOP de entrada, como 1.353`); continue; }
+			v = c && `${c[0]}.${c.slice(-3)}`;
 		} else if (def.tipo === 'texto' && def.formato === 'emails') {
 			// Até 5 e-mails separados por ";" (e-mails adicionais dos alertas da CBS): os inválidos vão listados no 422
 			const r = require('../../services/fiscal/painel_cbs/email').validarAdicionais(v, def.rotulo);

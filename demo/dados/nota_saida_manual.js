@@ -5,6 +5,8 @@
 //   - série "NS" 8 de numeração automática e editável (NUM_AUTO 2) ligada à transação 6 - Remessa de entrega futura:
 //     a nota de saída mostra o número sugerido e deixa trocar;
 //   - cliente do exterior (UF EX) "Andes Importadora S.A.", para o card de exportação (local e UF de embarque).
+//   - nota de serviços: transação "Prestação de serviços com impostos" (cópia da 19 que calcula tributos), regra de ISS
+//     de 3 % com o item 14.06 e uma tributação do município, para ver ISS, PIS/COFINS e a NFS-e na tela.
 // Reexecutável: o que já existe (pela série/nome) não é criado de novo. Rodar sozinho: node demo/dados/nota_saida_manual.js
 const u = require('./util');
 
@@ -55,6 +57,38 @@ async function gerar(ctx) {
       await u.inserir('publico', 'cad_clie', [linha]);
       ctx.contagem['nota de saída: cliente EX'] = 1;
     } else ctx.avisos.push('Nota de saída manual: nenhum cliente pessoa jurídica para copiar o cliente do exterior.');
+  }
+  await gerarServicos(ctx);
+}
+
+/** Nota de serviços com impostos: transação que calcula tributos, tributação do município e regra de ISS. */
+async function gerarServicos(ctx) {
+  const transacoes = u.T('principal', 'transacoes');
+  const NOME = 'Prestação de serviços com impostos';
+  const [existe] = await u.sql(`SELECT ID FROM ${transacoes} WHERE FILIAL = 1 AND NOME = ?`, [NOME]);
+  if (!existe) {
+    const [modelo] = await u.sql(`SELECT * FROM ${transacoes} WHERE FILIAL = 1 AND CODIGO = 19`);
+    if (!modelo) { ctx.avisos.push('Nota de saída manual: transação 19 não encontrada para copiar a de serviços com impostos.'); return; }
+    const [{ proximo }] = await u.sql(`SELECT MAX(CODIGO) + 1 proximo FROM ${transacoes}`);
+    const linha = { ...modelo, CODIGO: proximo, NOME, TRIBUT: 'S', CENTRO_CUSTO: modelo.CENTRO_CUSTO || 3 };
+    delete linha.ID;
+    await u.inserir('principal', 'transacoes', [linha]);
+  }
+  const [item] = await u.sql(`SELECT CODIGO FROM ${u.T('publico', 'lista_servicos')} WHERE CODIGO_SERVICO = '14.06' LIMIT 1`);
+  if (!item) { ctx.avisos.push('Nota de saída manual: item 14.06 da lista de serviços não encontrado.'); return; }
+  const municipio = u.T('principal', 'tributacao_municipio');
+  let [trib] = await u.sql(`SELECT ID FROM ${municipio} WHERE CODIGO_SERVICO_ID = ? LIMIT 1`, [item.CODIGO]);
+  if (!trib) {
+    await u.inserir('principal', 'tributacao_municipio', [{ CODIGO_SERVICO_ID: item.CODIGO, CODIGO_TRIBUTACAO_MUNICIPIO: '1406', DESCRICAO: 'Instalação e montagem de aparelhos e equipamentos' }]);
+    [trib] = await u.sql(`SELECT ID FROM ${municipio} WHERE CODIGO_SERVICO_ID = ? LIMIT 1`, [item.CODIGO]);
+  }
+  const regras = u.T('publico', 'regras_issqn');
+  const [regra] = await u.sql(`SELECT CODIGO FROM ${regras} WHERE DESCRICAO = 'ISS de instalação e montagem' LIMIT 1`);
+  if (!regra) {
+    await u.inserir('publico', 'regras_issqn', [{
+      DESCRICAO: 'ISS de instalação e montagem', REGIME_EMIT: 'N', DATA_REGRA: '2026-01-01 00:00:00', ALIQ_ISSQN: 3,
+      ITEM_LISTA_SERVICO: item.CODIGO, TRIBUTACAO_MUNICIPIO_ID: trib.ID,
+    }]);
   }
 }
 

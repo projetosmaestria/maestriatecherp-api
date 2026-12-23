@@ -442,3 +442,75 @@ describe('perfil do SAX PDV (Venda rápida)', () => {
 		await expect(notaSaida.gravar(corpoPdv(), { req, perfil: perfil(), aoGravar })).rejects.toThrow('falhou a baixa');
 	});
 });
+
+describe('serviços: tributos digitados, CFOP, custo e dados da NFS-e', () => {
+	const resultadoServicos = (iss = {}, cab = {}) => ({
+		servicos: {
+			itens: [{ considerado: true, iss: { valor: 5, retido: 0, itemListaServico: 0, ...iss } }],
+			totais: { issCabecalho: { itemListaServico: 0, tributacaoMunicipioId: 0, situacaoIssLondrina: 'TP', ...cab } },
+		},
+	});
+	const servico = (extra = {}) => ({ servico: 9, quantidade: 1, valor_unitario: 100, ...extra });
+	const comServico = (extra = {}, corpoExtra = {}) => corpo({ produtos: [], servicos: [servico(extra)], ...corpoExtra });
+	const doMovimento = () => nucleoSaida.colunas.inserir.mock.calls.find((c) => c[2] === 'mvto_servicos')[3];
+	const cabecalhos = () => nucleoSaida.colunas.atualizar.mock.calls.filter((c) => c[2] === 'cad_nf').map((c) => c[3]);
+	beforeEach(() => {
+		mock.tr.TIPO_ITEM = undefined;
+		const dados = require('../../services/vendas/nota_saida/dados');
+		jest.spyOn(dados, 'servicos').mockResolvedValue(new Map([[9, { CODIGO: 9, DESCRICAO: 'INSTALACAO', CUSTO_MEDIO: 30, CODIGO_LISTA_SERVICO: 71, STATUS: 'A' }]]));
+	});
+	afterEach(() => jest.restoreAllMocks());
+
+	test('grava CFOP e custo da linha e passa os tributos digitados por ITEM ao cálculo', async () => {
+		const tributos = { iss: { aliquota: 5, reter: 'S' } };
+		tributacaoNota.gravarTributos.mockResolvedValueOnce({ total: 100, avisos: [], resultado: resultadoServicos({ retido: 5, itemListaServico: 71 }, { itemListaServico: 71, tributacaoMunicipioId: 8 }) });
+		await notaSaida.gravar(comServico({ cfop: '5933', custo_unitario: 12.5, tributos }, { subtrair_iss_retido: 'S' }), { req });
+		expect(doMovimento()).toMatchObject({ CFOP: '5.933', CUSTO_MEDIO: 12.5, ULT_CUSTO: 12.5 });
+		expect(tributacaoNota.gravarTributos.mock.calls[0][1].tributosServicos.get(1)).toEqual(tributos);
+		expect(cabecalhos()[0]).toMatchObject({ SUBTR_ISSQN: 'S' });
+		expect(cabecalhos()).toContainEqual(expect.objectContaining({ ITEM_SERVICO: 71, TRIBUTACAO_MUNICIPIO_ID: 8, RESP_RETENCAO_ISS: 'T' }));
+	});
+
+	test('sem regra de ISS: item da lista do cadastro do serviço, prestador responsável e ISS retido fora do total só se pedido', async () => {
+		tributacaoNota.gravarTributos.mockResolvedValueOnce({ total: 100, avisos: [], resultado: resultadoServicos() });
+		await notaSaida.gravar(comServico(), { req });
+		expect(doMovimento()).toMatchObject({ CFOP: undefined, CUSTO_MEDIO: 30, ULT_CUSTO: undefined });
+		expect(cabecalhos()[0]).toMatchObject({ SUBTR_ISSQN: 'N' });
+		expect(cabecalhos()).toContainEqual(expect.objectContaining({ ITEM_SERVICO: 71, RESP_RETENCAO_ISS: 'P' }));
+	});
+
+	test('série de NFS-e sem a tributação do município: avisa', async () => {
+		mock.serie.MODELO = '99';
+		tributacaoNota.gravarTributos.mockResolvedValueOnce({ total: 100, avisos: [], resultado: resultadoServicos() });
+		const r = await notaSaida.gravar(comServico(), { req });
+		expect(r.avisos.join(' ')).toMatch(/tributação do município/);
+	});
+
+	test('403 sem 033.19 (tributos) e sem 031.15 (custo); TRANSF_IMPOSTOS dispensa a dos tributos', async () => {
+		mock.negadas = new Set(['033.19', '031.15']);
+		expect((await erroDe(comServico({ tributos: { iss: { aliquota: 5 } } }))).extra.permissao.codigo).toBe('033.19');
+		expect((await erroDe(comServico({ custo_unitario: 1 }))).extra.permissao.codigo).toBe('031.15');
+		mock.tr.TRANSF_IMPOSTOS = 'S';
+		expect(await erroDe(comServico({ tributos: { iss: { aliquota: 5 } } }))).toBeNull();
+	});
+
+	test('422: CFOP de entrada, alíquota com 3 casas e transação que não calcula tributos', async () => {
+		let e = await erroDe(comServico({ cfop: '1933', tributos: { iss: { aliquota: 2.555 } } }));
+		expect(e.erros.join(' | ')).toMatch(/CFOP inválido/);
+		expect(e.erros.join(' | ')).toMatch(/2 casas/);
+		mock.tr.TRIBUT = 'N';
+		e = await erroDe(comServico({ tributos: { iss: { aliquota: 5 } } }));
+		expect(e.erros.join(' ')).toMatch(/não calcula tributos/);
+	});
+
+	test('prévia: manda os tributos e a caixa do ISS retido ao cálculo, como a gravação', () => {
+		const { entradaDoCalculo } = require('../../services/vendas/nota_saida/previa');
+		const tributos = { pis_cofins: { cst_pis: '01', aliquota_pis: 0.65 } };
+		const c = { n: { filial: 1, cliFor: 'C', codigoCliFor: 1, presenca: null, subtrairIss: false }, tr: { CODIGO: 5 }, produtos: [], servicos: [{ servico: 9, quantidade: 1, unitario: 100, desconto: 0, tributos, tributosDigitados: {} }] };
+		const { entrada } = entradaDoCalculo(c);
+		expect(entrada.servicos[0].tributos).toEqual(tributos);
+		expect(entrada.servico.subtrair.iss).toBe('N');
+		c.n.subtrairIss = true;
+		expect(entradaDoCalculo(c).entrada.servico.subtrair.iss).toBe('S');
+	});
+});

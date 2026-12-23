@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de entrada: importar o XML do fornecedor",
+  "descricao": "O botão Importar XML preenche a nota de entrada com o XML da NF-e: fornecedor, número, chave, emissão, itens, lotes, impostos, frete e parcelas.\nAntes de preencher, uma janela mostra o que falta resolver: fornecedor não cadastrado, produto não encontrado ou unidade que o produto não tem. Dá para resolver tudo ali mesmo, e o produto novo só é cadastrado quando a nota é salva. O sistema guarda o código do fornecedor em cada produto, e a próxima nota dele já vem relacionada.\nA mesma NF-e não entra duas vezes na mesma empresa, e a nota emitida para outro CNPJ pede confirmação.\nOnde fica: Compra e Estoque > Faturamentos > Nova nota de entrada, no quadro Produtos, depois de escolher a empresa e a transação.\nPermissões: 032 - Entradas para a nota; 009 - Cadastro (Novo e Alterar) para cadastrar produto e incluir unidade.",
+  "modulo": 2,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

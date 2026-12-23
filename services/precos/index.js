@@ -12,6 +12,7 @@ const reajuste = require('./reajuste');
 const produto = require('./produto');
 const grade = require('./grade');
 const venda = require('./venda');
+const notaEntrada = require('./nota_entrada');
 const { emTransacao } = require('./banco');
 
 /**
@@ -56,6 +57,8 @@ module.exports = {
 	calculo, tabelas, custoMedio, bloqueio, extensoes, reajuste, produto, grade,
 	// preço de venda do item para o cliente (só leitura): orçamento, pedido e OS do SAX Web e aplicativo
 	venda,
+	// custos dos produtos pela nota de entrada de compra (e desfazer na exclusão da nota)
+	notaEntrada,
 	// atalhos mais usados
 	atualizarCustoEPrecos,
 	atualizarCustoPelaComposicao,

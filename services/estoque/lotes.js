@@ -972,5 +972,51 @@ async function estornarLotesPedido({ pedido, nota, contrato = false, transaction
 	return lotes.length;
 }
 
+/**
+ * Pedido de compra na nota de entrada (services/compra/pedido_na_nota.js): os lotes do item que foram conferidos no
+ * recebimento (lotes_series_comp) baixam da conferência e ficam ligados à nota. O lote que não foi conferido (ou passa
+ * do conferido) não é ligado ao pedido. Devolve { ligada: quantidade ligada, fora: [{ lote, nome }] }. lotes = [{ lote, quantidade }], na unidade do pedido.
+ */
+async function faturarLotesCompra({ pedido, nota, sequencia, lotes = [], transaction }) {
+	const amb = ambienteCadastro(transaction);
+	const fora = [];
+	let ligada = 0;
+	for (const l of lotes) {
+		const q = arred(l.quantidade);
+		if (!(q > 0)) continue;
+		const chave = { pedido, nota, seq: sequencia, lote: Number(l.lote) || 0, q };
+		const [c] = await amb.q(`SELECT QTDE_SEPARADA FROM ${amb.PRI}.lotes_series_comp WHERE ORDEM = :pedido AND SEQUENCIA = :seq AND LOTE_SERIE = :lote FOR UPDATE`, chave);
+		if (!c || q - numero(c.QTDE_SEPARADA) > 0.000001) {
+			const [ls] = await amb.q(`SELECT LOTE, SERIE FROM ${amb.PUB}.lotes_series WHERE CODIGO = :lote`, chave);
+			fora.push({ lote: chave.lote, nome: nomeLote({ id: chave.lote, lote: texto(ls && ls.LOTE), serie: texto(ls && ls.SERIE) }) });
+			continue;
+		}
+		await amb.exec(`INSERT INTO ${amb.PRI}.lotes_series_ped_fatur (PEDIDO, COMP_VEND, FATUR, SEQUENCIA, LOTE_SERIE, QTDE_MOV)
+			VALUES (:pedido, 'C', :nota, :seq, :lote, :q)`, chave);
+		await amb.exec(`UPDATE ${amb.PRI}.lotes_series_comp SET QTDE_MOV = QTDE_MOV + :q, QTDE_SEPARADA = GREATEST(0, QTDE_SEPARADA - :q)
+			WHERE ORDEM = :pedido AND SEQUENCIA = :seq AND LOTE_SERIE = :lote`, chave);
+		ligada = arred(ligada + q);
+	}
+	return { ligada, fora };
+}
+
+/** Exclusão da nota: devolve à conferência os lotes que ela levou e apaga o vínculo. Devolve Map item → quantidade devolvida. */
+async function estornarLotesCompra({ pedido, nota, transaction }) {
+	const amb = ambienteCadastro(transaction);
+	const devolvido = new Map();
+	const lotes = await amb.q(`SELECT SEQUENCIA, LOTE_SERIE, QTDE_MOV FROM ${amb.PRI}.lotes_series_ped_fatur
+		WHERE PEDIDO = :pedido AND COMP_VEND = 'C' AND FATUR = :nota`, { pedido, nota });
+	for (const l of lotes) {
+		const seq = numero(l.SEQUENCIA);
+		const linhas = await amb.exec(`UPDATE ${amb.PRI}.lotes_series_comp SET QTDE_MOV = GREATEST(0, QTDE_MOV - :mov), QTDE_SEPARADA = QTDE_SEPARADA + :mov
+			WHERE ORDEM = :pedido AND SEQUENCIA = :seq AND LOTE_SERIE = :lote`, { mov: numero(l.QTDE_MOV), pedido, seq, lote: numero(l.LOTE_SERIE) });
+		if (linhas) devolvido.set(seq, arred((devolvido.get(seq) || 0) + numero(l.QTDE_MOV)));
+	}
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_ped_fatur WHERE PEDIDO = :pedido AND COMP_VEND = 'C' AND FATUR = :nota`, { pedido, nota });
+	return devolvido;
+}
+
+module.exports.faturarLotesCompra = faturarLotesCompra;
+module.exports.estornarLotesCompra = estornarLotesCompra;
 module.exports.faturarLotesPedido = faturarLotesPedido;
 module.exports.estornarLotesPedido = estornarLotesPedido;

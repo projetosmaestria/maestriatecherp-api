@@ -6,6 +6,7 @@ const movimentos = require('./movimentos');
 const contas = require('./contas');
 const comissoes = require('./comissoes');
 const { TIPOS, TARIFAS_PEDIDO, rotulo } = require('./tipos');
+const { lerGrupo, ajustarMercadoPago } = require('../gateways/conversao');
 
 const b = baixa.banco;
 
@@ -80,12 +81,14 @@ const DEVOLUCOES = new Set(['devolucao', 'reclamacao', 'chargeback', 'frete_devo
 // Tipos que aparecem nos parâmetros da conta (plano, centro, fornecedor, tipo de pagamento)
 const TIPOS_PARAMETRO_ML = ['comissao', 'frete', 'parcelamento', 'impostos', 'cupom', 'venda', 'cobranca', 'credito_avulso', 'devolucao', 'outro'];
 const TIPOS_PARAMETRO_SHOPEE = ['comissao', ...TARIFAS_PEDIDO, 'frete', 'impostos', 'cupom', 'venda', 'ajuste', 'devolucao', 'outro'];
+// Pagar.me: só tarifa e antecipação (coluna do parcelamento); o Mercado Pago tem o mesmo relatório do Mercado Livre
+const TIPOS_PARAMETRO_PAGARME = ['comissao', 'parcelamento', 'venda', 'devolucao', 'outro'];
 const TIPOS_PARAMETRO = [...new Set([...TIPOS_PARAMETRO_ML, ...TIPOS_PARAMETRO_SHOPEE])];
 /** Tipos dos parâmetros da conta, conforme o marketplace. */
-const tiposParametro = (plataforma) => (String(plataforma || '').toUpperCase() === 'SHOPEE' ? TIPOS_PARAMETRO_SHOPEE : TIPOS_PARAMETRO_ML);
+const tiposParametro = (plataforma) => ({ SHOPEE: TIPOS_PARAMETRO_SHOPEE, 'PAGAR.ME': TIPOS_PARAMETRO_PAGARME }[String(plataforma || '').toUpperCase()] || TIPOS_PARAMETRO_ML);
 // Nome da carteira do marketplace nas mensagens e históricos
-const CARTEIRAS = { SHOPEE: 'carteira da Shopee' };
-const NOMES = { SHOPEE: 'Shopee' };
+const CARTEIRAS = { SHOPEE: 'carteira da Shopee', 'PAGAR.ME': 'Pagar.me' };
+const NOMES = { SHOPEE: 'Shopee', 'PAGAR.ME': 'Pagar.me', MERCADO_PAGO: 'Mercado Pago' };
 const carteira = (conta) => CARTEIRAS[String((conta && conta.plataforma) || '').toUpperCase()] || 'Mercado Pago';
 const nomeMarketplace = (conta) => NOMES[String((conta && conta.plataforma) || '').toUpperCase()] || 'Mercado Livre';
 
@@ -115,12 +118,15 @@ function movimentoDaLinha(l) {
     };
 }
 
-/** Agrupa os movimentos por venda: GRUPO (pedido) ou o próprio movimento (M<id>) quando não tem pedido. */
+/**
+ * Agrupa os movimentos por venda: GRUPO (pedido) ou o próprio movimento (M<id>) quando não tem pedido. No Pagar.me o grupo
+ * da venda parcelada leva as parcelas recebidas ("<pedido>|2-2/6"): numero é só o pedido e parcelas = { inicio, fim, total }.
+ */
 function agrupar(lista) {
     const mapa = new Map();
     for (const m of lista) {
         const chave = m.grupo || `M${m.id}`;
-        if (!mapa.has(chave)) mapa.set(chave, { chave, numero: m.grupo || '', movimentos: [] });
+        if (!mapa.has(chave)) mapa.set(chave, { chave, ...lerGrupo(m.grupo), movimentos: [] });
         mapa.get(chave).movimentos.push(m);
     }
     for (const g of mapa.values()) g.movimentos.sort((a, b2) => String(a.data).localeCompare(String(b2.data)) || a.id - b2.id);
@@ -207,16 +213,23 @@ function pendenciasDaDevolucao(venda, conta, params) {
     return faltam;
 }
 
+// Recebimento de parte das parcelas sem título correspondente: sem "aceitar diferença" e sem baixa parcial
+const ACOES_PARCELA = ['vincular', 'avulso', 'ignorar'];
+const textoParcelas = (p) => (p.inicio === p.fim ? `da parcela ${p.inicio} de ${p.total}` : `das parcelas ${p.inicio} a ${p.fim} de ${p.total}`);
+
 /**
  * Situação de uma venda (função pura). grupo: { chave, numero, movimentos }; pedidos: saída de
  * localizacao.pedidosPorNumero; titulosManuais: Map chave → títulos (localizacao.titulosPorCodigo).
  * Devolve o grupo com situacao, motivo, valores, pedido, títulos, baixas (proposta) e ações.
  */
-function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), empresaId, empresas, tolerancia = 0.05, descontoComoDespesa = true } = {}) {
+function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), empresaId, empresas, tolerancia = 0.05, descontoComoDespesa = true, plataforma = '' } = {}) {
     const tol = Math.max(0, r2(tolerancia));
     const aceitas = casamento.empresasAceitas(empresaId, empresas);
     const daConta = (p) => aceitas.has(Number(p.filial)) && String(p.situacao || '').toUpperCase() !== 'CA';
     const movs = grupo.movimentos;
+    const naCarteira = `n${plataforma === 'SHOPEE' ? 'a' : 'o'} ${carteira({ plataforma })}`;
+    const marketplace = nomeMarketplace({ plataforma });
+    const parcelas = grupo.parcelas || null;
     const pendentes = movs.filter((m) => m.situacao === 'P' || m.situacao === 'D');
     const conciliados = movs.filter((m) => m.situacao === 'C');
     const ignorados = movs.filter((m) => m.situacao === 'I');
@@ -229,11 +242,14 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
     const doNumero = candidatos.length === 1 ? candidatos[0]
         : (candidatos.filter(daConta).length === 1 ? candidatos.find(daConta) : null);
     const resumoDe = (p) => (p ? { id: p.id, numero: p.numero, situacao: p.situacao, cliente: p.cliente, cliente_nome: p.clienteNome, vendedor: p.vendedor, fulfillment: p.fulfillment, filial: p.filial } : null);
+    // Recebimento de parte das parcelas, com um título para cada uma: mostra só os títulos dele
+    const doPedido = doNumero ? doNumero.titulos || [] : [];
+    const titulosDaVenda = parcelas && doPedido.length === parcelas.total ? [...doPedido].sort(casamento.ordemTitulos).slice(parcelas.inicio - 1, parcelas.fim) : doPedido;
     const saida = {
-        chave: grupo.chave, numero: grupo.numero, tipo: principal.tipo || 'outro', tipo_texto: (TIPOS[principal.tipo] || TIPOS.outro).rotulo,
+        chave: grupo.chave, numero: grupo.numero, parcelas, tipo: principal.tipo || 'outro', tipo_texto: rotulo(principal.tipo, plataforma),
         descricao: principal.descricao || '', referencia: principal.referenciaExterna || '', data: datas[datas.length - 1] || '', data_inicial: datas[0] || '',
         valor_bruto: v.bruto, desconto: v.desconto, valor_titulo: v.valorTitulo, despesas: v.despesas, total_despesas: v.totalDespesas,
-        liquido: v.liquido, movimentos: movs, pedido: resumoDe(doNumero), titulos: doNumero ? doNumero.titulos || [] : [], baixas: [], gerar_titulo: false, diferenca: 0,
+        liquido: v.liquido, movimentos: movs, pedido: resumoDe(doNumero), titulos: titulosDaVenda, baixas: [], gerar_titulo: false, diferenca: 0,
         vinculo_manual: movs.some((m) => m.titulosVinculados.length), aceitar_diferenca: pendentes.some((m) => m.aceitarDiferenca),
         lotes: [...new Set(conciliados.map((m) => m.loteId).filter(Boolean))], motivo: '',
     };
@@ -251,21 +267,21 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
     if (!grupo.numero) {
         const t = principal.tipo;
         const motivo = t === 'credito_avulso' ? 'Crédito sem referência: lance como crédito na conta com o plano escolhido.'
-            : t === 'cobranca' ? 'Cobrança do Mercado Livre: lance como título a pagar já baixado.'
+            : t === 'cobranca' ? `Cobrança do ${marketplace}: lance como título a pagar já baixado.`
                 : t === 'saque' ? 'Saque para o banco: lance como transferência para a conta do saque.'
-                    : `${(TIPOS[t] || TIPOS.outro).rotulo}: lance como avulso ou ignore.`;
+                    : `${rotulo(t, plataforma)}: lance como avulso ou ignore.`;
         return fim('OUTROS', motivo);
     }
     if (temDevolucao) {
         if (Math.abs(v.liquido) <= tol) {
             const lancamentos = v.vendas.length ? lancamentosDaDevolucao(grupo) : [];
-            if (!lancamentos.length) return fim('DEVOLVIDA', 'A venda foi devolvida (o líquido do pedido no Mercado Pago é zero): o título não é baixado e as tarifas não são lançadas. Trate a devolução ou o cancelamento no SAX.');
+            if (!lancamentos.length) return fim('DEVOLVIDA', `A venda foi devolvida (o líquido do pedido ${naCarteira} é zero): o título não é baixado e as tarifas não são lançadas. Trate a devolução ou o cancelamento no SAX.`);
             const abertos = (saida.titulos || []).filter((x) => !x.baixado && r2(x.saldo ?? x.valor) > 0);
             const aviso = abertos.length
                 ? `O pedido ${saida.pedido.id} tem título a receber em aberto (${abertos.map((x) => x.documento || x.id).join(', ')}): faça a devolução ou o cancelamento no SAX.`
                 : '';
             const doPedido = saida.pedido ? ` (pedido ${saida.pedido.id} no SAX${String(saida.pedido.situacao || '').toUpperCase() === 'CA' ? ', cancelado' : ''})` : '';
-            return fim('DEVOLVIDA', `A venda foi devolvida${doPedido}: o líquido no Mercado Pago é zero e o título não é baixado. "Conciliar devolução" lança na conta do Mercado Pago a venda, o reembolso das tarifas e a devolução ao comprador, como no extrato.${aviso ? ` ${aviso}` : ''}`,
+            return fim('DEVOLVIDA', `A venda foi devolvida${doPedido}: o líquido ${naCarteira} é zero e o título não é baixado. "Conciliar devolução" lança na conta movimento a venda, o reembolso das tarifas e a devolução ao comprador, como no extrato.${aviso ? ` ${aviso}` : ''}`,
                 { acoes: ['conciliar_devolucao', ...ACOES.DEVOLVIDA], lancamentos_devolucao: lancamentos, aviso });
         }
         if (!v.vendas.length) return fim('DEVOLVIDA', `Só há devolução deste pedido no período (líquido de R$ ${moedaBr(v.liquido)}): trate a devolução no SAX ou lance o valor como avulso.`);
@@ -279,9 +295,12 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
 
     const manuais = titulosManuais.get(grupo.chave);
     const aceitar = saida.aceitar_diferenca;
+    const parcial = !!parcelas && !(parcelas.inicio === 1 && parcelas.fim === parcelas.total);
     const deTitulos = (titulos, pedido) => {
         const r = casamento.distribuir(v.valorTitulo, titulos, aceitar ? Number.POSITIVE_INFINITY : tol);
         const extra = { pedido, titulos, baixas: r.baixas, diferenca: r.diferenca, valor_aberto: r.valorAberto };
+        // Parte das parcelas contra um título maior: aceitar a diferença daria como desconto as parcelas que ainda vêm
+        if (parcial && !pedido && r.diferenca < -tol) return fim('DIFERENCA', `Este recebimento é ${textoParcelas(parcelas)} e o título vinculado é maior (faltam R$ ${moedaBr(-r.diferenca)}). Vincule o título desta parcela, lance como avulso ou ignore.`, { ...extra, acoes: ACOES_PARCELA });
         if (titulos.length && titulos.every((t) => t.baixado || r2(t.saldo) <= 0)) return fim('JA_BAIXADA', 'Os títulos desta venda já estão baixados (baixa feita fora da conciliação): marque como tratada.', extra);
         const custo = r2(-v.desconto);
         if (r.situacao !== 'CASADO' && !aceitar && custo > 0) {
@@ -315,8 +334,15 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
     if (!g) return fim('SEM_PEDIDO', 'Pedido não encontrado no SAX.', { pedido: null, titulos: [] });
     switch (g.situacao) {
         case 'CASADO':
-        case 'DIVERGENTE':
-            return deTitulos(pedido.titulos, resumoPedido);
+        case 'DIVERGENTE': {
+            if (!parcial) return deTitulos(pedido.titulos, resumoPedido);
+            // Venda parcelada recebida em partes: cada recebimento baixa as parcelas dele (títulos na ordem das parcelas)
+            const emOrdem = [...pedido.titulos].sort(casamento.ordemTitulos);
+            if (emOrdem.length === parcelas.total) return deTitulos(emOrdem.slice(parcelas.inicio - 1, parcelas.fim), resumoPedido);
+            const qtd = emOrdem.length === 1 ? 'um título só' : `${emOrdem.length} títulos`;
+            return fim('DIFERENCA', `Este recebimento é ${textoParcelas(parcelas)}, mas o pedido ${resumoPedido.id} tem ${qtd} no SAX: não há um título para cada parcela. Vincule o título certo, lance como avulso ou ignore.`,
+                { pedido: resumoPedido, titulos: pedido.titulos, diferenca: g.diferenca, acoes: ACOES_PARCELA });
+        }
         case 'FULL_SEM_TITULO':
             return fim('CONCILIAVEL', 'Venda do Full sem título a receber: ao baixar, o título é gerado e baixado na hora.', { pedido: resumoPedido, gerar_titulo: true });
         case 'BAIXADO':
@@ -426,9 +452,9 @@ async function montarVendas(conta, filtro, t) {
     }
     const tol = await tolerancia(conta, t);
     const params = await parametros(conta, t);
-    const descontoComoDespesa = params.cupom.plano > 0;
+    const descontoComoDespesa = !!params.cupom && params.cupom.plano > 0;
     const vendas = grupos.map((g) => {
-        const v = classificarVenda(g, { pedidos, titulosManuais: manuais, empresaId: conta.empresa_id, empresas: contas.empresasDaConta(conta), tolerancia: tol, descontoComoDespesa });
+        const v = classificarVenda(g, { pedidos, titulosManuais: manuais, empresaId: conta.empresa_id, empresas: contas.empresasDaConta(conta), tolerancia: tol, descontoComoDespesa, plataforma: conta.plataforma });
         if (v.situacao === 'CONCILIAVEL') v.pendencias = pendenciasDaBaixa(v, conta, params);
         else if (v.acoes.includes('conciliar_devolucao')) v.pendencias = pendenciasDaDevolucao(v, conta, params);
         return v;
@@ -439,7 +465,8 @@ async function montarVendas(conta, filtro, t) {
 /** Resumo do período: arquivos importados (conferência) e totais por situação. */
 async function listar(conta, { inicio, fim }) {
     const { vendas, tolerancia: tol, parametros: params } = await montarVendas(conta, { inicio, fim }, null);
-    const conferirComissoes = await comissoes.conferir(vendas, tol);
+    // Pagar.me e Mercado Pago recebem da loja própria: o pedido não tem comissão de marketplace para comparar
+    const conferirComissoes = contas.porChave(conta.plataforma) ? false : await comissoes.conferir(vendas, tol);
     const arquivos = await b.consultar(`SELECT ID AS id, NOME_ARQUIVO AS nome, LAYOUT AS layout, NUMERO_CONTA AS numero_conta,
             DATE_FORMAT(DATA_INICIAL, '%Y-%m-%d %H:%i:%s') AS data_inicial, DATE_FORMAT(DATA_FINAL, '%Y-%m-%d %H:%i:%s') AS data_final,
             SALDO_INICIAL AS saldo_inicial, SALDO_FINAL AS saldo_final, SALDO_CALCULADO AS saldo_calculado, CONFERE AS confere,
@@ -456,14 +483,14 @@ async function listar(conta, { inicio, fim }) {
         totais[v.situacao].liquido = r2(totais[v.situacao].liquido + v.liquido);
     }
     return {
-        vendas: vendas.map((v) => ({ ...v, movimentos: v.movimentos.map(movimentoParaTela) })), totais, tolerancia: tol, parametros: params,
+        vendas: vendas.map((v) => ({ ...v, movimentos: v.movimentos.map((m) => movimentoParaTela(m, conta.plataforma)) })), totais, tolerancia: tol, parametros: params,
         arquivos: arquivos.map((a) => ({ ...a, avisos: (() => { try { return JSON.parse(a.avisos || '[]'); } catch (e) { return []; } })() })),
         situacoes: SITUACOES, conferir_comissoes: conferirComissoes,
     };
 }
 
-const movimentoParaTela = (m) => ({
-    id: m.id, data: m.data, tipo: m.tipo, tipo_texto: (TIPOS[m.tipo] || TIPOS.outro).rotulo, descricao: m.descricao, referencia: m.referenciaExterna,
+const movimentoParaTela = (m, plataforma) => ({
+    id: m.id, data: m.data, tipo: m.tipo, tipo_texto: rotulo(m.tipo, plataforma), descricao: m.descricao, referencia: m.referenciaExterna,
     pedido: m.pedidoExterno, valor_bruto: m.valorBruto, desconto: m.cupomVendedor, tarifa: m.tarifaMarketplace, frete: m.tarifaFrete,
     parcelamento: m.tarifaParcelamento, impostos: m.impostos, credito: m.valorCredito, debito: m.valorDebito, situacao: m.situacao, lote: m.loteId,
 });
@@ -477,7 +504,7 @@ const movimentoParaTela = (m) => ({
  * formato; recusa (409 duplicaria) só quando o arquivo traz com outra chave um movimento conciliado, ignorado ou com
  * lote do período (movimentos.protegidosDuplicariam).
  */
-async function importar(conta, { buffer, nome, usuarioId, confirmarOutraConta = false }) {
+async function importar(conta, { buffer, nome, usuarioId, confirmarOutraConta = false, origem = 'ARQUIVO' }) {
     let lido;
     try {
         lido = leitor.lerArquivo(buffer, nome);
@@ -486,6 +513,7 @@ async function importar(conta, { buffer, nome, usuarioId, confirmarOutraConta = 
         throw erro;
     }
     if (!lido.movimentos.length) throw new ErroConciliacao(422, 'O arquivo não tem nenhum movimento.');
+    if (conta.plataforma === 'MERCADO_PAGO') lido.movimentos = ajustarMercadoPago(lido.movimentos);
     const numeroConta = String(conta.usuario_externo_id || '').trim();
     if (lido.numeroConta && numeroConta && lido.numeroConta !== numeroConta && !confirmarOutraConta) {
         throw new ErroConciliacao(409, `O nome do arquivo é da conta ${lido.numeroConta}, mas a conta escolhida é a ${numeroConta} (${conta.apelido || 'sem nome'}). Confira se escolheu a conta certa.`, { codigo: 'outra_conta', numero_arquivo: lido.numeroConta });
@@ -504,7 +532,7 @@ async function importar(conta, { buffer, nome, usuarioId, confirmarOutraConta = 
             throw new ErroConciliacao(409, `Neste arquivo (${leitor.NOMES_LAYOUT[lido.layout]}), ${duplicariam.length} movimento(s) já conciliado(s), ignorado(s) ou com lote vêm diferentes do que foi importado antes e seriam duplicados: ${lista}. Confira se o arquivo é desta conta e deste período, ou estorne/volte a considerar essas vendas antes de importar.`, { codigo: 'duplicaria', pedidos });
         }
         const r = await movimentos.gravar({
-            contaId: conta.id, empresaId: conta.empresa_id, fonte: 'LIBERACAO', origem: 'ARQUIVO', usuarioId, movimentos: lido.movimentos,
+            contaId: conta.id, empresaId: conta.empresa_id, fonte: 'LIBERACAO', origem, usuarioId, movimentos: lido.movimentos,
             substituir: lido.periodo.inicio ? { inicio: lido.periodo.inicio, fim: lido.periodo.fim } : null,
             arquivo: {
                 nome, conteudo: buffer, inicio: lido.periodo.inicio, fim: lido.periodo.fim, saldoInicial: lido.conferencia.saldoInicial,
@@ -574,7 +602,7 @@ function filialDaVenda(venda, conta) {
     return candidatas.find((n) => aceitas.has(n)) || Number(conta.empresa_id);
 }
 
-const historicoVenda = (venda, conta) => `${nomeMarketplace(conta)} pedido ${venda.numero || venda.chave}`;
+const historicoVenda = (venda, conta) => `${nomeMarketplace(conta)} pedido ${venda.numero || venda.chave}${venda.parcelas ? ` parcela ${venda.parcelas.inicio}${venda.parcelas.fim > venda.parcelas.inicio ? ` a ${venda.parcelas.fim}` : ''}/${venda.parcelas.total}` : ''}`;
 const dataDe = (venda) => String(venda.data || b.agora().data).slice(0, 10);
 
 /** Recarrega as vendas pedidas dentro da transação (com trava nos movimentos) e confere que existem. */

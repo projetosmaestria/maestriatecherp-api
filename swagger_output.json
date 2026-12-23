@@ -35217,7 +35217,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria uma nova nota de faturamento (tabela faturamentos). Data de cadastro, data de emissão, hora de saída/entrada e situacao_nfe ('N') são preenchidas automaticamente.<br><br>  Se cli_for = 'F' e codigo_cli_for for informado, os dados de endereço são copiados automaticamente do cadastro do fornecedor.<br><br>  Se serie for informado, o próximo número de nota (ult_nf + 1) é calculado e gravado automaticamente em numero_nf, e o campo ult_nf da série é incrementado; se o corpo trouxer contas_pagar (array de parcelas), essas parcelas são criadas/atualizadas em contas a pagar vinculadas a esta nota, e parcelas antigas além da maior parcela enviada são removidas; se vendedor_id for informado, é gravado um vínculo em vend_nf.",
+        "description": "Cria uma nova nota de faturamento (tabela faturamentos). Data de cadastro, hora de saída/entrada e situacao_nfe ('N') são preenchidas automaticamente.<br><br>  Se cli_for = 'F' e codigo_cli_for for informado, os dados de endereço são copiados automaticamente do cadastro do fornecedor.<br><br>  Se serie for informado, o próximo número de nota (ult_nf + 1) é calculado e gravado automaticamente em numero_nf, e o campo ult_nf da série é incrementado; se o corpo trouxer contas_pagar (array de parcelas), essas parcelas são criadas/atualizadas em contas a pagar vinculadas a esta nota, e parcelas antigas além da maior parcela enviada são removidas; se vendedor_id for informado, é gravado um vínculo em vend_nf.<br><br>  Transação de compra de entrada atualiza, na mesma gravação, o custo médio, o último custo, a última compra, o fornecedor do produto e os preços por tabela, pelas regras da transação; os produtos recalculados voltam em <code>custos_atualizados</code> e o que pede conferência em <code>avisos</code>.<br><br>  Item com <code>pedido</code> (<code>{ codigo, item }</code>) recebe um item de pedido de compra do fornecedor, em parte ou inteiro: o pedido recebe a baixa na mesma gravação e volta em <code>pedidos_compra</code>. Quantidade acima do saldo, ou do conferido no recebimento quando a transação confere a separação: 422. Preço diferente do pedido só avisa.<br><br>  Transação de cliente (devolução de venda e retornos): envie <code>cli_for: 'C'</code> e, em <code>nota_devolvida</code>, a nota de saída que está voltando (obrigatória quando a transação exige a nota de origem). A quantidade não pode passar do saldo a devolver, os impostos são os da nota de origem e, conforme a transação, a nota gera crédito ou débito (<code>credito_cliente</code>) ou contas a receber (<code>contas_receber</code>).<br><br>  Chave da NF-e já lançada na mesma empresa: 409 com <code>campo: chave_nfe</code>.",
         "parameters": [
           {
             "name": "contas_pagar",
@@ -35230,13 +35230,20 @@
                 }
               }
             },
-            "description": "Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos.",
+            "description": "Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos. Na nota de cliente viram contas a receber, com tipo_recebimento (padrão: o do cliente). rateio (opcional) divide a parcela por plano financeiro, centro de custo, projeto e atividade: a soma tem de ser o valor da parcela; exige 115.21 (pagar) ou 102.33 (receber).",
             "example": [
               {
                 "parcela": 1,
                 "valor": 500,
                 "vencimento": "2026-08-15",
-                "documento": "NF-"
+                "documento": "NF-",
+                "rateio": [
+                  {
+                    "plano": 13,
+                    "centro": 2,
+                    "valor": 500
+                  }
+                ]
               }
             ]
           },
@@ -35245,6 +35252,80 @@
             "in": "body",
             "description": "Código do vendedor. Se informado, gera automaticamente um registro em vend_nf vinculando o vendedor a esta nota.",
             "example": 12,
+            "schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "data_emissao",
+            "in": "body",
+            "description": "Data de emissão da nota do fornecedor (opcional; padrão: hoje), até hoje e até a data de entrada. Diferente de hoje, exige 032.02 na nota de entrada.",
+            "example": "2026-12-19",
+            "schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "chave_nfe",
+            "in": "body",
+            "description": "Chave da NF-e do fornecedor (opcional), 44 dígitos, só em série de terceiros. O modelo e o número precisam ser os da nota.",
+            "example": "35261211222333000181550010000015321123456780",
+            "schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "atualizar_custo_medio",
+            "in": "body",
+            "description": "S ou N: resposta da pergunta de atualizar o custo médio, quando a transação pergunta. Sem o campo, atualiza.",
+            "example": "S",
+            "schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "itens",
+            "in": "body",
+            "description": "Itens da nota. pedido (opcional) liga o item ao pedido de compra: codigo do pedido e sequência do item nele. item_origem (opcional): número do item na nota de nota_devolvida. ordem_compra e item_ordem_compra (opcionais): ordem de compra informada no XML da NF-e.",
+            "example": [
+              {
+                "produto_id": 1,
+                "quantidade": 10,
+                "valor_unitario": 36.9,
+                "valor_desconto": 0,
+                "unidade": "SC",
+                "pedido": {
+                  "codigo": 1201,
+                  "item": 1
+                },
+                "ordem_compra": "OC-778",
+                "item_ordem_compra": 3
+              }
+            ],
+            "schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "nota_devolvida",
+            "in": "body",
+            "description": "Código da nota de saída devolvida ou que retorna (só com cli_for = C). Itens e saldo em GET /faturamentos/entrada/devolucao/:nota.",
+            "example": 99389,
+            "schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "atualizar_situacao_pedido",
+            "in": "body",
+            "description": "S ou N: resposta da pergunta de atualizar a situação do pedido, quando a transação pergunta. Sem o campo, atualiza.",
+            "example": "S",
             "schema": {
               "type": "object",
               "properties": {}
@@ -35304,6 +35385,266 @@
             "description": "Internal Server Error"
           }
         }
+      }
+    },
+    "/faturamentos/entrada/xml": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Confere o XML da NF-e do fornecedor antes de preencher a nota de entrada (não grava nada; exige 032.01). Devolve <code>fornecedor</code> (ou <code>fornecedor_xml</code>, com os dados para o cadastro), <code>cabecalho</code>, <code>parcelas</code> e <code>itens</code> com o produto, a unidade, o CFOP, os impostos do XML, os lotes e as <code>linhas</code> ligadas aos pedidos de compra. <code>itens[].falta</code> diz o que resolver (<code>produto</code>, <code>unidade</code> ou <code>impedimento</code>) e <code>pendentes</code> conta quantos faltam; chame de novo com as escolhas em <code>itens</code> (pelo número do item no XML). <code>confirmacoes</code> traz o destinatário diferente da empresa. Chave já lançada na empresa responde 409; XML inválido, 422. Para gravar, envie a nota em POST /faturamentos com <code>importacao_xml</code> e <code>itens[].xml_item</code>.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "xml": {
+                  "type": "string",
+                  "example": "<nfeProc>...</nfeProc>"
+                },
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 2
+                },
+                "itens": {
+                  "type": "object",
+                  "properties": {
+                    "1": {
+                      "type": "object",
+                      "properties": {
+                        "produto_id": {
+                          "type": "number",
+                          "example": 10
+                        },
+                        "unidade_id": {
+                          "type": "number",
+                          "example": 25
+                        }
+                      }
+                    },
+                    "2": {
+                      "type": "object",
+                      "properties": {
+                        "produto_id": {
+                          "type": "number",
+                          "example": 11
+                        },
+                        "unidade_nova": {
+                          "type": "object",
+                          "properties": {
+                            "codunid": {
+                              "type": "number",
+                              "example": 3
+                            },
+                            "fator_qtde": {
+                              "type": "number",
+                              "example": 12
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "pedidos": {
+                  "type": "array",
+                  "example": [
+                    1201
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "409": {
+            "description": "A chave da NF-e já foi lançada nesta empresa."
+          },
+          "422": {
+            "description": "XML inválido, cancelado, de outro modelo ou transação que não é de entrada."
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/entrada/pedidos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Pedidos de compra do fornecedor que ainda podem entrar numa nota de entrada (só leitura; exige 032.01): aprovados ou faturados em parte, da empresa da nota ou sem empresa, com item a receber, dos mais recentes para os mais antigos. A transação precisa trabalhar com pedido (422 se não).",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "example": 1
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "example": 6
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "example": 2
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Número do pedido, número no fornecedor ou identificação interna."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "example": 0
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "example": 20
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/entrada/pedidos/itens": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "O que os pedidos de compra escolhidos levam para a nota de entrada (só leitura; exige 032.01): <code>cabecalho</code> (setor, centro de custo, plano, projeto, frete, observações, forma de pagamento e vencimentos) e <code>itens</code> com a quantidade <code>disponivel</code>, o preço, o desconto proporcional e os lotes conferidos. Quando a transação confere a separação, o disponível é o que foi conferido no recebimento. Item que não pode vir tem <code>motivo</code> e disponível zero.",
+        "parameters": [
+          {
+            "name": "pedidos",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Códigos dos pedidos, separados por vírgula (até 50).",
+            "example": "1201,1202"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "example": 1
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "example": 6
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "example": 2
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/entrada/devolucao/{nota(\\\\d+)}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "O que uma nota de saída leva para a nota de entrada do cliente (devolução ou retorno; só leitura; exige 032.01): <code>nota</code> (número, série, empresa, cliente), <code>travar_valor</code> (a transação não deixa mudar o preço) e <code>itens</code> com a quantidade vendida, a já devolvida, o <code>saldo</code>, a unidade, o preço, o desconto proporcional ao saldo e os lotes ou séries da venda. Item que não pode vir tem <code>motivo</code> e saldo zero. Nota inexistente ou de empresa não liberada: 404; nota cancelada, de entrada, de outra empresa ou de outro cliente: 422.",
+        "parameters": [
+          {
+            "name": "nota(\\\\d+)",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Transação da nota de entrada (de cliente).",
+            "example": 8
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "example": 1
+          },
+          {
+            "name": "cliente",
+            "in": "query",
+            "type": "integer",
+            "description": "Cliente da nota de entrada; sem ele, vale o da nota de origem.",
+            "example": 2
+          },
+          {
+            "name": "serie",
+            "in": "query",
+            "type": "integer",
+            "description": "Série da nota de entrada: em série fiscal, a origem também precisa ser.",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/faturamentos/saida/opcoes": {
@@ -35371,7 +35712,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Prévia da nota de saída manual, sem gravar nada: número que a nota vai receber pela série, impostos e totais pelo serviço único de tributação, parcelas (as informadas ou as da forma de pagamento), bloqueio de venda do cliente, a lista completa dos problemas (os mesmos da gravação) e as permissões que faltam.<br><br>  Exige 031.01 (Saídas &gt; Acessar; 403 com o caminho). Empresa ou nota de origem/referenciada não liberada ao usuário: 404. Corpo igual ao de POST /faturamentos/saida.<br>  Resposta: <code>{ pode_gravar, erros: [], avisos: [], permissoes_faltando: [{ codigo, nome, acao }], numero: { numero, editavel, obrigatorio }, tipo, exportacao, transmitir_automatico, vendedores, itens: [{ numero, produto, cfop, quantidade, unitario, desconto, total, icms, st, ipi }], servicos, totais: { produtos, desconto, servicos, frete, seguro, outras_despesas, icms, st, ipi, adicional_financeiro, total }, parcelas: [{ parcela, valor, vencimento, tipo }], credito }</code>",
+        "description": "Prévia da nota de saída manual, sem gravar nada: número que a nota vai receber pela série, impostos e totais pelo serviço único de tributação, parcelas (as informadas ou as da forma de pagamento), bloqueio de venda do cliente, a lista completa dos problemas (os mesmos da gravação) e as permissões que faltam.<br><br>  Exige 031.01 (Saídas &gt; Acessar; 403 com o caminho). Empresa ou nota de origem/referenciada não liberada ao usuário: 404. Corpo igual ao de POST /faturamentos/saida.<br>  Resposta: <code>{ pode_gravar, erros: [], avisos: [], permissoes_faltando: [{ codigo, nome, acao }], numero: { numero, editavel, obrigatorio }, tipo, exportacao, transmitir_automatico, vendedores, itens: [{ numero, produto, cfop, quantidade, unitario, desconto, total, icms, st, ipi }], servicos: [{ numero, servico, quantidade, unitario, desconto, total, cfop, iss: { aliquota, base, valor, reter, retido, percentual_base }, pis, cofins, csll, reter_pis_cofins, totaliza_em_csll, ibscbs }], totais: { produtos, desconto, servicos, frete, seguro, outras_despesas, icms, st, ipi, iss, iss_retido, retencoes, adicional_financeiro, total }, parcelas: [{ parcela, valor, vencimento, tipo }], credito }</code>",
         "parameters": [
           {
             "name": "body",
@@ -35476,7 +35817,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Grava a nota de saída manual (sem pedido) numa transação só: transações de venda (V), outras saídas (O), devolução (D) e complementar (L); modelos 55, 99 e não fiscal (01); destinatário cliente ou fornecedor. Itens pela rotina única de estoque com o setor do item (lotes inclusive), impostos pelo serviço único, títulos a receber (com responsável financeiro) ou contas a pagar com rateio, crédito/débito pela transação (GERA_CREDITO), notas referenciadas, exportação (local e UF de embarque, drawback nos CFOPs 7.127/7.211, moeda) e comissões. A transmissão fica fora (chame depois, se \\`transmitir_automatico\\`).<br><br> \t\t<b>Corpo</b>: <code>{ filial, transacao, serie, numero_nf?, data_emissao?, destinatario: { tipo: 'C'|'F', codigo }, responsavel_financeiro?, setor?, plano?, depart?, projeto?, atividade?, forma_pagamento?, tabela?, vendedores?: [codigos], produtos: [{ produto, quantidade, valor_unitario, desconto?, cfop?, unidade_id?, setor?, lotes?: [{ lote_serie_id, quantidade }], custo_unitario?, tributos?, drawback?, complemento?, origem?: { nota, item } }], servicos: [{ servico, quantidade, valor_unitario, desconto?, complemento? }], desconto_geral?, nota_devolvida?, referenciadas?: [notas], transporte?: { frete, transportadora, placa, uf_placa, rntc, valor_frete, valor_seguro, outras_despesas, volumes: { quantidade, especie, marca, numero, peso_bruto, peso_liquido } }, composicao_despesas?, exportacao?: { local_embarque, uf_embarque }, moeda?: { id, indice }, adicional_financeiro?, parcelas?: [{ parcela, valor, vencimento, tipo_recebimento|tipo_pagamento, rateio?: [{ plano, centro, projeto, atividade, valor|percentual }] }], observacoes?, dados_adicionais?, consumidor_final?, presenca?, liberar_credito? }</code><br><br> \t\t<b>Permissões</b>: 031.01 sempre; quando o corpo usa o recurso: 031.02 (outra forma de pagamento), 031.03 (outro vendedor), 031.06 (preço abaixo do mínimo), 031.07 (data de emissão), 031.11 (forma personalizada), 031.13 (outra tabela), 031.14 (responsável financeiro), 031.15 (custo), 031.19 (vencimentos da forma), 031.21 (adicional financeiro), 031.22 (abaixo do custo), 033.19 (tributos digitados), 115.21 (rateio), 115.22 (teto de gastos). Sem a permissão: 403 com o caminho. A liberação do bloqueio de venda (<code>liberar_credito</code>) exige 031.08, mas sem ela a resposta continua 409 do bloqueio, com <code>pode_liberar: false</code> e a permissão com o caminho em <code>permissao</code>.<br> \t\t<b>Respostas</b>: 201 <code>{ message, nota, numero, serie: { codigo, nome, modelo, tipo }, total, titulos, transmitir_automatico, credito_liberado, avisos }</code>; 403 permissão; 404 empresa ou nota de origem/referenciada não liberada; 409 número repetido na série ou bloqueio de venda (<code>codigo: 'credito', motivos, pode_liberar, permissao</code>; com 031.08 ou supervisor, <code>pode_liberar: true</code> e grava de novo com <code>liberar_credito: true</code>; sem ela, 409 mesmo com <code>liberar_credito</code>); 422 lista completa dos problemas em <code>erros</code>. Nada é gravado em caso de erro.",
+        "description": "null0",
         "parameters": [
           {
             "name": "body",
@@ -35650,7 +35991,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null0",
+        "description": "Envia o XML da NF-e autorizada ao celular do cliente pelo XKEYchat da empresa da nota (fila de envios; o DANFE continua no SAX desktop). Corpo: { mensagem }. Exige 033.20 e 1032.03 (403); cliente com &quot;Não receber mensagens por WhatsApp&quot; ou XKEYchat inativo: 409; sem XML ou celular: 422.",
         "parameters": [
           {
             "name": "id",
@@ -35726,7 +36067,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Exclui uma ou mais notas de faturamento (códigos separados por vírgula em :id), tudo ou nada: junto com a nota saem os itens (com o estoque devolvido), tributos, vendedores, rejeições da NF-e, fotos, envios do WhatsApp e os títulos em aberto que ela gerou.<br><br>  Permissões: 033.09 (Excluir - Entrada) ou 033.04 (Excluir - Saída) e, para nota lançada antes de um balanço encerrado, 033.43 (403 com o caminho).<br>  Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo, SPED, GNRE ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br>  Com o armazém (WMS) ligado, o endereçamento das notas volta aos endereços na mesma transação; <code>avisos</code> (quando houver) traz o que foi desfeito e o que não pôde ser baixado do endereço.<br><br>  <b>Exemplo</b>: <code>DELETE /faturamentos/12,13,14</code>",
+        "description": "Exclui uma ou mais notas de faturamento (códigos separados por vírgula em :id), tudo ou nada: junto com a nota saem os itens (com o estoque devolvido), tributos, vendedores, rejeições da NF-e, fotos, envios do WhatsApp e os títulos em aberto que ela gerou. A nota de compra que atualizou o custo dos produtos volta o custo e os preços de antes.<br><br>  O pedido (de venda ou de compra) ligado à nota volta a ter o saldo, a separação ou conferência, os lotes e a situação de antes.<br><br>  Permissões: 033.09 (Excluir - Entrada) ou 033.04 (Excluir - Saída) e, para nota lançada antes de um balanço encerrado, 033.43 (403 com o caminho).<br>  Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo médio alterado depois da nota, SPED, GNRE ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br>  Com o armazém (WMS) ligado, o endereçamento das notas volta aos endereços na mesma transação; <code>avisos</code> (quando houver) traz o que foi desfeito e o que não pôde ser baixado do endereço.<br><br>  <b>Exemplo</b>: <code>DELETE /faturamentos/12,13,14</code>",
         "parameters": [
           {
             "name": "id",
@@ -47409,7 +47750,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Contas do Mercado Livre / Mercado Pago e lojas da Shopee (campo plataforma) das empresas liberadas para o usuário. Os acessos nunca são devolvidos. conexao_disponivel (Mercado Livre) e conexao_shopee indicam se o servidor tem o aplicativo da Xkey configurado. Permissão 465.01 ou 465.04.",
+        "description": "Contas do Mercado Livre, do Mercado Pago e do Pagar.me e lojas da Shopee (campo plataforma) das empresas liberadas para o usuário. Os acessos nunca são devolvidos. conexao_disponivel (Mercado Livre), conexao_shopee, conexao_pagarme e conexao_mercado_pago indicam se o servidor está configurado para conectar cada um. Permissão 465.01 ou 465.04.",
         "parameters": [
           {
             "name": "empresa",
@@ -47445,7 +47786,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cadastra à mão uma conta do Mercado Livre (sem OAuth: os movimentos vêm do arquivo importado). Corpo: empresa, numero (o do nome do arquivo reserve-release-<número>), apelido, conta_movimento (Mercado Pago), conta_saque, fornecedor, tipo_pagamento, tolerancia. A mesma conta em outra empresa: 409. Campos: 422. Permissão 465.04.",
+        "description": "Cadastra à mão uma conta do Mercado Livre ou do Mercado Pago (sem conexão: os movimentos vêm do arquivo importado). Corpo: plataforma (MERCADO_LIVRE, padrão, ou MERCADO_PAGO), empresa, numero (o do nome do arquivo reserve-release-<número>), apelido, conta_movimento (Mercado Pago), conta_saque, fornecedor, tipo_pagamento, tolerancia. A mesma conta em outra empresa: 409. Campos: 422. Permissão 465.04.",
         "parameters": [
           {
             "name": "body",
@@ -47541,6 +47882,105 @@
           },
           "404": {
             "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/conciliacao_marketplace/contas/credencial_desktop": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Diz se a empresa tem credencial do Pagar.me ou do Mercado Pago gravada pelo SAX desktop (existe: true ou false). O valor nunca é devolvido. Plataforma inválida: 422. Empresa não liberada: 404. Permissão 465.04.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "example": 1
+          },
+          {
+            "name": "plataforma",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "PAGAR.ME ou MERCADO_PAGO",
+            "example": "PAGAR.ME"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/conciliacao_marketplace/contas/conectar_chave": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Liga a conta do Pagar.me (chave secreta) ou do Mercado Pago (access token) para a conciliação. A credencial é conferida no serviço, gravada criptografada e nunca devolvida; usar_desktop = true usa a gravada pelo SAX desktop. Conectar de novo a mesma conta troca a credencial. Pagar.me com mais de um recebedor: 409 com detalhes.recebedores (envie recebedor). Credencial recusada ou conta em outra empresa: 409. Campos: 422. Servidor sem a liberação: 503. Permissão 465.04.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "plataforma": {
+                  "type": "string",
+                  "example": "PAGAR.ME"
+                },
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                },
+                "apelido": {
+                  "type": "string",
+                  "example": "Loja virtual"
+                },
+                "token": {
+                  "type": "string",
+                  "example": "sk_..."
+                },
+                "usar_desktop": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "recebedor": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          },
+          "409": {
+            "description": "Conflict"
           },
           "422": {
             "description": "Unprocessable Entity"
@@ -47693,7 +48133,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Busca na Shopee os repasses da loja liberados no período (pedidos, comissão, taxas, frete, desconto Pix e devolução) e o extrato da carteira (saques e ajustes) e grava os movimentos que ainda não existem, para a conciliação. Corpo: data_inicial e data_final (AAAA-MM-DD; padrão: últimos 7 dias; no máximo 92 dias). Conta que não é da Shopee ou loja desconectada: 409. Datas inválidas: 422. Recusa da Shopee: 409 (conectar de novo) ou 502. Permissão 465.02.",
+        "description": "Busca na Shopee os repasses da loja liberados no período (pedidos, comissão, taxas, frete, desconto Pix e devolução) e o extrato da carteira (saques e ajustes) e grava os movimentos que ainda não existem, para a conciliação. Corpo: data_inicial e data_final (AAAA-MM-DD; padrão: últimos 7 dias; no máximo 92 dias). Pagar.me: recebíveis pagos ao recebedor (até 92 dias). Mercado Pago: relatório de liberações (até 31 dias). Os dois respondem em etapas: com incompleto = true, repita a chamada com o mesmo período e o valor de continuar recebido. Conta do Mercado Livre, sem credencial ou desconectada: 409. Datas inválidas: 422. Recusa da Shopee: 409 (conectar de novo) ou 502. Permissão 465.02.",
         "parameters": [
           {
             "name": "id",
@@ -47770,7 +48210,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null0",
+        "description": "Vendas (movimentos agrupados pelo pedido do Mercado Livre) liberadas no período, com a situação (Conciliável, Diferença de valor, Sem pedido no SAX, Devolvida, Devolução parcial, Já baixada, Verificar no SAX, Outros créditos/débitos, Conciliada, Ignorada), o pedido, os títulos, as despesas e as ações possíveis; totais por situação e conferência dos arquivos. Com o parâmetro do sistema REGRAS_COMISSAO_MARKETPLACE = S (conferir_comissoes: true), cada venda com pedido traz <b>comissoes</b> { difere, itens: [{ tipo, rotulo, relatorio, calculado, diferenca, sem_lancamento, difere }] }: as tarifas do relatório comparadas com a comissão do pedido (só aviso). Permissão 465.01.",
         "parameters": [
           {
             "name": "id",
@@ -93383,6 +93823,156 @@
         "responses": {
           "default": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/dfe/documentos/cte/conferir": {
+      "post": {
+        "tags": [
+          "Fiscal - Documentos fiscais recebidos"
+        ],
+        "description": "Confere os CT-e recebidos antes de lançar como nota de frete (não grava nada): <code>ids</code> (até 50, de uma empresa) e \t <code>dados</code> (transacao, cfop). Devolve <code>opcoes</code> (transações tipo H com as séries de terceiros modelo 57 e os CFOPs, planos, centros de custo, tipos de \t pagamento) e, por documento, valor, CFOP de entrada, fornecedor, <code>erros</code>, <code>avisos</code> e <code>confirmar</code> (frete pago por outra empresa). \t Exige 1043.04 e 032.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    10,
+                    11
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "dados": {
+                  "type": "object",
+                  "properties": {
+                    "transacao": {
+                      "type": "number",
+                      "example": 12
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "example": "353"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/dfe/documentos/cte/lancar": {
+      "post": {
+        "tags": [
+          "Fiscal - Documentos fiscais recebidos"
+        ],
+        "description": "Lança os CT-e recebidos como nota de entrada de frete, com o contas a pagar quando a transação gera financeiro. Os <code>dados</code> valem para todos; \t <code>cfop</code> é opcional (sem ele vale a relação de CFOP da transação ou o do CT-e) e <code>confirmados</code> traz os ids em que o frete é pago por outra empresa. \t Dados com problema respondem 422 e nada é gravado; depois disso cada CT-e é gravado separado, e <code>resultados</code> diz o que aconteceu com cada um. Exige 1043.04 e 032.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    10,
+                    11
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "dados": {
+                  "type": "object",
+                  "properties": {
+                    "transacao": {
+                      "type": "number",
+                      "example": 12
+                    },
+                    "serie": {
+                      "type": "number",
+                      "example": 40
+                    },
+                    "plano": {
+                      "type": "number",
+                      "example": 13
+                    },
+                    "centro_custo": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "tipo_pagamento": {
+                      "type": "number",
+                      "example": 5
+                    },
+                    "entrada": {
+                      "type": "string",
+                      "example": "2026-12-22"
+                    },
+                    "vencimento": {
+                      "type": "string",
+                      "example": "2027-01-10"
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "example": "353"
+                    }
+                  }
+                },
+                "confirmados": {
+                  "type": "array",
+                  "example": [
+                    11
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "422": {
+            "description": "Dados do lançamento com problema (lista em erros)."
+          }
+        }
+      }
+    },
+    "/dfe/documentos/{id}/entrada": {
+      "get": {
+        "tags": [
+          "Fiscal - Documentos fiscais recebidos"
+        ],
+        "description": "XML completo da NF-e recebida para lançar a nota de entrada (confira em POST /faturamentos/entrada/xml e grave em POST /faturamentos com importacao_xml). Já lançada ou sem o XML completo: 409; cancelada, denegada, desconhecida ou não realizada: 422. Exige 1043.04 e 032.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }

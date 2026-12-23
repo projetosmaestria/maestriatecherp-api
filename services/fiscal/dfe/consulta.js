@@ -8,6 +8,7 @@ const constantes = require('./constantes');
 const regras = require('./regras');
 const configuracao = require('./configuracao');
 const distribuicao = require('./distribuicao');
+const { motivoParaNaoLancar, SEM_XML } = require('../../compra/documento_recebido/regras');
 
 /*
  * Leitura dos documentos fiscais recebidos (nfe_destinadas, NF-e e CT-e): listagem com filtros, filtro avançado e
@@ -72,7 +73,7 @@ function ordem(q, extras) {
 const CAMPOS_LISTA = () => `n.ID, n.EMPRESA, n.CHAVE_NFE, n.CNPJ, n.NOME, n.IE, n.DATA_EMISSAO, n.ENT_SAI, n.VALOR_NFE, n.SITUACAO_NFE, n.NSU, n.PROTOCOLO,
 	n.SITUACAO_MANIFESTO, n.DATA_CONSULTA, n.NOTA_FISCAL_CTE_ID, n.IMPORTOU_XML, n.TIPO_NFE, n.NUMERO_CTE, n.CNPJ_REMETENTE, n.CNPJ_DESTINATARIO,
 	n.CNPJ_EXPEDIDOR, n.CNPJ_RECEBEDOR, n.BASE_ICMS, n.VALOR_ICMS, n.ALIQ_ICMS, n.CST, n.DATA_AUTORIZACAO, n.AVISOS_PRAZO,
-	TRIM(e.NOME_REDUZ) AS EMPRESA_NOME, ${cat.SQL.nota_lancada()} AS NOTA_LANCADA, ${cat.SQL.xml_completo()} AS XML_COMPLETO,
+	TRIM(e.NOME_REDUZ) AS EMPRESA_NOME, ${cat.SQL.nota_lancada()} AS NOTA_LANCADA, ${cat.SQL.xml_completo()} AS XML_COMPLETO, ${cat.SQL.tem_xml()} AS TEM_XML,
 	(SELECT GROUP_CONCAT(x.TIPO) FROM ${cat.PRI()}.dfe_documento_xml x WHERE x.NFE_DESTINADAS_ID = n.ID) AS XML_GRAVADO`;
 
 const MOTIVO_SEM_XML = 'O XML deste documento não está gravado no SAX Web (documentos buscados pelo SAX desktop ficam com o XML no desktop).';
@@ -88,6 +89,12 @@ function bloqueios(d, agora = new Date()) {
 /** O que cada manifestação permite para o documento ({ ciencia: true, ... }). */
 function permitidos(d, agora = new Date()) {
 	return Object.fromEntries(Object.entries(bloqueios(d, agora)).map(([chave, motivo]) => [chave, !motivo]));
+}
+
+/** Motivo de a entrada (NF-e) ou o frete (CT-e) não poder ser lançado a partir do documento ('' = pode). */
+function motivoSemLancar(reg, temXml) {
+	if (reg.nota_lancada) return reg.tipo === 'CTE' ? 'O CT-e já foi lançado.' : 'A NF-e já foi lançada.';
+	return motivoParaNaoLancar(reg) || (temXml ? '' : SEM_XML[reg.tipo]);
 }
 
 /** Linha do banco → registro da tela. confs: Map(filial → configuração) para os prazos. */
@@ -115,6 +122,7 @@ function montar(l, confs = new Map(), agora = new Date()) {
 	reg.empresa_web = !!conf && conf.processadoPor === 'WEB' && !conf.qiveAtiva;
 	reg.motivo_sem_xml = reg.xml_baixavel ? '' : MOTIVO_SEM_XML;
 	reg.motivo_sem_danfe = reg.danfe_disponivel || tipo !== 'NFE' ? '' : (reg.empresa_web ? MOTIVO_SEM_DANFE : MOTIVO_SEM_XML);
+	reg.motivo_sem_lancar = motivoSemLancar(reg, l.TEM_XML === 'S');
 	reg.prazos = regras.prazos({ tipo, situacao_manifesto: sit, situacao, autorizacao: l.DATA_AUTORIZACAO, data_consulta: l.DATA_CONSULTA, emissao: l.DATA_EMISSAO },
 		confs.get(reg.empresa) || {}, agora);
 	reg.bloqueios = bloqueios(reg, agora);

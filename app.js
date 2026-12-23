@@ -95,6 +95,8 @@
         require('./services/integracao/anymarket/cron').iniciarCron();
         // Conciliação Shopee (repasses das lojas): só com SHOPEE_AGENDADO=S (services/marketplace/shopee/cron.js: diária às 06:30)
         require('./services/marketplace/shopee/cron').iniciarCron();
+        // Conciliação Pagar.me e Mercado Pago: só com PAGARME_AGENDADO=S / MERCADO_PAGO_AGENDADO=S (services/marketplace/gateways/cron.js: diária às 06:45)
+        require('./services/marketplace/gateways/cron').iniciarCron();
         // Xkey Marketplace (Plug4Market): só com PLUG4MARKET_AGENDADO=S (services/integracao/plug4market/cron.js)
         require('./services/integracao/plug4market/cron').iniciarCron();
         // Documentos fiscais recebidos (Distribuição DF-e e avisos): só com DFE_AGENDADO=S (services/fiscal/dfe/cron.js)

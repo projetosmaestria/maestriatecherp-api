@@ -12,6 +12,11 @@ const Transacoes = require("../../models/geral/transacoes");
 const helper = require("../../utils/helper.util");
 const FaturamentoService = require("../../services/financeiro/faturamento");
 const FaturamentoEntrada = require("../../services/financeiro/faturamento_entrada");
+const precos = require("../../services/precos");
+const pedidoNaNota = require("../../services/compra/pedido_na_nota");
+const conferenciaXml = require("../../services/compra/xml_nota/conferencia");
+const clienteNaNota = require("../../services/financeiro/nota_entrada_cliente");
+const xmlNaNota = require("../../services/compra/xml_nota/gravacao");
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
 const WhatsappAprovacao = require("../../services/financeiro/whatsapp_aprovacao");
 const FaturamentoFotos = require("./faturamento_fotos");
@@ -39,7 +44,8 @@ const LOG_NF = {
     codigo_cli_for: "Código do cliente/fornecedor", dt_saida_entrada: "Data de entrada/saída", depart: "Centro de custo",
     centro_custo: "Plano financeiro", vendedor_id: "Vendedor/comprador", total_produtos: "Total dos produtos",
     desc_prod: "Desconto", total_nf: "Total da nota", observacoes: "Observações", itens: "Itens", parcelas: "Parcelas",
-    origem: "Origem",
+    origem: "Origem", chave_nfe: "Chave da NF-e", emissao: "Data de emissão",
+    nota_origem: "Nota de origem", credito_cliente: "Crédito do cliente",
   },
   ignorar: ["hora_saida_entrada", "data_emissao", "situacao_nfe", "val_prod_manip", "base_icms", "valor_icms", "endereco_cli_for",
     "numero_cli_for", "complemento_cli_for", "bairro_cli_for", "cidade_cli_for", "estado_cli_for", "cep_cli_for",
@@ -653,6 +659,28 @@ function decodificarBlob(valor) {
 const PERMISSAO_NOTA_ENTRADA = '032.01'; // 032 - Nota fiscal - entrada > Acessar
 const CAMINHO_PERMISSAO_NOTA_ENTRADA = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 032 - Entradas';
 
+/** Consultas da nota de entrada (pedidos de compra e conferência do XML): só leitura, com a permissão da nota (032.01). */
+const consultaPedidoNaNota = (consulta) => async function (req, res) {
+    try {
+        if (!await helper.verificarPermissao(PERMISSAO_NOTA_ENTRADA, req.userId)) {
+            return res.status(403).json({
+                message: `Você não tem permissão para lançar notas de entrada.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_NOTA_ENTRADA} &gt; Marcar Acessar (032.01)</small>`
+            });
+        }
+        return res.json(await consulta(req));
+    } catch (erro) {
+        if (erro instanceof pedidoNaNota.ErroPedido || erro instanceof conferenciaXml.ErroXml || erro instanceof clienteNaNota.ErroCliente) return res.status(erro.status).json({ message: erro.message });
+        console.error('Consulta da nota de entrada:', erro);
+        return res.status(500).json({ message: 'Não foi possível consultar os dados para a nota de entrada.' });
+    }
+};
+/** Confere o XML do fornecedor para a nota de entrada: só leitura, com a permissão da nota (032.01). */
+module.exports.conferirXml = consultaPedidoNaNota((req) => conferenciaXml.conferir(req.body || {}, { req }));
+module.exports.pedidosCompra = consultaPedidoNaNota(pedidoNaNota.listar);
+module.exports.pedidosCompraItens = consultaPedidoNaNota(pedidoNaNota.itensParaNota);
+/** Itens da nota de saída que o cliente está devolvendo, para a nota de entrada. */
+module.exports.itensNotaOrigem = consultaPedidoNaNota(clienteNaNota.itensDaOrigem);
+
 module.exports.create = async function (req, res) {
     try {
         // Nota de entrada (transação com ENT_SAI = 'E') exige a permissão 032.01
@@ -669,7 +697,7 @@ module.exports.create = async function (req, res) {
         const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
         if (origemApp) req.origemAuditoria = 'APP';
 
-        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos, tributos } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
+        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos, tributos, custos, chave, pedidos, importacao, receber, creditoCliente, cliente, rateios } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
 
         // Auditoria: inclusão da nota e de cada título gerado
         const plano = nf.get({ plain: true });
@@ -677,11 +705,21 @@ module.exports.create = async function (req, res) {
             ...LOG_NF, registroId: nf.codigo, acao: 'I',
             depois: {
                 ...plano, observacoes: decodificarBlob(plano.observacoes),
-                itens: itensGravados ? `${itensGravados} item(ns)` : '', parcelas: parcelas.length ? `${parcelas.length} parcela(s)` : '',
-                origem: origemApp ? 'Aplicativo' : '',
+                itens: itensGravados ? `${itensGravados} item(ns)` : '', parcelas: parcelas.length + receber.length ? `${parcelas.length + receber.length} parcela(s)` : '',
+                origem: origemApp ? 'Aplicativo' : importacao ? 'XML do fornecedor' : '', chave_nfe: chave, emissao: plano.data_emissao,
+                nota_origem: cliente && cliente.origem ? `${String(cliente.origem.SERIE_NOME || '').trim()}-${cliente.origem.NUMERO_NF}` : '',
+                credito_cliente: creditoCliente ? `${creditoCliente.tipo === 'C' ? 'Crédito' : 'Débito'} de R$ ${creditoCliente.valor.toFixed(2).replace('.', ',')}` : '',
             },
             descricao: `nº ${nf.numero_nf}`,
         });
+        // Custos dos produtos alterados pela compra (é também de onde a exclusão da nota tira o custo de antes)
+        for (const registro of precos.notaEntrada.auditorias(nf.codigo, nf.numero_nf, custos)) await auditoria.registrar(req, registro);
+        for (const registro of pedidoNaNota.auditorias(pedidos, `recebido na nota de entrada nº ${nf.numero_nf}`)) await auditoria.registrar(req, registro);
+        if (importacao) {
+            // Produtos e unidades cadastrados e NCM/código de barras atualizados pelo XML do fornecedor
+            for (const registro of await xmlNaNota.auditorias(importacao)) await auditoria.registrar(req, registro);
+            await xmlNaNota.avisarIntegracoes(importacao);
+        }
         for (const p of parcelas) {
             await auditoria.registrar(req, {
                 tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: p.codigo, acao: 'I',
@@ -690,6 +728,16 @@ module.exports.create = async function (req, res) {
                 descricao: `doc. ${p.documento} - gerado pelo faturamento nº ${nf.numero_nf}`,
             });
         }
+
+        for (const t of receber) {
+            await auditoria.registrar(req, {
+                tabela: 'ct_receb', entidade: 'Conta a receber', registroId: t.codigo, acao: 'I',
+                rotulos: { documento: 'Documento', valor: 'Valor', vencimento: 'Vencimento', parcela: 'Parcela', cliente: 'Cliente' },
+                depois: { documento: t.documento, valor: t.valor, vencimento: t.vencimento, parcela: t.parcela, cliente: t.cliente },
+                descricao: `doc. ${t.documento} - gerado pelo faturamento nº ${nf.numero_nf}`,
+            });
+        }
+        for (const registro of rateios) await auditoria.registrar(req, registro);
 
         // WhatsApp ao fornecedor (só lançamento do aplicativo): assíncrono, nunca derruba o lançamento
         let whatsapp = { agendado: false, motivo: origemApp ? '' : 'Lançamento não veio do aplicativo.' };
@@ -716,11 +764,22 @@ module.exports.create = async function (req, res) {
             ...plano,
             numero_nf: String(nf.numero_nf),
             itens_gravados: itensGravados,
-            financeiro_gerado: geraFinanceiro && parcelas.length > 0,
+            financeiro_gerado: geraFinanceiro && parcelas.length + receber.length > 0,
             parcelas,
+            // Nota de cliente: títulos a receber e o crédito (C) ou débito (D) lançado pela transação
+            contas_receber: receber,
+            credito_cliente: creditoCliente,
             whatsapp,
             // Produtos que a transação bloqueou para recálculo de preço (Compras > Custos e preços > Desbloqueio de produtos)
             produtos_bloqueados: bloqueados || [],
+            // Produtos com custo médio recalculado pela nota: [{ produto, descricao, custo_medio_anterior, custo_medio }]
+            custos_atualizados: custos.filter((c) => c.medio).map((c) => ({
+                produto: c.produto, descricao: c.descricao, custo_medio_anterior: c.antes.custo_medio, custo_medio: c.depois.custo_medio,
+            })),
+            // Produtos cadastrados pela importação do XML: [{ codigo, descricao }]
+            produtos_criados: importacao ? importacao.criados : [],
+            // Pedidos de compra recebidos na nota, com a situação em que ficaram
+            pedidos_compra: (pedidos || []).map((p) => ({ pedido: p.pedido, situacao: p.depois.situacao })),
             // Avisos que não impedem a gravação: lote vencido na saída, validade diferente do lote já cadastrado e o
             // rastro da NF-e que precisa ser informado pelo SAX desktop (services/financeiro/rastreabilidade_nfe.js)
             avisos: avisos || [],
@@ -730,7 +789,22 @@ module.exports.create = async function (req, res) {
         });
     } catch (error) {
         if (error instanceof FaturamentoEntrada.ErroPermissao) {
+            if (error.permissao.produto) return semPermissaoProduto(res, error.acao, error.permissao);
+            if (error.permissao.entrada) {
+                return res.status(403).json({
+                    message: `Você não tem permissão para ${error.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_NOTA_ENTRADA} &gt; Marcar ${error.permissao.nome} (${error.permissao.codigo})</small>`,
+                });
+            }
+            if (error.permissao.financeiro) {
+                return res.status(403).json({
+                    message: `Você não tem permissão para ${error.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_FINANCEIRO} &gt; ${error.permissao.financeiro} &gt; Marcar ${error.permissao.nome} (${error.permissao.codigo})</small>`,
+                });
+            }
             return semPermissaoFaturamento(res, error.acao, error.permissao);
+        }
+        // Chave da NF-e já lançada na empresa: 409, nada gravado
+        if (error instanceof FaturamentoEntrada.ErroChaveRepetida) {
+            return res.status(409).json({ message: `${error.message} Nada foi gravado.`, erros: [error.message], campo: 'chave_nfe' });
         }
         if (error instanceof FaturamentoEntrada.ErroTetoGastos) {
             return res.status(403).json({ message: `${error.mensagem}<br><br>Nada foi gravado.`, erros: error.bloqueios, teto_gastos: true });
@@ -766,6 +840,15 @@ const PERMISSAO_NFE = { codigo: '033.20', nome: 'Nota Fiscal Eletrônica (NF-e)'
 function semPermissaoFaturamento(res, acao, permissao) {
   return res.status(403).json({
     message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_FATURAMENTO} &gt; Marcar ${permissao.nome} (${permissao.codigo})</small>`,
+  });
+}
+
+const CAMINHO_PERMISSAO_FINANCEIRO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro';
+// Produto ou unidade cadastrados pela importação do XML
+const CAMINHO_PERMISSAO_PRODUTO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro';
+function semPermissaoProduto(res, acao, permissao) {
+  return res.status(403).json({
+    message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_PRODUTO} &gt; Marcar ${permissao.nome} (${permissao.codigo})</small>`,
   });
 }
 
@@ -820,6 +903,8 @@ module.exports.delete = async function (req, res) {
     res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo), ...(avisos.length ? { avisos } : {}) });
   } catch (erro) {
     if (EstoqueMovimento.responderErro(res, erro)) return;
+    // Custo dos produtos mudou entre a conferência e a exclusão (services/precos/nota_entrada.desfazer)
+    if (erro instanceof precos.notaEntrada.ErroCustoNaoDesfeito) return res.status(409).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: [erro.message] });
     // Crédito do cliente gerado pela nota já usado numa baixa (services/financeiro/baixa/credito.excluirDaNota)
     if (erro && erro.status && erro.constructor && erro.constructor.name === "ErroBaixa") {
       return res.status(erro.status).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: Array.isArray(erro.detalhes) ? erro.detalhes : [] });
