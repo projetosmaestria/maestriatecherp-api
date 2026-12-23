@@ -127115,6 +127115,113 @@
           }
         }
       }
+    },
+    "/serie/{id}/numeracao": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Números sem faturamento entre o primeiro e o último da série (<code>livres</code>) e faixas já inutilizadas (<code>inutilizadas</code>), no ambiente da empresa. <code>disponivel</code> diz se a série pode ter numeração inutilizada pelo SAX Web (NF-e ou NFC-e própria, com o SysNF ativo na empresa); se não, <code>motivo</code> explica. Até 300 faixas de cada, das mais novas para as mais antigas.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/serie/{id}/inutilizar": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Inutiliza uma faixa de números da NF-e ou da NFC-e na SEFAZ, pelo SysNF. <b>Não pode ser desfeito.</b> A faixa precisa estar entre o primeiro e o último número da série, sem faturamento e sem inutilização, com até 10.000 números. Só grava com a SEFAZ homologando (cStat 102). Exige a permissão 037.07.<br><br>   409: faixa com faturamento ou já inutilizada, ou empresa sem o SysNF; 422: dados inválidos ou recusa da SEFAZ (<code>cStat</code>); 504: sem resposta conclusiva (confira na SEFAZ antes de repetir).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "inicio": {
+                  "type": "number",
+                  "example": 121
+                },
+                "fim": {
+                  "type": "number",
+                  "example": 123
+                },
+                "justificativa": {
+                  "type": "string",
+                  "example": "Numeros pulados por falha de comunicacao"
+                },
+                "confirmado": {
+                  "type": "boolean",
+                  "example": true
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/serie/inutilizacao/{codigo}/xml": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "XML da inutilização (ProcInutNFe: pedido e resposta da SEFAZ), em <code>nome</code> e <code>xml</code>. Exige a permissão 037.07.",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "description": "Código da inutilização (GET /serie/{id}/numeracao)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
     }
   },
   "security": [

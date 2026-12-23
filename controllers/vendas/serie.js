@@ -1,5 +1,8 @@
 const SerieService = require('../../services/vendas/serie');
 const series = require('../../services/vendas/serie_cadastro');
+const inutilizacao = require('../../services/vendas/serie_inutilizacao');
+const { ErroDocumento } = require('../../services/fiscal/sysnf/erros');
+const { ErroParametros } = require('../../services/fiscal/sysnf/parametros');
 const filtrosSerie = require('./serie_filtros');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
@@ -20,6 +23,7 @@ const PERMISSAO = {
 	novo: { codigo: '037.02', funcao: 'Novo (037.02)', acao: 'cadastrar' },
 	alterar: { codigo: '037.03', funcao: 'Alterar (037.03)', acao: 'alterar' },
 	excluir: { codigo: '037.04', funcao: 'Excluir (037.04)', acao: 'excluir' },
+	inutilizar: { codigo: '037.07', funcao: 'Inutilizar numeração (037.07)', acao: 'inutilizar a numeração de' },
 };
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 037 - Séries';
 const STATUS_DO_ERRO = { invalido: 422, nao_encontrado: 404, em_uso: 409, conflito: 409, sem_acesso: 403, sem_estrutura: 409 };
@@ -61,6 +65,10 @@ async function barrarSemPermissao(req, res, permissao) {
 function responderErro(res, erro, contexto) {
 	if (erro instanceof series.ErroSerie) {
 		return res.status(STATUS_DO_ERRO[erro.tipo] || 422).json({ message: erro.message, ...erro.detalhes });
+	}
+	if (erro instanceof ErroDocumento || erro instanceof ErroParametros) {
+		const { status, codigo, cStat, protocolo } = erro;
+		return res.status(status).json({ message: erro.message, codigo, cStat, protocolo });
 	}
 	console.error(`Séries: erro ao ${contexto}:`, erro);
 	return res.status(500).json({ message: `Erro ao ${contexto}.` });
@@ -177,5 +185,53 @@ module.exports.delete = async function (req, res) {
 		res.json({ message: excluidas.length === 1 ? `Série ${excluidas[0].nome} excluída.` : `${excluidas.length} séries excluídas.` });
 	} catch (erro) {
 		responderErro(res, erro, 'excluir a(s) série(s)');
+	}
+};
+
+/* ---------- Inutilizar numeração ---------- */
+
+const LOG_INUTILIZACAO = {
+	tabela: 'series',
+	entidade: 'Série',
+	rotulos: {
+		numeracao_inutilizada: 'Numeração inutilizada', ambiente: 'Ambiente', protocolo: 'Protocolo', justificativa: 'Justificativa',
+	},
+};
+
+/** GET /serie/:id/numeracao — números sem nota e faixas inutilizadas da série. */
+module.exports.numeracao = async function (req, res) {
+	try {
+		res.json(await inutilizacao.numeracao(req.params.id, opcoesDoUsuario(req)));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar a numeração da série');
+	}
+};
+
+/** POST /serie/:id/inutilizar — inutiliza a faixa na SEFAZ pelo SysNF. Não pode ser desfeito. */
+module.exports.inutilizar = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.inutilizar)) return;
+		const { serie, registro, message } = await inutilizacao.inutilizar(req.params.id, req.body, opcoesDoUsuario(req));
+		await auditoria.registrar(req, {
+			...LOG_INUTILIZACAO, registroId: serie.codigo, acao: 'A', antes: {},
+			depois: {
+				numeracao_inutilizada: registro.inicio === registro.fim ? String(registro.inicio) : `${registro.inicio} a ${registro.fim}`,
+				ambiente: registro.ambiente === 1 ? 'Produção' : 'Homologação', protocolo: registro.protocolo, justificativa: registro.justificativa,
+			},
+			descricao: `${rotuloLog(serie)}: inutilização de numeração`,
+		});
+		res.status(201).json({ message, codigo: registro.codigo, protocolo: registro.protocolo, tem_xml: !!registro.xml });
+	} catch (erro) {
+		responderErro(res, erro, 'inutilizar a numeração');
+	}
+};
+
+/** GET /serie/inutilizacao/:codigo/xml — XML da inutilização, em { nome, xml }. */
+module.exports.xmlInutilizacao = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.inutilizar)) return;
+		res.json(await inutilizacao.xml(req.params.codigo, opcoesDoUsuario(req)));
+	} catch (erro) {
+		responderErro(res, erro, 'baixar o XML da inutilização');
 	}
 };
