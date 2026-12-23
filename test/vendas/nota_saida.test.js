@@ -291,6 +291,18 @@ describe('gravação', () => {
 		expect(e.extra.permissao.codigo).toBe('031.19');
 	});
 
+	test('crédito presumido: colunas no INSERT do item; código fora do leiaute é recusado', async () => {
+		const produto = { produto: 50, quantidade: 10, valor_unitario: 10 };
+		const colunas = () => nucleo.gravarItem.mock.calls[nucleo.gravarItem.mock.calls.length - 1][0].item.colunasSeExistirem;
+		await notaSaida.gravar(corpo({ produtos: [{ ...produto, credito_presumido: { codigo: 'SC850048', percentual: 2, valor: 2 } }] }), { req });
+		expect(colunas()).toEqual(expect.objectContaining({ CODIGO_CREDITO_PRESUMIDO: 'SC850048', PERCENTUAL_CREDITO_PRESUMIDO: 2, VALOR_CREDITO_PRESUMIDO: 2 }));
+		await notaSaida.gravar(corpo({ produtos: [produto] }), { req });
+		expect(colunas()).not.toHaveProperty('CODIGO_CREDITO_PRESUMIDO');
+		const e = await erroDe(corpo({ produtos: [{ ...produto, credito_presumido: { codigo: 'SC85', percentual: 2, valor: 2 } }] }));
+		expect(e.status).toBe(422);
+		expect(e.erros).toEqual([expect.stringMatching(/8 ou 10 letras e números/)]);
+	});
+
 	test('exportação: dados_exportacao gravado e drawback fora do CFOP 7.127/7.211 recusado', async () => {
 		mock.dest.C.estado = 'EX';
 		const exp = corpo({ exportacao: { local_embarque: 'Porto de Paranaguá', uf_embarque: 'PR' } });

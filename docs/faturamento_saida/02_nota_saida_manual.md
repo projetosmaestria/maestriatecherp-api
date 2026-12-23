@@ -254,4 +254,18 @@ Ações "Situação" dos produtos e serviços e "Comissões" do menu do desktop 
 
 **Não testado:** transmissão real à SEFAZ de NF-e com item de valor zero.
 
-**Faltam:** composição padrão (`comp_nf`) automática; crédito presumido.
+## Crédito presumido (23/12/2026)
+
+Ações "Alterar Crédito Presumido" do produto e de todos os produtos (`NF.pas` l. 54702).
+
+- **Corpo:** `produtos[].credito_presumido = { codigo, percentual, valor }`. Grava em `mvto_produtos` (`CODIGO_`, `PERCENTUAL_` e `VALOR_CREDITO_PRESUMIDO`), sem mudança de banco.
+- **Uso:** grupo `gCred` da NF-e do item (transmissão do desktop) e C195/C197 do SPED Fiscal. Não muda os impostos nem o total.
+- **Conferência (o desktop não faz):** código com 8 ou 10 letras e números, como o esquema da NF-e exige (`cCredPresumido`); percentual de 0 a 100; valor maior que zero. Senão, 422.
+- **Valor digitado:** nada é calculado, como no desktop: a base depende do benefício. Em lote, todos recebem o mesmo valor, e a tela avisa.
+- **SPED:** o C197 só aceita código de 10 caracteres; com 8, a geração avisa e deixa o item de fora.
+- **Permissão:** nenhuma própria, como no desktop. **Log:** entra no histórico da nota.
+- **Limite:** um crédito por item (o esquema aceita até 4, o banco guarda 1).
+
+**Não testado:** transmissão real à SEFAZ com crédito presumido.
+
+**Fora desta entrega (baixa prioridade):** ver ou trocar a composição do item (017.34) e separar a composição.
