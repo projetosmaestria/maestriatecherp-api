@@ -2,6 +2,7 @@ const b = require('../../financeiro/baixa/banco');
 const VendNf = require('../../../models/financeiro/vend_nf');
 const agrupamento = require('../../financeiro/agrupamento');
 const helper = require('../../../utils/helper.util');
+const { paraLatin1 } = require('../../../utils/latin1');
 const regras = require('./regras');
 const colunas = require('./colunas');
 
@@ -33,7 +34,7 @@ const { arred } = regras;
  * @param {object} p { filial, cliente, responsavel, nota, numero, serie: { CODIGO, NOME }, plano, depart, vendedor,
  *   historico, projeto, atividade, moeda, indiceMoeda (cotação: grava o índice e o valor convertido, como o desktop em
  *   FuncoesVendas.pas l. 8345-8359), empresa (linha de empresas), hoje, parcelas: [{ parcela, valor, vencimento,
- *   tipo_recebimento, origem?, acrescimo? }] }
+ *   tipo_recebimento, origem?, acrescimo?, historico? (senão o da nota) }] }
  * @returns {Promise<Array<{ codigo, cliente, responsavel?, parcela, valor, vencimento, documento }>>}
  */
 async function gravarTitulosReceber(t, p) {
@@ -47,7 +48,7 @@ async function gravarTitulosReceber(t, p) {
 			FILIAL: p.filial, DOCUMENTO: regras.documentoTitulo(serieNome, p.numero, parc.parcela, total), VALOR: arred(parc.valor),
 			ACRESCIMO: arred(parc.acrescimo), VENCIMENTO: parc.vencimento,
 			TIPO_EQUIFAX: ['0', '1', '2'].includes(texto(emp.TIPO_EQUIFAX)) ? texto(emp.TIPO_EQUIFAX) : '0',
-			HISTORICO: Buffer.from(String(p.historico || ''), 'latin1'), CENTRO_CUSTO: num(p.plano), SERIE: num(p.serie && p.serie.CODIGO),
+			HISTORICO: Buffer.from(paraLatin1(parc.historico || p.historico || ''), 'latin1'), CENTRO_CUSTO: num(p.plano), SERIE: num(p.serie && p.serie.CODIGO),
 			DEPART: num(p.depart), VALOR_PAGO: 0, DATA_PGTO: '0000-00-00', TIPO_RECEBIMENTO: num(parc.tipo_recebimento),
 			IMPRESSO: 'N', EM_REMESSA: 'N', PARCIAL: 'N', VENDEDOR: num(p.vendedor) || null, DATA_LANCAMENTO: p.hoje.data, DESCONTO: 0, JUROS: 0,
 			PARCELA: parc.parcela, NUM_BLOQUETO: '', DATA_DESCONTO: '0000-00-00', CONTA_DESCONTO: 0, INADIMPLENCIA: '0000-00-00',

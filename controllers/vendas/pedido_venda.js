@@ -107,8 +107,7 @@ const nomeColaborador = (a) => `COALESCE(NULLIF(TRIM(${a}.NOME), ''), ${a}.APELI
 const dataSql = (coluna, apelido) => `IF(${coluna} > '1900-01-01', DATE_FORMAT(${coluna}, '%Y-%m-%d'), NULL) AS ${apelido}`;
 
 // As tabelas do desktop são latin1: troca a pontuação tipográfica comum e o que não couber vira "?"
-const TROCAS_LATIN1 = { '—': '-', '–': '-', '‘': "'", '’': "'", '“': '"', '”': '"', '…': '...', '•': '-', ' ': ' ' };
-const paraLatin1 = (t) => String(t ?? '').replace(/[^\x00-\xff]/gu, (c) => TROCAS_LATIN1[c] ?? '?');
+const { paraLatin1 } = require('../../utils/latin1');
 
 function agora() {
 	const d = new Date();
