@@ -64,7 +64,6 @@ const VINCULOS_NOTA = [
     ['principal', 'mvto_tributos_espelho', 'CHAVE_MVTO', 'espelho da nota'],
     ['principal', 'mvto_produtos_dados_veiculo', 'NOTA_FISCAL_ID', 'dados de veículo dos produtos'],
     ['principal', 'comis_pgto', 'COD_NF', 'comissões pagas', "(IFNULL(comis_paga, 0) > 0 OR DATA_PGTO >= '1900-01-01')"],
-    ['principal', 'comp_nf', 'CHAVE_MVTO', 'nota complementar'],
     ['principal', 'fatur_refer', 'REFERENCIADO', 'referenciada por outra nota'],
     ['principal', 'cad_nf', 'NF_DEVOLVIDA', 'devolução lançada para esta nota', "CANCELADA <> 'S'"],
     ['principal', 'contabil_lote_mvto', 'CHAVE_MVTO', 'contabilização', "TIPO_LANCAMENTO NOT IN ('R', 'P')"], // R e P: a chave é o título, não a nota
@@ -127,6 +126,7 @@ const APAGAR_COM_A_NOTA = [
     ['principal', 'obs_mvto_prod', 'CHAVE_MVTO', "TIPO = 'F'"],
     ['principal', 'vend_nf', 'COD_NF'],
     ['principal', 'mvto_servicos', 'CHAVE_MVTO'],
+    ['principal', 'comp_nf', 'CHAVE_MVTO'], // composição dos produtos da nota (só registro, sem estoque)
     ['principal', 'comis_nf', 'COD_NF'],
     ['principal', 'comis_ger', 'COD_NF'],
     ['principal', 'comis_pgto', 'COD_NF', "IFNULL(comis_paga, 0) = 0 AND (DATA_PGTO IS NULL OR DATA_PGTO < '1900-01-01')"],

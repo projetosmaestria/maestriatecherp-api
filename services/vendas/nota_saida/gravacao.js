@@ -12,6 +12,7 @@ const tetoGastos = require('../../financeiro/teto_gastos');
 const credito = require('../../financeiro/baixa/credito');
 const creditoFornecedor = require('../../financeiro/baixa/credito_fornecedor');
 const composicaoDespesa = require('../composicao_despesa');
+const { gravarComposicao } = require('./composicao');
 const auditoria = require('../../../utils/auditoria');
 const nucleoSaida = require('../nota_saida_nucleo');
 const { conferir, ErroNotaSaida, pode } = require('./conferencia');
@@ -40,8 +41,14 @@ function exigirConferencia(r) {
 	if (r.erros.length) throw new ErroNotaSaida(422, r.erros.join(' '), r.erros);
 }
 
-/** Bloqueio de venda do cliente (núcleo comum, como o faturar pedido); libera quem tem 031.08 ou é supervisor. */
+/**
+ * Bloqueio de venda do cliente (núcleo comum, como o faturar pedido); libera quem tem 031.08 ou é supervisor. Como no desktop
+ * (NF.pas l. 29585), só os itens aprovados são conferidos: cortesia, garantia e repasse direto não pedem
+ * liberação (o bloqueio do grupo do cliente vale sempre).
+ */
 async function conferirCredito(c, { req, transaction }) {
+	const produtos = c.produtos.filter(regras.aprovado);
+	const servicos = c.servicos.filter(regras.aprovado);
 	if (!c.dest || c.dest.tipo !== 'C' || c.tipo !== 'V') return null;
 	const totalProd = c.produtos.reduce((s, p) => s + p.bruto, 0);
 	const descProd = c.produtos.reduce((s, p) => s + p.desconto, 0);
@@ -50,11 +57,11 @@ async function conferirCredito(c, { req, transaction }) {
 	const entrada = {
 		pedido: 0, cliente: c.dest.codigo, redeGrupo: num(c.dest.redeGrupo), centroCusto: c.n.depart, empresa: c.n.filial,
 		formaPagamento: num(c.forma), vendedores: c.vendedores,
-		itens: c.produtos.map((p) => ({ produto: p.produto, tabela: p.tabela || c.tabela, permuta: 'N' })),
+		itens: produtos.map((p) => ({ produto: p.produto, tabela: p.tabela || c.tabela, permuta: 'N' })),
 		total: arred(totalProd - descProd + totalServ - descServ),
 		descontoProdutosPct: totalProd ? arred((descProd * 100) / totalProd) : 0,
 		descontoServicosPct: totalServ ? arred((descServ * 100) / totalServ) : 0,
-		servicos: c.servicos.map((x) => x.servico),
+		servicos: servicos.map((x) => x.servico), soGrupo: !produtos.length && !servicos.length,
 	};
 	try {
 		const permissao = (c.permissoes && c.permissoes.liberarVenda) || regras.PERMISSOES.liberarVenda;
@@ -101,6 +108,8 @@ async function gravarProdutos(t, { c, nf, req, hoje }) {
 	// Leitura só do cadastro: o modelo é do banco público (outra conexão), sem a transação da nota (como no faturar pedido)
 	const modelos = new Map((await Produto.findAll({ where: { codigo: [...new Set(c.produtos.map((p) => p.produto))] } })).map((x) => [num(x.codigo), x]));
 	const indiceCusto = num(c.par.INDICE) || 1;
+	// Cortesia, garantia ou repasse direto que a transação não tira do estoque: o movimento fica gravado sem mexer no saldo
+	const semEstoque = { ...(transacao.get ? transacao.get({ plain: true }) : transacao), mov_estoque: 'NNNNNNNNNNNN' };
 	for (const [indice, p] of c.produtos.entries()) {
 		const item = {
 			produto: modelos.get(p.produto), produtoId: p.produto, quantidade: p.quantidade, unitario: p.unitario, desconto: p.desconto,
@@ -111,12 +120,12 @@ async function gravarProdutos(t, { c, nf, req, hoje }) {
 				CODIGO_DRAWBACK: p.drawback || undefined, CODIGO_NF_REFERENCIADA: p.origem && p.origem.nota ? p.origem.nota : undefined,
 				ID_MOEDA: c.n.moeda ? c.n.moeda.id : undefined, indice_moeda: c.n.moeda ? c.n.moeda.indice : undefined,
 				COMPLEMENTO: p.complemento || undefined, PRECO_TABELA: p.precoTabela || undefined, ORDEM_COMPRA: p.ordemCompra || undefined,
-				COD_PROD_CLIE: p.codigoCliente || undefined,
+				COD_PROD_CLIE: p.codigoCliente || undefined, STATUS: p.situacao,
 				...(c.perfil && c.perfil.colunasItem ? c.perfil.colunasItem(p) : {}),
 			},
 		};
 		const g = await nucleo.gravarItem({
-			nf, item, indice, transacao, setor: p.setor, hoje, transaction: t, req, filial: c.n.filial, casasQtde: c.casasQtde, indiceCusto,
+			nf, item, indice, transacao: p.regraSituacao.estoque ? transacao : semEstoque, setor: p.setor, hoje, transaction: t, req, filial: c.n.filial, casasQtde: c.casasQtde, indiceCusto,
 			fornecedor: c.n.cliFor === 'F' ? c.n.codigoCliFor : 0, despesas: c.outrasDespesas ? c.outrasDespesas.itens[indice] : null,
 		});
 		avisos.push(...g.avisos);
@@ -129,7 +138,7 @@ async function gravarServicos(t, { c, nf, hoje }) {
 		await nucleoSaida.colunas.inserir(t, b.PRI, 'mvto_servicos', {
 			CHAVE_MVTO: nf.codigo, ITEM: indice + 1, SERVICO: s.servico, COMPLEMENTO: s.complemento, QUANTIDADE: s.quantidade,
 			VALOR_UNITARIO: s.unitario, VALOR_DESCONTO: s.desconto, TOTAL: arred(s.bruto - s.desconto), DATA_MVTO: c.dataEmissao || hoje.data,
-			CFOP: s.cfop || undefined, CUSTO_MEDIO: s.custo !== null ? arred(s.custo) : (num(s.cad.CUSTO_MEDIO) || undefined), ULT_CUSTO: s.custo !== null ? arred(s.custo) : undefined, CANCELADA: 'N', VEIO_PED: 'N', STATUS: 'A',
+			CFOP: s.cfop || undefined, CUSTO_MEDIO: s.custo !== null ? arred(s.custo) : (num(s.cad.CUSTO_MEDIO) || undefined), ULT_CUSTO: s.custo !== null ? arred(s.custo) : undefined, CANCELADA: 'N', VEIO_PED: 'N', STATUS: s.situacao,
 		});
 	}
 }
@@ -306,6 +315,7 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 
 		const notaGravada = { codigo: chave, numero_nf: numero, dt_saida_entrada: c.dataEmissao };
 		avisos.push(...await gravarProdutos(t, { c, nf: notaGravada, req, hoje }));
+		await gravarComposicao(t, { c, nota: chave });
 		await gravarServicos(t, { c, nf: notaGravada, hoje });
 
 		let tributos;
@@ -383,11 +393,11 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 			tabela: 'cad_nf', entidade, registroId: chave, acao: 'I', antes: null,
 			depois: {
 				numero: `${nomeSerie}-${numero}`, transacao: `${c.tr.CODIGO} - ${texto(c.tr.NOME)}`, destinatario: `${d.codigo} - ${d.nome}`,
-				total, itens: c.produtos.length + c.servicos.length, tributos_servicos: regras.descreverTributosServicos(c.servicos), origem: c.origem ? `${texto(c.origem.SERIE_NOME)}-${c.origem.NUMERO_NF}` : '',
+				total, itens: c.produtos.length + c.servicos.length, situacoes: regras.descreverSituacoes(c.produtos, c.servicos), tributos_servicos: regras.descreverTributosServicos(c.servicos), origem: c.origem ? `${texto(c.origem.SERIE_NOME)}-${c.origem.NUMERO_NF}` : '',
 				referenciadas: refs.join(', '), credito_liberado: cred && cred.liberado ? 'Sim' : 'Não',
 			},
 			rotulos: {
-				numero: 'Número', transacao: 'Transação', destinatario: n.cliFor === 'F' ? 'Fornecedor' : 'Cliente', total: 'Total', itens: 'Itens', tributos_servicos: 'Tributos digitados nos serviços',
+				numero: 'Número', transacao: 'Transação', destinatario: n.cliFor === 'F' ? 'Fornecedor' : 'Cliente', total: 'Total', itens: 'Itens', situacoes: 'Situação dos itens', tributos_servicos: 'Tributos digitados nos serviços',
 				origem: 'Nota de origem', referenciadas: 'Notas referenciadas', credito_liberado: `Bloqueio de venda liberado (${permLiberar.codigo})`,
 			},
 			descricao: `${c.notaDebito ? 'nota de débito de pagamento antecipado' : entidade.toLowerCase()} ${nomeSerie}-${numero} gravada${cred && cred.liberado ? ` com o bloqueio de venda liberado (${permLiberar.codigo})` : ''}`,
@@ -395,7 +405,7 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 		return {
 			resposta: {
 				nota: chave, numero, serie: { codigo: num(c.serie.CODIGO), nome: nomeSerie, modelo: texto(c.serie.MODELO), tipo: MODELO_NOME[texto(c.serie.MODELO)] || '' },
-				total, titulos, transmitir_automatico: sn(c.tr.TRANSMITE_SEFAZ_AUTOMATICAMENTE), credito_liberado: !!(cred && cred.liberado), avisos,
+				total, titulos, transmitir_automatico: sn(c.tr.TRANSMITE_SEFAZ_AUTOMATICAMENTE), credito_liberado: !!(cred && cred.liberado), comissoes: regras.contarComissoes(comissoes), avisos,
 				...(extra ? { extra } : {}),
 			},
 			comissoes, logsRateio,

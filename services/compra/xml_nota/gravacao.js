@@ -317,6 +317,7 @@ async function avisarIntegracoes(imp) {
 	for (const { codigo } of imp.criados) {
 		await require('../../integracao/mercos/enfileirar').aoGravar('PRODUTO', codigo);
 		await require('../../integracao/anymarket/enfileirar').produto(codigo);
+		await require('../../integracao/commerceplus/enfileirar').produto(codigo);
 	}
 }
 

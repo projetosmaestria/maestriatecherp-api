@@ -18,6 +18,9 @@ const formatar = require('./formatar');
  * existem no registro. Os problemas ficam em `erros` (com a linha, o registro e o campo); nada é lançado, para a
  * validação prévia mostrar tudo de uma vez.
  *
+ * A SPED Contribuições (services/sped_contribuicoes) usa o mesmo escritor com a ordem de blocos dela (opção `blocos`) e com
+ * os blocos que só saem quando há registros (`opcionais`, o P).
+ *
  * Metadados do objeto (não vão para o arquivo): `_dispensar` (true ou lista de campos) dispensa a obrigatoriedade nas
  * exceções do Guia (ex.: C100 cancelado só com os campos de identificação); `_saida` força a coluna de saídas.
  *
@@ -28,9 +31,11 @@ const BLOCOS = ['0', 'B', 'C', 'D', 'E', 'G', 'H', 'K', '1', '9'];
 const FIM_LINHA = '\r\n';
 
 class Escritor {
-	/** @param leiaute objeto de leiaute.carregar()/doArquivo() */
-	constructor(leiaute) {
+	/** @param leiaute objeto de leiaute.carregar()/doArquivo(); opções: blocos (ordem do arquivo) e opcionais (sem registros, não saem) */
+	constructor(leiaute, { blocos = BLOCOS, opcionais = [] } = {}) {
 		this.leiaute = leiaute;
+		this.blocos = blocos;
+		this.opcionais = new Set(opcionais);
 		this.linhas = []; // { reg, def, valores, linha }
 		this.erros = [];
 		this.blocoAtual = null;
@@ -59,14 +64,14 @@ class Escritor {
 	abrirBloco(bloco) {
 		if (this.finalizado) throw new Error('Arquivo já finalizado.');
 		if (this.blocoAtual === bloco) return;
-		const i = BLOCOS.indexOf(bloco);
+		const i = this.blocos.indexOf(bloco);
 		if (i < 0) throw new Error(`Bloco ${bloco} desconhecido.`);
-		if (this.blocosFechados.has(bloco) || (this.blocoAtual && BLOCOS.indexOf(this.blocoAtual) > i)) {
-			throw new Error(`Bloco ${bloco} fora de ordem: o arquivo já está no bloco ${this.blocoAtual || BLOCOS.find((b) => this.blocosFechados.has(b))}.`);
+		if (this.blocosFechados.has(bloco) || (this.blocoAtual && this.blocos.indexOf(this.blocoAtual) > i)) {
+			throw new Error(`Bloco ${bloco} fora de ordem: o arquivo já está no bloco ${this.blocoAtual || this.blocos.find((b) => this.blocosFechados.has(b))}.`);
 		}
 		if (this.blocoAtual) this.fecharBloco();
-		for (const anterior of BLOCOS.slice(0, i)) {
-			if (!this.blocosFechados.has(anterior)) {
+		for (const anterior of this.blocos.slice(0, i)) {
+			if (!this.blocosFechados.has(anterior) && !this.opcionais.has(anterior)) {
 				if (anterior === '0') throw new Error('O bloco 0 (com o registro 0000) precisa vir antes dos demais.');
 				this.abrirBloco(anterior);
 				this.fecharBloco();
