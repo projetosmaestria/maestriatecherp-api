@@ -5133,6 +5133,33 @@
         "summary": "Consultar - Tipos de recebimento"
       }
     },
+    "/tipo_recebimento/{id}/impressao": {
+      "get": {
+        "tags": [
+          "Tipos de recebimento"
+        ],
+        "description": "Configuração de impressão de cobrança de um tipo de recebimento (exige a permissão 101.06): modelo (RECEBIMENTO, FATURAMENTO ou MATRICIAL), texto do recibo do pagador, ordem dos produtos, opções da matricial e a lista de variáveis de cada modelo. Em cada variável, web = false indica que só o SAX desktop a preenche. Responde 404 quando o tipo não existe ou é de uma empresa não liberada ao usuário.<br><br>Permissão do usuário de integração: <b>101.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Tipos de recebimento"
+      }
+    },
     "/tabela_precos/": {
       "get": {
         "tags": [
@@ -5576,6 +5603,44 @@
         "summary": "Consultar - Contas a receber"
       }
     },
+    "/contas_receber/planilha/rateios": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Planilha com rateios: uma linha por parte do rateio (plano, centro de custo, projeto, atividade, valor, percentual e conta da baixa); título sem rateio sai em uma linha.<br>  Aceita os filtros e a <code>ordem</code> de <code>GET /contas_receber</code>, até 50.000 títulos (mais: 422). Exige 102.01 e 102.05.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Contas a receber"
+      }
+    },
+    "/contas_receber/exportar_rgbsys": {
+      "post": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Exporta títulos no layout RGBsys (arquivo DP&lt;ddmmaa&gt;.txt, Windows-1252, duas linhas por título). Corpo: <code>{ codigos: [..], conferir }</code>, até 500 títulos.<br>  Com <code>conferir: true</code> não gera: devolve <code>{ nome, quantidade, valor, ja_exportados }</code>. Sem ele, devolve o arquivo e registra a exportação no histórico de cada título.  Título fora da visibilidade do usuário: 404. Exige 102.01 e 102.27.<br><br>Permissão do usuário de integração: <b>102.02</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Incluir - Contas a receber"
+      }
+    },
     "/contas_receber/alteracao_dinamica/previa": {
       "post": {
         "tags": [
@@ -5850,6 +5915,33 @@
           "Contas a receber"
         ],
         "description": "Juros e multa do título em aberto numa data (<code>?data=AAAA-MM-DD</code>, padrão hoje), com o mesmo cálculo da baixa: regra do tipo de recebimento, carência e dias úteis.  Devolve <code>dias_atraso</code>, <code>juros</code>, <code>multa</code>, <code>total</code> e a <code>regra</code>. Não grava nada (102.01).<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Contas a receber"
+      }
+    },
+    "/contas_receber/{id}/demonstrativo": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Demonstrativo da atualização do título: valor original, índice mês a mês, juros, multa, acréscimo, honorários, desconto e total. Título em aberto: calculado até hoje, sem gravar (102.29);  recebido: o que foi gravado na baixa (102.30). Atualização por índice desligada ou título sem índice: 409.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
         "parameters": [
           {
             "name": "id",
@@ -6263,14 +6355,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "tags": [
@@ -6303,11 +6389,8 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "tags": [
@@ -6596,7 +6679,7 @@
         "tags": [
           "Contas a receber"
         ],
-        "description": "Dados do comprovante de pagamento de um título recebido: os títulos do cliente recebidos na mesma baixa, juros, desconto, formas de pagamento, troco e parcelas ainda em aberto. Títulos de empresa não liberada ficam de fora e parcial volta true. 409 se ainda não foi recebido. Exige 142.02.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "description": "null2<br><br>Permissão do usuário de integração: <b>102.01</b>.",
         "parameters": [
           {
             "name": "id",
@@ -7133,6 +7216,71 @@
           "Contas a pagar"
         ],
         "description": "Catálogo do filtro avançado da listagem de contas a pagar (campos, operadores, opções e filtros prontos).<br><br>Permissão do usuário de integração: <b>115.01</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Contas a pagar",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/contas_pagar/planilha/rateios": {
+      "get": {
+        "tags": [
+          "Contas a pagar"
+        ],
+        "description": "Planilha com rateios: uma linha por parte do rateio; título sem rateio sai em uma linha. Aceita os filtros e a ordem de GET /contas_pagar, até 50.000 títulos (mais: 422).  Exige 115.01 e 115.05.<br><br>Permissão do usuário de integração: <b>115.01</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Contas a pagar",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/contas_pagar/planilha/cheques": {
+      "get": {
+        "tags": [
+          "Contas a pagar"
+        ],
+        "description": "Planilha de cheques: uma linha por cheque próprio ou de terceiros usado no pagamento, só dos títulos pagos com cheque. Aceita os filtros e a ordem de GET /contas_pagar.  Exige 115.01 e 115.05.<br><br>Permissão do usuário de integração: <b>115.01</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Contas a pagar",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/contas_pagar/{id}/cheques_csv": {
+      "get": {
+        "tags": [
+          "Contas a pagar"
+        ],
+        "description": "Cheques de terceiros usados no pagamento, no CSV do SAX desktop (CHEQUES_SAX_ddmmaa.csv, Windows-1252). Pagamento sem cheques de terceiros: 409. Exige 115.01 e 115.20.<br><br>Permissão do usuário de integração: <b>115.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "responses": {
           "default": {
             "description": ""
@@ -11779,6 +11927,174 @@
         ]
       }
     },
+    "/orcamentos_compra/{id}/anexos": {
+      "get": {
+        "tags": [
+          "Pedidos de compra"
+        ],
+        "description": "Anexos do orçamento/pedido de compra (tabelas anexo e anexo_pedido_compra do desktop), sem o conteúdo, com os limites e se o usuário pode alterar. Exige 027.01 (orçamento) ou 028.01 (pedido).<br><br>Permissão do usuário de integração: <b>028.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Pedidos de compra"
+      },
+      "post": {
+        "tags": [
+          "Pedidos de compra"
+        ],
+        "description": "Inclui anexos: corpo <code>{ \"arquivos\": [{ \"nome\": \"proposta.pdf\", \"descricao\": \"Proposta\", \"conteudo\": \"base64\" }] }</code> (PDF, JPG, PNG, Word, Excel ou texto; até 5 por vez, 10 MB cada e 20 por registro). Exige 027.03 (orçamento) ou 028.14 (pedido). 409 no registro cancelado.<br><br>Permissão do usuário de integração: <b>027.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Incluir - Pedidos de compra"
+      }
+    },
+    "/orcamentos_compra/{id}/anexos/{anexo}": {
+      "get": {
+        "tags": [
+          "Pedidos de compra"
+        ],
+        "description": "Conteúdo do anexo (<code>?baixar=1</code> para download). Exige 027.01 (orçamento) ou 028.01 (pedido).<br><br>Permissão do usuário de integração: <b>028.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Pedidos de compra"
+      },
+      "delete": {
+        "tags": [
+          "Pedidos de compra"
+        ],
+        "description": "Remove o anexo do orçamento/pedido de compra. Exige 027.03 (orçamento) ou 028.14 (pedido).<br><br>Permissão do usuário de integração: <b>028.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Excluir - Pedidos de compra"
+      }
+    },
+    "/orcamentos_compra/{id}/email": {
+      "get": {
+        "tags": [
+          "Pedidos de compra"
+        ],
+        "description": "Dados para enviar o orçamento/pedido ao fornecedor: destinatário sugerido (o e-mail do cadastro ou, na compra automática, o próprio dela), assunto, mensagem, conta que envia, para quem vão as respostas (comprador), avisos e anexos. <code>sem_conta</code> traz o caminho da configuração quando a empresa não tem conta de e-mail. Exige 027.06 (orçamento) ou 028.04 (pedido).<br><br>Permissão do usuário de integração: <b>028.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Pedidos de compra"
+      },
+      "post": {
+        "tags": [
+          "Pedidos de compra"
+        ],
+        "description": "Envia o orçamento/pedido ao fornecedor: corpo <code>{ \"para\": \"a@b.com\", \"cc\": \"\", \"mensagem\": \"...\", \"pdf\": { \"nome\": \"pedido-de-compra-10\", \"conteudo\": \"base64\" }, \"anexos\": [1, 2] }</code> (até 5 destinatários e 5 em cópia; anexos = códigos dos anexos do registro; 18 MB no total). Sai pela conta de orçamentos da empresa ou, sem ela, pela de notas, com resposta para o comprador, e fica nas observações e no histórico. Exige 027.06 (orçamento) ou 028.04 (pedido). 422 sem conta configurada; 502 se o servidor de e-mail recusar.<br><br>Permissão do usuário de integração: <b>027.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Incluir - Pedidos de compra"
+      }
+    },
     "/produto/": {
       "get": {
         "description": "Permissão do usuário de integração: <b>009.01</b>.",
@@ -15442,6 +15758,11 @@
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "tela",
+            "in": "query",
+            "type": "string"
           }
         ],
         "responses": {
@@ -16227,7 +16548,26 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Situação do cliente escolhido no orçamento ou na OS: ?cliente=&filial=. Resposta: <code>permitido</code> (false quando o cliente é da carteira de outro vendedor e o usuário não tem a 001.18, com o caminho em <code>message</code>) e <code>avisos</code> (motivos do bloqueio de venda, quando a etapa \"Início do orçamento\" está marcada nos parâmetros de bloqueio; só informa). Exige 017.05 ou 017.06.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Situação do cliente escolhido no orçamento ou na OS: ?cliente=&filial=&tipo=&orcamento=. Resposta: <code>permitido</code> (false quando o cliente é da carteira de outro vendedor e o usuário não tem a 001.18 ou, no tipo 1, quando tem orçamento em aberto vencido, o parâmetro manda verificar e falta a 017.71; <code>titulo</code> e <code>message</code> explicam) e <code>avisos</code> (motivos do bloqueio de venda, quando a etapa \"Início do orçamento\" está marcada nos parâmetros de bloqueio; só informa). Exige 017.05 ou 017.06.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Pedidos de venda"
+      }
+    },
+    "/pedidos_venda/enderecos_cliente": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Endereços do cliente para a entrega do orçamento: ?cliente=. Resposta: <code>padrao</code> (\"entrega\" quando o cadastro tem endereço de entrega, senão \"principal\"), <code>principal</code> e <code>entrega</code> (null sem ele), cada um com cep, endereco, numero, complemento, bairro, cidade, estado e codigo_ibge. Exige 017.05, 017.06 ou 019.05; cliente de outro vendedor exige 001.18.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "default": {
             "description": ""
@@ -16599,7 +16939,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Acessos ao link online do registro (data e hora, IP, navegador e ação: abriu ou baixou o PDF), os 200 mais recentes.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -17017,7 +17357,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "PDF assinado { nome, pdf (base64) }, baixado na hora da D4Sign. Só com a assinatura concluída (409).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",
