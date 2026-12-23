@@ -1,4 +1,4 @@
-const { comparavel } = require('../excecao_bloqueio/regras');
+const { comparavel, ETAPAS } = require('../excecao_bloqueio/regras');
 
 /*
  * Conferência do bloqueio de venda ao faturar um pedido: funções puras (sem banco), usadas por conferencia.js.
@@ -8,7 +8,18 @@ const { comparavel } = require('../excecao_bloqueio/regras');
  * `p` = parâmetros no formato de repositorio.ler() ({ campos, momentos, bloqueio_grupo }). O faturamento do pedido é
  * a etapa "Finalizar pedido (F9)": BloqueiaVenda é chamada com Bloq = 'V', que lê FIN_PED_MSG/FIN_PED_BLOQ, e
  * LiberaVenda com Local = 'FP', que lê FIN_PEDIDO das exceções.
+ *
+ * O orçamento usa as mesmas regras nas etapas dele (Bloq 'O'/'I', 'O'/'F' e 'R'/'F' do desktop): `etapa` escolhe as
+ * colunas da mensagem e do bloqueio (bloq_venda) e a coluna das exceções (regras_liberacao).
  */
+
+const ETAPA_PADRAO = 'fin_pedido';
+/** Coluna de regras_liberacao da etapa (ex.: fin_orcamento → FIN_ORCAMENTO). */
+function colunaExcecao(etapa = ETAPA_PADRAO) {
+	const e = ETAPAS.find((x) => x.chave === etapa);
+	if (!e) throw new Error(`Etapa de bloqueio de venda desconhecida: ${etapa}`);
+	return e.coluna;
+}
 
 const num = (v) => Number(v) || 0;
 const moeda = (v) => `R$ ${num(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -27,14 +38,14 @@ function motivoPermuta(itens) {
  * Etapa do faturamento do pedido (cu.pas 640-680, Bloq = 'V'): com o cliente bloqueado, a mensagem aparece se
  * "Finalizar pedido" tem a mensagem marcada e barra a venda se tem o bloqueio marcado.
  */
-function momento(p, bloqueado) {
-	const m = (p && p.momentos && p.momentos.fin_pedido) || {};
+function momento(p, bloqueado, etapa = ETAPA_PADRAO) {
+	const m = (p && p.momentos && p.momentos[etapa]) || {};
 	const exibe = !!bloqueado && m.mensagem === 'S';
 	return { exibe, barra: exibe && m.bloqueio === 'S' };
 }
 
 /** A conferência do cliente pode dar algum resultado? (sem a mensagem na etapa, o desktop não mostra nem barra nada) */
-const etapaLigada = (p) => !!(p && p.momentos && p.momentos.fin_pedido && p.momentos.fin_pedido.mensagem === 'S');
+const etapaLigada = (p, etapa = ETAPA_PADRAO) => !!(p && p.momentos && p.momentos[etapa] && p.momentos[etapa].mensagem === 'S');
 
 /** Limite de dias de atraso: o do cadastro do cliente (DIAS_BLOQUEIO) vale antes do parâmetro (cu.pas 437-480). */
 const limiteAtraso = (diasCliente, diasParametro) => (num(diasCliente) > 0 ? num(diasCliente) : num(diasParametro));
@@ -163,7 +174,7 @@ function encaixa(regra, x) {
 	const em = (v, valor) => v === '*' || v === valor;
 	const zeroOu = (v, valor) => num(v) === 0 || num(v) === num(valor);
 
-	if (r.ATIVO !== 'S' || r.FIN_PEDIDO !== 'S') return false;
+	if (r.ATIVO !== 'S' || r[colunaExcecao(x.etapa)] !== 'S') return false;
 	// Clientes, regiões e subregiões
 	if (r.APLIC_REG === 'C') {
 		if (!(em(r.DOMINIO, x.dominio) && em(r.PESSOA, x.pessoa) && em(r.CONSUM_FINAL, x.consumidorFinal) && em(r.ATIV_EMPR, x.atividade))) return false;
@@ -243,6 +254,6 @@ function liberarPorExcecao(regras, base, { produtos = [], servicos = [], vendedo
 }
 
 module.exports = {
-	moeda, motivoPermuta, momento, etapaLigada, limiteAtraso, comparaCredito, credito, avaliarCliente, avaliarGrupo, dominio, encaixa,
+	moeda, colunaExcecao, motivoPermuta, momento, etapaLigada, limiteAtraso, comparaCredito, credito, avaliarCliente, avaliarGrupo, dominio, encaixa,
 	excecaoDoItem, liberarPorExcecao,
 };

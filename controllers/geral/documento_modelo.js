@@ -8,6 +8,9 @@ const modelos = require('../../services/documentos/modelos');
 const venda = require('../../services/documentos/provedores/venda');
 const livroFiscal = require('../../services/documentos/provedores/livro_fiscal');
 const reciboRecebimento = require('../../services/documentos/provedores/recebimento');
+const producao = require('../../services/documentos/provedores/producao');
+const emissaoOrdem = require('../../services/ppcp/emissao_ordem');
+const { mensagem: mensagemPpcp } = require('../../middlewares/permissao_ppcp');
 const filtrosModelo = require('./documento_modelo_filtros');
 
 /*
@@ -22,6 +25,9 @@ const filtrosModelo = require('./documento_modelo_filtros');
  * no desktop (uFuncoesImpressaoOrcamento.pas: 017.09 Visualizar em orçamentos, OS, devoluções e contratos em aberto,
  * 019.08 nos que já são pedido), mais a consulta e a visibilidade do registro (as do GET /pedidos_venda/:id) e a
  * liberação do modelo ao usuário.
+ *
+ * A ordem de produção (tipo ordem_producao, informado junto com o registro) segue a tela dela: 424.04 para imprimir,
+ * 424.10 para reimprimir (a emissão fica em impressao_relatorios e no histórico da ordem) e a visibilidade do PPCP.
  */
 
 const PERMISSAO = { consultar: '1034.01', novo: '1034.02', alterar: '1034.03', excluir: '1034.04', relatorios: '1034.05', importar: '1034.06', padrao: '1034.07' };
@@ -92,7 +98,7 @@ module.exports.tipos = async function (req, res) {
 
 /** Dados fictícios do tipo (prévia sem registro e exemplos do painel), pelo provedor do tipo. */
 function ficticioDoTipo(tipo, req, filial) {
-	const provedor = { livro_fiscal: livroFiscal, recebimento: reciboRecebimento }[catalogo.TIPOS[tipo].provedor];
+	const provedor = { livro_fiscal: livroFiscal, recebimento: reciboRecebimento, producao }[catalogo.TIPOS[tipo].provedor];
 	return provedor ? provedor.ficticio(req, filial) : venda.ficticio(tipo, req, filial);
 }
 
@@ -220,7 +226,8 @@ module.exports.desktopConverter = async function (req, res) {
 // ------------------------------------------------------------------------------------- dados e impressão
 
 /** Dados do registro, o tipo do documento e a permissão de imprimir que vale para ele. */
-async function dadosDoRegistro(req, registro, { frete = '' } = {}) {
+async function dadosDoRegistro(req, registro, { frete = '', tipo: tipoPedido = '' } = {}) {
+	if (tipoPedido === producao.TIPO) return { ...(await producao.carregar(req, registro)), tipo: producao.TIPO, impressao: { codigo: '424.04', mensagem: mensagemPpcp('424.04') } };
 	const { dados, registro: r, completar } = await venda.carregar(req, registro, { frete });
 	const tipo = venda.tipoDoRegistro(r);
 	if (!tipo) throw new venda.ErroProvedor(422, `${r.entidade || 'Este registro'} ainda não tem modelo de documento no SAX Web (só orçamentos, pedidos, contratos, ordens de serviço e devoluções de venda).`);
@@ -249,7 +256,7 @@ module.exports.previa = async function (req, res) {
 			return res.status(422).json({ message: `O ${catalogo.TIPOS[tipo].nome.toLowerCase()} não tem registro para escolher: a prévia usa dados de exemplo.`, erros: ['Prévia sem registro.'] });
 		}
 		if (b.registro) {
-			const lido = await dadosDoRegistro(req, b.registro, { frete: b.frete });
+			const lido = await dadosDoRegistro(req, b.registro, { frete: b.frete, tipo });
 			if (lido.tipo !== tipo) return res.status(422).json({ message: `O registro ${lido.registro.codigo} é um ${catalogo.TIPOS[lido.tipo].nome.toLowerCase()}: escolha um ${catalogo.TIPOS[tipo].nome.toLowerCase()}.` });
 			({ dados, registro: r, completar } = lido);
 		} else dados = await ficticioDoTipo(tipo, req, b.filial);
@@ -262,7 +269,7 @@ module.exports.previa = async function (req, res) {
 };
 
 /**
- * GET /documento_modelo/disponiveis?registro= (ou ?tipo=&filial=) — modelos que o usuário pode usar no registro, o
+ * GET /documento_modelo/disponiveis?registro= (ou ?tipo=&filial=; na ordem de produção, ?tipo=ordem_producao&registro=) — modelos que o usuário pode usar no registro, o
  * padrão primeiro. Sem a 1034 (é a escolha do modelo na hora de imprimir).
  */
 module.exports.disponiveis = async function (req, res) {
@@ -270,7 +277,8 @@ module.exports.disponiveis = async function (req, res) {
 		let tipo = String(req.query.tipo || '');
 		let filial = Number(req.query.filial) || 0;
 		let r = null;
-		if (req.query.registro) {
+		if (req.query.registro && tipo === producao.TIPO) filial = (await producao.ordemVisivel(req, req.query.registro)).filial;
+		else if (req.query.registro) {
 			({ registro: r } = await venda.carregar(req, req.query.registro, { extras: false }));
 			tipo = venda.tipoDoRegistro(r);
 			filial = r.filial;
@@ -283,22 +291,31 @@ module.exports.disponiveis = async function (req, res) {
 };
 
 /**
- * POST /documento_modelo/render { registro, modelo?, frete? (CIF|FOB, com previsão de viagem) } — o documento pronto (HTML completo para o Dompdf) do registro,
+ * POST /documento_modelo/render { registro, tipo? (ordem_producao), modelo?, frete? (CIF|FOB, com previsão de viagem) } — o documento pronto (HTML completo para o Dompdf) do registro,
  * com o modelo escolhido ou o padrão do tipo e da empresa. Para outras telas: impressão, e-mail, WhatsApp, assinatura.
  * Responde { html, titulo, nome_arquivo, orientacao, tipo, modelo: { codigo, descricao } }.
  */
 module.exports.render = async function (req, res) {
 	try {
 		const b = { ...(req.query || {}), ...(req.body || {}) };
-		if (!b.registro) return res.status(422).json({ message: 'Informe o registro (código do orçamento, pedido, contrato, ordem de serviço ou devolução).', erros: ['Informe o registro.'] });
+		if (!b.registro) return res.status(422).json({ message: 'Informe o registro (código do orçamento, pedido, contrato, ordem de serviço, devolução ou ordem de produção).', erros: ['Informe o registro.'] });
 		// frete = CIF (junto com o produto) | FOB (separado): documento com previsão de viagem (chamado 51693)
-		const { dados, registro: r, tipo, impressao, completar } = await dadosDoRegistro(req, b.registro, { frete: b.frete });
+		const { dados, registro: r, tipo, impressao, completar } = await dadosDoRegistro(req, b.registro, { frete: b.frete, tipo: String(b.tipo || '') });
 		if (!(await helper.verificarPermissao(impressao.codigo, req.userId))) {
-			return res.status(403).json({ message: `Você não tem permissão para imprimir ${catalogo.TIPOS[tipo].nome.toLowerCase()}s.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${INICIO_CAMINHO} &gt; ${impressao.caminho}</small>`, permissao: impressao.codigo });
+			return res.status(403).json({ message: impressao.mensagem || `Você não tem permissão para imprimir ${catalogo.TIPOS[tipo].nome.toLowerCase()}s.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${INICIO_CAMINHO} &gt; ${impressao.caminho}</small>`, permissao: impressao.codigo });
 		}
+		const emissao = tipo === producao.TIPO ? await emissaoOrdem.conferir(req, r.codigo) : null;
+		if (emissao && emissao.negado) return res.status(403).json({ message: emissao.negado, permissao: '424.10' });
 		const modelo = await modelos.escolher(req, tipo, r.filial, b.modelo);
 		if (completar) await completar([modelo.conteudo, modelo.cabecalho, modelo.rodape].join(' '));
 		const montado = motor.montar(modelo, tipo, dados, titulo(tipo, r));
+		if (emissao) {
+			await emissaoOrdem.registrar(req, r.codigo, `SAX Web - Ordem de produção (modelo ${modelo.descricao})`);
+			await auditoria.registrar(req, {
+				tabela: 'producoes', entidade: 'Ordem de produção', registroId: r.codigo, acao: 'A', antes: { impressao: '' }, depois: { impressao: `${emissao.reimpressao ? 'Reimpressa' : 'Impressa'} com o modelo "${modelo.descricao}"` },
+				rotulos: { impressao: 'Impressão' },
+			});
+		}
 		res.json({
 			html: montado.html, orientacao: montado.orientacao, titulo: titulo(tipo, r), tipo,
 			nome_arquivo: `${tipo.replace('_venda', '')}-${r.codigo}`, modelo: { codigo: modelo.codigo, descricao: modelo.descricao },

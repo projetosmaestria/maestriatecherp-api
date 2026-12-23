@@ -6,6 +6,7 @@
  *   - E200/E210/E250 por UF (devolução, ressarcimento sem duplicar, retenção, COD_OR 002/999), E300/E310/E316 (DIFAL e
  *     FCP do destino nos campos certos), E500/E510/E520 (valor contábil em todos os CST);
  *   - H005/H010/H020 (unidade do 0200, conta do 0500, H020 só com MOT_INV 02–05, fevereiro, prazo, perfil sem conta);
+ *   - H030 dos produtos com ST (motivo 06), sozinho e junto com o motivo 01;
  *   - 1010 coerente, 1700/1710 (faixas, inutilização fora da faixa), 1900–1926 só com apuração em separado;
  *   - motor completo sem erros no escritor; validação (bloqueios × avisos, chave, CFOP, CST, sincronização).
  * Rodar: npx jest test/sped_fiscal/blocos_eh1
@@ -27,6 +28,7 @@ const blocoC = require('../../services/sped_fiscal/blocoC');
 const motor = require('../../services/sped_fiscal/motor');
 const validacao = require('../../services/sped_fiscal/validacao');
 const leiaute = require('../../services/sped_fiscal/leiaute');
+const { Escritor } = require('../../services/sped_fiscal/escritor');
 
 const regs = (lista, reg) => lista.filter((x) => x.REG === reg);
 const CTX = { dtIni: '2026-09-01', dtFin: '2026-09-30', ufPropria: 'PR', codVer: '020', opcoes: {}, parametros: { codRecIcms: '1015', diaVencIcms: 15 } };
@@ -105,6 +107,18 @@ describe('E200 a E250 (ST por UF)', () => {
 	});
 });
 
+describe('FCP das saídas na apuração', () => {
+	test('já está nos débitos pelo C190: o C191 não soma de novo e um aviso pede o ajuste', () => {
+		const c191 = (op, st) => ({ REG: 'C191', VL_FCP_OP: op, VL_FCP_ST: st, VL_FCP_RET: '' });
+		const e = blocoE.montar(CTX, [c100({}), c190('5102', 22), c191(2, ''), c190('5401', 0, { VL_ICMS_ST: 10 }), c191('', 1)]);
+		expect(e.registros.find((r) => r.REG === 'E110').VL_TOT_DEBITOS).toBe(22);
+		const texto = e.avisos.map((a) => a.mensagem).join('\n');
+		expect(texto).toMatch(/incluem R\$ 2,00 de FCP/);
+		expect(texto).toMatch(/inclui R\$ 1,00 de FCP de ST/);
+		expect(blocoE.montar(CTX, [c100({ IND_OPER: '0' }), c190('1102', 14), c191(2, '')]).avisos.some((a) => /FCP/.test(a.mensagem))).toBe(false);
+	});
+});
+
 describe('E300 a E316 (DIFAL/FCP)', () => {
 	test('C101: DIFAL e FCP do destino na UF do destinatário (sem trocar pelo FCP próprio); remetente na UF própria', () => {
 		const cd = [
@@ -177,6 +191,52 @@ describe('bloco H', () => {
 		expect(semConta.bloqueios[0].mensagem).toMatch(/conta contábil do inventário/);
 		const perfilC = await blocoH.montar({ filial: 1, dtIni: '2026-09-01', dtFin: '2026-09-30', opcoes: { inventario: 3, perfil: 'C' }, inventario: inv() }, new Referencias(), {});
 		expect(perfilC.bloqueios).toEqual([]);
+	});
+
+	describe('produtos com ST (motivo 06)', () => {
+		const medias = (x = {}) => new Map([[10, { icms: 30.6, base_st: 200, st: 5.4, fcp: 0, cobre: true, semValor: [], semNenhum: false, ...x }]]);
+		const montar = (x = {}, opcoes = {}) => blocoH.montar({ filial: 1, dtIni: '2026-09-01', dtFin: '2026-09-30', opcoes: { inventarioSt: 3, contaInventario: 38, ...opcoes }, inventarioSt: inv(), mediasSt: medias(), ...x }, new Referencias(), {}, blocoC.normalizarCst);
+
+		test('H005 da véspera do período, só com os produtos do regime e um H030 por item', async () => {
+			const r = await montar();
+			expect(r.bloqueios).toEqual([]);
+			expect(r.registros).toEqual([
+				{ REG: 'H005', DT_INV: '2026-08-31', VL_INV: 60, MOT_INV: '06' }, expect.objectContaining({ REG: 'H010', COD_ITEM: 'P10', QTD: 24, VL_ITEM: 60 }),
+				{ REG: 'H030', VL_ICMS_OP: 30.6, VL_BC_ICMS_ST: 200, VL_ICMS_ST: 5.4, VL_FCP: 0 },
+			]);
+			expect(r.resumo).toMatchObject({ inventario: null, st: { inventario: 3, itens: 1, valor: 60, fora: 1 } });
+			const e = new Escritor(leiaute.doArquivo('020'));
+			blocoH.completar(r.registros, b0);
+			e.bloco('0', [{ REG: '0000' }]);
+			e.bloco('H', r.registros);
+			expect((e.erros || []).filter((x) => /^H/.test(x.reg))).toEqual([]);
+		});
+
+		test('sai junto com o inventário do motivo 01', async () => {
+			const r = await montar({ inventario: inv() }, { inventario: 3 });
+			expect(regs(r.registros, 'H005').map((x) => x.MOT_INV)).toEqual(['01', '06']);
+			expect(regs(r.registros, 'H030')).toHaveLength(1);
+			const fev = await blocoH.montar({ filial: 1, dtIni: '2027-02-01', dtFin: '2027-02-28', opcoes: { inventarioSt: 3, contaInventario: 38 }, inventarioSt: inv({ DATA_FINAL: '2027-01-31' }), mediasSt: medias() }, new Referencias(), {});
+			expect(regs(fev.registros, 'H005').map((x) => [x.DT_INV, x.MOT_INV])).toEqual([['2026-12-31', '01'], ['2027-01-31', '06']]);
+		});
+
+		test('outra data, inventário aberto e perfil A sem conta impedem', async () => {
+			const texto = async (...x) => (await montar(...x)).bloqueios.map((b) => b.mensagem).join();
+			expect(await texto({ inventarioSt: inv({ DATA_FINAL: '2026-09-30' }) })).toMatch(/tem de ser de 31\/08\/2026.*é de 30\/09\/2026/);
+			expect(await texto({ inventarioSt: inv({ SITUACAO: 'A' }) })).toMatch(/não foi encerrado/);
+			expect(await texto({}, { contaInventario: null })).toMatch(/conta contábil/);
+			expect(await texto({}, { contaInventario: null, perfil: 'C' })).toBe('');
+		});
+
+		test('compra sem valor, estoque não coberto e nenhum produto com ST só avisam', async () => {
+			const avisos = async (m) => (await montar({ mediasSt: m })).avisos.map((a) => `${a.reg} ${a.mensagem}`).join();
+			expect(await avisos(medias({ semNenhum: true, icms: 0 }))).toMatch(/H030.*médias zeradas/);
+			expect(await avisos(medias({ semValor: [12] }))).toMatch(/ficaram fora da média/);
+			expect(await avisos(medias({ cobre: false }))).toMatch(/não cobrem o estoque/);
+			const nenhum = await montar({ mediasSt: new Map() });
+			expect(nenhum.registros).toEqual([{ REG: 'H005', DT_INV: '2026-08-31', VL_INV: 0, MOT_INV: '06' }]);
+			expect(nenhum.avisos[0].mensagem).toMatch(/não tem produto com ST/);
+		});
 	});
 });
 
@@ -254,6 +314,19 @@ describe('motor completo', () => {
 		consultas = [];
 		principal.query.mockReset();
 		principal.query.mockImplementation(async (sql, opcoes) => responder(sql, opcoes));
+	});
+
+	test('FCP: C191 no arquivo sem erros do escritor; leiaute antigo no banco (sem o C191) pede o script', async () => {
+		const ctx = { filial: 1, ano: 2026, mes: 9, parametros: PARAMETROS, opcoes: {} };
+		const dados = () => dadosCom([nota({ itens: [item({ VALOR_FCP: 2 })] })]);
+		const r = await motor.gerar({ ...ctx, leiaute: leiaute.doArquivo('020'), dados: dados() });
+		expect(r.erros).toEqual([]);
+		const ls = r.texto.split('\r\n');
+		expect(ls[ls.findIndex((l) => l.startsWith('|C190|')) + 1]).toBe('|C191|2,00|||');
+		expect(ls.find((l) => l.startsWith('|E110|'))).toMatch(/^\|E110\|0,00\|0,00\|0,00\|0,00\|14,00\|/);
+		const antigo = leiaute.doArquivo('020');
+		antigo.registros.delete('C191');
+		await expect(motor.gerar({ ...ctx, leiaute: antigo, dados: dados() })).rejects.toThrow(/C191.*script_sped_leiaute/);
 	});
 
 	test('arquivo com E, H e 1 sem erros; E110 fecha com o C190; 0500 e H010 com a unidade do 0200; só SELECT', async () => {

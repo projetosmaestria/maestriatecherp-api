@@ -13,7 +13,7 @@ DROP TABLE IF EXISTS `ajuste_empenho`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `ajuste_empenho` (
-  `PRODUCAO` int(10) NOT NULL DEFAULT '0',
+  `PRODUCAO` int(10) DEFAULT '0',
   `PRODUTO` int(10) NOT NULL DEFAULT '0',
   `ITEM` int(10) NOT NULL DEFAULT '0',
   `CUSTO` decimal(16,7) NOT NULL DEFAULT '0.0000000',
@@ -78,7 +78,7 @@ DROP TABLE IF EXISTS `apontamento`;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `apontamento` (
   `ID_REGISTRO` int(11) NOT NULL AUTO_INCREMENT,
-  `PRODUCAO` int(10) NOT NULL DEFAULT '0',
+  `PRODUCAO` int(10) DEFAULT '0',
   `ITEM` int(10) NOT NULL DEFAULT '0',
   `COD_BARRAS` varchar(80) DEFAULT '0000000000000',
   `OPERACAO` int(10) NOT NULL DEFAULT '0',
@@ -452,17 +452,6 @@ CREATE TABLE `horarioterca` (
   KEY `CODIGOTER` (`CODIGOTER`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1;
 /*!40101 SET character_set_client = @saved_cs_client */;
-DROP TABLE IF EXISTS `import_estrutura`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `import_estrutura` (
-  `CODIGO` int(11) NOT NULL AUTO_INCREMENT,
-  `PEDIDO_ID` varchar(50) NOT NULL,
-  `PRODUTO_ID` varchar(50) NOT NULL,
-  `DATA_IMPORTACAO` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`CODIGO`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `itemconjunto`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
@@ -598,7 +587,7 @@ DROP TABLE IF EXISTS `operacao_producao`;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `operacao_producao` (
   `Id` int(11) NOT NULL AUTO_INCREMENT,
-  `PRODUCAO` int(11) NOT NULL DEFAULT '0',
+  `PRODUCAO` int(11) DEFAULT '0',
   `COD_BARRAS` varchar(80) DEFAULT '0000000000000',
   `SEQUENCIA` int(11) NOT NULL DEFAULT '0',
   `CODIGO_OP` int(11) NOT NULL DEFAULT '0',

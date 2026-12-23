@@ -226,6 +226,8 @@ module.exports = function (app) {
     app.use('/balanca_carga', require('./routes/parametro/balanca_carga'));
     app.use('/datafrete', require('./routes/parametro/datafrete'));
     app.use('/nextop', require('./routes/parametro/nextop'));
+    app.use('/xkey_pagamentos', require('./routes/parametro/xkey_pagamentos'));
+    app.use('/bbpay', require('./routes/parametro/bbpay'));
     app.use('/pendencias_integracao', require('./routes/geral/pendencias_integracao'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
@@ -371,6 +373,8 @@ module.exports = function (app) {
     app.use('/contabil_inventario', require('./routes/contabil/inventario'));
     app.use('/contabil_correcao_inventario', require('./routes/contabil/correcao_inventario'));
     app.use('/contabil_ciap', require('./routes/contabil/ciap'));
+    app.use('/contabil_estoque_sped', require('./routes/contabil/estoque_sped'));
+    app.use('/contabil_ressarcimento_st', require('./routes/contabil/ressarcimento_st'));
     app.use('/contabil_espelho_fiscal', require('./routes/contabil/espelho_fiscal'));
     app.use('/contabil_sped_fiscal', require('./routes/contabil/sped_fiscal'));
     app.use('/contabil_sped_creditos', require('./routes/contabil/sped_creditos'));

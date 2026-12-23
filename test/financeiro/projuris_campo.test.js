@@ -202,7 +202,7 @@ describe('coluna e filtro "Código no ProJuris" escondidos sem a integração li
 		expect(catalogoPublico(m.campos(''), permitido).map((c) => c.campo)).not.toContain('projuris_id');
 		expect(() => compilar({ op: 'E', itens: [{ campo: 'projuris_id', operador: 'preenchido' }] }, m.campos(''), { permitido })).toThrow(ErroFiltro);
 		// os outros campos continuam (menos os de loja virtual, que seguem a integração de loja: aqui, desligada)
-		expect(catalogoPublico(m.campos(''), permitido).length).toBe(Object.values(m.campos('')).filter((c) => !c.loja && !c.nextop).length - 1);
+		expect(catalogoPublico(m.campos(''), permitido).length).toBe(Object.values(m.campos('')).filter((c) => !c.loja && !c.nextop && !c.xkeyPagamentos && !c.bbpay).length - 1);
 	});
 
 	test.each(Object.keys(catalogos))('%s: com a integração numa empresa liberada, a coluna e o filtro aparecem', async (nome) => {

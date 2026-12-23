@@ -9,7 +9,8 @@ jest.mock('../../services/financeiro/baixa/banco', () => ({
 	consultar: jest.fn(), executar: jest.fn(), inserir: jest.fn(), emTransacao: jest.fn(),
 	PRI: () => 'dp_principal', PUB: () => 'dp_publico', agora: () => ({ data: '2026-12-03', hora: '10:11:12' }),
 }));
-jest.mock('../../utils/banco_empresa', () => ({ banco: (s) => `dp_${s}`, config: () => '0', porEmpresa: () => { const c = {}; return () => c; } }));
+const mockCaches = [];
+jest.mock('../../utils/banco_empresa', () => ({ banco: (s) => `dp_${s}`, config: () => '0', porEmpresa: () => { const c = {}; mockCaches.push(c); return () => c; } }));
 jest.mock('../../services/fiscal/tributacao/transacao_venda', () => ({ liberadasAoVendedor: jest.fn(async () => null) }));
 jest.mock('../../utils/helper.util', () => ({
 	verificarPermissao: jest.fn(async () => true), verificarCodificarPk: (v) => v, verificarDecodificarPk: (v) => v,
@@ -23,6 +24,8 @@ const auditoria = require('../../utils/auditoria');
 const transacoes = require('../../services/fiscal/tributacao/transacao_venda');
 const regras = require('../../services/vendas/mdfe_cadastro/regras');
 const gravacao = require('../../services/vendas/mdfe_cadastro/gravacao');
+const pagamentoFrete = require('../../services/vendas/mdfe_cadastro/pagamento_frete');
+const consulta = require('../../services/vendas/mdfe_cadastro/consulta');
 const controller = require('../../controllers/vendas/mdfe_cadastro');
 
 // Chave de acesso com o dígito verificador certo (modelo 55 ou 57)
@@ -54,6 +57,12 @@ const corpo = (extra = {}) => ({
 	...extra,
 });
 
+/** Prestador de serviço (carga de terceiros) com um CT-e, CIOT e NCM. */
+const prestador = (extra = {}) => ({
+	emitente: '1', documentos: [{ tipo: 'CTE', codigo: 0, chave: CTE1 }], carga: { ...corpo().carga, ncm: '85444900' },
+	ciots: [{ numero: '123456789012', responsavel: 'R', cpf_cnpj: '52998224725' }], ...extra,
+});
+
 describe('regras da tela', () => {
 	test('corpo completo: sem problemas, placa com hífen e CPF formatado', () => {
 		const { dados, problemas } = regras.normalizar(corpo());
@@ -77,10 +86,10 @@ describe('regras da tela', () => {
 		const ruim = `${NFE1.slice(0, 43)}${(Number(NFE1[43]) + 1) % 10}`;
 		expect(regras.normalizar(corpo({ documentos: [{ tipo: 'NFE', chave: ruim }] })).problemas[0]).toMatch(/inválida/);
 		// CT-e gravado como NF-e pelo desktop vira CT-e
-		const { dados, problemas } = regras.normalizar(corpo({ emitente: '1', documentos: [{ tipo: 'NFE', chave: CTE1 }] }));
+		const { dados, problemas } = regras.normalizar(corpo({ ...prestador(), documentos: [{ tipo: 'NFE', chave: CTE1 }] }));
 		expect(problemas).toEqual([]);
 		expect(dados.documentos[0].tipo).toBe('CTE');
-		expect(regras.normalizar(corpo({ emitente: '1' })).problemas).toEqual([expect.stringMatching(/só pode ter CT-e/)]);
+		expect(regras.normalizar(corpo(prestador({ documentos: [{ chave: NFE1 }] }))).problemas).toEqual([expect.stringMatching(/só pode ter CT-e/)]);
 		expect(regras.normalizar(corpo({ documentos: [{ chave: NFE1 }, { chave: NFE1 }] })).problemas).toEqual([expect.stringMatching(/repetido/)]);
 	});
 
@@ -124,6 +133,92 @@ describe('regras da tela', () => {
 	});
 });
 
+describe('CIOT e NCM exigidos pela SEFAZ', () => {
+	const problemas = (extra) => regras.normalizar(corpo(extra)).problemas;
+	const semNcm = { ...corpo().carga, ncm: '' };
+
+	test('transporte para terceiros com um documento: CIOT e NCM; com dois, só o CIOT', () => {
+		expect(problemas(prestador())).toEqual([]);
+		expect(problemas(prestador({ ciots: [], carga: semNcm }))).toEqual([expect.stringMatching(/CIOT.*684/), expect.stringMatching(/NCM.*301/)]);
+		expect(problemas(prestador({ ciots: [], carga: semNcm, documentos: [{ chave: CTE1 }, { chave: chave('57', 8) }] }))).toEqual([expect.stringMatching(/684/)]);
+	});
+
+	test('carga própria em veículo próprio não exige nada; em veículo de terceiro, exige', () => {
+		expect(problemas({ carga: semNcm })).toEqual([]);
+		const terceiro = { veiculo: { ...corpo().veiculo, proprio: false, proprietario: { nome: 'Transportes X', cpf_cnpj: '11.222.333/0001-81', ie: 'ISENTO', uf: 'PR', tipo: '1' } } };
+		expect(problemas({ ...terceiro, carga: semNcm })).toEqual(expect.arrayContaining([expect.stringMatching(/684/), expect.stringMatching(/301/)]));
+	});
+});
+
+const frete = (extra = {}) => ({
+	responsavel_nome: 'Exemplo', responsavel_documento: '11.222.333/0001-81', valor_contrato: 1000.3, forma: 'A_PRAZO', valor_adiantamento: 200.1, antecipa_adiantamento: true, antecipacao_parcelas: 'PERMITE', alto_desempenho: false,
+	recebimento: 'PIX', chave_pix: 'frete@exemplo.com.br', componentes: [{ tipo: 'FRETE', valor: 900.1 }, { tipo: 'OUTROS', valor: 100.2, descricao: 'Descarga' }],
+	parcelas: [{ numero: 2, vencimento: '2027-02-10', valor: 400.1 }, { numero: 1, vencimento: '2027-01-10', valor: 400.1 }], ...extra,
+});
+const aVista = { forma: 'A_VISTA', valor_adiantamento: null, antecipa_adiantamento: false, antecipacao_parcelas: null, parcelas: [] };
+
+describe('pagamento do frete', () => {
+	const conferir = (extra) => pagamentoFrete.normalizar([frete(extra)]).problemas.map((x) => x.replace('Pagamento do frete 1: ', ''));
+
+	test('completo: documentos só com números, parcelas em ordem e só os campos do recebimento', () => {
+		const { pagamentos, problemas } = pagamentoFrete.normalizar([frete()]);
+		expect(problemas).toEqual([]);
+		expect(pagamentos[0]).toMatchObject({ responsavel_documento: '11222333000181', valor_contrato: 1000.3, valor_adiantamento: 200.1, banco: null, agencia: null, cnpj_instituicao: null, parcelas: [{ numero: 1 }, { numero: 2 }] });
+		expect(conferir({ ...aVista })).toEqual([]);
+	});
+
+	test('todos os problemas de uma vez', () => {
+		expect(pagamentoFrete.normalizar([frete(), {}]).problemas).toEqual([
+			'CPF/CNPJ do responsável', 'valor do contrato', 'onde o frete é recebido', 'ao menos um componente', 'forma de pagamento',
+		].map((x) => expect.stringMatching(new RegExp(`^Pagamento do frete 2: .*${x}`))));
+		expect(pagamentoFrete.normalizar('x').problemas).toHaveLength(1);
+		expect(pagamentoFrete.normalizar([null]).problemas.length).toBeGreaterThan(3);
+	});
+
+	test.each([
+		['soma dos componentes por um centavo', { componentes: [{ tipo: 'FRETE', valor: 1000.29 }] }, /soma dos componentes \(1\.000,29\).*\(1\.000,30\)/],
+		['adiantamento + parcelas', { valor_adiantamento: 200.11 }, /adiantamento \(200,11\) mais as parcelas \(800,20\)/],
+		['componente zerado', { componentes: [{ tipo: 'FRETE', valor: 1000.3 }, { tipo: 'DESPESAS', valor: 0 }] }, /2º componente deve ser maior que zero/],
+		['três casas', { componentes: [{ tipo: 'FRETE', valor: 1000.301 }] }, /até duas casas/],
+		['OUTROS sem descrição', { componentes: [{ tipo: 'OUTROS', valor: 1000.3 }] }, /descreva o 1º componente/],
+		['tipo do objeto não vale como domínio', { componentes: [{ tipo: 'constructor', valor: 1000.3 }] }, /tipo do 1º componente/],
+		['a prazo sem parcelas', { parcelas: [] }, /ao menos uma parcela/],
+		['parcela repetida', { parcelas: [{ numero: 1, vencimento: '2027-01-10', valor: 400.1 }, { numero: '1', vencimento: '2027-01-10', valor: 400.1 }] }, /parcela 1 está repetida/],
+		['parcela 1000', { parcelas: [{ numero: 1000, vencimento: '2027-01-10', valor: 800.2 }] }, /1 a 999/],
+		['30 de fevereiro', { parcelas: [{ numero: 1, vencimento: '2027-02-30', valor: 800.2 }] }, /vencimento da 1ª parcela/],
+		['à vista com parcelas', { ...aVista, parcelas: [{ numero: 1, vencimento: '2027-01-10', valor: 1 }] }, /à vista não tem parcelas/],
+		['à vista com adiantamento', { ...aVista, valor_adiantamento: 1 }, /à vista não tem adiantamento/],
+		['à vista com antecipação', { ...aVista, antecipacao_parcelas: 'NAO_PERMITE' }, /à vista não tem antecipação/],
+		['antecipar o adiantamento sem valor', { valor_adiantamento: 0, parcelas: [{ numero: 1, vencimento: '2027-01-10', valor: 1000.3 }] }, /informe o valor do adiantamento/],
+		['campo de outro recebimento', { banco: '756' }, /recebimento é por PIX: retire o banco/],
+		['banco sem agência', { recebimento: 'CONTA_BANCARIA', chave_pix: null, banco: '756' }, /informe o banco/],
+		['instituição com CNPJ inválido', { recebimento: 'INSTITUICAO_PAGAMENTO', chave_pix: '', cnpj_instituicao: '52998224725' }, /CNPJ da instituição/],
+		['responsável com CNPJ alfanumérico', { responsavel_documento: '12.ABC.345/01DE-35' }, /responsável pelo pagamento tem letras: o MDF-e ainda não aceita/],
+		['letra a mais não é descartada', { responsavel_documento: '11.222.333/0001-81X' }, /tem letras/],
+		['instituição com CNPJ alfanumérico', { recebimento: 'INSTITUICAO_PAGAMENTO', chave_pix: null, cnpj_instituicao: '12ABC34501DE35' }, /instituição de pagamento tem letras/],
+		['responsável inválido', { responsavel_documento: '111' }, /CPF\/CNPJ do responsável/],
+	])('%s', (nome, extra, esperado) => { expect(conferir(extra)).toEqual([expect.stringMatching(esperado)]); });
+
+	test('banco com dígito: grava sem ele', () => {
+		expect(pagamentoFrete.normalizar([frete({ recebimento: 'CONTA_BANCARIA', chave_pix: null, banco: '756-0', agencia: '4321-7' })])).toMatchObject({ problemas: [], pagamentos: [{ banco: '756', agencia: '4321' }] });
+	});
+
+	test.each([
+		['a@b.com.br', 'a@b.com.br'], ['529.982.247-25', '52998224725'], ['11222333000181', '11222333000181'], ['+55 (43) 99999-8888', '+5543999998888'], ['123e4567-e89b-12d3-a456-426614174000', '123e4567-e89b-12d3-a456-426614174000'],
+		['43999998888', ''], ['a@b', ''], ['+5599', ''], ['abc', ''], [`${'a'.repeat(60)}@b.com`, ''], ['', ''],
+	])('chave PIX %s', (chaveInformada, esperado) => { expect(pagamentoFrete.chavePix(chaveInformada)).toBe(esperado); });
+
+	test('valores com vírgula, ponto e número; "1.234" é ambíguo e é recusado', () => {
+		expect(['1.234,56', '1234.56', 1234.56, '1.234', 0.1 + 0.2, '', null, 'x', 1.005].map(pagamentoFrete.centavos)).toEqual([123456, 123456, 123456, NaN, 30, 0, 0, NaN, NaN]);
+	});
+
+	test('histórico em texto legível', () => {
+		const [p] = pagamentoFrete.normalizar([frete()]).pagamentos;
+		expect(pagamentoFrete.descrever(p)).toBe('R$ 1.000,30 a prazo; pago por Exemplo 11.222.333/0001-81; recebido em PIX frete@exemplo.com.br; Frete 900,10 + Outros (Descarga) 100,20; '
+			+ 'adiantamento 200,10 (pode ser antecipado); parcela 1 em 10/01/2027 400,10, parcela 2 em 10/02/2027 400,10; antecipação das parcelas: permite');
+	});
+});
+
 // ------------------------------------------------------------------ banco simulado
 let regrasSql = [];
 let comandos = [];
@@ -151,7 +246,7 @@ function prepararBanco() {
 	b.consultar.mockImplementation(responder('consultar'));
 	b.executar.mockImplementation(responder('executar'));
 	b.inserir.mockImplementation(responder('inserir'));
-	quando(/information_schema.TABLES/, [{ nome: 'cad_mdfe' }, { nome: 'cad_mdfe_mun_descarga' }, { nome: 'mdfe_seguros' }]);
+	quando(/information_schema.TABLES/, [{ nome: 'cad_mdfe' }, { nome: 'cad_mdfe_mun_descarga' }, { nome: 'mdfe_seguros' }, ...pagamentoFrete.TABELAS.map((nome) => ({ nome }))]);
 	quando(/information_schema.COLUMNS/, COLUNAS.map((nome) => ({ nome })));
 	quando(/FROM dp_principal.empresas WHERE FILIAL = :filial AND SITUACAO/, (r) => (r.filial === 1 ? [{ filial: 1, cnpj: '11.222.333/0001-81' }] : []));
 	quando(/FROM dp_principal.transacoes WHERE FILIAL/, [{ codigo: 6, tipo: 'H', ativa: 'S', series: '21' }]);
@@ -184,6 +279,76 @@ describe('gravação', () => {
 			'INSERT INTO dp_principal.cad_mdfe', 'INSERT INTO dp_principal.cad_mdfe_condutor', 'INSERT INTO dp_principal.cad_mdfe_ciot',
 			'INSERT INTO dp_principal.cad_mdfe_xml', 'INSERT INTO dp_principal.cad_mdfe_trajeto',
 		]);
+	});
+
+	test('carga lotação de terceiros: exige as parcelas do CT-e e a conta com banco e agência', async () => {
+		const salvar = () => gravacao.salvar(corpo(prestador()), { req: {}, filialLiberada: liberada });
+		const recusa = (texto) => expect(salvar()).rejects.toMatchObject({ status: 422, detalhes: { erros: [expect.stringMatching(texto)] } });
+		await recusa(/302/);                                   // CT-e de terceiro: sem parcelas
+		quando(/FROM dp_principal.cad_cte C/, [{ ID_CTE: 12, NUMERO_CTE: 7, TOTAL_RECEBER: '890.00', NOME: 'Cliente', CPF: '1' }]);
+		await recusa(/302/);                                   // CT-e da empresa sem parcelas
+		quando(/FROM dp_principal.cte_parcelas P/, [{ PARCELA: 1, VALOR: '890.00', VENCIMENTO: '2027-01-10', BANCO: null, AGENCIA: null }]);
+		await recusa(/CT-e 7 está sem banco e agência/);
+		expect(sqls('inserir')).toEqual([]);
+		quando(/JOIN dp_financeiro.ct_mvto M ON M.CODIGO = E.CONTA_PADRAO_PIX/, [{ BANCO: '756-0', AGENCIA: '4321' }]);
+		await expect(salvar()).resolves.toMatchObject({ incluido: true });
+	});
+
+	describe('pagamento informado no MDF-e', () => {
+		const doPagamento = () => comandos.filter((x) => x.tipo !== 'consultar' && /mdfe_pagamento/.test(x.sql)).map((x) => x.sql.replace(/\s+/g, ' ').replace(/ (\(|WHERE).*/, ''));
+		const salvar = (extra, id = null) => gravacao.salvar(corpo(extra), { req: {}, filialLiberada: liberada, id });
+		const existente = () => quando(/FROM dp_principal.cad_mdfe\s+WHERE codigo = :codigo FOR UPDATE/, [{ codigo: 40, filial: 1, serie: 21, numero_mdfe: 90, transacao: 6, situacao_mdfe: 'N', protocolo_mdfe: 0 }]);
+		const TROCA = ['DELETE FROM dp_principal.mdfe_pagamento', 'INSERT INTO dp_principal.mdfe_pagamento', 'INSERT INTO dp_principal.mdfe_pagamento_componente', 'INSERT INTO dp_principal.mdfe_pagamento_componente',
+			'INSERT INTO dp_principal.mdfe_pagamento_parcela', 'INSERT INTO dp_principal.mdfe_pagamento_parcela'];
+
+		test('satisfaz a exigência da carga lotação sem ler o CT-e e grava os três níveis', async () => {
+			await expect(salvar(prestador({ pagamentos: [frete()] }))).resolves.toMatchObject({ incluido: true });
+			expect(doPagamento()).toEqual(TROCA);
+			expect(sqls('consultar').some((s) => /cad_cte C/.test(s))).toBe(false);
+		});
+
+		test('alteração: sem o campo mantém, com a lista troca, com a vazia apaga e volta a exigir o do CT-e', async () => {
+			existente();
+			await expect(salvar(prestador(), 40)).rejects.toMatchObject({ status: 422 });
+			quando(/FROM dp_principal.mdfe_pagamento WHERE/, [{ id: 3, valor_contrato: '10.00' }]);
+			await expect(salvar(prestador(), 40)).resolves.toMatchObject({ incluido: false });
+			expect(doPagamento()).toEqual([]);
+			await expect(salvar(prestador({ pagamentos: [] }), 40)).rejects.toMatchObject({ detalhes: { erros: [expect.stringMatching(/302/)] } });
+			await salvar({ pagamentos: [] }, 40);
+			expect(doPagamento()).toEqual(TROCA.slice(0, 1));
+			comandos = [];
+			await salvar(prestador({ pagamentos: [frete()] }), 40);
+			expect(doPagamento()).toEqual(TROCA);
+		});
+
+		test('banco sem as tabelas: opção indisponível, recusa o pagamento e o resto funciona', async () => {
+			quando(/information_schema.TABLES/, [{ nome: 'cad_mdfe' }, { nome: 'mdfe_pagamento' }]);
+			mockCaches.forEach((c) => Object.keys(c).forEach((k) => delete c[k]));
+			await expect(salvar({ pagamentos: [frete()] })).rejects.toMatchObject({ status: 422, detalhes: { erros: [pagamentoFrete.SEM_TABELAS] } });
+			await expect(salvar({ pagamentos: [] })).resolves.toMatchObject({ incluido: true });
+			expect(doPagamento()).toEqual([]);
+			expect((await consulta.opcoes({ condicaoEmpresas: '' })).pagamento.disponivel).toBe(false);
+		});
+
+		test('opções da tela', async () => {
+			quando(/NOME_REDUZ/, [{ filial: 1, nome: 'Loja', razao: 'Exemplo Transportes Ltda', cnpj: '11.222.333/0001-81' }]);
+			const r = await consulta.opcoes({ condicaoEmpresas: '' });
+			expect(r.pagamento).toMatchObject({ disponivel: true, formas: [{ valor: 'A_VISTA', nome: 'À vista' }, { valor: 'A_PRAZO', nome: 'A prazo' }] });
+			expect(r.empresas[0]).toMatchObject({ nome: 'Exemplo Transportes Ltda', cnpj: '11.222.333/0001-81' });
+		});
+	});
+
+	test('carga própria não consulta o pagamento', async () => {
+		await gravacao.salvar(corpo(), { req: { userId: 3 }, filialLiberada: liberada });
+		expect(sqls('consultar').some((s) => /cte_parcelas/.test(s))).toBe(false);
+	});
+
+	test('MDF-e já gravado sem CIOT, NCM e pagamento continua abrindo', async () => {
+		quando(/FROM dp_principal.cad_mdfe m LEFT JOIN dp_principal.series/, [{
+			codigo: 40, filial: 1, serie: 21, serie_nome: 'MD', numero_mdfe: 90, transacao: 6, situacao_mdfe: 'A', protocolo_mdfe: 9, data_emissao: '2024-12-03', veiculo_placa: 'ABC-1D23',
+			possui_reboque: '0', tipo_emitente: '1', tipo_transporte: '1',
+		}]);
+		await expect(consulta.paraEdicao(40, { filialLiberada: liberada })).resolves.toMatchObject({ emitente: '1', ciots: [] });
 	});
 
 	test('problemas da tela e do banco voltam juntos (422) e nada é gravado', async () => {

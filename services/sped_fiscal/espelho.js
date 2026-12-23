@@ -1,6 +1,8 @@
 const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const ressarcimentoSt = require('./ressarcimentoSt');
+const regrasUf = require('./regrasUf');
 
 /*
  * SPED Fiscal: leitura do espelho fiscal do período para os blocos C e D (parte 2b da etapa 2, docs/sped_fiscal/motor.md).
@@ -128,6 +130,18 @@ async function lerIbsCbs(tabela, coluna, ids) {
 	return mapa;
 }
 
+/** Finalidade da NF3e (conta de energia, modelo 66), gravada pelo desktop ao importar o XML. Tabela ausente: nada. */
+async function lerNf3e(codigos) {
+	if (!codigos.length) return new Map();
+	try {
+		const linhas = await consultar(`SELECT ID_FATUR, FIN_DOCe FIN FROM ${PRI}.cad_nf3e WHERE ID_FATUR IN (:codigos) ORDER BY ID`, { codigos });
+		return new Map(linhas.map((l) => [Number(l.ID_FATUR), l.FIN]));
+	} catch (e) {
+		if (!/doesn't exist|não existe|ER_NO_SUCH_TABLE/i.test(String(e.message))) throw e;
+		return new Map();
+	}
+}
+
 async function lerDis(codigos) {
 	const porNota = new Map();
 	for (const lote of lotes(codigos)) {
@@ -234,19 +248,34 @@ async function ler(ctx) {
 	const servicos = await lerServicos(codigos);
 	const dis = await lerDis(codigos);
 	const referenciadas = await lerReferenciadas(codigos);
+	const nf3e = await lerNf3e(notas.filter((x) => String(x.MODELO).trim() === '66').map((x) => Number(x.CODIGO)));
 	for (const nota of notas) {
+		nota.FIN_DOCE = nf3e.get(Number(nota.CODIGO));
 		nota.itens = itens.get(Number(nota.CODIGO)) || [];
 		nota.servicos = servicos.get(Number(nota.CODIGO)) || [];
 		nota.dis = dis.get(Number(nota.CODIGO)) || [];
 		nota.referenciadas = referenciadas.get(Number(nota.CODIGO)) || [];
 	}
+	// Regras do estado: a devolução confere o CFOP da venda referenciada
+	const regras = ctx.opcoes && ctx.opcoes.ttd478 ? await regrasUf.ler(String(empresa.ESTADO || '').trim().toUpperCase(), dtIni, dtFin) : [];
+	if (regras.length) {
+		const cfopsRegra = new Set(regras.filter((r) => r.OPERACAO === 'DEVOLUCAO').map((r) => r.CFOP));
+		const refs = notas.filter((x) => x.itens.some((i) => cfopsRegra.has(String(i.CFOP || '').replace(/\D/g, '')))).flatMap((x) => x.referenciadas);
+		const cfops = await regrasUf.cfopsDasNotas([...new Set(refs.map((r) => Number(r.REFERENCIADO)))]);
+		for (const r of refs) r.CFOPS = cfops.get(Number(r.REFERENCIADO));
+	}
+	const comC176 = !ctx.opcoes || ctx.opcoes.gerarC176 !== false;
+	const st = comC176 ? await ressarcimentoSt.ler(filial, ano, mes) : null;
 	return {
 		empresa,
 		notas,
 		ctes: await lerCtes(filial, dtIni, dtFin),
 		creditos: await lerCreditos(filial),
 		beneficios: await lerBeneficios(),
-		recuperacao: ctx.opcoes && ctx.opcoes.gerarC176 === false ? [] : await lerRecuperacao(filial, ano, mes),
+		regrasUf: regras,
+		// Um só sistema calcula por empresa: com o SAX Web, o cálculo do desktop não é lido
+		ressarcimentoSt: st,
+		recuperacao: comC176 && !st ? await lerRecuperacao(filial, ano, mes) : [],
 	};
 }
 

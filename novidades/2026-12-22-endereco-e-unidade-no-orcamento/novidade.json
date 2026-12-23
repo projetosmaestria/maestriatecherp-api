@@ -1,0 +1,9 @@
+{
+  "titulo": "Endereço de entrega, unidade do produto e margem mínima no orçamento",
+  "descricao": "O orçamento ganhou o endereço de entrega e a troca de unidade, e confere custo e margem antes de virar pedido.\n• Unidade: na janela do produto, escolha a unidade de venda (ex.: M2 ou CX). A quantidade e o preço são convertidos na hora. Exige a permissão 017.65.\n• Endereço de entrega: vem do cadastro do cliente e pode ser mudado só naquele registro, com o endereço de entrega, o principal ou outro CEP. Exige a permissão 017.32 no orçamento e a 019.29 no pedido.\n• Custo zerado: a empresa define se a venda é barrada ou se pede confirmação ao finalizar.\n• Margem mínima: abaixo do mínimo da empresa, só finaliza quem tem a permissão 017.38, com confirmação.\n• Cliente com orçamento vencido: se a empresa ligou o parâmetro, só lança outro orçamento quem tem a permissão 017.71.\nAs confirmações ficam no histórico.\nOnde fica: Venda e Faturamento > Vendas > Orçamentos. O endereço, a unidade, o custo e a margem valem também nas ordens de serviço.",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-orcamentos-de-venda/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

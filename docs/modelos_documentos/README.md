@@ -10,12 +10,13 @@ Editor visual de modelos de **orçamento, pedido, contrato, ordem de serviço e 
 | Limpeza do HTML (lista de permissões) | `services/documentos/html_seguro.js` |
 | Formatação (moeda, extenso, datas, CPF/CNPJ...) | `services/documentos/formatar.js` |
 | Dados de orçamento/pedido/contrato | `services/documentos/provedores/venda.js` |
+| Dados da ordem de produção (PPCP) | `services/documentos/provedores/producao.js` + blocos em `producao_texto.js`; emissão e reimpressão em `services/ppcp/emissao_ordem.js` |
 | Importação dos modelos HTML do desktop | `services/documentos/importacao_desktop.js` + `marcadores_desktop.json` |
 | Cadastro (CRUD, versões, liberação, padrão) | `services/documentos/modelos.js` |
 | HTTP | `controllers/geral/documento_modelo.js`, `documento_modelo_filtros.js`, `routes/geral/documento_modelo.js` |
 | Banco | `scripts_banco/script_modelos_documentos.sql` (tabelas só da web + permissão 1034) |
 | Front | `../saxweb3.0/app/Controllers/Param/Document_models.php`, `public/dist/js/param/document_models/`, `public/dist/js/helpers/documentos.js` |
-| Testes | `test/geral/documento_modelo.test.js` |
+| Testes | `test/geral/documento_modelo.test.js`, `test/geral/documento_modelo_ordem_producao.test.js` |
 
 ## Tipos de documento
 
@@ -36,6 +37,22 @@ técnicos, defeito/solução, garantia, NF de entrada, pedido do cliente), **Pro
 `publico.checklists`/`itens_check`, com os itens marcados juntos em `checklist.itens`) e, na devolução,
 `documento.origem` (`cad_orca.ORCAMENTO_ORIGEM_ID`). A lista `itens` aparece como "Peças" na OS e "Itens devolvidos" na
 devolução. Blocos prontos: dados da OS, produto do cliente, check-lists, termo de devolução.
+
+### Ordem de produção (`ordem_producao`)
+
+O registro é uma ordem de `producoes`, não de `cad_orca`: `disponiveis`, `render` e `previa` recebem `tipo=ordem_producao`
+junto com `registro`. Tela: PPCP > Ordens de produção > Mais ações > Imprimir com modelo (`imprimirComModelo(codigo, { tipo: "ordem_producao" })`).
+
+- **Permissão**: 424.04 para imprimir e 424.10 para reimprimir (vale para o relatório fixo, o modelo e o que o desktop
+  já emitiu: `impressao_relatorios`, conferido em `emissao_ordem.js`). Vale a visibilidade do PPCP (empresas liberadas e,
+  sem a 400.12, só as próprias ordens). Cada impressão entra em `impressao_relatorios` e no histórico da ordem; a prévia não conta.
+- **Variáveis próprias**: `ordem.*`, `produto.*` e as listas `componentes_op` (`material.*`), `operacoes_op` (`operacao.*`),
+  `apontamentos_op`, `pedidos_op`, `caracteristicas_op`, `imagens_op`, `recursos_op`, `maquinas_op` e `operadores_op`. Não há
+  cliente, itens nem totais de venda. Código de barras (`ordem.barras`, `operacao.barras`, Code 128) e imagens só são
+  gerados quando o modelo usa. PDF anexado à ordem não sai no documento.
+- **Diferenças do desktop**: apontamentos vêm de `apontamento_detalhe` (o desktop lê `cad_apon`, sem uso) e máquinas e
+  operadores vêm dos recursos das operações da ordem (`maq_rec` e `operad_rec` não existem na estrutura atual).
+- Modelos matriciais e a impressão automática em pasta continuam só no desktop.
 
 ## Sintaxe do modelo
 
@@ -82,7 +99,7 @@ linha em `catalogo.js` (grupo, chave, rótulo, formato) e o valor no provedor (`
 | `GET /documento_modelo/desktop[?tipo=]`, `GET /documento_modelo/desktop/:codigo` | 1034.06 | modelos HTML do desktop e a conversão (não grava) |
 | `POST /documento_modelo/previa` | 1034.01 | HTML do modelo em edição com dados fictícios ou um registro (`registro`) |
 | `GET /documento_modelo/disponiveis?registro=` | — (escolha ao imprimir) | modelos ativos e liberados ao usuário, padrão primeiro |
-| `POST /documento_modelo/render { registro, modelo? }` | 017.09 (orçamento/contrato em aberto) ou 019.08 (pedido/contrato finalizado) | **documento pronto** para outras telas |
+| `POST /documento_modelo/render { registro, modelo? }` | 017.09 (orçamento/contrato em aberto), 019.08 (pedido/contrato finalizado) ou 424.04/424.10 (`tipo: ordem_producao`) | **documento pronto** para outras telas |
 
 Liberação (como `principal.usuario_configuracao_impressao` do desktop): quem não é supervisor só usa os modelos com
 "liberado para todos" ou liberados a ele (`documento_modelo_usuario`). Empresa: 0 = todas; o padrão da empresa vale
@@ -124,6 +141,10 @@ foi gravado em UTF-8, e `textoDoBanco` usa o UTF-8 quando os bytes são UTF-8 v�
   `data-repetir` no `<tr>` da linha seguinte (ou um `<div>` em volta). `»»[PROD]` + linha + `»»[COMP]` + linha vira o
   produto com a composição dentro (`<tbody data-repetir="itens">` e `data-repetir="composicao"`), como o check-list com
   os itens; `»»[COMP]` sem a linha do produto antes fica para revisar.
+- ordem de produção (TIPO_DOC PR): os códigos são os do `ImprimirProducaoConf` (`u_consultaOrdemProducao.pas`), numa tabela
+  só dela (`SO_PR`, `REPETICOES_PR`, `NA_REPETICAO_PR`), porque o mesmo código tem outro sentido nas demais listas. A
+  repetição aceita `»[COMP]` ou `»»[COMP]` em qualquer ponto da linha; `[PROD]` e `[USUA]` não repetem (a linha só perde
+  o marcador). Custos do processo, tributos e previsões, que o desktop imprime em branco, saem com aviso.
 - séries de posição fixa do desktop (`ProxCampo`): »Q00–»Q39 → `classificacao_fixa.p01_codigo`... (10 classificações
   fiscais), »V00–»V47 → `parcela_fixa.p01_*` (12 parcelas), »W15–»W62 → `parcela_servico_fixa.p01_*`.
 - ordem de serviço (LIST_OS): »R0–»R9, »S0–»S2, »T1, »T10–»T16, técnico »ZZ/»YY/»WW e »AA0 viram `os.*`/`equipamento.*`;

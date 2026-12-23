@@ -504,10 +504,12 @@ module.exports.details = async function(params) {
 	let permissao = true;
 	const isSupervisor = (params.supervisor && params.supervisor.toString().trim().toUpperCase() === 'S');
 	if (params.userId !== undefined && !isSupervisor) {
-		permissao = await helper.verificarPermissao('017.13', params.userId);
+		permissao = await helper.verificarPermissao('017.13', params.userId)
+			|| (!!params.comoNaLista && await helper.verificarPermissao('019.09', params.userId));
 	}
 	if (!isSupervisor && !permissao){
-		where.vendedor = params.userId
+		if (params.comoNaLista) where[Op.or] = [{ vendedor: params.userId }, { tecnico_execucao_os_id: params.userId }, { tecnico_orcamento_os_id: params.userId }]
+		else where.vendedor = params.userId
 	}
 
 	if( params.codigo != undefined ){

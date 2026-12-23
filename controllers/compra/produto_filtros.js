@@ -20,6 +20,7 @@ const consultar = (sql, replacements) => publico.query(sql, { replacements, type
 
 const PERMISSAO_CUSTOS = '009.11';
 const { ORIGENS } = require('../../utils/produto_origens');
+const { TIPOS_SPED } = require('../../services/sped_fiscal/tipo_item');
 
 const ESTOQUE_TOTAL = () => `(SELECT COALESCE(SUM(e.ESTOQUE), 0) FROM ${PRINCIPAL}.prod_setor e WHERE e.PRODUTO = p.CODIGO)`;
 /*
@@ -224,6 +225,7 @@ const CAMPOS = {
 	},
 	cest: { rotulo: 'CEST', grupo: 'Fiscal', tipo: 'texto', sql: 'p.CEST', semValor: "(p.CEST IS NULL OR TRIM(p.CEST) IN ('', '0'))" },
 	origem: { rotulo: 'Origem da mercadoria', grupo: 'Fiscal', tipo: 'lista', valorTexto: true, sql: 'p.ORIGEM', semValor: "(p.ORIGEM IS NULL OR TRIM(p.ORIGEM) = '')" },
+	tipo_item_sped: { rotulo: 'Tipo no SPED', grupo: 'Fiscal', tipo: 'lista', valorTexto: true, sql: 'p.TIPO_ITEM_SPED', semValor: '(p.TIPO_ITEM_SPED IS NULL)', ajuda: 'Só os produtos com o tipo informado; sem ele, o SPED Fiscal usa o tipo do produto.' },
 	produto_sem_gtin: { rotulo: 'Sem GTIN na NF-e', grupo: 'Fiscal', tipo: 'sn', sql: 'p.PRODUTO_SEM_GTIN' },
 	cbenef: { rotulo: 'Código de benefício fiscal (cBenef)', grupo: 'Fiscal', tipo: 'texto', sql: CODIGOS_BENEFICIO, ajuda: 'Os códigos da seção Benefício fiscal do produto, de qualquer empresa e CST.' },
 
@@ -320,6 +322,7 @@ const COLUNAS = {
 	ncm: { rotulo: 'NCM', grupo: 'Fiscal', tipo: 'texto', sql: CAMPOS.ncm.sql },
 	cest: { rotulo: 'CEST', grupo: 'Fiscal', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(p.CEST), ''), '0')" },
 	origem: { rotulo: 'Origem', grupo: 'Fiscal', tipo: 'texto', sql: 'p.ORIGEM' },
+	tipo_item_sped: { rotulo: 'Tipo no SPED', grupo: 'Fiscal', tipo: 'texto', sql: `CASE p.TIPO_ITEM_SPED ${Object.entries(TIPOS_SPED).map(([v, t]) => `WHEN '${v}' THEN '${t.nome}'`).join(' ')} ELSE '' END` },
 	produto_sem_gtin: { rotulo: 'Sem GTIN na NF-e', grupo: 'Fiscal', tipo: 'sn', sql: 'p.PRODUTO_SEM_GTIN' },
 	cbenef: { rotulo: 'Benefício fiscal (cBenef)', grupo: 'Fiscal', tipo: 'texto', sql: CODIGOS_BENEFICIO },
 	tem_estrutura: { rotulo: 'Tem estrutura', grupo: 'Estrutura', tipo: 'sn', sql: CAMPOS.tem_estrutura.sql },
@@ -503,6 +506,7 @@ async function opcoes() {
 		grupo: grupos, subgrupo: subgrupos, marca: marcas, categoria: categorias, unidade: unidades, unidade_medida: cadastroUnidades,
 		tipo: Object.entries(TIPOS).map(([valor, texto]) => ({ valor: Number(valor), texto })),
 		nivel: niveis,
+		tipo_item_sped: Object.entries(TIPOS_SPED).map(([valor, t]) => ({ valor, texto: t.nome })),
 		origem: Object.entries(ORIGENS).map(([valor, texto]) => ({ valor, texto })),
 		estoque_setor: setores,
 		especialidade_produto: especialidades,

@@ -3,14 +3,16 @@ const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const { arredondar } = require('./formatar');
 const { vencimento } = require('./blocoE');
+const informados = require('./bloco1_informados');
+const { DESCRICAO_SUBAPURACAO } = require('./regrasUf');
 
 /*
  * SPED Fiscal: bloco 1 (outras informações), parte 2c da etapa 2 (docs/sped_fiscal/motor.md). Só leitura.
  *
  *   1010  indicadores coerentes com o arquivo: IND_FORM 'S' só quando sai o 1700 (o desktop marcava 'S' no PR sempre que
- *         havia inutilização, defeito 22); IND_VA 'N' (1400 na etapa 4); os demais 'N' (registros 1100, 1200, 1300, 1390,
- *         1400, 1500, 1600, 1800, 1960–1980 e 1250 não são gerados nesta etapa). Com exportação (CFOP 7) sai aviso: o 1100
- *         entra na etapa 4.
+ *         havia inutilização, defeito 22); IND_EXP e IND_VA 'S' com o 1100 e o 1400; os demais 'N' (registros 1200, 1300,
+ *         1390, 1500, 1600, 1800, 1960–1980 e 1250 não são gerados). Nota de exportação do período fora do 1100 gera aviso.
+ *   1100, 1105 e 1400  informados na tela (bloco1_informados.js).
  *   1700  documentos em formulário (opção `documentosPapel`: [{ codDisp 00–05, modelo, serie, numAut }]): faixa usada no
  *         período = menor e maior número das notas próprias de saída daquele modelo e série no arquivo (inclusive as
  *         canceladas). O desktop gerava o 1700 para as séries de NF-e com o número da autorização da tela (defeito 21).
@@ -20,7 +22,7 @@ const { vencimento } = require('./blocoE');
  *         C197, defeito 13): 1900 por indicador, 1910 com o período, 1920 com transferências de débitos (C197 3º caractere
  *         2) e de créditos (3º caractere 5) nos campos certos (o desktop trocava, defeito 12), 1921 dos ajustes informados
  *         (opção `subApuracoes`) e 1926 com a obrigação (código de receita do parâmetro SPED_REG1926).
- * Fora do escopo: 1601 (pagamentos por instituição; decisão de 22/12/2026). Fica para a etapa 4: 1400 (valor adicionado), 1100 (exportação), 1250.
+ * Fora do escopo: 1601 (pagamentos por instituição; decisão de 22/12/2026). 1250 e 1110 só quando houver cliente.
  */
 
 const PRI = bancoEmpresa.banco('principal');
@@ -81,7 +83,7 @@ function documentosUtilizados(ctx, registrosC, inutilizacoes, avisos, bloqueios)
 }
 
 /** 1900–1926 */
-function subApuracoes(ctx, registrosCD, avisos, bloqueios) {
+function subApuracoes(ctx, registrosCD, avisos, bloqueios, apuracao = {}) {
 	const { dtIni, dtFin, opcoes = {}, parametros = {} } = ctx;
 	const c197 = [];
 	let doc = null;
@@ -114,7 +116,8 @@ function subApuracoes(ctx, registrosCD, avisos, bloqueios) {
 		const recolher = r2(v.VL_SLD_APURADO_OA - v.VL_TOT_DED);
 		v.VL_ICMS_RECOLHER_OA = recolher > 0 ? recolher : 0;
 		v.VL_SLD_CREDOR_TRANSP_OA = r2((saldo < 0 ? -saldo + v.VL_TOT_DED : 0) + (saldo >= 0 && recolher < 0 ? -recolher : 0));
-		const descr = texto(c.descricao);
+		apuracao[ind] = { debitos: v.VL_TOT_TRANSF_DEBITOS_OA, creditos: v.VL_TOT_TRANSF_CREDITOS_OA, recolher: v.VL_ICMS_RECOLHER_OA, transportar: v.VL_SLD_CREDOR_TRANSP_OA };
+		const descr = texto(c.descricao) || (DESCRICAO_SUBAPURACAO[ctx.ufPropria] || {})[ind];
 		if (!descr) avisos.push({ reg: '1900', chave: ind, mensagem: `apuração em separado ${ind} sem a norma legal que a exige: informe a descrição nas opções` });
 		saida.push({ REG: '1900', IND_APUR_ICMS: ind, DESCR_COMPL_OUT_APUR: descr || `Apuração em separado ${ind - 2} (ajustes de documentos fiscais)` },
 			{ REG: '1910', DT_INI: dtIni, DT_FIN: dtFin }, v);
@@ -136,22 +139,29 @@ function subApuracoes(ctx, registrosCD, avisos, bloqueios) {
 
 /**
  * Registros do bloco 1 (sem 1001/1990). ctx = { filial, dtIni, dtFin, codVer, opcoes, parametros, beneficios, inutilizacoes (testes) }.
- * registrosCD = registros dos blocos C e D já montados.
+ * registrosCD = registros dos blocos C e D já montados; ref = coletor do bloco 0 (itens do 1105 e do 1400).
  */
-async function montar(ctx, registrosCD) {
+async function montar(ctx, registrosCD, ref) {
 	const avisos = [];
 	const bloqueios = [];
 	const opcoes = ctx.opcoes || {};
 	const registrosC = registrosCD.filter((r) => r.REG[0] === 'C');
 	const inutilizacoes = (opcoes.documentosPapel || []).length ? (ctx.inutilizacoes || await lerInutilizacoes(ctx.filial, ctx.dtIni, ctx.dtFin)) : [];
 	const docs = documentosUtilizados({ ...ctx, opcoes }, registrosC, inutilizacoes, avisos, bloqueios);
-	const sub = subApuracoes({ ...ctx, opcoes }, registrosCD, avisos, bloqueios);
-	if (registrosCD.some((r) => ['C190', 'D190'].includes(r.REG) && String(r.CFOP || '')[0] === '7')) {
-		avisos.push({ reg: '1010', chave: 'IND_EXP', mensagem: 'há exportações no período: o registro 1100 (exportação) ainda não é gerado (etapa 4)' });
+	const apuracao = {};
+	const sub = subApuracoes({ ...ctx, opcoes }, registrosCD, avisos, bloqueios, apuracao);
+	const exp = await informados.exportacoes({ ...ctx, opcoes }, ref, avisos, bloqueios);
+	const va = await informados.valoresAgregados({ ...ctx, opcoes }, ref, bloqueios);
+	let doc = null;
+	const semDeclaracao = new Set();
+	for (const r of registrosC) {
+		if (r.REG === 'C100') doc = r;
+		else if (r.REG === 'C190' && doc && String(r.CFOP || '')[0] === '7' && !exp.notas.has(Number(doc._nota))) semDeclaracao.add(doc.NUM_DOC);
 	}
-	const r1010 = { REG: '1010', IND_EXP: 'N', IND_CCRF: 'N', IND_COMB: 'N', IND_USINA: 'N', IND_VA: 'N', IND_EE: 'N', IND_CART: 'N',
+	for (const numero of semDeclaracao) avisos.push({ reg: '1100', chave: `nota ${numero}`, mensagem: 'nota de exportação do período sem a declaração informada: se a averbação foi neste mês, inclua em "Exportações averbadas no mês"' });
+	const r1010 = { REG: '1010', IND_EXP: exp.registros.length ? 'S' : 'N', IND_CCRF: 'N', IND_COMB: 'N', IND_USINA: 'N', IND_VA: va.length ? 'S' : 'N', IND_EE: 'N', IND_CART: 'N',
 		IND_FORM: docs.some((r) => r.REG === '1700') ? 'S' : 'N', IND_AER: 'N', IND_GIAF1: 'N', IND_GIAF3: 'N', IND_GIAF4: 'N', IND_REST_RESSARC: 'N' };
-	return { registros: [r1010, ...docs, ...sub], avisos, bloqueios };
+	return { registros: [r1010, ...exp.registros, ...va, ...docs, ...sub], avisos, bloqueios, apuracao };
 }
 
 module.exports = { montar, faixas, lerInutilizacoes, isoData };

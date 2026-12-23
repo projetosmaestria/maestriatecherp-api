@@ -82,16 +82,12 @@ base nos endpoints abaixo.
   gravado em maiúsculas (código padronizado da tabela 5.1.1/5.3 da UF); indicador 0, 1, 2, 3 ou 9. 409 com código
   repetido ou sem a tabela no banco.
 
-## C176 (ressarcimento do ICMS ST) — mantido como está
+## C176 (ressarcimento do ICMS ST)
 
-A API continua lendo o C176 de `${DB_PREFIX}_sped_efd.recuperacao_mvto`, gravado pelo desktop. **Não foi calculado na
-API** porque a rotina do desktop (`GerarRecuperacaoICMScomST`, `GerarSpedFiscal.pas`) depende do saldo persistente
-`sped_efd.recuperacao_st`: cada entrada com ST tem a quantidade já usada (`QTDE_UTILIZADA`) acumulada entre os meses, e
-essa quantidade já foi declarada em arquivos transmitidos. Recalcular em memória daria outro consumo e arriscaria pedir
-ressarcimento em duplicidade; inventar essa regra fere a orientação de não criar regra fiscal. Na engepad,
-`recuperacao_mvto` está vazia e `recuperacao_st` tem 71 entradas (16/02/2022 a 01/09/2026), nenhuma usada.
-Proposta para a etapa 4: tabela própria no `principal` com o consumo por geração (gravada na mesma transação da geração
-e desfeita ao gerar de novo o período), com o saldo inicial importado de `recuperacao_st`.
+Na empresa com `ressarcimento_st_saxweb = 'S'`, vem da apuração fechada no SAX Web, com saldo próprio
+(`ressarcimento_st.md`). Nas demais, continua lido de `${DB_PREFIX}_sped_efd.recuperacao_mvto`, gravado pelo desktop
+(`GerarRecuperacaoICMScomST`, `GerarSpedFiscal.pas`), que controla o saldo em `sped_efd.recuperacao_st`. Os dois nunca
+são lidos no mesmo arquivo, para não pedir o ressarcimento em dobro.
 
 ## Ambiente demo
 

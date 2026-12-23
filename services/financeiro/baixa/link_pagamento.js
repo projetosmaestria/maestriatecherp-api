@@ -6,7 +6,7 @@ const credito = require('./credito');
 const comissao = require('./comissao');
 
 /*
- * Baixa de títulos a receber pagos por link de pagamento (XKEY Pagamentos e PIX Sicredi), portada do SAX desktop:
+ * Baixa de títulos a receber pagos por link de pagamento (XKEY Pagamentos, PIX Sicredi e BB Pay), portada do SAX desktop:
  *   - uBaixaTituloLinkPagamento.pas: título pago pelo link (avulso, parcela do link de um agrupamento e cada título da
  *     baixa direta). Valor pago = valor do título + juros − desconto do link; PROVISAO 'N', RECEBIMENTO_ANTECIPADO 'N',
  *     VALOR_ORIGINAL = valor; juros e desconto só são gravados quando maiores que zero.
@@ -52,6 +52,7 @@ async function lerTitulo(t, codigo) {
 /**
  * Tipo de recebimento que o título passa a ter quando é pago pelo link (0 = não muda):
  *   - PIX Sicredi: o tipo da cobrança (conta_receber_pix.PIX_TIPO_RECEBIMENTO_ID, o tipo cujos dados do Sicredi geraram o PIX);
+ *   - BB Pay: o tipo usado na geração (gravado no link); no link do desktop, a mesma regra abaixo com tip_rece.BBPAY = 'S';
  *   - XKEY Pagamentos: o do próprio título quando ele já é marcado para o link (tip_rece.INCREAZY = 'S'); senão o primeiro
  *     tipo ativo marcado da filial do título. Sem tipo marcado na filial o título segue com o seu (o pagamento já aconteceu).
  */
@@ -61,10 +62,20 @@ async function tipoDoLink(t, link, tit) {
 			WHERE ID = :id AND PIX_TIPO = 'COBRANCA'`, { id: Number(link.pix_id) }, t);
 		return Number(c && c.tipo) || 0;
 	}
+	if (Number(link.tipo_recebimento_id) > 0) {
+		const [gravado] = await b.consultar(`SELECT CODIGO AS tipo FROM ${b.FIN()}.tip_rece WHERE CODIGO = :c`, { c: Number(link.tipo_recebimento_id) }, t);
+		if (gravado) return Number(gravado.tipo);
+	}
 	const [marcado] = await b.consultar(`SELECT CODIGO AS tipo FROM ${b.FIN()}.tip_rece
-		WHERE INCREAZY = 'S' AND IFNULL(ATIVO, 'S') <> 'N' AND (CODIGO = :atual OR FILIAL = :filial)
+		WHERE ${link.bbpay ? 'BBPAY' : 'INCREAZY'} = 'S' AND IFNULL(ATIVO, 'S') <> 'N' AND (CODIGO = :atual OR FILIAL = :filial)
 		ORDER BY (CODIGO = :atual) DESC, CODIGO LIMIT 1`, { atual: Number(tit.tipo_recebimento) || 0, filial: Number(tit.filial) || 0 }, t);
 	return Number(marcado && marcado.tipo) || 0;
+}
+
+/** Conta da baixa do BB Pay: a do cartão "BB Pay" do tipo de recebimento; sem ela, a conta do tipo. */
+async function contaDoBbpay(t, tipo) {
+	const [l] = await b.consultar(`SELECT IFNULL(BBPAY_CONTA_PIXBOLETO, 0) AS conta FROM ${b.FIN()}.tip_rece WHERE CODIGO = :c AND BBPAY = 'S'`, { c: Number(tipo) || 0 }, t);
+	return Number(l && l.conta) || 0;
 }
 
 async function conciliarNaBaixa(t) {
@@ -146,6 +157,7 @@ async function baixarTitulo(t, { codigo, link, juros = 0, desconto = 0, cartaoId
 		logs.push(`TIPO DE RECEBIMENTO ALTERADO PELO LINK DE PAGAMENTO - Titulo: ${tit.codigo}; Link: ${link.id}; Tipo anterior: ${tipoAnterior}; Tipo do link: ${tipoNovo}`);
 		tit = await lerTitulo(t, codigo);
 	}
+	if (link.bbpay) tit.conta = (await contaDoBbpay(t, tit.tipo_recebimento)) || tit.conta;
 	const j = b.r2(juros);
 	const d = b.r2(desconto);
 	const valorPago = b.r2(Number(tit.valor) + j - d);

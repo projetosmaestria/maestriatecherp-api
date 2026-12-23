@@ -5,7 +5,7 @@ linhas do `.pas`, regras por UF, 32 defeitos e lacunas). Decisões aprovadas em 
 
 ## Decisões
 
-1. **Escopo**: blocos 0, B, C (C100, C101, C110, C113, C120, C170, C176 básico, C190, C195, C197, C500, C590, C591),
+1. **Escopo**: blocos 0, B, C (C100, C101, C110, C113, C120, C170, C176 básico, C190, C191, C195, C197, C500, C590, C591),
    D (D100, D190, D500, D590), E (E100–E116, E200–E250, E300–E316, E500–E520), H, 1 (1001, 1010, 1700, 1710,
    1900–1926) e 9. G, K, 1400, 1601, C180–C186 e os ajustes especiais de SC (TTD 478), RS (importação/antecipação) e
    PR (1.603) ficam para a etapa 4.
@@ -59,7 +59,7 @@ Arquivos: `services/sped_fiscal/` (`leiaute.js`, `leiaute/registros.json`, `form
 
 ### Leiaute
 
-- **Semente**: `services/sped_fiscal/leiaute/registros.json` (93 registros do escopo da decisão 1, 703 campos), extraída
+- **Semente**: `services/sped_fiscal/leiaute/registros.json` (93 registros do escopo da decisão 1, 703 campos; 109 e 812 com o bloco G, o C191, o bloco K, o 1100, o 1105 e o 1400), extraída
   do texto do **Guia Prático 3.2.4** (30/07/2026), com correções manuais onde o PDF quebra nomes ou tabelas, e
   conferida campo a campo com a ordem do **ACBrSPEDFiscal** (SVN trunk2, rev. 49725: mesma ordem em todos os
   registros, só nomes internos diferentes). O script SQL é gerado dela (`node scripts/sped_leiaute_sql.js`;
@@ -143,7 +143,7 @@ direta do espelho da parte 2a (`referencias.coletarDoEspelho`) saiu. Testes em `
 | Opção | Padrão | O que faz |
 |---|---|---|
 | `regimeST` | não | ICMS de 1.403/2.403 sem base e imposto (regime de ST do PR) |
-| `gerarC176` | sim | C176 a partir de `sped_efd.recuperacao_mvto` do mês (a tabela continua sendo preenchida pelo desktop) |
+| `gerarC176` | sim | C176 (e E111 no PR e em SC) da apuração fechada no SAX Web, com `ressarcimento_st_saxweb = 'S'` (`ressarcimento_st.md`); senão, C176 de `sped_efd.recuperacao_mvto`, preenchida pelo desktop |
 | `gerarC101` | sim | C101 na saída interestadual (CFOP 6) para consumidor final não contribuinte com DIFAL/FCP |
 | `gerarC120` | não | C120 por DI/DUIMP (`di_fatur`) nas entradas com CFOP 3 |
 | `documentosReferenciados` | não | C110 (0450 `DOCREF`) + C113 das notas de `fatur_refer` (o desktop só gerava em SC/RS) |
@@ -188,6 +188,14 @@ inutilizadas nunca (código 05 descontinuado desde jan/2023 e informação dispe
 - **C190**: por CST, CFOP e alíquota; VL_OPR = item + frete + seguro + outras + ST + FCP-ST + IPI − desconto, com os
   valores do documento (a regra de crédito não muda o VL_OPR); VL_RED_BC = base cheia − base do ICMS nos CST x20/x70,
   0 nos demais (defeito 1).
+- **FCP (C191, 22/12/2026)**: nos documentos do C100, o FCP próprio soma no VL_ICMS e o FCP-ST no VL_ICMS_ST do C190 (Guia,
+  campos 07 e 09) e, para os totais fecharem, do C170 e do C100. O C191 vem depois de cada C190 com FCP (modelos 55 e
+  65), com os dois valores separados e só nos CST que o Guia aceita; é informativo e não conta no bloco E. Sem crédito
+  do ICMS, o FCP também sai zerado. Nas notas próprias `VALOR_FCP` pode ser o FCP do destino ou de ST (o desktop só
+  separa ao montar o XML): `fcpProprio()` segue as regras do XML e deixa fora a venda interestadual a consumidor final
+  não contribuinte (vai no C101), CSOSN menos o 900, empresas de SC, AC, AP, CE e PA e o item com ST (com aviso). C590
+  e bloco D não somam o FCP (o texto do Guia não pede). O FCP das saídas entra no E110 e no E210, e um aviso
+  lembra do estorno (E111/E220) quando a UF o recolhe à parte.
 - **C101** com a checagem de consumidor final e não contribuinte (defeito 18). **C110/C113** com o participante no
   coletor (defeito 22). **C120** com PIS/COFINS dos itens da DI (o desktop repetia os da nota em cada DI); COD_DOC_IMP 2
   quando o número tem "BR" (DUIMP) [suposição], senão 0. **C176** com COD_RESP_RET 1, COD_MOT_RES 1 (CFOP 6) ou 9, sem
@@ -196,7 +204,7 @@ inutilizadas nunca (código 05 descontinuado desde jan/2023 e informação dispe
 - **C500/C590/C591**: só entradas (saídas 06/28/29 ficam fora, como no desktop); itens de produto, de serviço (CST do
   cabeçalho e crédito pela regra da nota; o desktop usava o ISS como ICMS) ou o cabeçalho; VL_FORN = VL_DOC + VL_DESC
   (VL_DOC = VL_FORN + VL_DA + VL_SERV_NT + VL_TERC − VL_DESC); 66: SER e CHV_DOCE da chave, FIN_DOCE 1; C591 só no 66,
-  FCP próprio e de ST separados (defeito 3); COD_SIT real (defeito 17).
+  FCP próprio (CST x00 e x20) e de ST (x10) separados (defeito 3); COD_SIT real (defeito 17).
 - **D100/D190**: notas de transporte do espelho com D190 dos itens ou do cabeçalho (CST de TRAT_TRIBUT, alíquota =
   ICMS ÷ base, regra de crédito da nota), SUB vazio, TP_CTE 0; CT-e emitidos (`cad_cte_espelho`) com o CST real
   (COD_CST), SUB vazio, TP_CTE do CT-e, municípios de início e fim, IND_FRT da modalidade e VL_RED_BC com redução
@@ -223,6 +231,7 @@ inutilizadas nunca (código 05 descontinuado desde jan/2023 e informação dispe
 | C100 denegadas/inutilizadas | fora (exceto opção antes de 2023) | com a opção | códigos 04/05 descontinuados |
 | C100 IND_FRT R/D, DT_E_S | 3/4, data de saída real | 9, fim do mês | Guia |
 | C590 CST de conta lançada como serviço | CST do cabeçalho (TRAT_TRIBUT) | 090 | o cabeçalho tem a tributação da conta |
+| C100/C170/C190 VL_ICMS e VL_ICMS_ST com FCP; C191 | FCP somado e C191 | sem o FCP e sem C191 | Guia, C190 campos 07 e 09 |
 | C176, C591, C101, C120, D190 do CT-e, D100 SUB | ver regras | defeitos 3, 17, 18, 19 | Guia |
 
 ### Conferência com o desktop (engepad, só leitura, 12/12/2026)
@@ -250,14 +259,17 @@ endereço).
 
 ### Dúvidas do Guia
 
-- C500 COD_CONS: o Guia lista os valores válidos para 06/28/29 sem dizer se é obrigatório na entrada; o espelho não
-  tem a classe de consumo, e o campo sai vazio (o desktop também deixava).
-- C176 COD_RESP_RET/COD_MOT_RES: o motivo real depende da operação (venda interestadual, Simples, perda...); a regra
+- C500 COD_CONS: o Guia lista os valores válidos para 06/28/29 sem dizer se é obrigatório na entrada; vem do
+  parâmetro da empresa, e sem ele sai vazio (`bloco_1.md`).
+- C176 do cálculo do desktop, COD_RESP_RET/COD_MOT_RES: o motivo real depende da operação (venda interestadual, Simples, perda...); a regra
   por CFOP é provisória.
 - C170 de NF-e própria de saída com C176: saem só os itens com C176 [suposição: o Guia diz que o C170 é apresentado
   nesse caso, sem dizer se todos os itens].
 - NF-e conjugada (serviço ISS no 55): os serviços entram no VL_DOC mas não no C190, como no desktop; o PVA pode avisar
   VL_DOC × soma do C190.
+- ALIQ_ICMS do C170/C190 com FCP: o Guia não diz se ela inclui o percentual do FCP; segue a alíquota do ICMS da nota.
+- C191: a obrigatoriedade é definida por cada UF; o arquivo leva sempre que há FCP. VL_FCP_RET fica vazio (o SAX não
+  guarda o FCP retido antes).
 - C110 obrigatório para documentos 08 não eletrônicos (exceção 4): sem texto padrão no banco; não gerado.
 
 ## Parte 2c (12/12/2026)
@@ -327,6 +339,7 @@ Empresas > Parâmetros da empresa > Regras das telas > "Contábil: SPED Fiscal".
   IND_AJ 0/1 e código de 3 algarismos.
 - **H**: inventário encerrado escolhido nas opções; fevereiro sem inventário sai com H005 de 31/12 e VL_INV 0; MOT 01 só
   até o 2º mês seguinte à data do inventário; H020 só nos motivos 02–05; COD_CTA obrigatório nos perfis A e B.
+  Produtos com ST: segundo H005 com o motivo 06, da véspera do período, e H030 (ver `adrc_st.md`).
 - **1**: 1010 coerente com os registros gerados; 1700/1710 só para documentos em formulário informados; 1900–1926 só com
   apuração em separado de fato (C197 com 4º caractere 3–8), transferências de débitos/créditos nos campos certos.
 - **0500**: plano de contas das contas usadas (inventário), COD_CTA = código contábil, natureza pelo tipo da conta.
@@ -338,7 +351,7 @@ inválida ou ausente, CFOP de saída na entrada (e o contrário), CST fora da ta
 ajuste inválido, obrigação sem código de receita, inventário inexistente, não encerrado, depois do período ou fora do
 prazo do MOT 01, conta do inventário faltando, **nota sem CFOP no cabeçalho** (ficaria fora do arquivo) e qualquer
 erro do escritor. Avisam: CST vazio (usado 090), CSOSN × regime, nota sem itens, total da nota × soma dos C190, nota
-própria não transmitida (fica de fora), modelo 01 fora sem a opção, vencimento sem parâmetro, exportação sem o 1100 e
+própria não transmitida (fica de fora), modelo 01 fora sem a opção, vencimento sem parâmetro, nota de exportação sem a declaração (1100) e
 os demais avisos dos blocos. As mensagens saem agrupadas (registro, grupo do cadastro, quantidade e até 30 exemplos).
 
 ### Teste dourado (decisão 5)
@@ -426,6 +439,6 @@ com a original); sino e auditoria gravados. `demo/gerar_dados.js` ainda não ger
   gravada pelo desktop; sem a base, o C176 não sai), dados fiscais do demo no `gerar_dados.js`.
 - Teste dourado com os TXT reais da engepad (jul–set/2026) e validação do arquivo no PVA.
 - Etapa 4: ajustes por UF (PR 1.603/PR020211 — sem ele o ressarcimento de ST do PR não entra no E110 —, SC TTD 478,
-  RS), 1400, 1100, 1250, C191 (FCP), C180–C186, D101, C101 de entrada, bloco K,
-  COD_CONS/TP_LIGACAO da conta de energia, notas de crédito/débito de 2027 (COD_SIT 09/10). O bloco G (CIAP) está em
+  RS), C101 de entrada, notas de crédito/débito de 2027 (COD_SIT 09/10). O bloco K está em `bloco_k.md`; 1100, 1400 e
+  energia, em `bloco_1.md`; 1250, C180–C186 e D101 ficaram fora (decisão 12). As regras de SC (TTD 478) estão em `regras_uf.md`. O bloco G (CIAP) está em
   `ciap.md`; o 1601 saiu do escopo em 22/12/2026.

@@ -1,0 +1,9 @@
+/*** SAX WEB: script_sped_energia.sql ***/
+
+/***ADICIONANDO CAMPO SPED_ENERGIA_CLASSE EM EMPRESA_PARAMETROS***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`empresa_parametros` ADD COLUMN `sped_energia_classe` ENUM('NAO_INFORMAR','COMERCIAL','CONSUMO_PROPRIO','ILUMINACAO_PUBLICA','INDUSTRIAL','PODER_PUBLICO','RESIDENCIAL','RURAL','SERVICO_PUBLICO') NOT NULL DEFAULT 'NAO_INFORMAR' COMMENT 'SPED Fiscal: classe de consumo das contas de energia e gas (C500)';
+
+/***ADICIONANDO CAMPO SPED_ENERGIA_LIGACAO EM EMPRESA_PARAMETROS***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`empresa_parametros` ADD COLUMN `sped_energia_ligacao` ENUM('NAO_INFORMAR','MONOFASICO','BIFASICO','TRIFASICO') NOT NULL DEFAULT 'NAO_INFORMAR' COMMENT 'SPED Fiscal: tipo de ligacao da energia (C500)';
