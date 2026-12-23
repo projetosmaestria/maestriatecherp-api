@@ -226,7 +226,7 @@ async function gerar(ctx) {
   return PEDIDOS.length;
 }
 
-module.exports = { gerar, linhasRelatorio, NUMERO_CONTA, ARQUIVO, num };
+module.exports = { copiar, gerar, linhasRelatorio, NUMERO_CONTA, ARQUIVO, num };
 
 if (require.main === module) {
   (async () => {

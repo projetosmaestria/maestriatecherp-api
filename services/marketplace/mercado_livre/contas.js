@@ -19,8 +19,13 @@ const oauth = require('./oauth');
 
 const PLATAFORMA = 'MERCADO_LIVRE';
 // Marketplaces com conta conectada (chamado 52493: Shopee, loja = shop_id em USUARIO_EXTERNO_ID)
-const PLATAFORMAS = ['MERCADO_LIVRE', 'SHOPEE'];
-const doMarketplace = (plataforma) => (plataforma === 'SHOPEE' ? 'da Shopee' : 'do Mercado Livre');
+// e Pagar.me e Mercado Pago, ligados pela chave da API da própria empresa (services/marketplace/gateways): sem renovação.
+// 'PAGAR.ME' é o valor do enum MARKETPLACE dos lotes (conciliacao_financeiro_marketplace).
+const PLATAFORMAS_CHAVE = ['PAGAR.ME', 'MERCADO_PAGO'];
+const PLATAFORMAS = ['MERCADO_LIVRE', 'SHOPEE', ...PLATAFORMAS_CHAVE];
+const DO_MARKETPLACE = { SHOPEE: 'da Shopee', 'PAGAR.ME': 'do Pagar.me', MERCADO_PAGO: 'do Mercado Pago' };
+const doMarketplace = (plataforma) => DO_MARKETPLACE[plataforma] || 'do Mercado Livre';
+const porChave = (plataforma) => PLATAFORMAS_CHAVE.includes(plataforma);
 const plataformaValida = (p) => (PLATAFORMAS.includes(String(p || '').toUpperCase()) ? String(p).toUpperCase() : PLATAFORMA);
 
 class ErroConta extends Error {
@@ -86,6 +91,27 @@ async function listar({ empresas = null, incluirDesconectadas = false, plataform
     return linhas.map(paraTela);
 }
 
+/**
+ * A conta do Mercado Pago é a mesma do Mercado Livre (mesmo número): cadastrada nas duas plataformas, os movimentos dela
+ * seriam conciliados duas vezes. 409 quando o número está ativo na outra.
+ */
+async function conferirMesmaConta(numero, plataforma, o = {}) {
+    const outra = { MERCADO_PAGO: 'MERCADO_LIVRE', MERCADO_LIVRE: 'MERCADO_PAGO' }[plataforma];
+    if (!outra) return;
+    const { db, banco } = opcoes(o);
+    const [l] = await db.query(`SELECT EMPRESA_ID AS empresa_id FROM ${banco}.marketplace_conta WHERE PLATAFORMA = :outra AND USUARIO_EXTERNO_ID = :numero AND SITUACAO <> 'D'`,
+        { type: QueryTypes.SELECT, replacements: { outra, numero: String(numero) }, transaction: o.transaction });
+    if (l) throw new ErroConta(`A conta ${numero} já está cadastrada como conta ${doMarketplace(outra)} na empresa ${l.empresa_id}. É a mesma carteira: use uma só, para as vendas não serem conciliadas duas vezes.`, 409);
+}
+
+/** Grava colunas de controle da conta (situação, último erro, sincronização). campos: só nomes fixos do código. */
+async function marcar(id, campos, o = {}) {
+    const { db, banco } = opcoes(o);
+    const valores = { ...campos, ...(campos.ULTIMO_ERRO === undefined ? {} : { ULTIMO_ERRO: String(campos.ULTIMO_ERRO).slice(0, 255) }) };
+    await db.query(`UPDATE ${banco}.marketplace_conta SET ${Object.keys(valores).map((c) => `${c} = :${c}`).join(', ')} WHERE ID = :id`,
+        { type: QueryTypes.UPDATE, replacements: { ...valores, id: Number(id) || 0 } });
+}
+
 async function obter(id, o = {}) {
     const { db, banco } = opcoes(o);
     const [l] = await db.query(`SELECT ${CAMPOS_TELA} FROM ${banco}.marketplace_conta WHERE ID = :id`,
@@ -102,13 +128,13 @@ async function gravarConexao({ empresaId, apelido = '', token, externo, usuarioI
     const { db, banco } = opcoes(o);
     plataforma = plataformaValida(plataforma);
     const usuarioExternoId = String((externo && externo.id) || token.usuarioExternoId || '').trim();
-    if (!usuarioExternoId) throw new ErroConta(`${plataforma === 'SHOPEE' ? 'A Shopee' : 'O Mercado Livre'} não informou qual é a conta autorizada.`, 502);
+    if (!usuarioExternoId) throw new ErroConta(`${{ SHOPEE: 'A Shopee', 'PAGAR.ME': 'O Pagar.me', MERCADO_PAGO: 'O Mercado Pago' }[plataforma] || 'O Mercado Livre'} não informou qual é a conta autorizada.`, 502);
     const ctx = contexto(plataforma, usuarioExternoId);
     const valores = {
         plataforma, usuarioExternoId, empresaId: Number(empresaId), apelido: String(apelido || '').trim().slice(0, 60),
         nomeExterno: String((externo && externo.apelido) || '').slice(0, 100),
         acesso: cripto.cifrar(token.acesso, ctx), renovacao: cripto.cifrar(token.renovacao, ctx),
-        expira: paraLocal(token.expiraEm), escopos: token.escopos || '', agora: agoraLocal(agora), usuarioId: Number(usuarioId) || 0,
+        expira: token.expiraEm ? paraLocal(token.expiraEm) : null, escopos: token.escopos || '', porChave: porChave(plataforma) ? 1 : 0, agora: agoraLocal(agora), usuarioId: Number(usuarioId) || 0,
     };
     const t = o.transaction || await db.transaction();
     try {
@@ -124,7 +150,7 @@ async function gravarConexao({ empresaId, apelido = '', token, externo, usuarioI
             antes = await obter(atual.id, { db, banco, transaction: t });
             await db.query(`UPDATE ${banco}.marketplace_conta
                    SET ACCESS_TOKEN = :acesso, REFRESH_TOKEN = :renovacao, TOKEN_EXPIRA_EM = :expira, ESCOPOS = :escopos, SITUACAO = 'A',
-                       ULTIMO_ERRO = '', NOME_EXTERNO = :nomeExterno, APELIDO = IF(:apelido = '', APELIDO, :apelido),
+                       MANUAL = IF(:porChave = 1, 'N', MANUAL), ULTIMO_ERRO = '', NOME_EXTERNO = :nomeExterno, APELIDO = IF(:apelido = '', APELIDO, :apelido),
                        ULTIMA_RENOVACAO = :agora, CONECTADA_EM = :agora, CONECTADA_POR = :usuarioId, DESCONECTADA_EM = NULL, DESCONECTADA_POR = 0,
                        ATUALIZADO_EM = :agora, ATUALIZADO_POR = :usuarioId
                  WHERE ID = :id`, { type: QueryTypes.UPDATE, replacements: { ...valores, id: atual.id }, transaction: t });
@@ -169,6 +195,7 @@ async function gravarManual({ id = null, empresaId, numero, apelido = '', contaM
         manterEmpresas: empresasFaturamento === undefined ? 1 : 0,
         empresasFaturamento: listaEmpresas(empresasFaturamento).filter((n) => n !== Number(empresaId)).join(',').slice(0, 100),
     };
+    await conferirMesmaConta(valores.numero, valores.plataforma, { db, banco, transaction: o.transaction });
     const t = o.transaction || await db.transaction();
     try {
         const [mesma] = await db.query(`SELECT ID AS id, EMPRESA_ID AS empresa_id, SITUACAO AS situacao, MANUAL AS manual FROM ${banco}.marketplace_conta
@@ -176,7 +203,7 @@ async function gravarManual({ id = null, empresaId, numero, apelido = '', contaM
         let alvo = id ? Number(id) : null;
         if (mesma && Number(mesma.id) !== alvo) {
             if (Number(mesma.empresa_id) !== valores.empresaId) {
-                throw new ErroConta(`A conta ${valores.numero} do Mercado Livre já está cadastrada na empresa ${mesma.empresa_id}. A mesma conta não pode ficar em duas empresas.`, 409);
+                throw new ErroConta(`A conta ${valores.numero} ${doMarketplace(valores.plataforma)} já está cadastrada na empresa ${mesma.empresa_id}. A mesma conta não pode ficar em duas empresas.`, 409);
             }
             if (alvo || mesma.situacao !== 'D') throw new ErroConta(`A conta ${valores.numero} já está cadastrada nesta empresa.`, 409);
             alvo = Number(mesma.id); // reativa
@@ -185,7 +212,7 @@ async function gravarManual({ id = null, empresaId, numero, apelido = '', contaM
         if (alvo) {
             antes = await obter(alvo, { db, banco, transaction: t });
             if (!antes) throw new ErroConta('Conta do marketplace não encontrada.', 404);
-            if (antes.manual !== 'S' && antes.usuario_externo_id !== valores.numero) throw new ErroConta(`O número de uma conta conectada ${antes.plataforma === 'SHOPEE' ? 'pela Shopee' : 'pelo Mercado Livre'} não pode ser alterado.`, 409);
+            if (antes.manual !== 'S' && antes.usuario_externo_id !== valores.numero) throw new ErroConta(`O número de uma conta conectada ${doMarketplace(antes.plataforma)} não pode ser alterado.`, 409);
             if (antes.usuario_externo_id !== valores.numero || Number(antes.empresa_id) !== valores.empresaId) {
                 const [uso] = await db.query(`SELECT COUNT(*) AS qtd FROM ${banco}.marketplace_movimento WHERE CONTA_ID = :id`, { type: QueryTypes.SELECT, replacements: { id: alvo }, transaction: t });
                 if (Number(uso && uso.qtd) > 0) throw new ErroConta('A conta já tem movimentos importados: o número e a empresa não podem mais ser alterados (cadastre outra conta).', 409);
@@ -253,6 +280,14 @@ async function renovarSeNecessario(linha, { agora = Date.now(), renovar = null, 
     if (!linha) throw new ErroConta('Conta do marketplace não encontrada.', 404);
     if (linha.SITUACAO === 'D') throw new ErroConta('Esta conta do marketplace está desconectada. Conecte-a de novo.', 409);
     const ctx = contexto(linha.PLATAFORMA, linha.USUARIO_EXTERNO_ID);
+    if (porChave(linha.PLATAFORMA)) {
+        // Chave da API: vale até ser trocada no serviço. Recusada (situação R), só com uma chave nova
+        if (linha.SITUACAO !== 'A') throw new ErroConta(`A credencial da conta ${doMarketplace(linha.PLATAFORMA)} foi recusada: informe outra em Contas e parâmetros.`, 409);
+        let chave;
+        try { chave = cripto.decifrar(linha.ACCESS_TOKEN, ctx, env); } catch (erro) { throw Object.assign(new ErroConta(erro.message, 409), { reautorizar: true }); }
+        if (!chave) throw new ErroConta(`A conta ${doMarketplace(linha.PLATAFORMA)} está sem credencial: conecte-a em Contas e parâmetros.`, 409);
+        return { acesso: chave, gravar: cripto.precisaRecifrar(linha.ACCESS_TOKEN, env) ? { ACCESS_TOKEN: cripto.cifrar(chave, ctx, env) } : null };
+    }
     let acesso;
     let renovacao;
     try {
@@ -323,4 +358,4 @@ async function acessoValido(id, o = {}) {
     }
 }
 
-module.exports = { listar, obter, empresasDaConta, listaEmpresas, gravarConexao, gravarManual, gravarParametros, desconectar, renovarSeNecessario, acessoValido, contexto, ErroConta, PLATAFORMA, PLATAFORMAS, SITUACOES };
+module.exports = { listar, obter, marcar, conferirMesmaConta, agoraLocal, doMarketplace, porChave, PLATAFORMAS_CHAVE, empresasDaConta, listaEmpresas, gravarConexao, gravarManual, gravarParametros, desconectar, renovarSeNecessario, acessoValido, contexto, ErroConta, PLATAFORMA, PLATAFORMAS, SITUACOES };

@@ -7,7 +7,7 @@ var conciliacao_marketplace = require("../../controllers/financeiro/conciliacao_
 router.get('/contas', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Contas do Mercado Livre / Mercado Pago e lojas da Shopee (campo plataforma) das empresas liberadas para o usuário. Os acessos nunca são devolvidos. conexao_disponivel (Mercado Livre) e conexao_shopee indicam se o servidor tem o aplicativo da Xkey configurado. Permissão 465.01 ou 465.04.` */
+        /* #swagger.description = `Contas do Mercado Livre, do Mercado Pago e do Pagar.me e lojas da Shopee (campo plataforma) das empresas liberadas para o usuário. Os acessos nunca são devolvidos. conexao_disponivel (Mercado Livre), conexao_shopee, conexao_pagarme e conexao_mercado_pago indicam se o servidor está configurado para conectar cada um. Permissão 465.01 ou 465.04.` */
         /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', description: 'Só as contas desta empresa/filial.', example: 1 } */
         /* #swagger.parameters['desconectadas'] = { in: 'query', type: 'string', description: 'Envie 1 para incluir as desconectadas.', example: '1' } */
     conciliacao_marketplace.listar(req, res);
@@ -22,13 +22,30 @@ router.post('/contas/conectar', verificarjwt, (req, res) => {
     conciliacao_marketplace.conectar(req, res);
 });
 
+/* Pagar.me e Mercado Pago: conta ligada pela chave da API da empresa */
+router.get('/contas/credencial_desktop', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Diz se a empresa tem credencial do Pagar.me ou do Mercado Pago gravada pelo SAX desktop (existe: true ou false). O valor nunca é devolvido. Plataforma inválida: 422. Empresa não liberada: 404. Permissão 465.04.` */
+        /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', required: true, example: 1 } */
+        /* #swagger.parameters['plataforma'] = { in: 'query', type: 'string', required: true, description: 'PAGAR.ME ou MERCADO_PAGO', example: 'PAGAR.ME' } */
+    conciliacao_marketplace.credencialDesktop(req, res);
+});
+router.post('/contas/conectar_chave', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Liga a conta do Pagar.me (chave secreta) ou do Mercado Pago (access token) para a conciliação. A credencial é conferida no serviço, gravada criptografada e nunca devolvida; usar_desktop = true usa a gravada pelo SAX desktop. Conectar de novo a mesma conta troca a credencial. Pagar.me com mais de um recebedor: 409 com detalhes.recebedores (envie recebedor). Credencial recusada ou conta em outra empresa: 409. Campos: 422. Servidor sem a liberação: 503. Permissão 465.04.` */
+        /* #swagger.parameters['body'] = { in: 'body', schema: { plataforma: 'PAGAR.ME', empresa: 1, apelido: 'Loja virtual', token: 'sk_...', usar_desktop: false, recebedor: '' } } */
+    conciliacao_marketplace.conectarChave(req, res);
+});
+
 /* ---------- Etapa 2: conta cadastrada à mão, arquivo, vendas, baixa, avulsos, estorno ---------- */
 var etapa2 = require("../../controllers/financeiro/conciliacao_marketplace_conciliacao");
 
 router.post('/contas', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Cadastra à mão uma conta do Mercado Livre (sem OAuth: os movimentos vêm do arquivo importado). Corpo: empresa, numero (o do nome do arquivo reserve-release-<número>), apelido, conta_movimento (Mercado Pago), conta_saque, fornecedor, tipo_pagamento, tolerancia. A mesma conta em outra empresa: 409. Campos: 422. Permissão 465.04.` */
+        /* #swagger.description = `Cadastra à mão uma conta do Mercado Livre ou do Mercado Pago (sem conexão: os movimentos vêm do arquivo importado). Corpo: plataforma (MERCADO_LIVRE, padrão, ou MERCADO_PAGO), empresa, numero (o do nome do arquivo reserve-release-<número>), apelido, conta_movimento (Mercado Pago), conta_saque, fornecedor, tipo_pagamento, tolerancia. A mesma conta em outra empresa: 409. Campos: 422. Permissão 465.04.` */
         /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, numero: '1234567890', apelido: 'Loja principal', conta_movimento: 7, conta_saque: 2, fornecedor: 15, tipo_pagamento: 3, tolerancia: '0.05' } } */
     etapa2.salvarConta(req, res);
 });
@@ -59,7 +76,7 @@ router.post('/contas/:id/importar', verificarjwt, (req, res) => {
 router.post('/contas/:id/sincronizar', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Busca na Shopee os repasses da loja liberados no período (pedidos, comissão, taxas, frete, desconto Pix e devolução) e o extrato da carteira (saques e ajustes) e grava os movimentos que ainda não existem, para a conciliação. Corpo: data_inicial e data_final (AAAA-MM-DD; padrão: últimos 7 dias; no máximo 92 dias). Conta que não é da Shopee ou loja desconectada: 409. Datas inválidas: 422. Recusa da Shopee: 409 (conectar de novo) ou 502. Permissão 465.02.` */
+        /* #swagger.description = `Busca na Shopee os repasses da loja liberados no período (pedidos, comissão, taxas, frete, desconto Pix e devolução) e o extrato da carteira (saques e ajustes) e grava os movimentos que ainda não existem, para a conciliação. Corpo: data_inicial e data_final (AAAA-MM-DD; padrão: últimos 7 dias; no máximo 92 dias). Pagar.me: recebíveis pagos ao recebedor (até 92 dias). Mercado Pago: relatório de liberações (até 31 dias). Os dois respondem em etapas: com incompleto = true, repita a chamada com o mesmo período e o valor de continuar recebido. Conta do Mercado Livre, sem credencial ou desconectada: 409. Datas inválidas: 422. Recusa da Shopee: 409 (conectar de novo) ou 502. Permissão 465.02.` */
         /* #swagger.parameters['body'] = { in: 'body', schema: { data_inicial: '2026-12-01', data_final: '2026-12-15' } } */
     conciliacao_marketplace.sincronizar(req, res);
 });

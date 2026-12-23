@@ -50,7 +50,7 @@ async function contaDaRota(req, res) {
 const LOG_CONTA = {
     tabela: 'marketplace_conta', entidade: 'Conta do marketplace',
     rotulos: {
-        empresa_id: 'Empresa', usuario_externo_id: 'Número da conta', apelido: 'Nome da conta', conta_movimento_id: 'Conta movimento (Mercado Pago)',
+        empresa_id: 'Empresa', usuario_externo_id: 'Número da conta', apelido: 'Nome da conta', conta_movimento_id: 'Conta movimento da carteira',
         conta_saque_id: 'Conta do saque', fornecedor_id: 'Fornecedor das tarifas', tipo_pagamento_id: 'Tipo de pagamento das tarifas', tolerancia: 'Tolerância', situacao_texto: 'Situação',
         empresas_faturamento: 'Empresas que faturam por esta conta',
     },
@@ -88,13 +88,17 @@ module.exports.salvarConta = async function (req, res) {
             if (!antes || !(await filiais.liberada(req, antes.empresa_id))) return res.status(404).json({ message: NAO_ENCONTRADA });
         }
         const erros = [];
-        // Loja da Shopee só entra pela conexão (POST /contas/conectar); aqui só se alteram os dados dela
-        const shopee = Boolean(antes && antes.plataforma === 'SHOPEE');
-        const carteira = shopee ? 'carteira da Shopee' : 'Mercado Pago';
+        // Shopee e Pagar.me só entram pela conexão (POST /contas/conectar e /contas/conectar_chave); aqui só se alteram os
+        // dados delas. À mão: Mercado Livre ou Mercado Pago (movimentos do arquivo importado)
+        const plataforma = antes ? antes.plataforma : String(b.plataforma || 'MERCADO_LIVRE').toUpperCase();
+        if (!antes && !['MERCADO_LIVRE', 'MERCADO_PAGO'].includes(plataforma)) erros.push('Esta conta só pode ser cadastrada pela conexão.');
+        const conectada = Boolean(antes && antes.manual !== 'S');
+        const carteira = { SHOPEE: 'carteira da Shopee', 'PAGAR.ME': 'Pagar.me' }[plataforma] || 'Mercado Pago';
         const empresa = Number(b.empresa || (antes && antes.empresa_id));
-        const numero = String(b.numero ?? (antes && antes.usuario_externo_id) ?? '').replace(/\D/g, '');
+        // O número da conta conectada vem do marketplace (no Pagar.me é o código do recebedor, com letras)
+        const numero = conectada ? antes.usuario_externo_id : String(b.numero ?? (antes && antes.usuario_externo_id) ?? '').replace(/\D/g, '');
         if (!empresa || !(await filiais.liberada(req, empresa))) erros.push('Escolha a empresa (só as liberadas para você).');
-        if (!/^\d{5,20}$/.test(numero)) erros.push('Informe o número da conta do Mercado Livre/Mercado Pago (só números, o mesmo do nome do arquivo reserve-release-<número>-...).');
+        if (!conectada && !/^\d{5,20}$/.test(numero)) erros.push('Informe o número da conta do Mercado Livre/Mercado Pago (só números, o mesmo do nome do arquivo reserve-release-<número>-...).');
         if (!String(b.apelido || '').trim()) erros.push('Informe o nome da conta (ex.: Loja principal).');
         if (String(b.apelido || '').trim().length > 60) erros.push('O nome da conta aceita no máximo 60 caracteres.');
         if (!(Number(b.conta_movimento) > 0)) erros.push(`Escolha a conta movimento do ${carteira} (onde entram as baixas e as tarifas).`);
@@ -126,7 +130,7 @@ module.exports.salvarConta = async function (req, res) {
         const r = await ml.contas.gravarManual({
             id, empresaId: empresa, numero, apelido: b.apelido, contaMovimento: b.conta_movimento, contaSaque: b.conta_saque,
             fornecedor: b.fornecedor, tipoPagamento: b.tipo_pagamento, tolerancia: tol, empresasFaturamento, usuarioId: req.userId,
-            plataforma: antes ? antes.plataforma : undefined,
+            plataforma,
         });
         const depois = await ml.contas.obter(r.id);
         await auditoria.registrar(req, { ...LOG_CONTA, registroId: r.id, acao: r.novo ? 'I' : 'A', antes: contaLog(r.antes), depois: contaLog(depois), descricao: depois.apelido });

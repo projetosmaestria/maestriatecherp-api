@@ -7,6 +7,7 @@ const contexto = require('../../utils/contexto_requisicao');
 const empresasCnpj = require('../../services/geral/empresa_cnpj');
 const ml = require('../../services/marketplace/mercado_livre');
 const shopee = require('../../services/marketplace/shopee');
+const gateways = require('../../services/marketplace/gateways');
 
 /*
  * Financeiro > Conciliação marketplace — etapa 1: só as contas conectadas (Mercado Livre / Mercado Pago).
@@ -16,7 +17,9 @@ const shopee = require('../../services/marketplace/shopee');
  *   DELETE /conciliacao_marketplace/contas/:id                   desconecta (apaga os acessos) (465.04)
  *   GET    /conciliacao_marketplace/mercado_livre/retorno        retorno do OAuth (público: conferido pelo state assinado)
  *   GET    /conciliacao_marketplace/shopee/retorno               retorno da autorização da loja da Shopee (público, state assinado)
- *   POST   /conciliacao_marketplace/contas/:id/sincronizar       busca os repasses da loja da Shopee no período (465.02)
+ *   GET    /conciliacao_marketplace/contas/credencial_desktop    a empresa tem credencial do Pagar.me/Mercado Pago no desktop? (465.04)
+ *   POST   /conciliacao_marketplace/contas/conectar_chave        liga a conta do Pagar.me ou do Mercado Pago pela chave da API (465.04)
+ *   POST   /conciliacao_marketplace/contas/:id/sincronizar       busca na Shopee, no Pagar.me ou no Mercado Pago (465.02)
  *
  * Permissão 465 - Conciliação de Arquivos MarketPlace (Financeiro > Recebimentos): .01 Acessar, .02 Processar,
  * .03 Estornar, .04 Conectar conta. Os acessos nunca saem da API (criptografados em marketplace_conta).
@@ -30,7 +33,7 @@ const LOG = {
     tabela: 'marketplace_conta',
     entidade: 'Conta do marketplace',
     rotulos: {
-        empresa_id: 'Empresa', plataforma: 'Marketplace', usuario_externo_id: 'Conta no Mercado Livre', nome_externo: 'Apelido no Mercado Livre',
+        empresa_id: 'Empresa', plataforma: 'Marketplace', usuario_externo_id: 'Conta no marketplace', nome_externo: 'Nome no marketplace',
         apelido: 'Nome da conta', situacao_texto: 'Situação',
     },
 };
@@ -56,9 +59,9 @@ async function empresaLiberada(req, id) {
 
 function erroHttp(res, erro, padrao) {
     const status = erro && erro.status >= 400 && erro.status < 600 ? erro.status : 500;
-    const conhecido = erro instanceof ml.oauth.ErroOAuth || erro instanceof shopee.ErroShopee;
+    const conhecido = erro instanceof ml.oauth.ErroOAuth || erro instanceof shopee.ErroShopee || erro instanceof gateways.ErroGateway;
     if (status >= 500 && !conhecido) console.error(padrao, erro && (erro.message || erro));
-    return res.status(status).json({ message: status >= 500 && !conhecido ? padrao : erro.message });
+    return res.status(status).json({ message: status >= 500 && !conhecido ? padrao : erro.message, ...(conhecido && erro.detalhes ? { detalhes: erro.detalhes } : {}) });
 }
 
 module.exports.listar = async function (req, res) {
@@ -72,7 +75,10 @@ module.exports.listar = async function (req, res) {
             empresas = [Number(req.query.empresa)];
         }
         const data = await ml.contas.listar({ empresas, incluirDesconectadas: req.query.desconectadas === '1' });
-        res.json({ data, total: data.length, conexao_disponivel: ml.config.pendencias().length === 0, conexao_shopee: shopee.config.pendencias().length === 0 });
+        res.json({
+            data, total: data.length, conexao_disponivel: ml.config.pendencias().length === 0, conexao_shopee: shopee.config.pendencias().length === 0,
+            conexao_pagarme: gateways.config.pendencias('PAGAR.ME').length === 0, conexao_mercado_pago: gateways.config.pendencias('MERCADO_PAGO').length === 0,
+        });
     } catch (erro) {
         erroHttp(res, erro, 'Erro ao consultar as contas do marketplace.');
     }
@@ -90,13 +96,56 @@ module.exports.conectar = async function (req, res) {
             return res.status(422).json({ message: 'Revise os campos: endereço de retorno inválido.', campos: ['retorno'] });
         }
         const plataforma = String(b.plataforma || 'MERCADO_LIVRE').toUpperCase();
-        if (!ml.contas.PLATAFORMAS.includes(plataforma)) return res.status(422).json({ message: 'Revise os campos: marketplace inválido.', campos: ['plataforma'] });
+        if (!['MERCADO_LIVRE', 'SHOPEE'].includes(plataforma)) return res.status(422).json({ message: 'Revise os campos: marketplace inválido.', campos: ['plataforma'] });
         const cnpj = (req.empresa && req.empresa.cnpj) || '-';
         const dados = { cnpj, empresaId: Number(b.empresa), usuarioId: Number(req.userId), apelido, retorno };
         const { url } = plataforma === 'SHOPEE' ? shopee.oauth.urlAutorizacao(dados) : ml.oauth.urlAutorizacao(dados);
         res.json({ url });
     } catch (erro) {
         erroHttp(res, erro, 'Erro ao iniciar a conexão com o marketplace.');
+    }
+};
+
+/** Plataforma ligada por chave e empresa liberada; responde o erro e devolve null quando não vale. */
+async function pedidoDeChave(req, res, d) {
+    if (!(await pode(req, PERMISSOES.conectar))) { semPermissao(res, 'conectar contas do marketplace', PERMISSOES.conectar); return null; }
+    const plataforma = String(d.plataforma || '').toUpperCase();
+    if (!gateways.config.ehGateway(plataforma)) { res.status(422).json({ message: 'Revise os campos: escolha Pagar.me ou Mercado Pago.', campos: ['plataforma'] }); return null; }
+    if (!(await empresaLiberada(req, d.empresa))) { res.status(404).json({ message: NAO_LIBERADA }); return null; }
+    return { plataforma, empresaId: Number(d.empresa) };
+}
+
+/** Há credencial gravada pelo SAX desktop para a empresa? Só sim ou não: o valor nunca sai da API. */
+module.exports.credencialDesktop = async function (req, res) {
+    try {
+        const p = await pedidoDeChave(req, res, req.query || {});
+        if (!p) return null;
+        return res.json({ existe: await gateways.conexao.temCredencialDesktop(p) });
+    } catch (erro) {
+        return erroHttp(res, erro, 'Erro ao consultar a configuração do SAX desktop.');
+    }
+};
+
+/** Liga (ou religa, com outra chave) a conta do Pagar.me ou do Mercado Pago. A chave não vai para o log nem volta na resposta. */
+module.exports.conectarChave = async function (req, res) {
+    try {
+        const b = req.body || {};
+        const p = await pedidoDeChave(req, res, b);
+        if (!p) return null;
+        const apelido = String(b.apelido || '').trim();
+        if (!apelido || apelido.length > 60) return res.status(422).json({ message: 'Revise os campos: informe o nome da conta (até 60 caracteres).', campos: ['apelido'] });
+        const r = await gateways.conexao.conectar({
+            ...p, apelido, token: b.token, usarDesktop: b.usar_desktop === true || b.usar_desktop === 'S', recebedor: b.recebedor, usuarioId: req.userId,
+        });
+        const depois = await ml.contas.obter(r.id);
+        await auditoria.registrar(req, {
+            ...LOG, registroId: r.id, acao: r.novo ? 'I' : 'A', rotulos: { ...LOG.rotulos, credencial: 'Credencial' },
+            antes: r.antes ? { ...paraLog(r.antes), credencial: 'anterior' } : null, depois: { ...paraLog(depois), credencial: r.novo ? 'informada' : 'trocada' }, descricao: depois.apelido || depois.nome_externo,
+        });
+        return res.status(r.novo ? 201 : 200).json({ data: depois, avisos: r.avisos, message: r.novo ? 'Conta conectada. Agora defina a conta movimento e os parâmetros por tipo.' : 'Conta conectada de novo com a credencial informada.' });
+    } catch (erro) {
+        if (erro instanceof ml.contas.ErroConta) return res.status(erro.status || 409).json({ message: erro.message });
+        return erroHttp(res, erro, 'Erro ao conectar a conta do marketplace.');
     }
 };
 
@@ -112,6 +161,7 @@ module.exports.desconectar = async function (req, res) {
         await auditoria.registrar(req, { ...LOG, registroId: antes.id, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: antes.apelido || antes.nome_externo });
         if (antes.manual === 'S') return res.json({ message: 'Conta inativada. Os movimentos e lotes continuam; para voltar a importar, reative no cadastro da conta.' });
         if (antes.plataforma === 'SHOPEE') return res.json({ message: 'Loja desconectada. Os acessos foram apagados do SAX; para cancelar também na Shopee, remova o aplicativo da Xkey na Central do Vendedor.' });
+        if (gateways.config.ehGateway(antes.plataforma)) return res.json({ message: `Conta desconectada. A credencial foi apagada do SAX Web; para cancelá-la também, exclua-a no painel do ${gateways.config.PLATAFORMAS[antes.plataforma].nome}.` });
         res.json({ message: 'Conta desconectada. Os acessos foram apagados do SAX; para revogar também no Mercado Livre, remova a aplicação da Xkey em Minha conta > Configurações > Segurança > Aplicativos conectados.' });
     } catch (erro) {
         erroHttp(res, erro, 'Erro ao desconectar a conta do marketplace.');
@@ -246,14 +296,21 @@ module.exports.retornoShopee = async function (req, res) {
     }
 };
 
-/** Busca os repasses da loja da Shopee no período (data_inicial, data_final; padrão: últimos 7 dias). 465.02. */
+/**
+ * Busca na API da Shopee, do Pagar.me ou do Mercado Pago (data_inicial, data_final; padrão: últimos 7 dias). 465.02.
+ * Pagar.me e Mercado Pago respondem em etapas: incompleto = true pede outra chamada com o mesmo período e "continuar".
+ */
 module.exports.sincronizar = async function (req, res) {
     try {
         if (!(await pode(req, PERMISSOES.processar))) return semPermissao(res, 'buscar os repasses do marketplace', PERMISSOES.processar);
         const conta = await ml.contas.obter(helper.verificarDecodificarPk(req.params.id));
         if (!conta || !(await filiais.liberada(req, conta.empresa_id))) return res.status(404).json({ message: 'Conta do marketplace não encontrada ou de empresa não liberada para você.' });
-        if (conta.plataforma !== 'SHOPEE') return res.status(409).json({ message: 'A busca pela API é só das lojas da Shopee. No Mercado Livre, importe o relatório de liberações.' });
         const b = req.body || {};
+        if (gateways.config.ehGateway(conta.plataforma)) {
+            const g = await gateways.sincronizar({ conta, inicio: b.data_inicial || undefined, fim: b.data_final || undefined, continuar: String(b.continuar || ''), usuarioId: req.userId });
+            return res.json({ ...g, message: `${g.novos} movimento(s) novo(s), ${g.existentes} já trazido(s) antes.` });
+        }
+        if (conta.plataforma !== 'SHOPEE') return res.status(409).json({ message: 'No Mercado Livre a busca não é pela API: importe o relatório de liberações.' });
         const r = await shopee.sincronizar({ conta, inicio: b.data_inicial || undefined, fim: b.data_final || undefined, usuarioId: req.userId });
         res.json({
             ...r,
@@ -262,6 +319,7 @@ module.exports.sincronizar = async function (req, res) {
     } catch (erro) {
         if (erro instanceof shopee.ErroSincronizacao) return res.status(erro.status).json({ message: erro.message });
         if (erro instanceof ml.contas.ErroConta) return res.status(erro.status || 409).json({ message: erro.message });
-        erroHttp(res, erro, 'Erro ao buscar os repasses da Shopee.');
+        if (erro instanceof ml.conciliacao.ErroConciliacao) return res.status(erro.status).json({ message: erro.message, detalhes: erro.detalhes });
+        erroHttp(res, erro, 'Erro ao buscar os recebimentos do marketplace.');
     }
 };
