@@ -35230,7 +35230,7 @@
                 }
               }
             },
-            "description": "Serviços da nota de entrada de fornecedor (opcional). quantidade, valor_unitario e desconto com até 2 casas; cfop com 4 dígitos começando com 1, 2 ou 3; complemento com até 255 caracteres; natureza_credito (03, 05, 06, 07, 13, 14 ou 15) só vale quando a transação pede a natureza da base de crédito. tributos (opcional): iss (aliquota, reter, percentual_base) e pis_cofins (cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll, reter).",
+            "description": "Serviços da nota de entrada de fornecedor (opcional). quantidade, valor_unitario e desconto com até 2 casas; cfop com 4 dígitos começando com 1, 2 ou 3; complemento com até 255 caracteres; natureza_credito (03, 05, 06, 07, 13, 14 ou 15) só vale quando a transação pede a natureza da base de crédito. tributos (opcional): iss (aliquota, reter, percentual_base) e pis_cofins (cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll, reter) e ibscbs (o mesmo formato do ibscbs dos itens).",
             "example": [
               {
                 "servico": 8,
@@ -35275,7 +35275,7 @@
           {
             "name": "contas_pagar",
             "in": "body",
-            "description": "Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos. Na nota de cliente viram contas a receber, com tipo_recebimento (padrão: o do cliente). rateio (opcional) divide a parcela por plano financeiro, centro de custo, projeto e atividade: a soma tem de ser o valor da parcela; exige 115.21 (pagar) ou 102.33 (receber).",
+            "description": "Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos. historico é o texto do título; na nota de cliente, sem ele, valem as observações da nota. Na nota de cliente viram contas a receber, com tipo_recebimento (padrão: o do cliente). rateio (opcional) divide a parcela por plano financeiro, centro de custo, projeto e atividade: a soma tem de ser o valor da parcela; exige 115.21 (pagar) ou 102.33 (receber).",
             "example": [
               {
                 "parcela": 1,
@@ -35339,7 +35339,7 @@
           {
             "name": "itens",
             "in": "body",
-            "description": "Itens da nota. pedido (opcional) liga o item ao pedido de compra: codigo do pedido e sequência do item nele. item_origem (opcional): número do item na nota de nota_devolvida. ordem_compra e item_ordem_compra (opcionais): ordem de compra informada no XML da NF-e.",
+            "description": "Itens da nota. pedido (opcional) liga o item ao pedido de compra: codigo do pedido e sequência do item nele. item_origem (opcional): número do item na nota de nota_devolvida. ordem_compra e item_ordem_compra (opcionais): ordem de compra informada no XML da NF-e. complemento (até 255 caracteres) e observacoes (até 2000) do item. ibscbs (opcional; exige 033.19 ou transação de impostos digitados): cst, classificacao (código de 6 dígitos), ibs_estadual, ibs_municipal e cbs (cada um com aliquota, reducao, diferimento e devolucao S ou N) e regular (cst, classificacao e as três alíquotas); vale no lugar da regra de IBS/CBS, e as listas estão em GET /fiscal/impostos/ibscbs.",
             "example": [
               {
                 "produto_id": 1,
@@ -35521,6 +35521,89 @@
           },
           "422": {
             "description": "XML inválido, cancelado, de outro modelo ou transação que não é de entrada."
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/entrada/xml/diferencas": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Compara, item a item, os impostos do XML do fornecedor com os calculados pela regra fiscal da transação (só leitura; exige 032.01). O corpo é o de POST /fiscal/impostos, com <code>xml</code> e, em cada produto, <code>xml_item</code> (número do item no XML) e <code>cfop</code> (o que está na nota). Itens sem produto cadastrado ficam de fora. Devolve <code>itens</code> (com <code>linhas</code>: imposto, campo, tipo, xml, regra e diferente), <code>com_diferenca</code>, <code>total_xml</code>, <code>total_regra</code> e <code>avisos</code>.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "xml": {
+                  "type": "string",
+                  "example": "<nfeProc>...</nfeProc>"
+                },
+                "empresa_id": {
+                  "type": "number",
+                  "example": 1
+                },
+                "fornecedor_id": {
+                  "type": "number",
+                  "example": 11
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 2
+                },
+                "produtos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "sequencia": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "xml_item": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "produto": {
+                        "type": "number",
+                        "example": 10
+                      },
+                      "quantidade": {
+                        "type": "number",
+                        "example": 5
+                      },
+                      "valor_unitario": {
+                        "type": "number",
+                        "example": 20.5
+                      },
+                      "desconto": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "cfop": {
+                        "type": "string",
+                        "example": "1.102"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "422": {
+            "description": "XML inválido, nenhum item com produto cadastrado ou dados que não deixam calcular."
           }
         },
         "security": [
@@ -35761,7 +35844,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Prévia da nota de saída manual, sem gravar nada: número que a nota vai receber pela série, impostos e totais pelo serviço único de tributação, parcelas (as informadas ou as da forma de pagamento), bloqueio de venda do cliente, a lista completa dos problemas (os mesmos da gravação) e as permissões que faltam.<br><br> \t\tExige 031.01 (Saídas &gt; Acessar; 403 com o caminho). Empresa ou nota de origem/referenciada não liberada ao usuário: 404. Corpo igual ao de POST /faturamentos/saida.<br> \t\tResposta: <code>{ pode_gravar, erros: [], avisos: [], permissoes_faltando: [{ codigo, nome, acao }], numero: { numero, editavel, obrigatorio }, tipo, exportacao, transmitir_automatico, vendedores, itens: [{ numero, produto, cfop, quantidade, unitario, desconto, total, icms, st, ipi, tributos, difal, situacao, efeito_situacao }], servicos: [{ numero, servico, quantidade, unitario, desconto, total, situacao, efeito_situacao, cfop, iss: { aliquota, base, valor, reter, retido, percentual_base }, pis, cofins, csll, reter_pis_cofins, totaliza_em_csll, ibscbs }], totais: { produtos, desconto, servicos, frete, seguro, outras_despesas, icms, st, ipi, iss, iss_retido, retencoes, adicional_financeiro, total }, parcelas: [{ parcela, valor, vencimento, tipo, historico }], credito }</code>. Em cada item, <code>tributos</code> traz os impostos que estão valendo (origem, icms, ipi, pis_cofins), no formato de <code>tributos.grupos</code>, e <code>difal</code> a conta do DIFAL (null = o item não tem DIFAL): base do ICMS, base e tipo da base, alíquota interna e interestadual, valor e FCP do destino. <code>efeito_situacao</code> é o que a situação do item faz nesta transação: <code>{ cobra, estoque, comissao }</code>.",
+        "description": "null0",
         "parameters": [
           {
             "name": "body",
@@ -35971,7 +36054,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null1",
+        "description": "Arquivo XML da NF-e (xml_fatur) para baixar: só NF-e autorizada, denegada ou cancelada de série própria. ?tipo=cancelamento devolve o XML do cancelamento. Exige 033.20 (403 com o caminho); sem XML guardado, 422.",
         "parameters": [
           {
             "name": "id",
@@ -88678,6 +88761,838 @@
         }
       }
     },
+    "/contabil_sped_contribuicoes/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Histórico dos arquivos do SPED PIS/COFINS (EFD-Contribuições), um por pessoa jurídica (raiz do CNPJ) e mês, no padrão das listagens. Só aparecem as pessoas jurídicas com todas as empresas liberadas ao usuário. Situação: PROCESSANDO, CONCLUIDA, ERRO ou TRANSMITIDA. Responde <code>{ total, data }</code> (só <code>{ total }</code> com somente_total=1). Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Busca no nome do arquivo, recibo, período (MM/AAAA), empresa e usuário."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Qualquer empresa da pessoa jurídica."
+          },
+          {
+            "name": "periodo_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "AAAA-MM."
+          },
+          {
+            "name": "periodo_fim",
+            "in": "query",
+            "type": "string",
+            "description": "AAAA-MM."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "Uma ou mais, separadas por vírgula."
+          },
+          {
+            "name": "finalidade",
+            "in": "query",
+            "type": "string",
+            "description": "ORIGINAL ou RETIFICADORA."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON) com os campos de /contabil_sped_contribuicoes/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = só a contagem."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "JSON [{ campo, ordem }]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 50, até 1000; -1 = todas (exportação)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Catálogo do filtro avançado do histórico (campos, comparações, opções das listas e filtros prontos). Permissão 383.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Opções da geração: pessoas jurídicas (pessoas, com as empresas e se todas estão liberadas), mês sugerido, versão do leiaute, contador, sincronização do espelho fiscal por empresa, saldo de créditos anterior, situação dos últimos 24 meses e a sugestão das opções, do último arquivo. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Qualquer empresa da pessoa jurídica."
+          },
+          {
+            "name": "ano",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "integer"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/tabelas": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Listas fixas dos formulários: tipos de lançamento, naturezas do crédito e do frete, códigos de crédito e de contribuição, motivos de ajuste e outras. Permissão 383.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/validar": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Validação prévia: monta o arquivo em memória, sem gravar, e devolve os bloqueios e os avisos agrupados, a apuração do PIS e da COFINS, os créditos em que a natureza pode ser trocada (creditos) e os fretes (fretes) que podem ser marcados para crédito. Regime: NAO_CUMULATIVO, CUMULATIVO ou AMBOS (sem ele, vale o lucro do cadastro); apropriacao: 2 rateio pela receita bruta, 1 direta; naturezas: <code>{ \"nota|item\": \"03\" }</code>; fretes: <code>{ \"nota\": { indNatFrt, cst } }</code>. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ano": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "mes": {
+                  "type": "number",
+                  "example": 11
+                },
+                "finalidade": {
+                  "type": "string",
+                  "example": "ORIGINAL"
+                },
+                "opcoes": {
+                  "type": "object",
+                  "properties": {
+                    "regime": {
+                      "type": "string",
+                      "example": "NAO_CUMULATIVO"
+                    },
+                    "apropriacao": {
+                      "type": "string",
+                      "example": "2"
+                    },
+                    "naturezas": {
+                      "type": "object",
+                      "properties": {
+                        "1001|1": {
+                          "type": "string",
+                          "example": "03"
+                        }
+                      }
+                    },
+                    "fretes": {
+                      "type": "object",
+                      "properties": {
+                        "1002": {
+                          "type": "object",
+                          "properties": {
+                            "indNatFrt": {
+                              "type": "string",
+                              "example": "2"
+                            },
+                            "cst": {
+                              "type": "string",
+                              "example": "50"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/gerar": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Abre a geração (202 com o id) e monta o arquivo em segundo plano; o sino avisa. Uma geração por pessoa jurídica de cada vez (409). Mês transmitido só aceita RETIFICADORA, que pede o recibo_anterior (41 letras e números, com ou sem a pontuação). O arquivo pronto fecha o saldo de créditos do mês. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ano": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "mes": {
+                  "type": "number",
+                  "example": 11
+                },
+                "finalidade": {
+                  "type": "string",
+                  "example": "RETIFICADORA"
+                },
+                "recibo_anterior": {
+                  "type": "string",
+                  "example": "A1B2C3D4E5F60718293A4B5C6D7E8F90123456789"
+                },
+                "opcoes": {
+                  "type": "object",
+                  "properties": {
+                    "regime": {
+                      "type": "string",
+                      "example": "NAO_CUMULATIVO"
+                    },
+                    "apropriacao": {
+                      "type": "string",
+                      "example": "2"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/cadastros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Contas contábeis por CFOP, naturezas das receitas sem tributação, saldo inicial dos créditos (com pode_mudar, falso depois do primeiro arquivo) e o saldo do último arquivo. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Qualquer empresa da pessoa jurídica."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/contas": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Substitui a lista de contas contábeis da pessoa jurídica. Tipo RECEITA ou CREDITO; cfop vazio é a conta geral do tipo; conta é o código reduzido de uma conta analítica. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "contas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tipo": {
+                        "type": "string",
+                        "example": "CREDITO"
+                      },
+                      "cfop": {
+                        "type": "string",
+                        "example": "1556"
+                      },
+                      "conta": {
+                        "type": "number",
+                        "example": 60
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/naturezas": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Substitui a lista de naturezas das receitas sem tributação (CST 04, 06, 07, 08 e 09), por CST e NCM inteiro ou só o começo (vazio = todos). Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "naturezas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "cst": {
+                        "type": "string",
+                        "example": "06"
+                      },
+                      "ncm": {
+                        "type": "string",
+                        "example": "3004"
+                      },
+                      "natureza": {
+                        "type": "string",
+                        "example": "110"
+                      },
+                      "descricao": {
+                        "type": "string",
+                        "example": "Medicamentos"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/saldo": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "mes": {
+                  "type": "string",
+                  "example": "2026-10"
+                },
+                "linhas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "origem": {
+                        "type": "string",
+                        "example": "2026-08"
+                      },
+                      "tributo": {
+                        "type": "string",
+                        "example": "PIS"
+                      },
+                      "codigo": {
+                        "type": "string",
+                        "example": "101"
+                      },
+                      "apurado": {
+                        "type": "number",
+                        "example": 1000
+                      },
+                      "descontado": {
+                        "type": "number",
+                        "example": 200
+                      },
+                      "ressarcido": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "compensado": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "outros": {
+                        "type": "number",
+                        "example": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/lancamentos": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Lançamentos digitados do SPED PIS/COFINS (outras receitas e créditos, depreciação, imobilizado, retenções, deduções, ajustes e uso de crédito), no padrão das listagens. Responde <code>{ total, totais, data }</code>. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Busca na descrição, documento, CNPJ e cliente ou fornecedor."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "OUTRA_OPERACAO, DEPRECIACAO, AQUISICAO_IMOBILIZADO, RETENCAO, DEDUCAO, AJUSTE_CREDITO, AJUSTE_CONTRIBUICAO ou USO_CREDITO."
+          },
+          {
+            "name": "mes_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "AAAA-MM."
+          },
+          {
+            "name": "mes_final",
+            "in": "query",
+            "type": "string",
+            "description": "AAAA-MM."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = só a contagem."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "JSON [{ campo, ordem }]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 50, até 1000; -1 = todas."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Inclui um lançamento. Os campos exigidos dependem do tipo (422 com a lista do que falta). Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "tipo": {
+                  "type": "string",
+                  "example": "RETENCAO"
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "2026-11"
+                },
+                "descricao": {
+                  "type": "string",
+                  "example": "Retenção da nota 55"
+                },
+                "cnpj": {
+                  "type": "string",
+                  "example": "11222333000181"
+                },
+                "natureza_retencao": {
+                  "type": "string",
+                  "example": "EMPRESA_PRIVADA"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 1000
+                },
+                "valor_pis": {
+                  "type": "number",
+                  "example": 6.5
+                },
+                "valor_cofins": {
+                  "type": "number",
+                  "example": 30
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Exclui os lançamentos escolhidos, todos ou nenhum. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/lancamentos/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Catálogo do filtro avançado dos lançamentos. Permissão 383.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/lancamentos/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Um lançamento digitado. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Altera um lançamento (o tipo não muda). Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "2026-11"
+                },
+                "descricao": {
+                  "type": "string",
+                  "example": "Retenção da nota 55"
+                },
+                "cnpj": {
+                  "type": "string",
+                  "example": "11222333000181"
+                },
+                "natureza_retencao": {
+                  "type": "string",
+                  "example": "EMPRESA_PRIVADA"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 1000
+                },
+                "valor_pis": {
+                  "type": "number",
+                  "example": 6.5
+                },
+                "valor_cofins": {
+                  "type": "number",
+                  "example": 30
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Exclui um lançamento. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Uma geração, com a apuração, os avisos, o motivo do erro e, em regerar, o primeiro mês seguinte que precisa ser gerado de novo. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/{id}/arquivo": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Baixa o arquivo (TXT em ISO-8859-1). 409 sem arquivo e 410 se ele não está mais no servidor. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/{id}/transmitida": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Marca o arquivo concluído como transmitido, com a data e o recibo. Pede também a permissão 383.03. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "string",
+                  "example": "2026-12-15"
+                },
+                "recibo": {
+                  "type": "string",
+                  "example": "A1B2C3D4E5F60718293A4B5C6D7E8F90123456789"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_sped_creditos/": {
       "get": {
         "tags": [
@@ -93842,7 +94757,7 @@
           "Fiscal"
         ],
         "summary": "Calcula os impostos de uma operação (só calcula, não grava)",
-        "description": "Produtos (ICMS, ST, IPI, II, PIS/COFINS, FCP, DIFAL, desoneração, monofásico), serviços (ISS, PIS/COFINS/CSLL, retenções), IBS/CBS, devolução com a nota de origem, importação e permuta, como a NF-e do SAX desktop. Presença e frete com os códigos da NF-e (indPres 0-5 e 9; modFrete 0-4 e 9). A empresa precisa estar liberada ao usuário (Colaboradores > Liberação de filial), senão 404. tributos = N (caixa &quot;Tributos&quot; do pedido desmarcada): ICMS, IPI, PIS/COFINS, ISS e retenções zerados e IBS/CBS pela regra. Erros de entrada: 422 com a lista de todos os problemas. Contrato e exemplos em docs/fiscal/07_endpoint.md.",
+        "description": "Produtos (ICMS, ST, IPI, II, PIS/COFINS, FCP, DIFAL, desoneração, monofásico), serviços (ISS, PIS/COFINS/CSLL, retenções), IBS/CBS, devolução com a nota de origem, importação e permuta, como a NF-e do SAX desktop. Presença e frete com os códigos da NF-e (indPres 0-5 e 9; modFrete 0-4 e 9). A empresa precisa estar liberada ao usuário (Colaboradores > Liberação de filial), senão 404. tributos = N (caixa &quot;Tributos&quot; do pedido desmarcada): ICMS, IPI, PIS/COFINS, ISS e retenções zerados e IBS/CBS pela regra. ibscbs no produto, ou em tributos.ibscbs no serviço: IBS/CBS digitado (cst, classificacao, ibs_estadual, ibs_municipal, cbs e regular), no lugar da regra; listas em GET /fiscal/impostos/ibscbs. Erros de entrada: 422 com a lista de todos os problemas. Contrato e exemplos em docs/fiscal/07_endpoint.md.",
         "parameters": [
           {
             "name": "body",
@@ -94034,6 +94949,23 @@
           },
           "422": {
             "description": "{ message, erros: [lista de todos os problemas] }"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/fiscal/impostos/ibscbs": {
+      "get": {
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "CSTs e classificações tributárias para digitar o IBS/CBS do item",
+        "description": "Listas da tela de digitação do IBS/CBS: csts (cst, descricao e regular, se vale na tributação regular) e classificacoes vigentes (codigo, cst, descricao e exige_regular). Só leitura, sem permissão própria.",
+        "responses": {
+          "200": {
+            "description": "OK"
           },
           "503": {
             "description": "Service Unavailable"
@@ -125504,838 +126436,6 @@
         "tags": [
           "Geral"
         ]
-      }
-    },
-    "/contabil_sped_contribuicoes/": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Histórico dos arquivos do SPED PIS/COFINS (EFD-Contribuições), um por pessoa jurídica (raiz do CNPJ) e mês, no padrão das listagens. Só aparecem as pessoas jurídicas com todas as empresas liberadas ao usuário. Situação: PROCESSANDO, CONCLUIDA, ERRO ou TRANSMITIDA. Responde <code>{ total, data }</code> (só <code>{ total }</code> com somente_total=1). Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "texto",
-            "in": "query",
-            "type": "string",
-            "description": "Busca no nome do arquivo, recibo, período (MM/AAAA), empresa e usuário."
-          },
-          {
-            "name": "filial",
-            "in": "query",
-            "type": "integer",
-            "description": "Qualquer empresa da pessoa jurídica."
-          },
-          {
-            "name": "periodo_inicio",
-            "in": "query",
-            "type": "string",
-            "description": "AAAA-MM."
-          },
-          {
-            "name": "periodo_fim",
-            "in": "query",
-            "type": "string",
-            "description": "AAAA-MM."
-          },
-          {
-            "name": "situacao",
-            "in": "query",
-            "type": "string",
-            "description": "Uma ou mais, separadas por vírgula."
-          },
-          {
-            "name": "finalidade",
-            "in": "query",
-            "type": "string",
-            "description": "ORIGINAL ou RETIFICADORA."
-          },
-          {
-            "name": "avancado",
-            "in": "query",
-            "type": "string",
-            "description": "Filtro avançado (JSON) com os campos de /contabil_sped_contribuicoes/filtros."
-          },
-          {
-            "name": "somente_total",
-            "in": "query",
-            "type": "integer",
-            "description": "1 = só a contagem."
-          },
-          {
-            "name": "ordem",
-            "in": "query",
-            "type": "string",
-            "description": "JSON [{ campo, ordem }]."
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "type": "integer"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "type": "integer",
-            "description": "Padrão 50, até 1000; -1 = todas (exportação)."
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/filtros": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Catálogo do filtro avançado do histórico (campos, comparações, opções das listas e filtros prontos). Permissão 383.01.",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/opcoes": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Opções da geração: pessoas jurídicas (pessoas, com as empresas e se todas estão liberadas), mês sugerido, versão do leiaute, contador, sincronização do espelho fiscal por empresa, saldo de créditos anterior, situação dos últimos 24 meses e a sugestão das opções, do último arquivo. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "filial",
-            "in": "query",
-            "type": "integer",
-            "description": "Qualquer empresa da pessoa jurídica."
-          },
-          {
-            "name": "ano",
-            "in": "query",
-            "type": "integer"
-          },
-          {
-            "name": "mes",
-            "in": "query",
-            "type": "integer"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "202": {
-            "description": "Accepted"
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/tabelas": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Listas fixas dos formulários: tipos de lançamento, naturezas do crédito e do frete, códigos de crédito e de contribuição, motivos de ajuste e outras. Permissão 383.01.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "202": {
-            "description": "Accepted"
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/validar": {
-      "post": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Validação prévia: monta o arquivo em memória, sem gravar, e devolve os bloqueios e os avisos agrupados, a apuração do PIS e da COFINS, os créditos em que a natureza pode ser trocada (creditos) e os fretes (fretes) que podem ser marcados para crédito. Regime: NAO_CUMULATIVO, CUMULATIVO ou AMBOS (sem ele, vale o lucro do cadastro); apropriacao: 2 rateio pela receita bruta, 1 direta; naturezas: <code>{ \"nota|item\": \"03\" }</code>; fretes: <code>{ \"nota\": { indNatFrt, cst } }</code>. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "filial": {
-                  "type": "number",
-                  "example": 1
-                },
-                "ano": {
-                  "type": "number",
-                  "example": 2026
-                },
-                "mes": {
-                  "type": "number",
-                  "example": 11
-                },
-                "finalidade": {
-                  "type": "string",
-                  "example": "ORIGINAL"
-                },
-                "opcoes": {
-                  "type": "object",
-                  "properties": {
-                    "regime": {
-                      "type": "string",
-                      "example": "NAO_CUMULATIVO"
-                    },
-                    "apropriacao": {
-                      "type": "string",
-                      "example": "2"
-                    },
-                    "naturezas": {
-                      "type": "object",
-                      "properties": {
-                        "1001|1": {
-                          "type": "string",
-                          "example": "03"
-                        }
-                      }
-                    },
-                    "fretes": {
-                      "type": "object",
-                      "properties": {
-                        "1002": {
-                          "type": "object",
-                          "properties": {
-                            "indNatFrt": {
-                              "type": "string",
-                              "example": "2"
-                            },
-                            "cst": {
-                              "type": "string",
-                              "example": "50"
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "202": {
-            "description": "Accepted"
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/gerar": {
-      "post": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Abre a geração (202 com o id) e monta o arquivo em segundo plano; o sino avisa. Uma geração por pessoa jurídica de cada vez (409). Mês transmitido só aceita RETIFICADORA, que pede o recibo_anterior (41 letras e números, com ou sem a pontuação). O arquivo pronto fecha o saldo de créditos do mês. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "filial": {
-                  "type": "number",
-                  "example": 1
-                },
-                "ano": {
-                  "type": "number",
-                  "example": 2026
-                },
-                "mes": {
-                  "type": "number",
-                  "example": 11
-                },
-                "finalidade": {
-                  "type": "string",
-                  "example": "RETIFICADORA"
-                },
-                "recibo_anterior": {
-                  "type": "string",
-                  "example": "A1B2C3D4E5F60718293A4B5C6D7E8F90123456789"
-                },
-                "opcoes": {
-                  "type": "object",
-                  "properties": {
-                    "regime": {
-                      "type": "string",
-                      "example": "NAO_CUMULATIVO"
-                    },
-                    "apropriacao": {
-                      "type": "string",
-                      "example": "2"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/cadastros": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Contas contábeis por CFOP, naturezas das receitas sem tributação, saldo inicial dos créditos (com pode_mudar, falso depois do primeiro arquivo) e o saldo do último arquivo. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "filial",
-            "in": "query",
-            "type": "integer",
-            "description": "Qualquer empresa da pessoa jurídica."
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/contas": {
-      "put": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Substitui a lista de contas contábeis da pessoa jurídica. Tipo RECEITA ou CREDITO; cfop vazio é a conta geral do tipo; conta é o código reduzido de uma conta analítica. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "filial": {
-                  "type": "number",
-                  "example": 1
-                },
-                "contas": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "tipo": {
-                        "type": "string",
-                        "example": "CREDITO"
-                      },
-                      "cfop": {
-                        "type": "string",
-                        "example": "1556"
-                      },
-                      "conta": {
-                        "type": "number",
-                        "example": 60
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/naturezas": {
-      "put": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Substitui a lista de naturezas das receitas sem tributação (CST 04, 06, 07, 08 e 09), por CST e NCM inteiro ou só o começo (vazio = todos). Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "filial": {
-                  "type": "number",
-                  "example": 1
-                },
-                "naturezas": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "cst": {
-                        "type": "string",
-                        "example": "06"
-                      },
-                      "ncm": {
-                        "type": "string",
-                        "example": "3004"
-                      },
-                      "natureza": {
-                        "type": "string",
-                        "example": "110"
-                      },
-                      "descricao": {
-                        "type": "string",
-                        "example": "Medicamentos"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/saldo": {
-      "put": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "null0",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "filial": {
-                  "type": "number",
-                  "example": 1
-                },
-                "mes": {
-                  "type": "string",
-                  "example": "2026-10"
-                },
-                "linhas": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "origem": {
-                        "type": "string",
-                        "example": "2026-08"
-                      },
-                      "tributo": {
-                        "type": "string",
-                        "example": "PIS"
-                      },
-                      "codigo": {
-                        "type": "string",
-                        "example": "101"
-                      },
-                      "apurado": {
-                        "type": "number",
-                        "example": 1000
-                      },
-                      "descontado": {
-                        "type": "number",
-                        "example": 200
-                      },
-                      "ressarcido": {
-                        "type": "number",
-                        "example": 0
-                      },
-                      "compensado": {
-                        "type": "number",
-                        "example": 0
-                      },
-                      "outros": {
-                        "type": "number",
-                        "example": 0
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/lancamentos": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Lançamentos digitados do SPED PIS/COFINS (outras receitas e créditos, depreciação, imobilizado, retenções, deduções, ajustes e uso de crédito), no padrão das listagens. Responde <code>{ total, totais, data }</code>. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "texto",
-            "in": "query",
-            "type": "string",
-            "description": "Busca na descrição, documento, CNPJ e cliente ou fornecedor."
-          },
-          {
-            "name": "filial",
-            "in": "query",
-            "type": "integer"
-          },
-          {
-            "name": "tipo",
-            "in": "query",
-            "type": "string",
-            "description": "OUTRA_OPERACAO, DEPRECIACAO, AQUISICAO_IMOBILIZADO, RETENCAO, DEDUCAO, AJUSTE_CREDITO, AJUSTE_CONTRIBUICAO ou USO_CREDITO."
-          },
-          {
-            "name": "mes_inicial",
-            "in": "query",
-            "type": "string",
-            "description": "AAAA-MM."
-          },
-          {
-            "name": "mes_final",
-            "in": "query",
-            "type": "string",
-            "description": "AAAA-MM."
-          },
-          {
-            "name": "avancado",
-            "in": "query",
-            "type": "string",
-            "description": "Filtro avançado (JSON)."
-          },
-          {
-            "name": "somente_total",
-            "in": "query",
-            "type": "integer",
-            "description": "1 = só a contagem."
-          },
-          {
-            "name": "ordem",
-            "in": "query",
-            "type": "string",
-            "description": "JSON [{ campo, ordem }]."
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "type": "integer"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "type": "integer",
-            "description": "Padrão 50, até 1000; -1 = todas."
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Inclui um lançamento. Os campos exigidos dependem do tipo (422 com a lista do que falta). Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "filial": {
-                  "type": "number",
-                  "example": 1
-                },
-                "tipo": {
-                  "type": "string",
-                  "example": "RETENCAO"
-                },
-                "competencia": {
-                  "type": "string",
-                  "example": "2026-11"
-                },
-                "descricao": {
-                  "type": "string",
-                  "example": "Retenção da nota 55"
-                },
-                "cnpj": {
-                  "type": "string",
-                  "example": "11222333000181"
-                },
-                "natureza_retencao": {
-                  "type": "string",
-                  "example": "EMPRESA_PRIVADA"
-                },
-                "valor": {
-                  "type": "number",
-                  "example": 1000
-                },
-                "valor_pis": {
-                  "type": "number",
-                  "example": 6.5
-                },
-                "valor_cofins": {
-                  "type": "number",
-                  "example": 30
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Exclui os lançamentos escolhidos, todos ou nenhum. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "codigos": {
-                  "type": "array",
-                  "example": [
-                    1,
-                    2
-                  ],
-                  "items": {
-                    "type": "number"
-                  }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/lancamentos/filtros": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Catálogo do filtro avançado dos lançamentos. Permissão 383.01.",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/lancamentos/{id}": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Um lançamento digitado. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Altera um lançamento (o tipo não muda). Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "filial": {
-                  "type": "number",
-                  "example": 1
-                },
-                "competencia": {
-                  "type": "string",
-                  "example": "2026-11"
-                },
-                "descricao": {
-                  "type": "string",
-                  "example": "Retenção da nota 55"
-                },
-                "cnpj": {
-                  "type": "string",
-                  "example": "11222333000181"
-                },
-                "natureza_retencao": {
-                  "type": "string",
-                  "example": "EMPRESA_PRIVADA"
-                },
-                "valor": {
-                  "type": "number",
-                  "example": 1000
-                },
-                "valor_pis": {
-                  "type": "number",
-                  "example": 6.5
-                },
-                "valor_cofins": {
-                  "type": "number",
-                  "example": 30
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Exclui um lançamento. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/{id}": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Uma geração, com a apuração, os avisos, o motivo do erro e, em regerar, o primeiro mês seguinte que precisa ser gerado de novo. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/{id}/arquivo": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Baixa o arquivo (TXT em ISO-8859-1). 409 sem arquivo e 410 se ele não está mais no servidor. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_sped_contribuicoes/{id}/transmitida": {
-      "put": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Marca o arquivo concluído como transmitido, com a data e o recibo. Pede também a permissão 383.03. Permissão 383.01.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "data": {
-                  "type": "string",
-                  "example": "2026-12-15"
-                },
-                "recibo": {
-                  "type": "string",
-                  "example": "A1B2C3D4E5F60718293A4B5C6D7E8F90123456789"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
       }
     }
   },
