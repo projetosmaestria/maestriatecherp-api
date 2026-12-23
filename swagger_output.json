@@ -109188,6 +109188,25 @@
         ]
       }
     },
+    "/ordens_producao/busca_caracteristicas": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Características cadastradas, para incluir na ordem de produção (texto, limit, offset). Exige 424.02 ou 424.03.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/ordens_producao/{id}/edicao": {
       "get": {
         "description": "",
@@ -109424,6 +109443,201 @@
         "tags": [
           "PPCP"
         ]
+      }
+    },
+    "/ordens_producao/{id}/caracteristicas": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Características da ordem de produção: caracteristica, descricao, unidade, tipo (NUMERO ou TEXTO) e valor. Exige 424.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/ordens_producao/{id}/imagens": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Relação das imagens da ordem de produção (codigo, seq, descricao, tipo JPG ou PDF, tamanho), sem o conteúdo. Exige 424.01.",
+        "produces": [
+          "nosniff"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Inclui uma imagem na ordem (campos foto e descricao): JPG, PNG (gravada como JPG) ou PDF, até 5 MB e 10 por ordem. 409 em ordem encerrada ou arquivo repetido. Exige 424.03; com 424.02, só na ordem que o próprio usuário criou na última hora.",
+        "consumes": [
+          "multipart/form-data"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/ordens_producao/{id}/imagens/{foto}": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Conteúdo de uma imagem da ordem (JPG ou PDF). <code>?largura=</code> devolve a miniatura da imagem. Exige 424.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Altera a descrição de uma imagem da ordem ({ descricao }, até 50 caracteres). Exige 424.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Remove uma imagem da ordem e renumera as demais. 409 em ordem encerrada. Exige 424.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
       }
     },
     "/ordens_producao/{id}/ordem_servico": {
