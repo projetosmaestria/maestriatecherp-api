@@ -98,7 +98,7 @@ PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
 SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
                  WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'ressarcimento_st_item' AND COLUMN_NAME = 'ICMS_DESTACADO');
 SET @sql := IF(@existe = 0,
-  'ALTER TABLE `${DB_PREFIX}_principal`.`ressarcimento_st_item` ADD COLUMN `ICMS_DESTACADO` DECIMAL(17,2) DEFAULT NULL COMMENT ''ICMS destacado na venda; nulo = apurado antes deste campo'' AFTER `QUANTIDADE_DEVOLVIDA`',
+  'ALTER TABLE `${DB_PREFIX}_principal`.`ressarcimento_st_item` ADD COLUMN `ICMS_DESTACADO` DECIMAL(17,2) DEFAULT NULL COMMENT ''ICMS destacado na venda, nulo = apurado antes deste campo'' AFTER `QUANTIDADE_DEVOLVIDA`',
   'SELECT ''ressarcimento_st_item.ICMS_DESTACADO: nada a fazer'' AS aviso');
 PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
 

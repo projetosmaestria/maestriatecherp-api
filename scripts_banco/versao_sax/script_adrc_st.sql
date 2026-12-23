@@ -46,7 +46,7 @@ ALTER TABLE `banco_principal`.`ressarcimento_st_item` ADD COLUMN `QUANTIDADE_DEV
 
 /***ADICIONANDO CAMPO ICMS_DESTACADO EM RESSARCIMENTO_ST_ITEM***/
 /***IGNORAR_FALHA***/
-ALTER TABLE `banco_principal`.`ressarcimento_st_item` ADD COLUMN `ICMS_DESTACADO` DECIMAL(17,2) DEFAULT NULL COMMENT 'ICMS destacado na venda; nulo = apurado antes deste campo' AFTER `QUANTIDADE_DEVOLVIDA`;
+ALTER TABLE `banco_principal`.`ressarcimento_st_item` ADD COLUMN `ICMS_DESTACADO` DECIMAL(17,2) DEFAULT NULL COMMENT 'ICMS destacado na venda, nulo = apurado antes deste campo' AFTER `QUANTIDADE_DEVOLVIDA`;
 
 /***ORIGEM VALOR_COMPRA***/
 /***IGNORAR_FALHA***/
