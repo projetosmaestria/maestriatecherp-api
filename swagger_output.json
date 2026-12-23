@@ -58372,7 +58372,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Altera um orçamento em aberto (mesmo corpo da inclusão; itens e parcelas são regravados; sem <code>retrabalho_id</code> no corpo, o vínculo gravado é mantido). Exige 027.03 (Alterar). 409 se não estiver mais em aberto; 422 com a lista de problemas.",
+        "description": "Altera um orçamento em aberto (mesmo corpo da inclusão; itens e parcelas são regravados; sem <code>retrabalho_id</code> no corpo, o vínculo gravado é mantido). Num orçamento rateado, se o valor ou as parcelas mudarem, o rateio é refeito com os mesmos percentuais e a resposta traz <code>aviso_rateio</code>. Exige 027.03 (Alterar). 409 se não estiver mais em aberto; 422 com a lista de problemas.",
         "parameters": [
           {
             "name": "id",
@@ -58532,6 +58532,67 @@
         },
         "tags": [
           "Compra"
+        ]
+      }
+    },
+    "/orcamentos_compra/{id}/rateios": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Rateio do orçamento/pedido de compra por plano financeiro, centro de custo, projeto e atividade: <code>parcelas</code> com valor e <code>linhas</code>, a <code>sugestao</code> do cadastro, o <code>bloqueio</code> (cancelado, reprovado, baixado ou faturado: só leitura) e <code>pode_alterar</code>. Exige 027.01 (orçamento) ou 028.01 (pedido).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Grava o rateio de todas as parcelas: corpo <code>{ \"parcelas\": [{ \"parcela\": 1, \"linhas\": [{ \"plano\": 12, \"centro\": 3, \"projeto\": 0, \"atividade\": 0, \"valor\": 100.5, \"percentual\": 60 }] }] }</code>. O plano é obrigatório e a soma de cada parcela tem de fechar com o valor dela; todas as listas vazias removem o rateio. Exige 115.21 (Ratear). 409 se o registro estiver cancelado, reprovado, baixado ou faturado; 422 com a lista em <code>erros</code>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
         ]
       }
     },

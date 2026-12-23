@@ -23,6 +23,8 @@ const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', '
 const casos = (coluna, mapa) => `CASE ${coluna} ${Object.entries(mapa).map(([v, t]) => `WHEN '${v}' THEN '${t}'`).join(' ')} ELSE NULL END`;
 const dataSql = (expr) => `IF(${expr} > '1900-01-01', DATE_FORMAT(${expr}, '%Y-%m-%d'), NULL)`;
 const nomeColaborador = (coluna) => `(SELECT COALESCE(NULLIF(TRIM(t.NOME), ''), t.APELIDO) FROM ${P()}_publico.cad_vend t WHERE t.CODIGO = ${coluna} AND ${coluna} > 0)`;
+// Mais ações > Ratear: linhas do próprio pedido (as copiadas para os títulos pela nota têm PAGAR_ID)
+const RATEADO = () => `IF(EXISTS (SELECT 1 FROM ${P()}_financeiro.ct_rateio ra WHERE ra.ORDEM_COMPRA_ID = c.CODIGO AND ra.PAGAR_ID = 0 AND ra.RECEBER_ID = 0 AND ra.FATURA_ID = 0), 'S', 'N')`;
 const ITENS_DO_PEDIDO = () => `SELECT 1 FROM ${P()}_principal.pro_comp pc WHERE pc.ORDEM = c.CODIGO`;
 
 /** Campos do filtro avançado. */
@@ -80,6 +82,7 @@ function campos() {
 		// Pagamento e entrega
 		forma_pagamento: { rotulo: 'Forma de pagamento', grupo: 'Pagamento e entrega', tipo: 'lista', sql: 'c.FORMA_PAGAMENTO', semValor: '(c.FORMA_PAGAMENTO = 0)' },
 		qtde_parcelas: { rotulo: 'Quantidade de parcelas', grupo: 'Pagamento e entrega', tipo: 'numero', sql: 'c.QTDE_PGTO' },
+		rateado: { rotulo: 'Rateado', grupo: 'Pagamento e entrega', tipo: 'sn', get sql() { return RATEADO(); } },
 		frete: { rotulo: 'Modalidade do frete', grupo: 'Pagamento e entrega', tipo: 'lista', valorTexto: true, sql: 'c.FRETE' },
 		transportadora: { rotulo: 'Transportadora', grupo: 'Pagamento e entrega', tipo: 'lista', sql: 'c.TRANSPORTADORA', semValor: '(c.TRANSPORTADORA = 0)', busca: { endpoint: '/fornecedor/', titulo: 'Selecionar transportadora' } },
 		observacoes: { rotulo: 'Observações', grupo: 'Pagamento e entrega', tipo: 'texto', sql: "CONCAT_WS(' ', CAST(c.OBSERVACOES AS CHAR), CAST(c.OBSERVACOES2 AS CHAR))" },
@@ -129,6 +132,7 @@ function colunas() {
 		total_icms_st: { rotulo: 'ICMS ST', grupo: 'Valores', tipo: 'moeda', sql: 'NULLIF(c.TOTAL_ICMS_ST, 0)' },
 		get forma_pagamento() { return { rotulo: 'Forma de pagamento', grupo: 'Pagamento e entrega', tipo: 'texto', sql: `(SELECT TRIM(fp.DESCRICAO) FROM ${P()}_publico.cad_fpgt fp WHERE fp.CODIGO = c.FORMA_PAGAMENTO AND c.FORMA_PAGAMENTO > 0)` }; },
 		qtde_parcelas: { rotulo: 'Parcelas', grupo: 'Pagamento e entrega', tipo: 'numero', sql: 'NULLIF(c.QTDE_PGTO, 0)' },
+		get rateado() { return { rotulo: 'Rateado', grupo: 'Pagamento e entrega', tipo: 'sn', sql: RATEADO() }; },
 		frete: { rotulo: 'Modalidade do frete', grupo: 'Pagamento e entrega', tipo: 'texto', sql: casos('c.FRETE', FRETES) },
 		get transportadora() { return { rotulo: 'Transportadora', grupo: 'Pagamento e entrega', tipo: 'texto', sql: `(SELECT COALESCE(NULLIF(TRIM(t.NOME_FANTASIA), ''), TRIM(t.RAZAO_SOCIAL)) FROM ${P()}_publico.cad_forn t WHERE t.CODIGO = c.TRANSPORTADORA AND c.TRANSPORTADORA > 0)` }; },
 		observacoes: { rotulo: 'Observações', grupo: 'Pagamento e entrega', tipo: 'texto', sql: "NULLIF(TRIM(CAST(LEFT(c.OBSERVACOES, 200) AS CHAR)), '')", ordem: false },

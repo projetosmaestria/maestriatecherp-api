@@ -112,14 +112,15 @@ async function nomes(t, { plano = 0, centro = 0, projeto = 0, atividade = 0 }) {
 /**
  * Confere as linhas recebidas da tela contra o valor do título (sem banco). Cada linha: { id?, plano, centro?, projeto?,
  * atividade?, valor?, percentual? } — sem valor, ele vem do percentual. Devolve { linhas, erros } com o percentual
- * recalculado sobre o valor (a última linha fecha 100%). Lista vazia = remover o rateio.
+ * recalculado sobre o valor (a última linha fecha 100%). Lista vazia = remover o rateio. `alvo`: de quem é o valor nas
+ * mensagens ("da parcela" no rateio do pedido de compra).
  */
-function normalizar(lista, valorTitulo) {
+function normalizar(lista, valorTitulo, alvo = 'do título') {
 	const total = r2(valorTitulo);
 	const erros = [];
 	if (!Array.isArray(lista)) return { linhas: [], erros: ['Envie as linhas do rateio (lista vazia remove o rateio).'] };
 	if (lista.length > LIMITE_LINHAS) return { linhas: [], erros: [`Rateie em até ${LIMITE_LINHAS} linhas.`] };
-	if (lista.length && !(total > 0)) return { linhas: [], erros: ['O título está sem valor: informe o valor do título antes de ratear.'] };
+	if (lista.length && !(total > 0)) return { linhas: [], erros: [`Está sem valor: informe o valor ${alvo} antes de ratear.`] };
 	const linhas = lista.map((bruta, i) => {
 		const l = bruta || {};
 		const num = i + 1;
@@ -139,7 +140,7 @@ function normalizar(lista, valorTitulo) {
 	});
 	const soma = r2(linhas.reduce((s, l) => s + l.valor, 0));
 	if (linhas.length && Math.abs(soma - total) > 0.004) {
-		erros.push(`A soma do rateio (R$ ${b.moeda(soma)}) tem de ser igual ao valor do título (R$ ${b.moeda(total)}): ${soma > total ? 'sobram' : 'faltam'} R$ ${b.moeda(Math.abs(total - soma))}.`);
+		erros.push(`A soma do rateio (R$ ${b.moeda(soma)}) tem de ser igual ao valor ${alvo} (R$ ${b.moeda(total)}): ${soma > total ? 'sobram' : 'faltam'} R$ ${b.moeda(Math.abs(total - soma))}.`);
 	}
 	const percentuais = percentuaisDosValores(linhas.map((l) => l.valor), total);
 	return { linhas: linhas.map((l, i) => ({ ...l, percentual: percentuais[i] })), erros };
