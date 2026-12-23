@@ -1,5 +1,4 @@
 const { QueryTypes } = require('sequelize');
-const nodemailer = require('nodemailer');
 const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
@@ -7,14 +6,17 @@ const filiais = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const auditoria = require('../../utils/auditoria');
 const unidades = require('../../services/estoque/unidades');
+const notaXml = require('../../services/fiscal/sysnf/nota_xml');
 
 /*
  * Prévia, "Mais ações" e regras de visibilidade do Gerenciador de faturamentos (consulta de notas do SAX desktop,
  * VENDAS/ConsNF.pas), com as permissões do desktop:
  *
  *   GET  /faturamentos/:id/resumo     prévia: participante, nota/NF-e, empresa, transação, valores, itens, títulos e pedidos
- *   GET  /faturamentos/:id/xml        033.20  XML da NF-e autorizada/denegada/cancelada de série própria (?tipo=cancelamento)
- *   POST /faturamentos/:id/email      033.20  envia o XML da NF-e autorizada por e-mail (SMTP fiscal da empresa)
+ *   GET  /faturamentos/:id/xml        033.20  XML da NF-e, NFC-e ou NFS-e autorizada/denegada/cancelada de série própria (?tipo=cancelamento)
+ *   POST /faturamentos/:id/recuperar_xml 033.20  recupera o XML que não está no SAX, pelo SysNF ou pelo arquivo anexado
+ *   GET  /faturamentos/:id/email      033.20  destinatários sugeridos, envio anterior, anexos e o que impede o envio
+ *   POST /faturamentos/:id/email      033.20  envia o XML e o PDF da NF-e, NFC-e ou NFS-e autorizada (SMTP fiscal da empresa)
  *
  * Visibilidade (vale para a listagem, contagens, exportação, leitura e as ações):
  *   - empresas liberadas para o usuário (utils/filiais_usuario.js);
@@ -141,30 +143,37 @@ function sqlNome(modo, alias = 'cad_nf') {
 
 /* ------------------------------------------------------------------ nota da rota */
 
+/** Quantos serviços a nota tem: com a série, diz se ela é NF-e, NFC-e ou NFS-e. */
+const sqlServicos = () => `(SELECT COUNT(*) FROM ${PRI()}.mvto_servicos ms WHERE ms.CHAVE_MVTO = nf.CODIGO)`;
+
 async function notaDaRota(req, res) {
 	const codigo = n(helper.verificarDecodificarPk(req.params.id));
 	const [nota] = codigo ? await consultar(`
 		SELECT nf.CODIGO codigo, nf.FILIAL filial, nf.SERIE serie, nf.NUMERO_NF numero, nf.CLI_FOR cli_for, nf.CODIGO_CLI_FOR codigo_cli_for,
 		       nf.SITUACAO_NFE situacao_nfe, TRIM(nf.CHAVE_NFE) chave_nfe, nf.TRANSACAO transacao,
-		       s.NOME serie_nome, s.MODELO modelo, s.ORIGEM serie_origem
+		       nf.SITUACAO_NFSE situacao_nfse, nf.COD_VERIFICACAO_NFSE cod_verificacao_nfse, nf.NUMERO_NFSE numero_nfse,
+		       s.NOME serie_nome, s.MODELO modelo, s.ORIGEM serie_origem, ${sqlServicos()} qtd_servicos
 		  FROM ${PRI()}.cad_nf nf LEFT JOIN ${PRI()}.series s ON s.CODIGO = nf.SERIE
 		 WHERE nf.CODIGO = :codigo${await condicao(req, 'nf')}`, { codigo }) : [];
 	if (!nota) { res.status(404).json({ message: 'Faturamento não encontrado.' }); return null; }
 	return nota;
 }
 
-/** Motivo pelo qual o XML da nota não pode ser baixado/enviado ('' se pode). */
+const documentoDa = (nota) => notaXml.documentoDe({ ...nota, servicos: nota.qtd_servicos });
+
+/** Motivo pelo qual o XML da nota não pode ser baixado/enviado ('' se pode). `xml`: { nota: há XML guardado }. */
 function motivoSemXml(nota, xml, envio = false) {
-	if (nota.serie_origem === 'T') return 'Esta NF-e não é de emissão própria (série de terceiros): o XML fica com quem a emitiu.';
-	if (envio && nota.situacao_nfe !== 'A') return 'Só é possível enviar por e-mail uma NF-e autorizada.';
-	if (!['A', 'C', 'D'].includes(nota.situacao_nfe)) return 'Só é possível baixar o XML de uma NF-e autorizada, denegada ou cancelada.';
-	if (!xml || !xml.nfe) return 'O XML desta NF-e não está guardado no banco de dados. Exporte-o pelo SAX desktop (pasta NF-e Emitidas) ou fale com o suporte.';
+	const { tipo, nome, situacao } = documentoDa(nota);
+	if (nota.serie_origem === 'T') return `Esta ${nome} não é de emissão própria (série de terceiros): o XML fica com quem a emitiu.`;
+	if (envio && situacao !== 'A') return `Só é possível enviar por e-mail uma ${nome} autorizada.`;
+	if (!(tipo === 'nfse' ? ['A', 'C'] : ['A', 'C', 'D']).includes(situacao)) return `Só é possível baixar o XML de uma ${nome} autorizada${tipo === 'nfse' ? '' : ', denegada'} ou cancelada.`;
+	if (!xml || !xml.nota) return `O XML desta ${nome} não está guardado no SAX. Use "Recuperar XML" no menu Mais ações.`;
 	return '';
 }
 
-async function xmlDaNota(codigo) {
-	const [x] = await consultar(`SELECT LENGTH(XML_NFE) > 0 nfe, LENGTH(XML_PED_CANC) > 0 cancelamento FROM ${PRI()}.xml_fatur WHERE FATUR = :codigo ORDER BY CODIGO DESC LIMIT 1`, { codigo });
-	return x ? { nfe: n(x.nfe) === 1, cancelamento: n(x.cancelamento) === 1 } : null;
+async function xmlDaNota(codigo, tipo) {
+	const [x] = await consultar(`SELECT LENGTH(${notaXml.COLUNAS[tipo]}) >= ${notaXml.TAMANHO_MINIMO} nota, LENGTH(${notaXml.COLUNAS_CANCELAMENTO[tipo]}) > 0 cancelamento FROM ${PRI()}.xml_fatur WHERE FATUR = :codigo ORDER BY CODIGO DESC LIMIT 1`, { codigo });
+	return x ? { nota: n(x.nota) === 1, cancelamento: n(x.cancelamento) === 1 } : null;
 }
 
 const situacaoTitulo = (t) => {
@@ -183,7 +192,8 @@ module.exports.resumo = async function (req, res) {
 			SELECT nf.CODIGO codigo, nf.FILIAL filial, nf.NUMERO_NF numero, nf.CLI_FOR cli_for, nf.CODIGO_CLI_FOR codigo_cli_for,
 			       nf.SITUACAO_NFE situacao_nfe, TRIM(nf.CHAVE_NFE) chave_nfe, nf.PROTOCOLO_NFE protocolo, TRIM(nf.ULT_MOTIVO_NFE) ult_motivo,
 			       nf.DATA_EMISSAO data_emissao, nf.DATA_SAIDA_ENTRADA data_saida_entrada, nf.DATA_CANCELAMENTO data_cancelamento,
-			       nf.DATA_ENVIO_EMAIL_NFE data_envio_email, nf.CANCELADA cancelada, nf.PEDIDO pedido, nf.VEND1 vend1,
+			       nf.DATA_ENVIO_EMAIL_NFE data_envio_email, nf.DATA_ENVIO_EMAIL_NFSE data_envio_email_nfse,
+			       nf.SITUACAO_NFSE situacao_nfse, nf.COD_VERIFICACAO_NFSE cod_verificacao_nfse, nf.NUMERO_NFSE numero_nfse, ${sqlServicos()} qtd_servicos, nf.CANCELADA cancelada, nf.PEDIDO pedido, nf.VEND1 vend1,
 			       nf.TOTAL_PRODUTOS produtos, nf.TOTAL_SERVICOS servicos, nf.DESC_PROD desconto_produtos, nf.DESC_SERV desconto_servicos,
 			       nf.VALOR_FRETE frete, nf.VALOR_SEGURO seguro, nf.VALOR_OUTRAS_DESPESAS outras, nf.VALOR_ICMS icms, nf.VALOR_ICMS_SUB icms_st,
 			       nf.VALOR_IPI ipi, nf.VALOR_FCP fcp, nf.VALOR_FCPST fcp_st, nf.ISSQN iss, nf.TOTAL_NF total,
@@ -199,6 +209,8 @@ module.exports.resumo = async function (req, res) {
 			 WHERE nf.CODIGO = :codigo${await condicao(req, 'nf')}`, { codigo }) : [];
 		if (!nf) return res.status(404).json({ message: 'Faturamento não encontrado.' });
 
+		const doc = documentoDa(nf);
+		const servico = doc.tipo === 'nfse';
 		const modo = await modoNome(req);
 		const [pessoa] = nf.cli_for === 'F'
 			? await consultar(`SELECT f.RAZAO_SOCIAL razao, f.NOME_FANTASIA fantasia, TRIM(f.CNPJ) documento, f.FIS_JUR fis_jur, TRIM(f.CIDADE) cidade, TRIM(f.ESTADO) estado,
@@ -222,7 +234,7 @@ module.exports.resumo = async function (req, res) {
 			consultar(`SELECT CODIGO codigo, PARCELA parcela, TRIM(DOCUMENTO) documento, VALOR valor, VENCIMENTO vencimento, VALOR_PAGO valor_pago, DATA_PGTO data_pagamento
 				FROM ${FIN()}.${nf.ent_sai === 'S' ? 'ct_receb' : 'ct_pagar'} WHERE CHAVE_MVTO = :codigo ORDER BY VENCIMENTO, PARCELA, CODIGO LIMIT 120`, { codigo }),
 			consultar(`SELECT PEDIDO pedido, COMP_VEND tipo FROM ${PRI()}.pedidos_nf WHERE NF = :codigo ORDER BY CODIGO`, { codigo }),
-			xmlDaNota(codigo),
+			xmlDaNota(codigo, doc.tipo),
 		]);
 
 		// Pedidos de origem: pedidos_nf (V = venda/orçamento, C = compra) ou, sem eles, o pedido gravado na nota
@@ -268,7 +280,12 @@ module.exports.resumo = async function (req, res) {
 				chave: /^\d{44}$/.test(nf.chave_nfe || '') ? nf.chave_nfe : '', protocolo: n(nf.protocolo) ? String(nf.protocolo) : '',
 				motivo: texto(nf.ult_motivo), envio_email: dataIso(nf.data_envio_email),
 			},
-			cancelada: nf.cancelada === 'S' || nf.situacao_nfe === 'C', data_cancelamento: dataIso(nf.data_cancelamento),
+			// Qual documento a nota é (NF-e, NFC-e ou NFS-e), com a situação e o envio por e-mail dele
+			documento: {
+				tipo: doc.tipo, nome: doc.nome, situacao: doc.situacao, situacao_texto: SITUACOES_NFE[doc.situacao] || SITUACOES_NFE.N,
+				numero: servico ? n(nf.numero_nfse) || null : nf.numero, chave: doc.chave, envio_email: dataIso(servico ? nf.data_envio_email_nfse : nf.data_envio_email),
+			},
+			cancelada: nf.cancelada === 'S' || doc.situacao === 'C' || nf.situacao_nfe === 'C', data_cancelamento: dataIso(nf.data_cancelamento),
 			data_emissao: dataIso(nf.data_emissao), data_saida_entrada: dataIso(nf.data_saida_entrada),
 			vendedor: texto(nf.vendedor_nome),
 			participante: {
@@ -291,8 +308,8 @@ module.exports.resumo = async function (req, res) {
 			},
 			pedidos,
 			xml: {
-				disponivel: !semXml, motivo: semXml, cancelamento: !!(xml && xml.cancelamento) && nf.situacao_nfe === 'C',
-				bloqueado: !podeNfe, mensagem: podeNfe ? '' : aviso('baixar o XML ou enviar a NF-e por e-mail', PERMISSOES.nfe),
+				disponivel: !semXml, motivo: semXml, cancelamento: !!(xml && xml.cancelamento) && doc.situacao === 'C',
+				bloqueado: !podeNfe, mensagem: podeNfe ? '' : aviso('baixar o XML ou enviar a nota por e-mail', PERMISSOES.nfe),
 			},
 			email: { pode: !semEmail, motivo: semEmail, destinatario: nf.cli_for === 'C' ? texto(p.email_fiscal) || texto(p.email) : texto(p.email) },
 		});
@@ -307,27 +324,62 @@ module.exports.resumo = async function (req, res) {
 module.exports.xml = async function (req, res) {
 	try {
 		if (!(await helper.verificarPermissao(PERMISSOES.nfe.codigo, req.userId))) {
-			return res.status(403).json({ message: aviso('baixar o XML da NF-e', PERMISSOES.nfe) });
+			return res.status(403).json({ message: aviso('baixar o XML da nota', PERMISSOES.nfe) });
 		}
 		const nota = await notaDaRota(req, res);
 		if (!nota) return;
 		const cancelamento = req.query.tipo === 'cancelamento';
-		const [x] = await consultar(`SELECT ${cancelamento ? 'XML_PED_CANC' : 'XML_NFE'} xml FROM ${PRI()}.xml_fatur WHERE FATUR = :codigo ORDER BY CODIGO DESC LIMIT 1`, { codigo: nota.codigo });
-		const motivo = motivoSemXml(nota, { nfe: !!(x && x.xml) });
-		if (motivo) return res.status(422).json({ message: cancelamento && !motivo.includes('emissão própria') ? 'Não há XML de cancelamento guardado para esta NF-e.' : motivo });
-		if (cancelamento && nota.situacao_nfe !== 'C') return res.status(422).json({ message: 'Esta NF-e não está cancelada.' });
-		const nome = `${nota.chave_nfe || `nfe-${nota.numero}`}${cancelamento ? '-procEventoNFe' : '-nfe'}.xml`;
+		const doc = documentoDa(nota);
+		const xml = await notaXml.lerGuardado({ codigo: nota.codigo, tipo: doc.tipo }, cancelamento);
+		const motivo = motivoSemXml(nota, { nota: !!xml });
+		if (motivo) {
+			if (cancelamento && !motivo.includes('emissão própria')) return res.status(422).json({ message: `Não há XML de cancelamento guardado para esta ${doc.nome}.` });
+			// Nota que tem XML, mas não no SAX: a tela oferece "Recuperar XML"
+			return res.status(422).json({ message: motivo, codigo: motivoSemXml(nota, { nota: true }) ? undefined : 'xml_nao_guardado' });
+		}
+		if (cancelamento && doc.situacao !== 'C') return res.status(422).json({ message: `Esta ${doc.nome} não está cancelada.` });
+		const servico = doc.tipo === 'nfse';
+		const identificacao = doc.chave || (servico ? `nfse-${nota.numero_nfse || nota.numero}` : nota.chave_nfe || `nfe-${nota.numero}`);
+		const nome = `${identificacao}${cancelamento ? (servico ? '-cancelamento-nfse' : '-procEventoNFe') : servico ? '-nfse' : '-nfe'}.xml`;
 		res.setHeader('Content-Type', 'application/xml; charset=utf-8');
 		res.setHeader('Content-Disposition', `attachment; filename="${nome}"`);
 		res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
-		res.send(String(x.xml));
+		res.send(xml);
 	} catch (erro) {
 		console.error('XML do faturamento:', erro);
-		res.status(500).json({ message: 'Erro ao buscar o XML da NF-e.' });
+		res.status(500).json({ message: 'Erro ao buscar o XML da nota.' });
 	}
 };
 
-/* ------------------------------------------------------------------ POST /faturamentos/:id/email */
+/* ------------------------------------------------------------------ POST /faturamentos/:id/recuperar_xml */
+
+/** Erro com situação (ErroDocumento) vira a resposta dele; o resto é 500. */
+function responder(res, erro, contexto, mensagem) {
+	if (erro && erro.status) return res.status(erro.status).json({ message: erro.message, codigo: erro.codigo || undefined, erros: erro.erros && erro.erros.length ? erro.erros : [erro.message] });
+	console.error(contexto, erro);
+	return res.status(500).json({ message: mensagem });
+}
+
+module.exports.recuperarXml = async function (req, res) {
+	try {
+		if (!(await helper.verificarPermissao(PERMISSOES.nfe.codigo, req.userId))) {
+			return res.status(403).json({ message: aviso('recuperar o XML da nota', PERMISSOES.nfe) });
+		}
+		const nota = await notaDaRota(req, res);
+		if (!nota) return;
+		const r = await notaXml.recuperar(nota.codigo, { arquivo: (req.body && req.body.arquivo) || '' });
+		if (r.gravado) {
+			await auditoria.registrar(req, {
+				tabela: 'cad_nf', entidade: 'Faturamento', registroId: nota.codigo, acao: 'A', rotulos: { xml: `XML da ${documentoDa(nota).nome}` },
+				antes: { xml: 'Não guardado ou incompleto' }, depois: { xml: r.origem === 'arquivo' ? 'Recuperado do arquivo anexado' : 'Recuperado do SysNF' },
+				descricao: `nº ${nota.numero} (empresa ${nota.filial}, série ${nota.serie_nome || nota.serie})`,
+			});
+		}
+		res.json({ gravado: r.gravado, origem: r.origem, protocolo: r.protocolo, mensagem: r.mensagem, message: r.mensagem });
+	} catch (erro) { responder(res, erro, 'Recuperar o XML do faturamento:', 'Erro ao recuperar o XML da nota.'); }
+};
+
+/* ------------------------------------------------------------------ GET e POST /faturamentos/:id/email */
 
 const EMAIL_VALIDO = /^[^\s@;,]+@[^\s@;,]+\.[^\s@;,]+$/;
 
@@ -354,63 +406,38 @@ async function smtpDaEmpresa(filial) {
 	};
 }
 
-const escaparHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+module.exports.emailPrevia = async function (req, res) {
+	try {
+		if (!(await helper.verificarPermissao(PERMISSOES.nfe.codigo, req.userId))) {
+			return res.status(403).json({ message: aviso('enviar a nota por e-mail', PERMISSOES.nfe) });
+		}
+		const nota = await notaDaRota(req, res);
+		if (!nota) return;
+		res.json(await require('../../services/fiscal/sysnf/nota_email').previa(nota.codigo));
+	} catch (erro) { responder(res, erro, 'Prévia do e-mail do faturamento:', 'Erro ao preparar o e-mail da nota.'); }
+};
 
 module.exports.email = async function (req, res) {
 	try {
 		if (!(await helper.verificarPermissao(PERMISSOES.nfe.codigo, req.userId))) {
-			return res.status(403).json({ message: aviso('enviar a NF-e por e-mail', PERMISSOES.nfe) });
+			return res.status(403).json({ message: aviso('enviar a nota por e-mail', PERMISSOES.nfe) });
 		}
 		const nota = await notaDaRota(req, res);
 		if (!nota) return;
-
-		const para = [...new Set(String((req.body && req.body.para) || '').split(/[;,\s]+/).map((t) => t.trim()).filter(Boolean))];
-		const erros = [];
-		if (!para.length) erros.push('Informe o e-mail do destinatário.');
-		const invalidos = para.filter((e) => !EMAIL_VALIDO.test(e));
-		if (invalidos.length) erros.push(`E-mail inválido: ${invalidos.join(', ')}.`);
-		if (para.length > 10) erros.push('Informe no máximo 10 destinatários.');
-		const mensagem = String((req.body && req.body.mensagem) || '').trim().slice(0, 2000);
-
-		const [x] = await consultar(`SELECT XML_NFE xml FROM ${PRI()}.xml_fatur WHERE FATUR = :codigo ORDER BY CODIGO DESC LIMIT 1`, { codigo: nota.codigo });
-		const motivo = motivoSemXml(nota, { nfe: !!(x && x.xml) }, true);
-		if (motivo) erros.push(motivo);
-		if (erros.length) return res.status(422).json({ message: erros.join(' '), erros });
-
-		const smtp = await smtpDaEmpresa(nota.filial);
-		if (smtp.erro) return res.status(422).json({ message: smtp.erro, erros: [smtp.erro] });
-
-		const numero = String(nota.numero);
-		const assunto = `NF-e nº ${numero}${smtp.empresa ? ` - ${smtp.empresa}` : ''}`;
-		const corpo = `<p>Olá,</p><p>Segue em anexo o XML da NF-e nº ${escaparHtml(numero)}${nota.serie_nome ? ` (série ${escaparHtml(nota.serie_nome)})` : ''}${smtp.empresa ? `, emitida por ${escaparHtml(smtp.empresa)}` : ''}.</p>`
-			+ (mensagem ? `<p style="white-space:pre-line">${escaparHtml(mensagem)}</p>` : '')
-			+ (nota.chave_nfe ? `<p>Chave de acesso: <b>${escaparHtml(nota.chave_nfe)}</b><br>Consulte em <a href="https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo">www.nfe.fazenda.gov.br</a>.</p>` : '');
-		try {
-			await nodemailer.createTransport(smtp.transporte).sendMail({
-				from: smtp.de, to: para.join(', '), subject: assunto, html: corpo,
-				attachments: [{ filename: `${nota.chave_nfe || `nfe-${numero}`}-nfe.xml`, content: String(x.xml), contentType: 'application/xml' }],
-			});
-		} catch (erroEnvio) {
-			console.error('E-mail da NF-e:', erroEnvio.message);
-			return res.status(502).json({ message: `O servidor de e-mail da empresa não aceitou o envio: ${erroEnvio.message}. Confira a configuração em Empresa > E-mail no SAX desktop.` });
-		}
-
-		// Como o desktop: grava a data do envio na nota e o log
-		const [antes] = await consultar(`SELECT DATA_ENVIO_EMAIL_NFE d FROM ${PRI()}.cad_nf WHERE CODIGO = :codigo`, { codigo: nota.codigo });
-		const hoje = new Date().toISOString().slice(0, 10);
-		await principal.query(`UPDATE ${PRI()}.cad_nf SET DATA_ENVIO_EMAIL_NFE = :hoje WHERE CODIGO = :codigo`, { replacements: { hoje, codigo: nota.codigo } });
+		const r = await require('../../services/fiscal/sysnf/nota_email').enviar(nota.codigo, { para: req.body && req.body.para, mensagem: req.body && req.body.mensagem });
+		const campo = r.nota.tipo === 'nfse' ? 'data_envio_email_nfse' : 'data_envio_email_nfe';
 		await auditoria.registrar(req, {
 			tabela: 'cad_nf', entidade: 'Faturamento', registroId: nota.codigo, acao: 'A',
-			rotulos: { data_envio_email_nfe: 'Envio da NF-e por e-mail', destinatario_email: 'Destinatários do e-mail' },
-			antes: { data_envio_email_nfe: dataIso(antes && antes.d) || '', destinatario_email: '' },
-			depois: { data_envio_email_nfe: hoje, destinatario_email: para.join(', ') },
-			descricao: `nº ${numero} (empresa ${nota.filial}, série ${nota.serie_nome || nota.serie})`,
+			rotulos: { [campo]: `Envio da ${r.nota.nome} por e-mail`, destinatario_email: 'Destinatários do e-mail' },
+			antes: { [campo]: r.envio_anterior || '', destinatario_email: '' },
+			depois: { [campo]: r.data_envio, destinatario_email: r.enviado_para.join(', ') },
+			descricao: `nº ${r.nota.numero} (empresa ${nota.filial}, série ${nota.serie_nome || nota.serie})`,
 		});
-		res.json({ message: `XML da NF-e nº ${numero} enviado para ${para.join(', ')}.`, enviado_para: para, data_envio: hoje });
-	} catch (erro) {
-		console.error('E-mail do faturamento:', erro);
-		res.status(500).json({ message: 'Erro ao enviar a NF-e por e-mail.' });
-	}
+		res.json({
+			message: `${r.nota.nome} nº ${r.nota.numero} enviada para ${r.enviado_para.join(', ')}.`,
+			enviado_para: r.enviado_para, data_envio: r.data_envio, pdf: r.pdf, aviso: r.aviso,
+		});
+	} catch (erro) { responder(res, erro, 'E-mail do faturamento:', 'Erro ao enviar a nota por e-mail.'); }
 };
 
 /* ------------------------------------------------------------------ POST /faturamentos/:id/whatsapp */
@@ -430,7 +457,7 @@ module.exports.whatsapp = async function (req, res) {
 		if (!nota) return;
 		if (nota.cli_for !== 'C') return res.status(422).json({ message: 'Só é possível enviar pelo WhatsApp a NF-e de um cliente.' });
 		const [x] = await consultar(`SELECT XML_NFE xml FROM ${PRI()}.xml_fatur WHERE FATUR = :codigo ORDER BY CODIGO DESC LIMIT 1`, { codigo: nota.codigo });
-		const motivo = motivoSemXml(nota, { nfe: !!(x && x.xml) }, true);
+		const motivo = documentoDa(nota).tipo === 'nfse' ? 'O envio pelo WhatsApp é só da NF-e e da NFC-e.' : motivoSemXml(nota, { nota: !!(x && x.xml) }, true);
 		if (motivo) return res.status(422).json({ message: motivo.replace('por e-mail', 'pelo WhatsApp') });
 		const xkeychat = require('../../services/integracao/xkeychat');
 		if (!(await xkeychat.ativo(nota.filial))) return res.status(409).json({ message: 'O XKEYchat não está ativo para a empresa da nota (Parâmetros > Integrações > XKEYchat).' });

@@ -132,17 +132,33 @@ router.post('/saida', verificarjwt, (req, res) => {
 const acoes = require("../../controllers/financeiro/faturamento_acoes");
 router.get('/:id/xml', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Arquivo XML da NF-e (xml_fatur) para baixar: só NF-e autorizada, denegada ou cancelada de série própria. ?tipo=cancelamento devolve o XML do cancelamento. Exige 033.20 (403 com o caminho); sem XML guardado, 422.' */
+	/* #swagger.description = 'Arquivo XML da NF-e, NFC-e ou NFS-e (xml_fatur) para baixar: só nota autorizada, denegada ou cancelada de série própria. ?tipo=cancelamento devolve o XML do cancelamento. Exige 033.20 (403 com o caminho); sem XML guardado, 422 com codigo xml_nao_guardado (use POST /faturamentos/:id/recuperar_xml).' */
 	acoes.xml(req, res);
+});
+router.post('/:id/recuperar_xml', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = `Recupera o XML da NF-e, NFC-e ou NFS-e que não está guardado no SAX: do SysNF ou do arquivo enviado (NF-e e NFC-e). O arquivo só é guardado
+	   se for desta nota, com a assinatura íntegra e o conteúdo que a SEFAZ autorizou. Corpo { arquivo: texto do XML (opcional) }. 200 { gravado, origem
+	   (guardado|arquivo|sysnf), protocolo, mensagem }; 404 ou 503 com codigo xml_nao_encontrado: só o arquivo resolve (xml_indisponivel na NFS-e); 409 nota sem autorização;
+	   422 série de terceiros ou arquivo recusado (codigo arquivo_invalido). Exige 033.20.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: false, schema: { arquivo: '<nfeProc>...</nfeProc>' } } */
+	acoes.recuperarXml(req, res);
 });
 router.get('/:id/resumo', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.description = 'Prévia da nota na listagem: cliente/fornecedor (nome conforme o parâmetro EXIBIR_NOME_CLI_FOR_GERENC), número, série, chave e situação da NF-e, empresa, transação, valores, principais itens, títulos gerados e pedidos de origem. Nota de empresa não liberada, de outro vendedor (sem 033.17) ou de fornecedor fora da lista do colaborador: 404.' */
 	acoes.resumo(req, res);
 });
+router.get('/:id/email', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = `Prévia do envio da nota por e-mail: { pode, impedimentos, tipo (nfe|nfce|nfse), documento, numero, serie, ambiente, participante, para (e-mails
+	   sugeridos), destinatarios [{ papel, nome, emails, origem }], envio_anterior (data ou vazio), remetente, pdf (DANFE, DANFCE, DANFSE ou vazio quando vai só o XML), limites }.
+	   Exige 033.20.` */
+	acoes.emailPrevia(req, res);
+});
 router.post('/:id/email', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Envia o XML da NF-e autorizada por e-mail, pelo servidor de e-mail da empresa da nota (Empresa > E-mail no SAX desktop), e grava a data do envio (DATA_ENVIO_EMAIL_NFE) com log. Corpo: { para: &quot;a@b.com; c@d.com&quot;, mensagem }. Exige 033.20 (403); dados inválidos ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.' */
+	/* #swagger.description = 'Envia por e-mail a NF-e, NFC-e ou NFS-e autorizada: o XML e, se a empresa anexa o PDF e emite o documento pelo SysNF, o DANFE, DANFCE ou DANFSE. Sai pela conta de e-mail da empresa da nota e grava a data do envio com log. Corpo: { para: &quot;a@b.com; c@d.com&quot;, mensagem }. Resposta: { message, enviado_para, data_envio, pdf, aviso (quando o PDF não foi anexado) }. Exige 033.20 (403); dados inválidos, nota sem XML ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.' */
 	acoes.email(req, res);
 });
 
