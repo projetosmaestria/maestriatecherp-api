@@ -31,9 +31,29 @@ A comparação de estoque soma as linhas do mesmo produto, usa a unidade base e 
 
 A API responde 422 `{ codigo: 'confirmar_travas', confirmacoes: [{ chave, titulo, motivos, texto }], erros, message }`. A tela
 pergunta (`public/dist/js/general/sales/utils/travas_orcamento.js` no SAX Web) e manda a mesma gravação com
-`confirmacoes: ['credito', 'vencido', 'estoque']`. A permissão é conferida de novo na segunda chamada.
+`confirmacoes: ['credito', 'vencido', 'estoque', 'custo', 'margem']`. A permissão é conferida de novo na segunda chamada.
 
-## Segunda entrega (pendente)
+## Segunda entrega
 
-Custo zerado, margem mínima (017.38), cliente com orçamento vencido (017.71), endereço de entrega (019.29) e unidade por item
-(017.65: a API já aceita; faltam o campo na tela e a conferência da permissão). O estoque da OS ficou para depois.
+Decisões aprovadas em 22/12/2026. Permissão nova não há: todas já existem no desktop.
+
+| Trava | Quando | Regra | Quem pode passar |
+|---|---|---|---|
+| Custo zerado | ao finalizar orçamento e OS | produto com custo médio zero: `empresas.CUSTO_ZERADO = 'N'` barra; 'S' ou vazio pede confirmação, com log | ninguém / qualquer um |
+| Margem mínima | ao finalizar orçamento e OS | margem dos produtos abaixo de `empresas.MARGEM_MIN` (> 0) | 017.38, com confirmação e log |
+| Cliente com orçamento vencido | orçamento novo e troca de cliente | `parametros.VERIFICAR_PRAZOS_ORCAMENTOS_OS = 'S'` e outro orçamento (TIPO 1) em aberto com a validade vencida | 017.71 |
+| Endereço de entrega | ao mudar o endereço | padrão = endereço de entrega do cadastro, senão o principal, no registro novo e na troca do cliente | 017.32 em aberto; 019.29 no pedido aprovado |
+| Unidade do produto | item novo fora da unidade de venda padrão, ou troca da gravada | preço, mínimo, estoque e custo na unidade escolhida | 017.65 |
+
+- Margem = (base − custo) ÷ base, com base = líquido dos produtos − acréscimos do cliente (`PERC_ACRESC`) e da forma
+  (`ACRESCIMO`). Serviço não entra. Sem a 017.38 a mensagem não mostra a margem calculada.
+- Custo do item: o gravado em `pro_orca`; o item novo, com a unidade trocada ou gravado com custo zero usa o custo atual do cadastro.
+  Ao trocar a unidade de um item gravado, `CUSTO_MEDIO` e `ULT_CUSTO` são refeitos (antes ficavam na unidade antiga).
+- Diferença do desktop: no orçamento vencido, o desktop conta qualquer orçamento não aprovado, mesmo dentro da validade.
+- Endereço: `controllers/vendas/pedido_venda_entrega.js`. A cidade precisa existir em `municipios` (grava `CODIGO_IBGE_CLI`).
+  Os impostos seguem o cadastro do cliente; a nota faturada pelo pedido leva o endereço de entrega.
+- "Gerar orçamento" do CRM não confere a 017.65: a unidade já foi escolhida na oportunidade.
+- Aplicativo: só mostra o motivo; confirmação, endereço e unidade ficam no SAX Web.
+
+Fora: estoque da OS, pedido faturado parcial (o SAX Web não altera), endereço de retirada e dados do destinatário, e
+"Duplicar", que copia o orçamento sem passar pelas travas.

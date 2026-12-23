@@ -122,7 +122,7 @@ describe('POST /pedidos_venda/precos', () => {
 		const [p] = res.corpo.produtos;
 		expect(p).toEqual(expect.objectContaining({ produto: 4, sequencia: 1, unitario: 95, minimo_unitario: 85.5, desconto_maximo_perc: 10, desconto_maximo_fonte: 'forma' }));
 		expect(p.origem.map((o) => o.texto)).toEqual(['Tabela 1 - Varejo: R$ 100,00', 'Desconto do cliente: − 5% (no preço)']);
-		expect(res.corpo.permissoes).toEqual({ abaixo_minimo: true, trocar_tabela: true, alterar_unitario: false });
+		expect(res.corpo.permissoes).toEqual({ abaixo_minimo: true, trocar_tabela: true, alterar_unitario: false, alterar_unidade: true });
 		expect(res.corpo.liberacao_supervisor).toBe(true);
 	});
 

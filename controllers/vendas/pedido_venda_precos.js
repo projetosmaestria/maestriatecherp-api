@@ -30,6 +30,7 @@ const PERM = {
 	abaixo_minimo: { codigo: '017.14', nome: 'Preço abaixo do mínimo', caminho: CAMINHO_017 },
 	trocar_tabela: { codigo: '017.36', nome: 'Alterar Tabela de Preços', caminho: CAMINHO_017 },
 	alterar_unitario: { codigo: '017.61', nome: 'Alterar Valor Unitário do Produto', caminho: CAMINHO_017 },
+	alterar_unidade: { codigo: '017.65', nome: 'Alterar Unidade de Medida do Produto', caminho: CAMINHO_017 },
 };
 const VALIDADE_LIBERACAO = '30m';
 const TIPO_LIBERACAO = 'liberacao_preco';
@@ -40,8 +41,8 @@ const caminho = (p) => `${p.nome} (${p.codigo}), em Cadastros > Colaboradores > 
 
 /** Permissões de quem está na tela (a API é a fonte; a tela só mostra). */
 async function permissoes(req) {
-	const [abaixo, tabela, unitario] = await Promise.all([pode(PERM.abaixo_minimo, req), pode(PERM.trocar_tabela, req), pode(PERM.alterar_unitario, req)]);
-	return { abaixo_minimo: abaixo, trocar_tabela: tabela, alterar_unitario: unitario };
+	const [abaixo, tabela, unitario, unidade] = await Promise.all([pode(PERM.abaixo_minimo, req), pode(PERM.trocar_tabela, req), pode(PERM.alterar_unitario, req), pode(PERM.alterar_unidade, req)]);
+	return { abaixo_minimo: abaixo, trocar_tabela: tabela, alterar_unitario: unitario, alterar_unidade: unidade };
 }
 
 const codigo = (v) => (v === undefined || v === null || v === '' ? 0 : Number(helper.verificarDecodificarPk(v)) || 0);
@@ -115,7 +116,7 @@ module.exports.consultar = async function (req, res) {
 		const limite = await descontoVendedor.parametro(codigo(b.filial));
 		res.json({
 			tabela_padrao: padrao.codigo ? padrao : null,
-			produtos: produtos.map((p) => ({ sequencia: p.sequencia, ...ctx.produto(p) })),
+			produtos: produtos.map((p) => ({ sequencia: p.sequencia, ...ctx.produto(p), unidades: ctx.unidadesDo(p.produto) })),
 			servicos: servicos.map((s) => ({ sequencia: s.sequencia, ...ctx.servico(s) })),
 			permissoes: perm,
 			liberacao_supervisor: ctx.liberacaoSupervisor,

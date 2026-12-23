@@ -756,7 +756,7 @@ module.exports.read = async function (req, res) {
 		const [itens, servicos, parcelas, observacoes, historico] = await Promise.all([
 			consultar(`
 				SELECT p.SEQUENCIA AS sequencia, p.PRODUTO AS produto_codigo, TRIM(d.DESCRICAO) AS descricao, TRIM(p.COMPLEMENTO) AS complemento,
-				       TRIM(p.UNIDADE) AS unidade, p.QUANTIDADE AS quantidade, p.UNITARIO AS unitario, p.DESCONTO AS desconto,
+				       TRIM(p.UNIDADE) AS unidade, p.ITEM_UNID AS item_unid, p.QUANTIDADE AS quantidade, p.UNITARIO AS unitario, p.DESCONTO AS desconto,
 				       ${estPrevisao.tabelas ? 'COALESCE(p.VALOR_PREVISAO_FRETE_UNITARIO, 0)' : '0'} AS frete_unitario,
 				       p.QTDE_SEPARADA AS separado, p.QTDE_MOV AS movimentado, p.QTDE_FATURADA AS faturado
 				  FROM ${P()}_principal.pro_orca p
