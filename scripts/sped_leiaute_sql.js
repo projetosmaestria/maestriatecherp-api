@@ -24,10 +24,14 @@ const VERSAO_BASE = '020'; // primeira versão carregada: campos sem "desde" val
 const s = (v) => (v === null || v === undefined ? 'NULL' : `'${String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`);
 const num = (v) => (v === null || v === undefined ? 'NULL' : String(Number(v)));
 
-function gerar(dados = JSON.parse(fs.readFileSync(ARQ_JSON, 'utf8'))) {
-	const regs = dados.registros;
-	const linhas = [];
-	linhas.push(
+// O que muda entre o SPED Fiscal e o SPED PIS/COFINS (scripts/sped_contrib_leiaute_sql.js usa este gerador)
+const FISCAL = {
+	tabela: 'sped_leiaute', chave: 'SPED_LEIAUTE', nome: 'SPED Fiscal', versaoBase: VERSAO_BASE, script: 'script_sped_leiaute.sql',
+	inicioVigencia: 'data inicial do periodo da escrituracao', blocos: '0, B, C, D, E, G, H, K, 1, 9', cabecalho: cabecalhoFiscal,
+};
+
+function cabecalhoFiscal(dados, regs) {
+	return [
 		'-- ==============================================================================',
 		'-- SPED Fiscal (EFD ICMS/IPI): leiaute por versão para o motor da API (etapa 2, parte 2a; 12/12/2026)',
 		'-- Sem chamado: Refatoração: migração do Gerar SPED Fiscal para o MaestriaTech',
@@ -50,33 +54,42 @@ function gerar(dados = JSON.parse(fs.readFileSync(ARQ_JSON, 'utf8'))) {
 		'-- Impacto no MaestriaTech desktop: nenhum (tabelas novas, lidas só pela API). Reexecutável: as versões são atualizadas e os',
 		'-- campos dos registros deste script são apagados e gravados de novo (registros de outros scripts não mudam).',
 		'-- ==============================================================================',
+	];
+}
+
+function gerar(dados = JSON.parse(fs.readFileSync(ARQ_JSON, 'utf8')), cfg = FISCAL) {
+	const regs = dados.registros;
+	const T = cfg.tabela;
+	const linhas = [];
+	linhas.push(
+		...cfg.cabecalho(dados, regs),
 		'',
 		'SET NAMES utf8;',
 		'',
 		'USE `${DB_PREFIX}_principal`;',
 		'',
-		'CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_principal`.`sped_leiaute_versao` (',
+		`CREATE TABLE IF NOT EXISTS \`\${DB_PREFIX}_principal\`.\`${T}_versao\` (`,
 		"  `COD_VER` CHAR(3) NOT NULL COMMENT 'Codigo da versao do leiaute (campo COD_VER do registro 0000)',",
-		"  `DT_INI` DATE NOT NULL COMMENT 'Inicio da vigencia (data inicial do periodo da escrituracao)',",
+		`  \`DT_INI\` DATE NOT NULL COMMENT 'Inicio da vigencia (${cfg.inicioVigencia})',`,
 		"  `DT_FIN` DATE DEFAULT NULL COMMENT 'Fim da vigencia; nulo = em vigor',",
 		"  `DESCRICAO` VARCHAR(255) DEFAULT NULL COMMENT 'Ato que instituiu a versao',",
 		'  PRIMARY KEY (`COD_VER`)',
-		") ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='SPED Fiscal: versoes do leiaute e vigencia';",
+		`) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='${cfg.nome}: versoes do leiaute e vigencia';`,
 		'',
 	);
 	for (const v of dados.versoes) {
 		linhas.push(
-			'INSERT INTO `${DB_PREFIX}_principal`.`sped_leiaute_versao` (`COD_VER`, `DT_INI`, `DT_FIN`, `DESCRICAO`)',
+			`INSERT INTO \`\${DB_PREFIX}_principal\`.\`${T}_versao\` (\`COD_VER\`, \`DT_INI\`, \`DT_FIN\`, \`DESCRICAO\`)`,
 			`VALUES (${s(v.cod_ver)}, ${s(v.inicio)}, ${s(v.fim)}, ${s(v.ato)})`,
 			'ON DUPLICATE KEY UPDATE `DT_INI` = VALUES(`DT_INI`), `DT_FIN` = VALUES(`DT_FIN`), `DESCRICAO` = VALUES(`DESCRICAO`);',
 		);
 	}
 	linhas.push(
 		'',
-		'CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_principal`.`sped_leiaute` (',
+		`CREATE TABLE IF NOT EXISTS \`\${DB_PREFIX}_principal\`.\`${T}\` (`,
 		'  `ID` INT(10) NOT NULL AUTO_INCREMENT,',
 		"  `REG` CHAR(4) NOT NULL COMMENT 'Registro (ex.: 0150)',",
-		"  `BLOCO` CHAR(1) NOT NULL COMMENT 'Bloco do registro (0, B, C, D, E, G, H, K, 1, 9)',",
+		`  \`BLOCO\` CHAR(1) NOT NULL COMMENT 'Bloco do registro (${cfg.blocos})',`,
 		"  `NIVEL` TINYINT(1) NOT NULL COMMENT 'Nivel hierarquico do registro',",
 		"  `REG_PAI` CHAR(4) DEFAULT NULL COMMENT 'Registro pai (nivel imediatamente acima)',",
 		"  `ORDEM_REG` SMALLINT(5) NOT NULL COMMENT 'Ordem do registro no arquivo',",
@@ -93,24 +106,24 @@ function gerar(dados = JSON.parse(fs.readFileSync(ARQ_JSON, 'utf8'))) {
 		"  `COD_VER_INI` CHAR(3) NOT NULL COMMENT 'Primeira versao do leiaute em que o campo existe',",
 		"  `COD_VER_FIM` CHAR(3) DEFAULT NULL COMMENT 'Ultima versao em que o campo existe; nulo = em vigor',",
 		'  PRIMARY KEY (`ID`),',
-		'  UNIQUE KEY `UK_SPED_LEIAUTE` (`REG`, `CAMPO_NUM`, `COD_VER_INI`),',
-		'  KEY `IX_SPED_LEIAUTE_VERSAO` (`COD_VER_INI`, `COD_VER_FIM`)',
-		") ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='SPED Fiscal: campos de cada registro por versao do leiaute';",
+		`  UNIQUE KEY \`UK_${cfg.chave}\` (\`REG\`, \`CAMPO_NUM\`, \`COD_VER_INI\`),`,
+		`  KEY \`IX_${cfg.chave}_VERSAO\` (\`COD_VER_INI\`, \`COD_VER_FIM\`)`,
+		`) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='${cfg.nome}: campos de cada registro por versao do leiaute';`,
 		'',
-		`DELETE FROM \`\${DB_PREFIX}_principal\`.\`sped_leiaute\` WHERE \`REG\` IN (${regs.map((r) => s(r.reg)).join(', ')});`,
+		`DELETE FROM \`\${DB_PREFIX}_principal\`.\`${T}\` WHERE \`REG\` IN (${regs.map((r) => s(r.reg)).join(', ')});`,
 		'',
 	);
 	const colunas = '(`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`)';
 	for (const r of regs) {
 		const valores = r.campos.map((c) => `(${[s(r.reg), s(r.bloco), num(r.nivel), s(r.pai), num(r.ordem), s(r.descricao), num(c.n), s(c.campo), s(c.descricao),
-			s(c.tipo), num(c.tam), s(c.fixo ? 'S' : 'N'), num(c.dec), s(c.obrig), s(c.obrig_saida), s(c.desde || VERSAO_BASE), s(c.ate || null)].join(', ')})`);
-		linhas.push(`-- ${r.reg} ${r.descricao}`, `INSERT INTO \`\${DB_PREFIX}_principal\`.\`sped_leiaute\` ${colunas} VALUES`, `${valores.join(',\n')};`);
+			s(c.tipo), num(c.tam), s(c.fixo ? 'S' : 'N'), num(c.dec), s(c.obrig), s(c.obrig_saida), s(c.desde || cfg.versaoBase), s(c.ate || null)].join(', ')})`);
+		linhas.push(`-- ${r.reg} ${r.descricao}`, `INSERT INTO \`\${DB_PREFIX}_principal\`.\`${T}\` ${colunas} VALUES`, `${valores.join(',\n')};`);
 	}
 	return `${linhas.join('\n')}\n`;
 }
 
 /** O mesmo script no formato da versao_script_sax: um comando por bloco, com título, banco_principal e IGNORAR_FALHA. */
-function gerarSax(sql = gerar()) {
+function gerarSax(sql = gerar(), cfg = FISCAL) {
 	const TROCAS = { '“': '"', '”': '"', '—': '-', '–': '-' };
 	const texto = sql
 		.replace(/^(--.*|SET NAMES.*|USE .*)$/gm, '')
@@ -121,23 +134,23 @@ function gerarSax(sql = gerar()) {
 	if (fora) throw new Error(`Caractere fora do latin1 no leiaute do SPED: ${fora}`);
 	const titulo = (c) => {
 		const reg = (c.match(/VALUES\s+\('(\w{4})'/) || [])[1];
-		if (reg) return `SPED FISCAL: CAMPOS DO REGISTRO ${reg}`;
-		if (c.startsWith('INSERT')) return `SPED FISCAL: VERSAO ${c.match(/VALUES \('(\d+)'/)[1]} DO LEIAUTE`;
-		if (c.startsWith('DELETE')) return 'SPED FISCAL: LIMPANDO OS CAMPOS DO LEIAUTE PARA GRAVAR DE NOVO';
+		if (reg) return `${cfg.nome.toUpperCase()}: CAMPOS DO REGISTRO ${reg}`;
+		if (c.startsWith('INSERT')) return `${cfg.nome.toUpperCase()}: VERSAO ${c.match(/VALUES \('(\d+)'/)[1]} DO LEIAUTE`;
+		if (c.startsWith('DELETE')) return `${cfg.nome.toUpperCase()}: LIMPANDO OS CAMPOS DO LEIAUTE PARA GRAVAR DE NOVO`;
 		return `CRIANDO TABELA ${c.match(/`\.`(\w+)`/)[1].toUpperCase()}`;
 	};
 	const comandos = texto.split(/;\n/).map((c) => c.trim()).filter(Boolean);
-	return `/*** MaestriaTech: script_sped_leiaute.sql ***/\n\n${comandos.map((c) => `/***${titulo(c)}***/\n/***IGNORAR_FALHA***/\n${c};\n`).join('\n')}`;
+	return `/*** MaestriaTech: ${cfg.script} ***/\n\n${comandos.map((c) => `/***${titulo(c)}***/\n/***IGNORAR_FALHA***/\n${c};\n`).join('\n')}`;
 }
 
-if (require.main === module) {
-	const sql = gerar();
-	for (const [arquivo, texto] of [[ARQ_SQL, sql], [ARQ_SQL_SAX, gerarSax(sql)]]) {
+/** Grava (ou, com --conferir, compara) os scripts: pares [arquivo, texto]. */
+function executar(pares, gerador) {
+	for (const [arquivo, texto] of pares) {
 		const nome = path.relative(RAIZ, arquivo);
 		if (process.argv.includes('--conferir')) {
 			const atual = fs.existsSync(arquivo) ? fs.readFileSync(arquivo, 'utf8') : '';
 			if (atual !== texto) {
-				console.error(`${nome} está diferente do leiaute em JSON: rode node scripts/sped_leiaute_sql.js`);
+				console.error(`${nome} está diferente do leiaute em JSON: rode node ${gerador}`);
 				process.exitCode = 1;
 			} else console.log(`${nome} em dia com o JSON`);
 		} else {
@@ -147,4 +160,9 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { gerar, gerarSax, ARQ_SQL, ARQ_SQL_SAX, ARQ_JSON };
+if (require.main === module) {
+	const sql = gerar();
+	executar([[ARQ_SQL, sql], [ARQ_SQL_SAX, gerarSax(sql)]], 'scripts/sped_leiaute_sql.js');
+}
+
+module.exports = { gerar, gerarSax, executar, ARQ_SQL, ARQ_SQL_SAX, ARQ_JSON };

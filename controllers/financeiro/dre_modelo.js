@@ -72,10 +72,12 @@ async function modeloParaLog(codigo) {
 		return {
 			codigo: modelo.codigo, nome: modelo.nome, descricao: modelo.descricao || '', ativo: modelo.ativo,
 			blocos: modelo.blocos.map((b) => {
-				let detalhe = '';
-				if (b.tipo === 'contas') detalhe = 'contas ' + b.contas.map((c) => (planos.get(c) ? planos.get(c).COD_CONTABIL : c)).join(', ');
-				else if (b.tipo === 'variavel') detalhe = textoVariaveis(b.variaveis);
-				else detalhe = b.formula.map((f) => `${f.operador}${f.bloco_ordem}`).join(' ');
+				const formula = b.formula.map((f) => `${f.operador}${f.bloco_ordem}`).join(' ');
+				const detalhe = [
+					calculo.usaParte(b, 'contas') && b.contas.length ? 'contas ' + b.contas.map((c) => (planos.get(c) ? planos.get(c).COD_CONTABIL : c)).join(', ') : '',
+					calculo.usaParte(b, 'variavel') && b.variaveis.length ? textoVariaveis(b.variaveis) : '',
+					formula && b.tipo === 'misto' ? `fórmula ${formula}` : formula,
+				].filter(Boolean).join(' | ');
 				const marcas = [`sinal ${b.sinal}`, b.destaque ? 'destaque' : '', b.base_percentual ? 'base do %' : ''].filter(Boolean).join(', ');
 				return `${b.ordem}. ${b.nome} (${calculo.TIPOS_BLOCO[b.tipo] || b.tipo}, ${marcas}) ${detalhe}`.trim();
 			}).join('; '),
@@ -100,7 +102,7 @@ async function prepararBlocos(blocos) {
 	const planos = await dre.planos();
 	const porCodigo = new Map(planos.map((p) => [Number(p.CODIGO), p]));
 	const porContabil = new Map(planos.map((p) => [String(p.COD_CONTABIL), p]));
-	const idsVariaveis = [...new Set(blocos.filter((b) => b && b.tipo === 'variavel').flatMap((b) => blocoVariavel.lerDoBloco(b).map((v) => v.variavel_id)).filter((v) => v > 0))];
+	const idsVariaveis = [...new Set(blocos.filter((b) => calculo.usaParte(b, 'variavel')).flatMap((b) => blocoVariavel.lerDoBloco(b).map((v) => v.variavel_id)).filter((v) => v > 0))];
 	const aceitaVarias = await blocoVariavel.temTabela();
 	const variaveis = idsVariaveis.length ? await DreVariavel.findAll({ where: { codigo: { [Op.in]: idsVariaveis } } }) : [];
 	const existentes = new Set(variaveis.map((v) => Number(v.codigo)));
@@ -109,9 +111,10 @@ async function prepararBlocos(blocos) {
 	const prontos = blocos.map((b, i) => {
 		b = b || {};
 		const ordem = parseInt(b.ordem, 10) || (i + 1);
-		const tipo = b.tipo || 'contas';
+		const tipo = calculo.tipoDoBloco(b);
+		const usa = (parte) => calculo.usaParte({ tipo }, parte);
 		const contas = [];
-		if (tipo === 'contas' && Array.isArray(b.contas)) {
+		if (usa('contas') && Array.isArray(b.contas)) {
 			const faltando = [];
 			b.contas.forEach((c) => {
 				const texto = String(c).trim();
@@ -121,7 +124,7 @@ async function prepararBlocos(blocos) {
 			});
 			if (faltando.length) problemas.push(`Bloco ${ordem}: conta(s) que não existem no plano financeiro: ${faltando.join(', ')}.`);
 		}
-		const doBloco = tipo === 'variavel' ? blocoVariavel.lerDoBloco(b).filter((v) => v.variavel_id) : [];
+		const doBloco = usa('variavel') ? blocoVariavel.lerDoBloco(b).filter((v) => v.variavel_id) : [];
 		if (doBloco.some((v) => !existentes.has(v.variavel_id))) problemas.push(`Bloco ${ordem}: ${doBloco.length > 1 ? 'uma das variáveis escolhidas' : 'a variável escolhida'} não existe mais.`);
 		if (!aceitaVarias && (doBloco.length > 1 || doBloco.some((v) => v.operador === '-'))) {
 			problemas.push(`Bloco ${ordem}: para usar mais de uma variável ou subtrair, o banco de dados precisa ser atualizado (abra o MaestriaTech desktop para aplicar a atualização).`);
@@ -137,7 +140,7 @@ async function prepararBlocos(blocos) {
 			variavel_id: doBloco.length ? doBloco[0].variavel_id : null,
 			variaveis: doBloco,
 			contas: [...new Set(contas)],
-			formula: tipo === 'formula' && Array.isArray(b.formula)
+			formula: usa('formula') && Array.isArray(b.formula)
 				? b.formula.map((f) => ({ bloco_ordem: parseInt(f.bloco_ordem, 10), operador: f.operador === '-' ? '-' : '+' })) : [],
 		};
 	});

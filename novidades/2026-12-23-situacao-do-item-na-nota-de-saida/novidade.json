@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de saída: cortesia, garantia e repasse direto nos itens, e as comissões da nota",
+  "descricao": "Na nota de saída, cada produto ou serviço pode ser marcado como Aprovado, Cortesia, Garantia ou Repasse direto, em \"Situação do item\", no menu ao lado dele.\nAntes de aplicar, a janela mostra o que cada opção faz: se o item é cobrado, se sai do estoque e se gera comissão. Isso vem do cadastro da transação.\nO item que não é cobrado fica com valor zero; ao voltar para Aprovado, o preço dele volta também.\nPara mudar vários produtos de uma vez, marque-os e use \"Aplicar aos marcados\". Nos serviços, a mesma janela aplica a todos.\nDepois de salvar, \"Ver as comissões geradas\" abre o Gerenciador de comissões já filtrado pela nota.\nOnde fica: Faturamentos > Nota de saída, em Venda e Faturamento ou no Financeiro.\nPermissão: 072.01 para abrir as comissões.",
+  "modulo": 1,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-nota-de-saida/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

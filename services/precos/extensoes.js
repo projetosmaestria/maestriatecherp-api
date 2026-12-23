@@ -21,6 +21,8 @@
  *             empresa com a integração ligada, "enviar os preços" diferente de N, a tabela gravada igual à "Tabela de
  *             preço do produto" (TABELA_PRECO_PRODUTO_ID) e o produto marcado na empresa (produto_sisecommerce_filial).
  *             O desktop punha na fila qualquer tabela; a SIS não recebe custo (aoGravarCusto não a chama).
+ *   COMMERCEPLUS  PRECO_PRODUTO (prioridade 7, ID_OBJETO = produto, como InserePendenciaIntegracaoCommerceplus) com as
+ *             mesmas regras da SIS (produto_commerceplus_filial). Vale também para a empresa processada pelo desktop.
  *   MERCOS    PRECO_PRODUTO (prioridade 16, ID_OBJETO = produto) para cada empresa com a integração ativa e "Somente
  *             sincronizar itens com o campo Site" marcado, produto ativo e com "Site" e a tabela gravada marcada "Site" —
  *             regra de InserePendenciaIntegracaoMercos. A fila da web (services/integracao/mercos/fila.js) envia o preço
@@ -33,7 +35,7 @@
  *             PUT /v2/stocks) também entra na fila.
  *
  * Pendência (fora da etapa A de Custos e preços): o desktop, ao gravar preço, inclui também pendências de Precode, MKX,
- * IntegraCommerce, Skyhub, Commerceplus, TrayCorp, Tray, Plug4Market, Webcontinental,
+ * IntegraCommerce, Skyhub, TrayCorp, Tray, Plug4Market, Webcontinental,
  * VTEX, a fila da API SAX (fila_api_sax, objeto preço do produto) e atualiza o preço dos padronizados (parâmetro
  * ATUALIZAR_PRECO_PADRONIZADO) — DADOS.pas:14794-14812. Entram em INTEGRACOES quando forem refeitas. Preço de grade
  * (grade_tabprecos, aoGravarPreco({ grade })): MAGENTO2 põe na fila o preço de cada variação da grade (etapa 6).
@@ -50,6 +52,19 @@ async function existem(t, bancoNome, nomes) {
 		tabelasExistentes.set(banco, new Set(linhas.map((l) => String(l.t).toLowerCase())));
 	}
 	return nomes.every((n) => tabelasExistentes.get(banco).has(n));
+}
+
+const colunasExistentes = new Map(); // banco.tabela.coluna → true
+
+async function temColuna(t, bancoNome, tabela, coluna) {
+	const banco = String(bancoNome).replace(/`/g, '');
+	const chave = `${banco}.${tabela}.${coluna}`;
+	if (colunasExistentes.get(chave)) return true;
+	const seq = (t && t.sequelize) || require('../../databases/sq_principal');
+	const linhas = await seq.query('SELECT 1 x FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = :tabela AND COLUMN_NAME = :coluna',
+		{ replacements: { banco, tabela, coluna }, type: 'SELECT', transaction: t });
+	if (linhas.length) colunasExistentes.set(chave, true);
+	return linhas.length > 0;
 }
 
 const INTEGRACOES = [
@@ -97,6 +112,24 @@ const INTEGRACOES = [
 				  JOIN ${PUB}.cad_prod p ON ${grade ? 'p.GRADE = :grade' : 'p.CODIGO = :produto'}
 				  JOIN ${PUB}.produto_sisecommerce_filial f ON f.PRODUTO_ID = p.CODIGO AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_SISECOMMERCE = 'S'
 				 WHERE i.ATIVO = 'S' AND COALESCE(i.INTEGRAR_PRECO, 'S') <> 'N' AND i.TABELA_PRECO_PRODUTO_ID IN (:tabelas)
+				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
+			return Number(r && r.affectedRows) || 0;
+		},
+	},
+	{
+		api: 'COMMERCEPLUS',
+		async gravar({ produto, grade, tabelas, transaction, PRI, PUB, seq }) {
+			if (!tabelas) return 0;
+			if (!(await existem(transaction, PRI, ['integracao_commerceplus']))) return 0;
+			if (!(await existem(transaction, PUB, ['produto_commerceplus_filial']))) return 0;
+			// INTEGRAR_PRECO é coluna da web: na base sem o script da integração vale o desktop (envia sempre)
+			const chave = await temColuna(transaction, PRI, 'integracao_commerceplus', 'INTEGRAR_PRECO') ? "AND COALESCE(i.INTEGRAR_PRECO, 'S') <> 'N'" : '';
+			const [r] = await seq.query(`INSERT INTO ${PRI}.pendencias_integracao (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
+				SELECT DISTINCT p.CODIGO, 'PRECO_PRODUTO', 'COMMERCEPLUS', NOW(), i.EMPRESA_ID, 7, '', 0, ''
+				  FROM ${PRI}.integracao_commerceplus i
+				  JOIN ${PUB}.cad_prod p ON ${grade ? 'p.GRADE = :grade' : 'p.CODIGO = :produto'}
+				  JOIN ${PUB}.produto_commerceplus_filial f ON f.PRODUTO_ID = p.CODIGO AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_COMMERCEPLUS = 'S'
+				 WHERE i.ATIVO = 'S' ${chave} AND i.TABELA_PRECO_PRODUTO_ID IN (:tabelas)
 				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
 			return Number(r && r.affectedRows) || 0;
 		},

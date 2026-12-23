@@ -15,7 +15,23 @@ class ErroDre extends Error {
 	}
 }
 
-const TIPOS_BLOCO = { contas: 'Contas', variavel: 'Variável', formula: 'Fórmula' };
+const TIPOS_BLOCO = { contas: 'Contas', variavel: 'Variável', formula: 'Fórmula', misto: 'Misto' };
+
+/** O bloco usa esta parte ("contas", "variavel" ou "formula")? O bloco misto pode juntar as três. */
+const usaParte = (bloco, parte) => !!bloco && (bloco.tipo === parte || bloco.tipo === 'misto');
+
+const temLista = (v) => Array.isArray(v) && v.length > 0;
+
+/**
+ * Tipo a gravar: o bloco enviado como "misto" com uma só parte preenchida fica com o tipo dela, para o cálculo e os
+ * contadores serem os mesmos de sempre.
+ */
+function tipoDoBloco(b) {
+	const tipo = (b && b.tipo) || 'contas';
+	if (tipo !== 'misto') return tipo;
+	const partes = [temLista(b.contas) && 'contas', (temLista(b.variaveis) || parseInt(b.variavel_id, 10) > 0) && 'variavel', temLista(b.formula) && 'formula'].filter(Boolean);
+	return partes.length === 1 ? partes[0] : 'misto';
+}
 const REGIMES = { competencia: 'Competência', pagamento: 'Pagamento (caixa)', vencimento: 'Vencimento' };
 const SITUACOES = { todos: 'Todos os títulos', pagos: 'Só os pagos/recebidos', abertos: 'Só os em aberto' };
 const CUSTOS = { medio: 'Custo médio', ultimo: 'Último custo' };
@@ -138,20 +154,23 @@ function validarBlocos(blocos) {
 		if (ordens.has(ordem)) problemas.push(`Há mais de um bloco na posição ${ordem}.`);
 		ordens.add(ordem);
 		if (!String(b.nome || '').trim()) problemas.push(`Bloco ${ordem}: informe o nome.`);
-		const tipo = b.tipo || 'contas';
+		const tipo = tipoDoBloco(b);
 		if (!TIPOS_BLOCO[tipo]) {
 			problemas.push(`${rotulo}: tipo inválido.`);
 			return;
 		}
+		const misto = tipo === 'misto';
+		const temVariaveis = temLista(b.variaveis) || parseInt(b.variavel_id, 10) > 0;
+		if (misto && !temLista(b.contas) && !temVariaveis && !temLista(b.formula)) problemas.push(`${rotulo}: escolha ao menos uma conta, uma variável ou um bloco da fórmula.`);
 		if (tipo === 'contas' && (!Array.isArray(b.contas) || !b.contas.length)) problemas.push(`${rotulo}: escolha ao menos uma conta do plano financeiro.`);
-		if (tipo === 'variavel') {
+		if (tipo === 'variavel' || (misto && temVariaveis)) {
 			const lista = Array.isArray(b.variaveis) && b.variaveis.length ? b.variaveis : [b];
 			const ids = lista.map((v) => parseInt(v && v.variavel_id, 10));
 			if (ids.some((id) => !(id > 0))) problemas.push(`${rotulo}: selecione uma variável cadastrada${ids.length > 1 ? ' em cada linha' : ''}.`);
 			if (new Set(ids.filter((id) => id > 0)).size < ids.filter((id) => id > 0).length) problemas.push(`${rotulo}: a mesma variável aparece mais de uma vez no bloco.`);
 			if (lista.some((v) => v && v !== b && v.operador && !['+', '-'].includes(v.operador))) problemas.push(`${rotulo}: operação inválida na variável (use + ou -).`);
 		}
-		if (tipo === 'formula') {
+		if (tipo === 'formula' || (misto && temLista(b.formula))) {
 			const refs = Array.isArray(b.formula) ? b.formula : [];
 			if (!refs.length) problemas.push(`${rotulo}: a fórmula precisa de ao menos um bloco.`);
 			const vistos = new Set();
@@ -171,28 +190,34 @@ function validarBlocos(blocos) {
 	return [...new Set(problemas)];
 }
 
+/** Quanto um bloco citado na fórmula acrescenta: "+" soma o valor dele, "-" abate (ver calcularPeriodo). */
+function valorDaReferencia(bloco, ref, valores, porOrdem) {
+	const r = Number(ref.bloco_ordem);
+	if (!(r < Number(bloco.ordem))) return 0; // só blocos anteriores (o modelo já é validado ao gravar)
+	const v = valores[r] || 0;
+	if (ref.operador !== '-') return v;
+	const origem = porOrdem.get(r);
+	const resultado = usaParte(origem, 'formula') && (origem.tipo === 'formula' || temLista(origem.formula));
+	return resultado ? -v : -Math.abs(v);
+}
+
 /**
  * Valor final de cada bloco num período. `brutos`: ordem -> valor bruto (contas: receitas − despesas das contas;
  * variável: soma das variáveis do bloco, cada uma somando ou subtraindo). Sinal "-" deixa o bloco sempre negativo (−|valor|); "+" mantém o valor.
- * Na fórmula, "+" soma o valor do bloco e "-" abate: −|valor| de contas/variável e −valor de outra fórmula
- * (um resultado já com sinal).
+ * Na fórmula, "+" soma o valor do bloco e "-" abate: −|valor| de contas/variável e −valor de outro bloco com fórmula
+ * (um resultado já com sinal). Bloco misto: contas + variáveis (o bruto) + fórmula, e o sinal vale sobre esse total; o
+ * bloco só de fórmula não usa o sinal.
  */
 function calcularPeriodo(blocos, brutos) {
 	const valores = {};
 	const porOrdem = new Map(blocos.map((b) => [Number(b.ordem), b]));
+	const somaDaFormula = (b) => (b.formula || []).reduce((soma, ref) => soma + valorDaReferencia(b, ref, valores, porOrdem), 0);
 	blocos.forEach((b) => {
 		let valor = 0;
 		if (b.tipo === 'formula') {
-			valor = (b.formula || []).reduce((soma, ref) => {
-				const r = Number(ref.bloco_ordem);
-				if (!(r < Number(b.ordem))) return soma; // só blocos anteriores (o modelo já é validado ao gravar)
-				const v = valores[r] || 0;
-				const origem = porOrdem.get(r);
-				if (ref.operador === '-') return soma + (origem && origem.tipo === 'formula' ? -v : -Math.abs(v));
-				return soma + v;
-			}, 0);
+			valor = somaDaFormula(b);
 		} else {
-			const v = Number(brutos[b.ordem]) || 0;
+			const v = (Number(brutos[b.ordem]) || 0) + (b.tipo === 'misto' ? somaDaFormula(b) : 0);
 			valor = b.sinal === '-' ? -Math.abs(v) : v;
 		}
 		valores[b.ordem] = Math.round(valor * 100) / 100;
@@ -237,6 +262,36 @@ function montarLinhas(blocos, periodos, brutosPorPeriodo) {
 			return { ...b, valores, brutos, percentuais, acumulado, percentual_acumulado: percentual(acumulado, totalBase) };
 		}),
 	};
+}
+
+/**
+ * Composição de um bloco misto, com o sinal do bloco já aplicado: a soma das partes é o valor da linha.
+ *   linhas: resultado de montarLinhas; contasBrutas: período -> receitas − despesas das contas do bloco.
+ * Devolve { contas, variaveis, formula, totais, referencias }: valores por período de cada parte, o total antes do sinal
+ * e a contribuição de cada bloco da fórmula.
+ */
+function comporMisto(linha, linhas, periodos, contasBrutas) {
+	const arred = (v) => Math.round(v * 100) / 100 || 0; // sem -0
+	const porOrdem = new Map(linhas.map((l) => [Number(l.ordem), l]));
+	const partes = { contas: {}, variaveis: {}, formula: {}, totais: {} };
+	const referencias = (linha.formula || []).map((ref) => ({
+		ordem: Number(ref.bloco_ordem), nome: (porOrdem.get(Number(ref.bloco_ordem)) || {}).nome || '', operador: ref.operador, valores: {},
+	}));
+	periodos.forEach((p) => {
+		const valores = Object.fromEntries(linhas.map((l) => [l.ordem, l.valores[p]]));
+		const refs = (linha.formula || []).map((ref) => valorDaReferencia(linha, ref, valores, porOrdem));
+		const contas = Number(contasBrutas[p]) || 0;
+		const variaveis = (Number(linha.brutos[p]) || 0) - contas;
+		const formula = refs.reduce((s, v) => s + v, 0);
+		const total = arred(contas + variaveis + formula);
+		const fator = linha.sinal === '-' && total > 0 ? -1 : 1;
+		partes.contas[p] = arred(contas * fator);
+		partes.variaveis[p] = arred(variaveis * fator);
+		partes.formula[p] = arred(formula * fator);
+		partes.totais[p] = total;
+		refs.forEach((v, i) => { referencias[i].valores[p] = arred(v * fator); });
+	});
+	return { ...partes, referencias };
 }
 
 /**
@@ -302,5 +357,5 @@ const limpar = (n) => ({ ...n, filhos: n.filhos.map(({ escolhida, ...f }) => lim
 module.exports = {
 	ErroDre, TIPOS_BLOCO, REGIMES, SITUACOES, CUSTOS, MAX_MESES,
 	anoMes, mesesEntre, ultimoDia, competenciaDoTitulo, lerFiltros, lerTransacoes, listaDeInteiros,
-	validarBlocos, calcularPeriodo, blocoBase, montarLinhas, planosDoBloco, arvoreDoBloco, normalizar,
+	usaParte, tipoDoBloco, validarBlocos, calcularPeriodo, blocoBase, montarLinhas, comporMisto, planosDoBloco, arvoreDoBloco, normalizar,
 };

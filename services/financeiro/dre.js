@@ -88,7 +88,7 @@ async function carregarModelo(codigo) {
 
 /** Variáveis de cada bloco (código do bloco -> lista). Bloco sem linhas na tabela nova usa a coluna antiga VARIAVEL_ID. */
 async function variaveisDosBlocos(blocos) {
-	const deVariavel = blocos.filter((b) => b.tipo === 'variavel');
+	const deVariavel = blocos.filter((b) => calculo.usaParte(b, 'variavel'));
 	const gravadas = await blocoVariavel.lerGravadas(deVariavel.map((b) => b.codigo));
 	const ids = [...new Set(gravadas.map((g) => Number(g.variavel)))];
 	const cadastro = ids.length ? await consultarFin(`SELECT CODIGO variavel_id, IDENTIFICADOR variavel_identificador, NOME variavel_nome, ORIGEM variavel_origem,
@@ -105,7 +105,7 @@ async function variaveisDosBlocos(blocos) {
 }
 
 /** Variáveis de todos os blocos do modelo (a mesma pode estar em mais de um bloco). */
-const variaveisDoModelo = (modelo) => [].concat(...modelo.blocos.filter((b) => b.tipo === 'variavel').map((b) => b.variaveis));
+const variaveisDoModelo = (modelo) => [].concat(...modelo.blocos.filter((b) => calculo.usaParte(b, 'variavel')).map((b) => b.variaveis));
 
 // ---------------------------------------------------------------------------------------------------------------
 // Títulos (contas a pagar e a receber)
@@ -341,9 +341,9 @@ async function apurar(req, codigo, query) {
 	const todosPlanos = await planos();
 	const avisos = [];
 
-	// Planos de cada bloco de contas (as contas escolhidas e as subcontas, sem contar duas vezes)
+	// Planos de cada bloco com contas (as contas escolhidas e as subcontas, sem contar duas vezes)
 	const planosPorBloco = new Map();
-	modelo.blocos.filter((b) => b.tipo === 'contas').forEach((b) => planosPorBloco.set(b.ordem, calculo.planosDoBloco(b.contas, todosPlanos)));
+	modelo.blocos.filter((b) => calculo.usaParte(b, 'contas')).forEach((b) => planosPorBloco.set(b.ordem, calculo.planosDoBloco(b.contas, todosPlanos)));
 	const todosIds = [...new Set([].concat(...planosPorBloco.values()))];
 	const saldos = await somarTitulos(filtros, lista, todosIds);
 
@@ -380,15 +380,17 @@ async function apurar(req, codigo, query) {
 		return fonte && fonte.periodos[p] && campo ? fonte.periodos[p][campo] : 0;
 	};
 	const brutosPorPeriodo = {};
+	const contasPorPeriodo = {}; // só a parte das contas (composição do bloco misto)
 	filtros.periodos.forEach((p) => {
 		const brutos = {};
+		contasPorPeriodo[p] = {};
 		const doPeriodo = saldos.get(p) || new Map();
 		modelo.blocos.forEach((b) => {
-			if (b.tipo === 'contas') {
-				brutos[b.ordem] = Math.round((planosPorBloco.get(b.ordem) || []).reduce((s, id) => s + (doPeriodo.get(id) || 0), 0) * 100) / 100;
-			} else if (b.tipo === 'variavel') {
-				brutos[b.ordem] = Math.round(b.variaveis.reduce((s, v) => s + (v.operador === '-' ? -1 : 1) * valorDaVariavel(v, p), 0) * 100) / 100;
-			}
+			if (b.tipo === 'formula') return;
+			const contas = calculo.usaParte(b, 'contas') ? (planosPorBloco.get(b.ordem) || []).reduce((s, id) => s + (doPeriodo.get(id) || 0), 0) : 0;
+			const variaveis = calculo.usaParte(b, 'variavel') ? b.variaveis.reduce((s, v) => s + (v.operador === '-' ? -1 : 1) * valorDaVariavel(v, p), 0) : 0;
+			contasPorPeriodo[p][b.ordem] = Math.round(contas * 100) / 100;
+			brutos[b.ordem] = Math.round((contas + variaveis) * 100) / 100;
 		});
 		brutosPorPeriodo[p] = brutos;
 	});
@@ -405,6 +407,10 @@ async function apurar(req, codigo, query) {
 	});
 
 	const { base, linhas } = calculo.montarLinhas(modelo.blocos, filtros.periodos, brutosPorPeriodo);
+	// Bloco misto: quanto vem das contas, das variáveis e dos blocos da fórmula
+	const contasBrutas = (l) => Object.fromEntries(filtros.periodos.map((p) => [p, contasPorPeriodo[p][l.ordem] || 0]));
+	linhas.filter((l) => l.tipo === 'misto').forEach((l) => { l.composicao = calculo.comporMisto(l, linhas, filtros.periodos, contasBrutas(l)); });
+	const temVariaveis = (l) => calculo.usaParte(l, 'variavel') && l.variaveis.length > 0;
 	return {
 		modelo: { codigo: modelo.codigo, nome: modelo.nome, descricao: modelo.descricao, ativo: modelo.ativo },
 		filtros: { ...filtros, filiais: lista },
@@ -415,15 +421,17 @@ async function apurar(req, codigo, query) {
 		linhas: linhas.map((l) => ({
 			ordem: l.ordem, nome: l.nome, tipo: l.tipo, sinal: l.sinal, destaque: l.destaque, base_percentual: l.base_percentual,
 			formula: l.formula, contas: l.contas,
-			// Contas do plano financeiro que compõem a linha, em árvore (só nos blocos de contas)
-			arvore: l.tipo === 'contas' ? calculo.arvoreDoBloco(l, todosPlanos, saldos, filtros.periodos, l.brutos, { exibirZeradas: filtros.exibirZeradas }) : null,
+			// Contas do plano financeiro que compõem a linha, em árvore (só nos blocos com contas)
+			arvore: calculo.usaParte(l, 'contas') ? calculo.arvoreDoBloco(l, todosPlanos, saldos, filtros.periodos, l.composicao ? l.composicao.totais : l.brutos, { exibirZeradas: filtros.exibirZeradas }) : null,
 			// Variáveis do bloco, com o valor de cada uma antes da operação; "variavel" é a primeira (formato antigo)
-			variaveis: l.tipo === 'variavel' ? l.variaveis.map((v) => ({
+			variaveis: calculo.usaParte(l, 'variavel') ? l.variaveis.map((v) => ({
 				...variavelParaTela(v), operador: v.operador, editavel: !variavelCalculada(v),
 				valores: Object.fromEntries(filtros.periodos.map((p) => [p, valorDaVariavel(v, p)])),
 			})) : null,
-			variavel: l.tipo === 'variavel' && l.variaveis.length ? variavelParaTela(l.variaveis[0]) : null,
-			editavel: l.tipo === 'variavel' && l.variaveis.some((v) => !variavelCalculada(v)),
+			variavel: temVariaveis(l) ? variavelParaTela(l.variaveis[0]) : null,
+			// Bloco misto: valor de cada parte e de cada bloco da fórmula (com o sinal), e as contas antes do sinal
+			composicao: l.composicao ? { ...l.composicao, contas_brutas: contasBrutas(l) } : null,
+			editavel: temVariaveis(l) && l.variaveis.some((v) => !variavelCalculada(v)),
 			valores: l.valores, brutos: l.brutos, percentuais: l.percentuais, acumulado: l.acumulado, percentual_acumulado: l.percentual_acumulado,
 		})),
 		cmv: custo,
@@ -489,7 +497,7 @@ async function titulos(req, codigo, query) {
 	const modelo = await carregarModelo(codigo);
 	const bloco = modelo.blocos.find((b) => b.ordem === Number(query.bloco));
 	if (!bloco) throw new ErroDre('nao_encontrado', 'Linha do DRE não encontrada.');
-	if (bloco.tipo !== 'contas') throw new ErroDre('invalido', 'Só as linhas de contas do plano financeiro têm títulos.');
+	if (!calculo.usaParte(bloco, 'contas') || !bloco.contas.length) throw new ErroDre('invalido', 'Só as linhas com contas do plano financeiro têm títulos.');
 	const todosPlanos = await planos();
 	let ids = calculo.planosDoBloco(bloco.contas, todosPlanos);
 	// Uma conta da árvore da linha: só ela e as subcontas dela (dentro do bloco)
@@ -518,7 +526,7 @@ async function titulos(req, codigo, query) {
 	return {
 		total: Number(resumo.total) || 0,
 		soma: Math.round((parseFloat(resumo.soma) || 0) * 100) / 100,
-		bloco: { ordem: bloco.ordem, nome: bloco.nome },
+		bloco: { ordem: bloco.ordem, nome: bloco.nome, tipo: bloco.tipo },
 		conta: contaEscolhida ? { codigo: Number(contaEscolhida.CODIGO), cod_contabil: contaEscolhida.COD_CONTABIL, nome: contaEscolhida.NOME } : null,
 		planos: (contaEscolhida ? [planoId] : bloco.contas).map((id) => porCodigo.get(id)).filter(Boolean).map((p) => ({ codigo: Number(p.CODIGO), cod_contabil: p.COD_CONTABIL, nome: p.NOME })),
 		// Contas escolhidas e subcontas (para abrir Contas a pagar/receber já filtradas pelo plano)

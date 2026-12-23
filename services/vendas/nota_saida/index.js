@@ -7,6 +7,7 @@
  *   conferencia.js  conferência completa (422 com a lista; permissões que faltam; 404 de filial não liberada)
  *   previa.js       POST /faturamentos/saida/previa (sem gravar)
  *   gravacao.js     POST /faturamentos/saida (grava numa transação)
+ *   composicao.js   composição padrão dos produtos (comp_nf), gravada com a nota
  *   opcoes.js       GET /faturamentos/saida/opcoes e /saida/devolucao/:nota (apoio da tela, só leitura)
  */
 const regras = require('./regras');

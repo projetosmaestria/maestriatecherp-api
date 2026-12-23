@@ -68,7 +68,12 @@ const INTEGRACOES = [
     },
     desktop('vtex', 'VTEX', 'lojas', 'Plataforma VTEX: catálogo, estoque, preços e pedidos.', '#f71963', [tab('integracao_vtex')], MENU + 'VTEX'),
     desktop('wapstore', 'Wapstore', 'lojas', 'Loja virtual Wapstore.', '#5a2ca0', [tab('integracao_wapstore')], MENU + 'Wapstore/CorpEM'),
-    desktop('commerceplus', 'Commerce Plus', 'lojas', 'Loja virtual Commerce Plus.', '#0077b6', [tab('integracao_commerceplus')], MENU + 'Commerceplus'),
+    {
+        chave: 'commerceplus', nome: 'Commerceplus', bloco: 'lojas', logo: 'commerceplus', cor: '#0077b6', nivel: 'empresa', web: 'refeita',
+        descricao: 'Loja virtual Commerceplus: pedidos e orçamentos da loja no MaestriaTech; cadastro, fotos, estoque e preços do MaestriaTech na loja; nota e rastreio de volta à loja.',
+        flag: [tab('integracao_commerceplus')], tela: 'param/integracoes/commerceplus', icone: 'fa-shopping-bag',
+        caminhoDesktop: MENU + 'Commerceplus', permissoes: ['1014.01', '315.01', '433.54'],
+    },
     {
         chave: 'sisecommerce', nome: 'SIS eCommerce', bloco: 'lojas', logo: 'sisecommerce', cor: '#2b6cb0', nivel: 'empresa', web: 'refeita',
         descricao: 'Loja virtual SIS eCommerce: pedidos e orçamentos da loja no MaestriaTech; estoque e preços do MaestriaTech na loja.',
