@@ -16,7 +16,7 @@ const { competencia, fecharSaldos, ErroSpedContrib } = require('./cadastro');
  */
 
 const PRI = () => bancoEmpresa.banco('principal');
-const SITUACOES = { PROCESSANDO: 'Processando', CONCLUIDA: 'Concluída', ERRO: 'Com erro', TRANSMITIDA: 'Transmitida' };
+const SITUACOES = { PROCESSANDO: 'Gerando', CONCLUIDA: 'Concluído', ERRO: 'Com erro', TRANSMITIDA: 'Transmitido' };
 const FINALIDADES = { ORIGINAL: 'Original', RETIFICADORA: 'Retificadora' };
 const REGIMES = { NAO_CUMULATIVO: 'Não cumulativo (lucro real)', CUMULATIVO: 'Cumulativo (lucro presumido)', AMBOS: 'Os dois regimes' };
 const HORAS_TRAVADA = 2;
