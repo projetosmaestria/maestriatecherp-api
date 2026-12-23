@@ -353,7 +353,7 @@ async function conferir(corpo, { req }) {
 			frete: p.frete_do_xml ? codigosFiscais.letraDoFrete(nota.transporte.modalidade) : null, observacoes: nota.observacoes,
 		},
 		parcelas: nota.parcelas, itens: saida, aceita_pedido: aceita, pedidos,
-		pedido_cabecalho: dosPedidos ? dosPedidos.cabecalho : null, perguntar_situacao: !!(dosPedidos && dosPedidos.perguntar_situacao),
+		pedido_cabecalho: dosPedidos ? dosPedidos.cabecalho : null, pedido_rateio: dosPedidos ? dosPedidos.rateio : null, perguntar_situacao: !!(dosPedidos && dosPedidos.perguntar_situacao),
 		pendentes: saida.filter((i) => i.falta).length,
 		// Listas do produto e da unidade cadastrados na própria conferência
 		opcoes: {
