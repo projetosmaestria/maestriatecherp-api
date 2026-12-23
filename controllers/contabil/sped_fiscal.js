@@ -12,6 +12,7 @@ const execucao = require('../../services/sped_fiscal/execucao');
 const validacao = require('../../services/sped_fiscal/validacao');
 const blocoH = require('../../services/sped_fiscal/blocoH');
 const opcoesTela = require('../../services/sped_fiscal/opcoes_tela');
+const { notasExportacao } = require('../../services/sped_fiscal/bloco1_informados');
 const filtrosSped = require('./sped_fiscal_filtros');
 
 /*
@@ -74,8 +75,8 @@ async function lerAlvo(req, origem) {
 }
 
 // Opções aceitas da tela (o resto é ignorado), com os tipos conferidos
-const BOOLEANAS = ['apuracaoIpi', 'notasServico', 'regimeST', 'gerarC176', 'gerarC101', 'gerarC120', 'documentosReferenciados', 'creditoPresumido', 'denegadas', 'informarPisCofins', 'gerarCiap'];
-const LISTAS = ['ajustesApuracao', 'informacoesAdicionais', 'ajustesSt', 'ajustesDifal', 'ajustesIpi', 'documentosPapel', 'ufsSubstituto'];
+const BOOLEANAS = ['apuracaoIpi', 'notasServico', 'regimeST', 'gerarC176', 'gerarC101', 'gerarC120', 'documentosReferenciados', 'creditoPresumido', 'denegadas', 'informarPisCofins', 'gerarCiap', 'gerarBlocoK', 'ttd478'];
+const LISTAS = ['ajustesApuracao', 'informacoesAdicionais', 'ajustesSt', 'ajustesDifal', 'ajustesIpi', 'documentosPapel', 'ufsSubstituto', 'exportacoes', 'valoresAgregados'];
 function lerOpcoes(bruto = {}) {
 	const o = {};
 	for (const k of BOOLEANAS) if (bruto[k] !== undefined) o[k] = bruto[k] === true || bruto[k] === 'S' || bruto[k] === 1 || bruto[k] === '1' || bruto[k] === 'true';
@@ -108,17 +109,19 @@ module.exports.opcoes = async function (req, res) {
 		const saida = { empresas, ano, mes, filial: filial || null, finalidades: [{ valor: '0', texto: 'Original' }] };
 		if (!filial) return res.json(saida);
 		const alvo = await lerAlvo(req, { filial, ano, mes });
-		const { dtIni } = motor.periodo(ano, mes);
+		const { dtIni, dtFin } = motor.periodo(ano, mes);
 		let versao = null;
 		try { versao = leiaute.versaoPorData(dtIni); } catch (e) { saida.aviso_leiaute = e.message; }
-		const [e] = await principal.query(`SELECT NOME_CON, CPF_CON, CRC_CON, CNPJ_CON, CEP_CON, END_CON, NUM_CON, COM_CON, BAI_CON, TEL_CON, FAX_CON, EMA_CON, COD_CIDCON_IBGE
+		const [e] = await principal.query(`SELECT ESTADO, NOME_CON, CPF_CON, CRC_CON, CNPJ_CON, CEP_CON, END_CON, NUM_CON, COM_CON, BAI_CON, TEL_CON, FAX_CON, EMA_CON, COD_CIDCON_IBGE
 			FROM ${PRI}.empresas WHERE FILIAL = :filial`, { replacements: { filial: alvo.filial }, type: QueryTypes.SELECT });
 		const parametros = await motor.lerParametros(alvo.filial);
 		const historico = await geracao.listar({ filial: alvo.filial, ano, mes, limite: 20 });
+		const ultima = historico.linhas[0] ? await geracao.ler(historico.linhas[0].ID) : null;
 		const temOriginal = historico.linhas.some((g) => String(g.FINALIDADE) === '0' && ['C', 'T'].includes(g.SITUACAO));
 		const temTransmitida = historico.linhas.some((g) => g.SITUACAO === 'T');
 		Object.assign(saida, {
 			versao_leiaute: versao,
+			uf: e ? texto(e.ESTADO).toUpperCase() : '',
 			contador: e ? {
 				nome: texto(e.NOME_CON), cpf: texto(e.CPF_CON), crc: texto(e.CRC_CON), cnpj: texto(e.CNPJ_CON), cep: texto(e.CEP_CON), endereco: texto(e.END_CON),
 				numero: texto(e.NUM_CON), complemento: texto(e.COM_CON), bairro: texto(e.BAI_CON), fone: texto(e.TEL_CON), fax: texto(e.FAX_CON), email: texto(e.EMA_CON),
@@ -132,8 +135,9 @@ module.exports.opcoes = async function (req, res) {
 			],
 			geracoes_do_periodo: historico.linhas.map(resumoGeracao),
 			motivos_inventario: Object.entries(blocoH.MOTIVOS).map(([valor, t]) => ({ valor, texto: `${valor} - ${t}` })),
-			opcoes_geracao: opcoesTela.catalogo(),
-			padroes: opcoesTela.padroes(parametros),
+			opcoes_geracao: opcoesTela.catalogo(e ? texto(e.ESTADO).toUpperCase() : ''),
+			padroes: opcoesTela.padroes(parametros, ultima && ultima.OPCOES),
+			notas_exportacao: await notasExportacao(alvo.filial, dtFin),
 			espelho: await situacaoEspelho(alvo.filial, ano, mes),
 			periodos: await periodosDaEmpresa(alvo.filial, ano, mes),
 			pode_transmitir: !!await helper.verificarPermissao(PERMISSAO_TRANSMITIDA.codigo, req.userId),

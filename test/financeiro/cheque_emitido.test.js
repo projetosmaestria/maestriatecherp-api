@@ -28,7 +28,7 @@ describe('o que cada situação permite', () => {
 	});
 
 	test('aberto com valor (a compensar): alterar, excluir, cancelar e devolver', () => {
-		expect(pode(cheque())).toEqual(['alterar', 'cancelar', 'destino', 'devolver', 'excluir']);
+		expect(pode(cheque())).toEqual(['alterar', 'cancelar', 'destino', 'devolver', 'excluir', 'imprimir']);
 		expect(regras.acoes(cheque()).descontar.motivo).toMatch(/folha em branco/);
 	});
 
@@ -40,11 +40,11 @@ describe('o que cada situação permite', () => {
 	});
 
 	test('baixado: só devolução e destino', () => {
-		expect(pode(cheque({ situacao: 'B' }))).toEqual(['destino', 'devolver']);
+		expect(pode(cheque({ situacao: 'B' }))).toEqual(['destino', 'devolver', 'imprimir']);
 	});
 
 	test('devolvido: reapresenta, mas não com alínea que encerra o cheque', () => {
-		expect(pode(cheque({ situacao: 'R', alinea: 11 }))).toEqual(['alterar', 'destino', 'reapresentar']);
+		expect(pode(cheque({ situacao: 'R', alinea: 11 }))).toEqual(['alterar', 'destino', 'imprimir', 'reapresentar']);
 		expect(regras.acoes(cheque({ situacao: 'R', alinea: 43 })).reapresentar.pode).toBe(false);
 	});
 
@@ -54,7 +54,7 @@ describe('o que cada situação permite', () => {
 
 	test('descontado: só alterar o histórico', () => {
 		const c = cheque({ situacao: 'D', conta_desconto: 5 });
-		expect(pode(c)).toEqual(['alterar', 'destino']);
+		expect(pode(c)).toEqual(['alterar', 'destino', 'imprimir']);
 		expect(regras.camposAlteraveis(c)).toEqual(['historico']);
 	});
 
@@ -65,8 +65,9 @@ describe('o que cada situação permite', () => {
 		expect(regras.camposAlteraveis(c)).toEqual(['historico', 'vencimento']);
 	});
 
-	test('a impressão fica no desktop', () => {
-		expect(regras.acoes(cheque()).imprimir.motivo).toMatch(/SAX desktop/);
+	test('imprime só cheque preenchido', () => {
+		expect(regras.acoes(cheque()).imprimir.pode).toBe(true);
+		expect(regras.acoes(cheque({ valor: 0 })).imprimir.motivo).toMatch(/em branco/);
 	});
 });
 

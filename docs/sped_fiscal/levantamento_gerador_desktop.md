@@ -244,7 +244,7 @@ Os itens do README da etapa 0 (leiaute 021, IBS/CBS no VL_DOC — achado 7, e de
 3. **C591**: FCP_OP e FCP_ST iguais ao FCP_UF_DEST (l.2603).
 4. **E110 com UNION**: dois valores iguais em débito somam uma vez só.
 5. **E110 créditos sem filtro de situação**: entradas canceladas/denegadas podem creditar [suposição: depende do spdfc190 dessas notas].
-6. **E110 RS: AJ_CREDITOS = 2× importação.**
+6. ~~E110 RS: AJ_CREDITOS = 2× importação.~~ Está certo (conferido em 22/12/2026): soma o crédito RS020102 e o pagamento no mês RS020020; ver `bloco_k_uf.md`.
 7. **E110 PR: soma do 1.603 multiplicada pelo número de itens** (join cad_nf × mvto_produtos_espelho) e fora do espelho.
 8. **E111 PR020211 não refletido em VL_TOT_AJ_CREDITOS** → E110 inconsistente (erro no PVA).
 9. **E210: 2.603 duplicado** em ressarcimento e outros créditos.

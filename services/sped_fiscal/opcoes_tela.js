@@ -1,5 +1,6 @@
 const { OPCOES_PADRAO } = require('./blocoC');
 const blocoH = require('./blocoH');
+const { DOCUMENTOS, CONHECIMENTOS } = require('./bloco1_informados');
 
 /*
  * SPED Fiscal: catálogo das opções da tela "Gerar SPED Fiscal" (etapa 3), devolvido por GET /contabil_sped_fiscal/opcoes
@@ -10,7 +11,8 @@ const blocoH = require('./blocoH');
  * Tipos: sn (marcar), lista (valores em `valores`), numero, texto, inventario (escolha de um inventário encerrado),
  * contador (dados do contador, opcional: sem eles vale o cadastro da empresa), ajustes (lista de { codigo, descricao,
  * valor }), ufs (lista de siglas), documentos_papel (lista de { codDisp, modelo, serie, numAut }), ajustes_ipi (lista de
- * { indAj: '0' débito | '1' crédito, codigo (3 algarismos), descricao, valor }).
+ * { indAj: '0' débito | '1' crédito, codigo (3 algarismos), descricao, valor }), exportacoes e valores_agregados (listas do
+ * bloco 1: campos em bloco1_informados.js).
  */
 
 const PERFIS = [{ valor: 'A', texto: 'A - completo' }, { valor: 'B', texto: 'B - simplificado' }, { valor: 'C', texto: 'C - simplificado (só valores)' }];
@@ -27,8 +29,8 @@ const CLASSES_INDUSTRIA = [
 	{ valor: '09', texto: '09 - Outros' },
 ];
 
-/** Catálogo das opções, por grupo, na ordem da tela. */
-function catalogo() {
+/** Catálogo das opções, por grupo, na ordem da tela. uf = estado da empresa (opções que só existem num estado). */
+function catalogo(uf) {
 	const motivos = Object.entries(blocoH.MOTIVOS).map(([valor, t]) => ({ valor, texto: `${valor} - ${t}` }));
 	return [
 		{ grupo: 'Arquivo', chave: 'perfil', rotulo: 'Perfil de apresentação', tipo: 'lista', valores: PERFIS,
@@ -49,6 +51,8 @@ function catalogo() {
 			explicacao: 'Gera o C110/C113 com as notas referenciadas (devoluções, complementos).' },
 		{ grupo: 'Documentos', chave: 'creditoPresumido', rotulo: 'Crédito presumido gravado nos itens', tipo: 'sn',
 			explicacao: 'Gera o C195/C197 com o crédito presumido gravado no item da nota (código de ajuste de 10 caracteres).' },
+		...(uf === 'SC' ? [{ grupo: 'Documentos', chave: 'ttd478', rotulo: 'Crédito presumido do TTD 478 (venda pela internet)', tipo: 'sn',
+			explicacao: 'Só para a empresa de Santa Catarina com o TTD 478. Calcula o crédito presumido das vendas de CFOP 6.108 e o estorno nas devoluções de CFOP 2.202 (C195/C197) e gera a apuração em separado (1900). O estorno do crédito das entradas é lançado nos ajustes da apuração do ICMS.' }] : []),
 		{ grupo: 'Documentos', chave: 'gerarC176', rotulo: 'Ressarcimento de ICMS ST nas saídas', tipo: 'sn',
 			explicacao: 'Leva o ressarcimento de ST do mês para o arquivo. Na empresa que calcula no SAX Web (SPED > Ressarcimento de ST, com o mês fechado), gera o C176 no RS e lança o crédito na apuração (E111) no PR e em SC. Nas demais, gera o C176 com o cálculo do SAX desktop, se houver.' },
 		{ grupo: 'Documentos', chave: 'regimeST', rotulo: 'Regime de substituição tributária do PR', tipo: 'sn',
@@ -63,6 +67,8 @@ function catalogo() {
 			explicacao: 'Só nas UFs que publicaram a tabela de informações adicionais (E115).' },
 		{ grupo: 'Apuração do ICMS', chave: 'gerarCiap', rotulo: 'CIAP (crédito do ativo imobilizado)', tipo: 'sn',
 			explicacao: 'Gera o bloco G com os bens e as parcelas do período (SPED > CIAP) e leva o crédito para a apuração do ICMS (E111), com o código de ajuste dos parâmetros da empresa. Sem bens com crédito ativado, nada é gerado.' },
+		{ grupo: 'Inventário', chave: 'gerarBlocoK', rotulo: 'Estoque do bloco K', tipo: 'sn',
+			explicacao: 'Gera o bloco K com o estoque do mês, apurado e fechado em SPED > Estoque do bloco K. Só vale para a empresa com o bloco K ligado nos parâmetros; nas demais, nada é gerado.' },
 		{ grupo: 'Apuração da ST', chave: 'ajustesSt', rotulo: 'Ajustes da apuração da ST', tipo: 'ajustes', explicacao: 'Ajustes da ST por UF (E220).' },
 		{ grupo: 'Apuração da ST', chave: 'ufsSubstituto', rotulo: 'UFs com inscrição de substituto tributário', tipo: 'ufs',
 			explicacao: 'Estados em que a empresa tem inscrição de substituto: a apuração da ST dessas UFs sai mesmo sem movimento.' },
@@ -80,6 +86,10 @@ function catalogo() {
 			explicacao: 'Só nos motivos 02 a 05: CST usado nos itens sem nota no período.' },
 		{ grupo: 'Inventário', chave: 'aliquotaInterna', rotulo: 'Alíquota interna do ICMS (%)', tipo: 'numero', depende: 'inventario',
 			explicacao: 'Só nos motivos 02 a 05: calcula o ICMS dos itens tributados do inventário.' },
+		{ grupo: 'Exportação', chave: 'exportacoes', rotulo: 'Exportações averbadas no mês', tipo: 'exportacoes', documentos: DOCUMENTOS, conhecimentos: CONHECIMENTOS,
+			explicacao: 'Uma linha para cada DU-E com a averbação concluída no mês, com as notas de exportação ligadas a ela (1100/1105). A nota pode ser de um mês anterior.' },
+		{ grupo: 'Valor agregado por município', chave: 'valoresAgregados', rotulo: 'Valores por município', tipo: 'valores_agregados',
+			explicacao: 'Só para a atividade e o estado que pedem o registro 1400, usado no índice de participação dos municípios. O contador informa o código do item, o município e o valor do mês.' },
 		{ grupo: 'Outras informações', chave: 'documentosPapel', rotulo: 'Documentos fiscais em formulário (papel)', tipo: 'documentos_papel',
 			explicacao: 'Notas emitidas em formulário ou impressor autônomo (1700/1710). Notas eletrônicas não entram aqui.' },
 		{ grupo: 'Contador', chave: 'contador', rotulo: 'Contador', tipo: 'contador',
@@ -87,18 +97,23 @@ function catalogo() {
 	];
 }
 
-/** Valores iniciais das opções (motor + parâmetros da empresa). */
-function padroes(parametros = {}) {
+// Informações digitadas para o mês: voltam preenchidas ao gerar o mesmo período de novo
+const DO_PERIODO = ['exportacoes', 'valoresAgregados'];
+
+/** Valores iniciais das opções (motor + parâmetros da empresa + o que foi digitado no último arquivo do período). */
+function padroes(parametros = {}, ultimas = null) {
 	return {
 		...OPCOES_PADRAO,
 		perfil: ['A', 'B', 'C'].includes(String(parametros.perfil || '').toUpperCase()) ? String(parametros.perfil).toUpperCase() : 'A',
 		clasEstabInd: '00',
+		ttd478: !!parametros.ttd478,
 		saldoCredorAnterior: null,
 		motivoInventario: '01',
 		contaInventario: parametros.contaInventario || null,
 		inventario: null,
 		inventarioSt: null,
-		ajustesApuracao: [], informacoesAdicionais: [], ajustesSt: [], ufsSubstituto: [], ajustesDifal: [], ajustesIpi: [], documentosPapel: [],
+		ajustesApuracao: [], informacoesAdicionais: [], ajustesSt: [], ufsSubstituto: [], ajustesDifal: [], ajustesIpi: [], documentosPapel: [], exportacoes: [], valoresAgregados: [],
+		...Object.fromEntries(DO_PERIODO.filter((k) => Array.isArray(ultimas && ultimas[k])).map((k) => [k, ultimas[k]])),
 	};
 }
 

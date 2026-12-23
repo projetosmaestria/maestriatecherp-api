@@ -14,7 +14,7 @@ const { emUso } = require('../../../utils/usos');
  *
  * Definição: {
  *   chave, tela (filtros salvos e colunas), item (permissão), tabela, alias, nome: { singular, plural, artigo: 'o'|'a' },
- *   select(), joins(), busca: { textos: [...], codigos: [...] }, filtros: { param: (valor) => [sql, repl] | null },
+ *   select(), joins(), busca: { textos: [...], codigos: [...], condicoes?() => [sql com :texto] }, filtros: { param: (valor) => [sql, repl] | null },
  *   ordenacoes: { campo: expressão }, ordemPadrao, campos(), colunas(), atalhos, opcoes(),
  *   montar(body, ctx) => { dados: { COLUNA: valor }, listas?, problemas }, unico?: { coluna, campo, mensagem },
  *   detalhar?(registro), gravarListas?(codigo, listas, transacao), excluirFilhos?(codigos, transacao),
@@ -182,6 +182,7 @@ function criarControlador(def) {
 			const texto = String(q.texto || '').trim();
 			if (texto) {
 				const ou = def.busca.textos.map((c) => `${c} LIKE :texto`);
+				if (def.busca.condicoes) ou.push(...def.busca.condicoes());
 				repl.texto = `%${texto}%`;
 				if (/^\d+$/.test(texto)) {
 					repl.codigo_busca = Number(helper.verificarDecodificarPk(texto)) || 0;

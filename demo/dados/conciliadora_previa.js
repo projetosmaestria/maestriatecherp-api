@@ -16,9 +16,9 @@ const r2 = (v) => Math.round(v * 100) / 100;
 async function limpar() {
   const T = u.T;
   if (await u.existeTabela('principal', 'conciliacao_manual_conciliadora')) await u.sql(`DELETE FROM ${T('principal', 'conciliacao_manual_conciliadora')}`);
-  await u.sql(`DELETE i FROM ${T('principal', 'item_conciliacao_conciliadora')} i`);
+  await u.sql(`DELETE FROM ${T('principal', 'item_conciliacao_conciliadora')}`);
   await u.sql(`DELETE FROM ${T('principal', 'conciliacao_conciliadora')}`);
-  await u.sql(`DELETE cc FROM ${T('financeiro', 'contas_cartoes')} cc JOIN ${T('financeiro', 'ct_receb')} r ON r.CODIGO = cc.CT_RECEB WHERE r.DOCUMENTO LIKE '${PREFIXO_DOC}%'`);
+  await u.sql(`DELETE FROM ${T('financeiro', 'contas_cartoes')} WHERE CT_RECEB IN (SELECT CODIGO FROM ${T('financeiro', 'ct_receb')} WHERE DOCUMENTO LIKE '${PREFIXO_DOC}%')`);
   await u.sql(`DELETE FROM ${T('financeiro', 'cartao_mvtos')} WHERE HISTORICO LIKE 'Venda no cartão%'`);
   await u.sql(`DELETE FROM ${T('financeiro', 'ct_receb')} WHERE DOCUMENTO LIKE '${PREFIXO_DOC}%'`);
   if (fs.existsSync(ARQUIVO)) fs.unlinkSync(ARQUIVO);

@@ -4,6 +4,7 @@ const localizacao = require('./localizacao');
 const leitor = require('./leitor_liberacoes');
 const movimentos = require('./movimentos');
 const contas = require('./contas');
+const comissoes = require('./comissoes');
 const { TIPOS, TARIFAS_PEDIDO, rotulo } = require('./tipos');
 const { lerGrupo, ajustarMercadoPago } = require('../gateways/conversao');
 
@@ -464,6 +465,8 @@ async function montarVendas(conta, filtro, t) {
 /** Resumo do período: arquivos importados (conferência) e totais por situação. */
 async function listar(conta, { inicio, fim }) {
     const { vendas, tolerancia: tol, parametros: params } = await montarVendas(conta, { inicio, fim }, null);
+    // Pagar.me e Mercado Pago recebem da loja própria: o pedido não tem comissão de marketplace para comparar
+    const conferirComissoes = contas.porChave(conta.plataforma) ? false : await comissoes.conferir(vendas, tol);
     const arquivos = await b.consultar(`SELECT ID AS id, NOME_ARQUIVO AS nome, LAYOUT AS layout, NUMERO_CONTA AS numero_conta,
             DATE_FORMAT(DATA_INICIAL, '%Y-%m-%d %H:%i:%s') AS data_inicial, DATE_FORMAT(DATA_FINAL, '%Y-%m-%d %H:%i:%s') AS data_final,
             SALDO_INICIAL AS saldo_inicial, SALDO_FINAL AS saldo_final, SALDO_CALCULADO AS saldo_calculado, CONFERE AS confere,
@@ -482,7 +485,7 @@ async function listar(conta, { inicio, fim }) {
     return {
         vendas: vendas.map((v) => ({ ...v, movimentos: v.movimentos.map((m) => movimentoParaTela(m, conta.plataforma)) })), totais, tolerancia: tol, parametros: params,
         arquivos: arquivos.map((a) => ({ ...a, avisos: (() => { try { return JSON.parse(a.avisos || '[]'); } catch (e) { return []; } })() })),
-        situacoes: SITUACOES,
+        situacoes: SITUACOES, conferir_comissoes: conferirComissoes,
     };
 }
 
@@ -969,6 +972,16 @@ async function estornar(conta, { lote, chave = '', usuarioId }) {
     }));
 }
 
+/** Movimentos e lotes de uma venda (inclusive os estornados), para o histórico dela. null quando não é desta conta. */
+async function rastroDaVenda(conta, chave) {
+    const avulso = /^M(\d+)$/.exec(chave);
+    const movs = await b.consultar(`SELECT ID AS id, LOTE_ID AS lote FROM ${PRI()}.marketplace_movimento
+          WHERE CONTA_ID = :conta AND FONTE = 'LIBERACAO' AND ${avulso ? "ID = :id AND GRUPO = ''" : 'GRUPO = :chave'}`, { conta: conta.id, chave, id: avulso ? Number(avulso[1]) : 0 });
+    if (!movs.length) return null;
+    const lancs = await b.consultar(`SELECT DISTINCT LOTE_ID AS lote FROM ${PRI()}.marketplace_lancamento WHERE CONTA_ID = :conta AND GRUPO = :chave`, { conta: conta.id, chave });
+    return { movimentos: movs.map((m) => Number(m.id)), lotes: [...new Set([...movs, ...lancs].map((x) => Number(x.lote)).filter((n) => n > 0))] };
+}
+
 /** Detalhe do lote: lançamentos com os títulos e as contas. */
 async function detalheLote(conta, lote) {
     const l = await lerLote(lote, null);
@@ -981,5 +994,5 @@ module.exports = {
     SITUACOES, ACOES, DESPESAS, DESPESA_CUPOM, DESPESAS_PEDIDO, TIPOS_PARAMETRO, tiposParametro, ErroConciliacao,
     movimentoDaLinha, agrupar, valoresDaVenda, classificarVenda, pendenciasDaBaixa, lancamentosDaDevolucao, pendenciasDaDevolucao,
     parametros, tolerancia, montarVendas, listar, importar, baixar, conciliarDevolucao, lancarAvulso, vincular, aceitarDiferenca, ignorar,
-    lotes, estornar, detalheLote, filialDaVenda,
+    lotes, lerLote, estornar, detalheLote, rastroDaVenda, filialDaVenda,
 };

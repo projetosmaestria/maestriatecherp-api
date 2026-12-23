@@ -3,6 +3,7 @@ const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const ml = require('../../services/marketplace/mercado_livre');
 const baixa = require('../../services/financeiro/baixa');
+const logAlteracao = require('../geral/log_alteracao');
 
 /*
  * Financeiro > Conciliação marketplace — etapa 2: conta cadastrada à mão, importação do arquivo, vendas, baixa,
@@ -347,7 +348,7 @@ async function decisao(req, res, fazer, textoLog, mensagem) {
         const r = await fazer(conta, req.body || {});
         const lista = r.vendas || [r];
         for (const v of lista) {
-            await auditoria.registrar(req, { ...LOG_MOV, registroId: (v.movimentos && v.movimentos[0]) || 0, acao: 'A', antes: null, depois: textoLog(v, req.body || {}), descricao: `Venda ${v.chave}` });
+            await auditoria.registrar(req, { ...LOG_MOV, registroId: (v.movimentos && v.movimentos[0]) || 0, acao: 'A', antes: null, depois: textoLog(v, req.body || {}), rotulos: { situacao: 'Situação' }, descricao: `Venda ${v.chave}` });
         }
         return res.json({ data: r, message: mensagem(r) });
     } catch (erro) {
@@ -430,6 +431,39 @@ module.exports.lote = async function (req, res) {
         res.json({ data: await ml.conciliacao.detalheLote(conta, Number(req.params.lote) || 0) });
     } catch (erro) {
         erroHttp(res, erro, 'Erro ao consultar o lote.');
+    }
+};
+
+/** Histórico de uma venda: as decisões (vínculo, diferença, ignorar) e os lotes em que entrou. Exige também a 065.01. */
+module.exports.historicoVenda = async function (req, res) {
+    try {
+        if (!(await pode(req, PERMISSOES.acessar))) return semPermissao(res, 'consultar a conciliação marketplace', PERMISSOES.acessar);
+        const conta = await contaDaRota(req, res);
+        if (!conta) return null;
+        const chave = String(req.params.venda || '').trim();
+        const rastro = await ml.conciliacao.rastroDaVenda(conta, chave);
+        if (!rastro) return res.status(404).json({ message: 'Venda não encontrada nesta conta.' });
+        // O trecho do resumo acha as decisões de antes de o relatório ser importado de novo (os movimentos mudam de código)
+        return await logAlteracao.historicoAgrupado(req, res, [
+            { tabela: LOG_MOV.tabela, parte: 'Decisão', ids: rastro.movimentos, resumos: [`(Venda ${chave})`] },
+            { tabela: LOG_LOTE.tabela, parte: 'Lote', comCodigo: true, ids: rastro.lotes },
+        ]);
+    } catch (erro) {
+        return erroHttp(res, erro, 'Erro ao consultar o histórico da venda.');
+    }
+};
+
+/** Histórico do lote (baixa, devolução ou avulso e os estornos). Exige também a 065.01. */
+module.exports.historicoLote = async function (req, res) {
+    try {
+        if (!(await pode(req, PERMISSOES.acessar))) return semPermissao(res, 'consultar a conciliação marketplace', PERMISSOES.acessar);
+        const conta = await contaDaRota(req, res);
+        if (!conta) return null;
+        const lote = await ml.conciliacao.lerLote(req.params.lote, null);
+        if (!lote || Number(lote.conta) !== Number(conta.id)) return res.status(404).json({ message: 'Lote não encontrado nesta conta.' });
+        return await logAlteracao.historicoAgrupado(req, res, [{ tabela: LOG_LOTE.tabela, parte: 'Lote', comCodigo: true, ids: [lote.id] }]);
+    } catch (erro) {
+        return erroHttp(res, erro, 'Erro ao consultar o histórico do lote.');
     }
 };
 

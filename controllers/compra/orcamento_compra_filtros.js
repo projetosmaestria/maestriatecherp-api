@@ -38,6 +38,8 @@ function campos() {
 		filial: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'lista', sql: 'c.FILIAL' },
 		numero_pedido_fornecedor: { rotulo: 'Nº do pedido no fornecedor', grupo: 'Identificação', tipo: 'texto', sql: 'c.NUMERO_PEDIDO_FORNECEDOR' },
 		identificacao_interna: { rotulo: 'Identificação interna', grupo: 'Identificação', tipo: 'texto', sql: 'c.IDENTIFICACAO_INTERNA' },
+		// Mais ações > Anexos (anexo_pedido_compra)
+		anexos: { rotulo: 'Com anexo', grupo: 'Identificação', tipo: 'sn', sql: `IF(EXISTS (SELECT 1 FROM ${P()}_principal.anexo_pedido_compra ap WHERE ap.PEDIDO_ID = c.CODIGO), 'S', 'N')` },
 		compra_automatica: { rotulo: 'Compra automática', grupo: 'Identificação', tipo: 'sn', sql: "IF(c.COMPRA_AUTOMATICA = 'S', 'S', 'N')" },
 
 		retrabalho: retrabalho.campoFiltro('c'),
@@ -116,6 +118,7 @@ function colunas() {
 		conferencia: { rotulo: 'Conferência do recebimento', grupo: 'Identificação', tipo: 'texto', sql: "CASE c.SIT_SEPAR WHEN 'I' THEN 'Conferido' WHEN 'P' THEN 'Conferido em parte' ELSE 'Não conferido' END" },
 		numero_pedido_fornecedor: { rotulo: 'Nº no fornecedor', grupo: 'Identificação', tipo: 'texto', dado: 'numero_pedido_fornecedor', ordem: false },
 		identificacao_interna: { rotulo: 'Identificação interna', grupo: 'Identificação', tipo: 'texto', sql: "NULLIF(TRIM(c.IDENTIFICACAO_INTERNA), '')" },
+		anexos: { rotulo: 'Anexos', grupo: 'Identificação', tipo: 'quantidade', sql: `(SELECT COUNT(*) FROM ${P()}_principal.anexo_pedido_compra ap WHERE ap.PEDIDO_ID = c.CODIGO)` },
 		get retrabalho() { return retrabalho.coluna('c'); },
 		fornecedor_documento: { rotulo: 'CNPJ/CPF', grupo: 'Fornecedor', tipo: 'texto', dado: 'fornecedor_documento', ordem: false },
 		fornecedor_cidade: { rotulo: 'Cidade/UF', grupo: 'Fornecedor', tipo: 'texto', sql: "NULLIF(CONCAT_WS('/', NULLIF(TRIM(f.CIDADE), ''), NULLIF(TRIM(f.ESTADO), '')), '')" },

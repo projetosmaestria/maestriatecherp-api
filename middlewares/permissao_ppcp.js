@@ -51,7 +51,8 @@ const FUNCOES = {
     '1037.02': ['Novo', 'cadastrar horários de trabalho'],
     '1037.03': ['Alterar', 'alterar horários de trabalho'],
     '1037.04': ['Excluir', 'excluir horários de trabalho'],
-    '009.03': ['Alterar', 'alterar a estrutura (composição) do produto'],
+    '009.02': ['Novo', 'cadastrar os produtos novos da planilha'],
+    '009.03': ['Alterar', 'alterar a estrutura (composição) e o roteiro dos produtos já cadastrados'],
     // PPCP > Previsão de carregamento (grupo Producao)
     '1028.01': ['Consultar', 'consultar a previsão de carregamento'],
     '1028.02': ['Checklist de carregamento', 'gerar o checklist de carregamento'],

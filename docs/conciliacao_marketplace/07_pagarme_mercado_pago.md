@@ -49,7 +49,8 @@ de um cliente para homologar. O que está marcado "a confirmar" depende disso.
 
 **Pagar.me.** Um movimento por recebível pago: bruto, tarifa (com a cobertura antifraude) e taxa de antecipação (coluna do
 parcelamento). O grupo é o código da cobrança. Na venda parcelada leva as parcelas recebidas juntas no dia: `LV-2002|1-1/3`. Os
-saques não vêm nos recebíveis: lance a transferência para o banco no SAX. `created_since` vai sempre (3 anos atrás): sem ele o
+saques não vêm nos recebíveis: lance a transferência para o banco no SAX. A conferência da comissão (`comissoes.js`) não vale
+para as duas plataformas: a venda é da loja própria, sem comissão de marketplace no pedido. `created_since` vai sempre (3 anos atrás): sem ele o
 Pagar.me só olha 6 meses e as últimas parcelas das vendas longas sumiriam.
 
 **Mercado Pago.** O mesmo relatório do Mercado Livre, pelo leitor de `mercado_livre/`. O pedido é a referência externa. Se já

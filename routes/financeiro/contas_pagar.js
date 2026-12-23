@@ -54,6 +54,26 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	contas_pagar.filtros(req, res);
 });
 
+/* Planilhas com rateios e de cheques (controllers/financeiro/titulos_planilhas.js; desktop: PAGAR.pas, menu Exportar) */
+var planilhas = require('../../controllers/financeiro/titulos_planilhas');
+router.get('/planilha/rateios', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.description = `Planilha com rateios: uma linha por parte do rateio; título sem rateio sai em uma linha. Aceita os filtros e a ordem de GET /contas_pagar, até 50.000 títulos (mais: 422).
+            Exige 115.01 e 115.05.` */
+        planilhas.pagarRateios(req, res);
+});
+router.get('/planilha/cheques', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.description = `Planilha de cheques: uma linha por cheque próprio ou de terceiros usado no pagamento, só dos títulos pagos com cheque. Aceita os filtros e a ordem de GET /contas_pagar.
+            Exige 115.01 e 115.05.` */
+        planilhas.pagarCheques(req, res);
+});
+router.get('/:id/cheques_csv', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.description = `Cheques de terceiros usados no pagamento, no CSV do SAX desktop (CHEQUES_SAX_ddmmaa.csv, Windows-1252). Pagamento sem cheques de terceiros: 409. Exige 115.01 e 115.20.` */
+        planilhas.chequesCsv(req, res);
+});
+
 /* Alteração dinâmica dos pagamentos (controllers/financeiro/contas_pagar_alteracao.js; desktop: AlteraTipoRecPag.pas, 152) */
 var alteracao = require('../../controllers/financeiro/contas_pagar_alteracao');
 router.post('/alteracao_dinamica/previa', verificarjwt, (req, res) => {
