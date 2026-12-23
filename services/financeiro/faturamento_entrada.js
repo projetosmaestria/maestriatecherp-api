@@ -312,7 +312,7 @@ async function preparar(corpo, { req, origemApp, xml = null } = {}) {
     // Cliente na nota: transação de cliente, nota de origem com saldo e o que vai para o crédito ou o financeiro dele
     let cliente = null;
     if (transacao && filial && codigoCliFor) {
-        const r = await clienteNaNota.conferir({ corpo, filial, serie, transacaoCodigo, cliFor, cliente: codigoCliFor, itens }, { req });
+        const r = await clienteNaNota.conferir({ corpo, filial, serie, transacaoCodigo, entSai: transacao.ent_sai, cliFor, cliente: codigoCliFor, itens }, { req });
         erros.push(...r.erros);
         cliente = r.contexto;
     }

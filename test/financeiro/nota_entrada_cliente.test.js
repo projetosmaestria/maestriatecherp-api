@@ -57,6 +57,12 @@ test('nota de fornecedor (aplicativo): passa sem ler o banco; só a nota de orig
 	expect((await conferir({ corpo: { nota_devolvida: 95 }, filial: 1, transacaoCodigo: 2, cliFor: 'F', cliente: 6, itens: [] })).erros[0]).toMatch(/só vale na nota de entrada de cliente/);
 	expect(banco.query).not.toHaveBeenCalled();
 });
+test('saída de cliente (integração): passa sem ler o banco, como antes', async () => {
+	const banco = require('../../databases/sq_principal');
+	expect(await conferir({ corpo: {}, filial: 1, transacaoCodigo: 40, entSai: 'S', cliFor: 'C', cliente: 9, itens: [] })).toEqual({ erros: [], contexto: null });
+	expect((await conferir({ corpo: { nota_devolvida: 95 }, filial: 1, transacaoCodigo: 40, entSai: 'S', cliFor: 'C', cliente: 9, itens: [] })).erros[0]).toMatch(/só vale na nota de entrada de cliente/);
+	expect(banco.query).not.toHaveBeenCalled();
+});
 test('tipo de recebimento da parcela: o informado ou o padrão do cliente', () => {
 	expect(tipoDaParcela({ tipo_recebimento: '4' }, { tipoRecebimento: 9 })).toBe(4);
 	expect(tipoDaParcela({ tipo_pagamento: 3 }, null)).toBe(3);

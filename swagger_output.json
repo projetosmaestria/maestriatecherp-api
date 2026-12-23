@@ -34959,7 +34959,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria uma nova nota de faturamento (tabela faturamentos). Data de cadastro, hora de saída/entrada e situacao_nfe ('N') são preenchidas automaticamente.<br><br>  Se cli_for = 'F' e codigo_cli_for for informado, os dados de endereço são copiados automaticamente do cadastro do fornecedor.<br><br>  Se serie for informado, o próximo número de nota (ult_nf + 1) é calculado e gravado automaticamente em numero_nf, e o campo ult_nf da série é incrementado; se o corpo trouxer contas_pagar (array de parcelas), essas parcelas são criadas/atualizadas em contas a pagar vinculadas a esta nota, e parcelas antigas além da maior parcela enviada são removidas; se vendedor_id for informado, é gravado um vínculo em vend_nf.<br><br>  Transação de compra de entrada atualiza, na mesma gravação, o custo médio, o último custo, a última compra, o fornecedor do produto e os preços por tabela, pelas regras da transação; os produtos recalculados voltam em <code>custos_atualizados</code> e o que pede conferência em <code>avisos</code>.<br><br>  Item com <code>pedido</code> (<code>{ codigo, item }</code>) recebe um item de pedido de compra do fornecedor, em parte ou inteiro: o pedido recebe a baixa na mesma gravação e volta em <code>pedidos_compra</code>. Quantidade acima do saldo, ou do conferido no recebimento quando a transação confere a separação: 422. Preço diferente do pedido só avisa.<br><br>  Chave da NF-e já lançada na mesma empresa: 409 com <code>campo: chave_nfe</code>.",
+        "description": "Cria uma nova nota de faturamento (tabela faturamentos). Data de cadastro, hora de saída/entrada e situacao_nfe ('N') são preenchidas automaticamente.<br><br>  Se cli_for = 'F' e codigo_cli_for for informado, os dados de endereço são copiados automaticamente do cadastro do fornecedor.<br><br>  Se serie for informado, o próximo número de nota (ult_nf + 1) é calculado e gravado automaticamente em numero_nf, e o campo ult_nf da série é incrementado; se o corpo trouxer contas_pagar (array de parcelas), essas parcelas são criadas/atualizadas em contas a pagar vinculadas a esta nota, e parcelas antigas além da maior parcela enviada são removidas; se vendedor_id for informado, é gravado um vínculo em vend_nf.<br><br>  Transação de compra de entrada atualiza, na mesma gravação, o custo médio, o último custo, a última compra, o fornecedor do produto e os preços por tabela, pelas regras da transação; os produtos recalculados voltam em <code>custos_atualizados</code> e o que pede conferência em <code>avisos</code>.<br><br>  Item com <code>pedido</code> (<code>{ codigo, item }</code>) recebe um item de pedido de compra do fornecedor, em parte ou inteiro: o pedido recebe a baixa na mesma gravação e volta em <code>pedidos_compra</code>. Quantidade acima do saldo, ou do conferido no recebimento quando a transação confere a separação: 422. Preço diferente do pedido só avisa.<br><br>  Transação de cliente (devolução de venda e retornos): envie <code>cli_for: 'C'</code> e, em <code>nota_devolvida</code>, a nota de saída que está voltando (obrigatória quando a transação exige a nota de origem). A quantidade não pode passar do saldo a devolver, os impostos são os da nota de origem e, conforme a transação, a nota gera crédito ou débito (<code>credito_cliente</code>) ou contas a receber (<code>contas_receber</code>).<br><br>  Chave da NF-e já lançada na mesma empresa: 409 com <code>campo: chave_nfe</code>.",
         "parameters": [
           {
             "name": "contas_pagar",
@@ -34972,13 +34972,20 @@
                 }
               }
             },
-            "description": "Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos.",
+            "description": "Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos. Na nota de cliente viram contas a receber, com tipo_recebimento (padrão: o do cliente). rateio (opcional) divide a parcela por plano financeiro, centro de custo, projeto e atividade: a soma tem de ser o valor da parcela; exige 115.21 (pagar) ou 102.33 (receber).",
             "example": [
               {
                 "parcela": 1,
                 "valor": 500,
                 "vencimento": "2026-08-15",
-                "documento": "NF-"
+                "documento": "NF-",
+                "rateio": [
+                  {
+                    "plano": 13,
+                    "centro": 2,
+                    "valor": 500
+                  }
+                ]
               }
             ]
           },
@@ -35025,7 +35032,7 @@
           {
             "name": "itens",
             "in": "body",
-            "description": "Itens da nota. pedido (opcional) liga o item ao pedido de compra: codigo do pedido e sequência do item nele.",
+            "description": "Itens da nota. pedido (opcional) liga o item ao pedido de compra: codigo do pedido e sequência do item nele. item_origem (opcional): número do item na nota de nota_devolvida. ordem_compra e item_ordem_compra (opcionais): ordem de compra informada no XML da NF-e.",
             "example": [
               {
                 "produto_id": 1,
@@ -35036,9 +35043,21 @@
                 "pedido": {
                   "codigo": 1201,
                   "item": 1
-                }
+                },
+                "ordem_compra": "OC-778",
+                "item_ordem_compra": 3
               }
             ],
+            "schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "nota_devolvida",
+            "in": "body",
+            "description": "Código da nota de saída devolvida ou que retorna (só com cli_for = C). Itens e saldo em GET /faturamentos/entrada/devolucao/:nota.",
+            "example": 99389,
             "schema": {
               "type": "object",
               "properties": {}
@@ -35315,6 +35334,61 @@
         ]
       }
     },
+    "/faturamentos/entrada/devolucao/{nota(\\\\d+)}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "O que uma nota de saída leva para a nota de entrada do cliente (devolução ou retorno; só leitura; exige 032.01): <code>nota</code> (número, série, empresa, cliente), <code>travar_valor</code> (a transação não deixa mudar o preço) e <code>itens</code> com a quantidade vendida, a já devolvida, o <code>saldo</code>, a unidade, o preço, o desconto proporcional ao saldo e os lotes ou séries da venda. Item que não pode vir tem <code>motivo</code> e saldo zero. Nota inexistente ou de empresa não liberada: 404; nota cancelada, de entrada, de outra empresa ou de outro cliente: 422.",
+        "parameters": [
+          {
+            "name": "nota(\\\\d+)",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Transação da nota de entrada (de cliente).",
+            "example": 8
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "example": 1
+          },
+          {
+            "name": "cliente",
+            "in": "query",
+            "type": "integer",
+            "description": "Cliente da nota de entrada; sem ele, vale o da nota de origem.",
+            "example": 2
+          },
+          {
+            "name": "serie",
+            "in": "query",
+            "type": "integer",
+            "description": "Série da nota de entrada: em série fiscal, a origem também precisa ser.",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/faturamentos/saida/opcoes": {
       "get": {
         "tags": [
@@ -35485,7 +35559,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Grava a nota de saída manual (sem pedido) numa transação só: transações de venda (V), outras saídas (O), devolução (D) e complementar (L); modelos 55, 99 e não fiscal (01); destinatário cliente ou fornecedor. Itens pela rotina única de estoque com o setor do item (lotes inclusive), impostos pelo serviço único, títulos a receber (com responsável financeiro) ou contas a pagar com rateio, crédito/débito pela transação (GERA_CREDITO), notas referenciadas, exportação (local e UF de embarque, drawback nos CFOPs 7.127/7.211, moeda) e comissões. A transmissão fica fora (chame depois, se \\`transmitir_automatico\\`).<br><br> \t\t<b>Corpo</b>: <code>{ filial, transacao, serie, numero_nf?, data_emissao?, destinatario: { tipo: 'C'|'F', codigo }, responsavel_financeiro?, setor?, plano?, depart?, projeto?, atividade?, forma_pagamento?, tabela?, vendedores?: [codigos], produtos: [{ produto, quantidade, valor_unitario, desconto?, cfop?, unidade_id?, setor?, lotes?: [{ lote_serie_id, quantidade }], custo_unitario?, tributos?, drawback?, complemento?, origem?: { nota, item } }], servicos: [{ servico, quantidade, valor_unitario, desconto?, complemento? }], desconto_geral?, nota_devolvida?, referenciadas?: [notas], transporte?: { frete, transportadora, placa, uf_placa, rntc, valor_frete, valor_seguro, outras_despesas, volumes: { quantidade, especie, marca, numero, peso_bruto, peso_liquido } }, composicao_despesas?, exportacao?: { local_embarque, uf_embarque }, moeda?: { id, indice }, adicional_financeiro?, parcelas?: [{ parcela, valor, vencimento, tipo_recebimento|tipo_pagamento, rateio?: [{ plano, centro, projeto, atividade, valor|percentual }] }], observacoes?, dados_adicionais?, consumidor_final?, presenca?, liberar_credito? }</code><br><br> \t\t<b>Permissões</b>: 031.01 sempre; quando o corpo usa o recurso: 031.02 (outra forma de pagamento), 031.03 (outro vendedor), 031.06 (preço abaixo do mínimo), 031.07 (data de emissão), 031.11 (forma personalizada), 031.13 (outra tabela), 031.14 (responsável financeiro), 031.15 (custo), 031.19 (vencimentos da forma), 031.21 (adicional financeiro), 031.22 (abaixo do custo), 033.19 (tributos digitados), 115.21 (rateio), 115.22 (teto de gastos). Sem a permissão: 403 com o caminho. A liberação do bloqueio de venda (<code>liberar_credito</code>) exige 031.08, mas sem ela a resposta continua 409 do bloqueio, com <code>pode_liberar: false</code> e a permissão com o caminho em <code>permissao</code>.<br> \t\t<b>Respostas</b>: 201 <code>{ message, nota, numero, serie: { codigo, nome, modelo, tipo }, total, titulos, transmitir_automatico, credito_liberado, avisos }</code>; 403 permissão; 404 empresa ou nota de origem/referenciada não liberada; 409 número repetido na série ou bloqueio de venda (<code>codigo: 'credito', motivos, pode_liberar, permissao</code>; com 031.08 ou supervisor, <code>pode_liberar: true</code> e grava de novo com <code>liberar_credito: true</code>; sem ela, 409 mesmo com <code>liberar_credito</code>); 422 lista completa dos problemas em <code>erros</code>. Nada é gravado em caso de erro.",
+        "description": "null0",
         "parameters": [
           {
             "name": "body",
@@ -35586,6 +35660,33 @@
       }
     },
     "/faturamentos/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia da nota na listagem: cliente/fornecedor (nome conforme o parâmetro EXIBIR_NOME_CLI_FOR_GERENC), número, série, chave e situação da NF-e, empresa, transação, valores, principais itens, títulos gerados e pedidos de origem. Nota de empresa não liberada, de outro vendedor (sem 033.17) ou de fornecedor fora da lista do colaborador: 404.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/xml": {
       "get": {
         "tags": [
           "Financeiro"

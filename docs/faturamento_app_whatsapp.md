@@ -113,6 +113,9 @@ Regras:
 - **XML do fornecedor** (desde 22/12/2026, opcional): `importacao_xml: { xml, confirmar_destinatario }` na nota e `itens[].xml_item`
   (número do item no XML), com `produto_novo` ou `unidade_nova` quando for o caso. A conferência é `POST /faturamentos/entrada/xml`;
   a resposta da gravação traz `produtos_criados: [{ codigo, descricao }]`. Regras em `docs/nota_entrada/03_importar_xml.md`.
+- **Cliente, ordem de compra e rateio** (desde 23/12/2026, opcionais): `cli_for: "C"` com `nota_devolvida` e `itens[].item_origem`,
+  `itens[].ordem_compra`/`item_ordem_compra` e `contas_pagar[].rateio`. O aplicativo segue com `cli_for: "F"` e nada muda para ele.
+  Regras em `docs/nota_entrada/05_cliente_e_lote.md`.
 - **Financeiro**: as parcelas de `contas_pagar` só são gravadas se a transação tiver `GERA_FINANCEIRO = 'S'`.
   Caso contrário são ignoradas e a resposta traz `financeiro_gerado: false`.
   Cada parcela: `valor > 0`, `vencimento` (AAAA-MM-DD) e `parcela` obrigatórios. Os demais campos (filial, fornecedor,

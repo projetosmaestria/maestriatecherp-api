@@ -108,9 +108,10 @@ async function lerOrigem(codigo, { req, transaction = null } = {}) {
  * Confere o cliente da nota de entrada. Devolve { erros, contexto }; contexto = null quando a nota não é de cliente.
  * Com a transação do banco, a nota de origem é travada: duas devoluções ao mesmo tempo não passam do saldo.
  */
-async function conferir({ corpo, filial, serie, transacaoCodigo, cliFor, cliente, itens }, { req, transaction = null } = {}) {
+async function conferir({ corpo, filial, serie, transacaoCodigo, entSai = 'E', cliFor, cliente, itens }, { req, transaction = null } = {}) {
 	const notaDevolvida = parseInt(corpo.nota_devolvida, 10) || 0;
-	if (cliFor !== 'C') {
+	// Saída de cliente por POST /faturamentos (integrações) segue como antes
+	if (cliFor !== 'C' || maiuscula(entSai) !== 'E') {
 		return { erros: notaDevolvida ? ['A nota de origem só vale na nota de entrada de cliente.'] : [], contexto: null };
 	}
 	// A trava vem antes de qualquer leitura: a primeira leitura fixa a foto do banco (REPEATABLE READ) e, depois dela, a
@@ -119,7 +120,6 @@ async function conferir({ corpo, filial, serie, transacaoCodigo, cliFor, cliente
 	const tr = await lerTransacao(filial, transacaoCodigo, transaction);
 	const erros = [];
 	if (!tr) return { erros, contexto: null }; // a transação inexistente já está na lista de problemas
-	if (maiuscula(tr.ENT_SAI) !== 'E') return { erros: ['A transação não é de entrada.'], contexto: null };
 	if (maiuscula(tr.CLI_FOR) !== 'C') return { erros: [`A transação ${tr.CODIGO} - ${texto(tr.NOME)} é de fornecedor: escolha uma transação de cliente.`], contexto: null };
 
 	const dest = await dadosNota.destinatario('C', cliente, transaction);
