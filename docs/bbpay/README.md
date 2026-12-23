@@ -11,7 +11,7 @@ Decisões aprovadas em 23/12/2026 (Rodney). Base no SAX desktop: `uFrmParametroI
 | Cartão "BB Pay" do tipo de recebimento | `utils/bbpay_campo.js` (`tip_rece.BBPAY*`), só com a integração ligada |
 | Comunicação com o banco | `services/financeiro/link_pagamento/bbpay.js` |
 | Geração, consulta e baixa | `services/financeiro/link_pagamento/` e `services/financeiro/baixa/link_pagamento.js`; permissão **1027.07** para gerar |
-| Banco | `scripts_banco/script_bbpay.sql` (versão 4.4.9.1) |
+| Banco | `scripts_banco/script_bbpay.sql` (versão 4.4.9.4) |
 
 ## Regras
 

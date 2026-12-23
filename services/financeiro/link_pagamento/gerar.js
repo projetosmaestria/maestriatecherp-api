@@ -125,7 +125,7 @@ async function bbpayDisponivel(empresa, tipoTitulo) {
 	const p = await bbpay.parametros(empresa);
 	if (!p || p.ativo !== 'S') return { ativo: false, disponivel: false, motivo: 'O BB Pay não está ativo para esta empresa.' };
 	const negar = (motivo, tipo) => ({ ativo: true, disponivel: false, motivo, tipo });
-	if (!(await bbpay.temEstrutura())) return negar('O banco de dados desta empresa ainda não tem as colunas do BB Pay (atualização 4.4.9.1 do SAX).');
+	if (!(await bbpay.temEstrutura())) return negar('O banco de dados desta empresa ainda não tem as colunas do BB Pay (atualização 4.4.9.4 do SAX).');
 	const incompleta = bbpay.falta(p);
 	if (incompleta) return negar(incompleta);
 	const tipo = await tipoDoBbpay(tipoTitulo, empresa);

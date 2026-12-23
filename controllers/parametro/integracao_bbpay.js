@@ -31,7 +31,7 @@ const PERMISSOES = { consultar: ['1014.01', '315.01'], alterar: ['1014.03', '315
 const CAMINHO_1014 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1014 - Parâmetros das integrações';
 const FUNCOES = { consultar: 'Consultar (1014.01)', alterar: 'Alterar (1014.03)', testar: 'Testar conexão (1014.06)' };
 const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
-const SEM_COLUNAS = 'O banco de dados desta empresa ainda não tem as colunas do BB Pay (atualização 4.4.9.1 do SAX).';
+const SEM_COLUNAS = 'O banco de dados desta empresa ainda não tem as colunas do BB Pay (atualização 4.4.9.4 do SAX).';
 
 const PRI = () => bancoEmpresa.banco('principal');
 const FIN = () => bancoEmpresa.banco('financeiro');
