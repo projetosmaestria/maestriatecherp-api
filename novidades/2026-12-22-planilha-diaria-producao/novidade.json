@@ -1,0 +1,9 @@
+{
+  "titulo": "Planilha diária de controle da produção",
+  "descricao": "A Planilha diária de controle agora sai na tela de Ordens de produção. No menu Exportar, escolha a data do período (previsão, início ou término), as datas e, se quiser, uma célula de trabalho. A planilha sai em PDF ou em Excel, com cliente, marca, pedido, produto, quantidade e célula.\n\nQuando a ordem atende a mais de um pedido, cada pedido ocupa uma linha, com a sua quantidade. Nos totais por unidade, a ordem conta uma vez só.\n\nA célula de trabalho também pode ser mostrada como coluna da listagem e usada no filtro avançado.\n\nOnde fica: PPCP > Ordens de produção > Exportar > Planilha diária de controle.\n\nPermissão: 424 - Ordem de Produção, opção Relatórios (424.04).",
+  "modulo": 9,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-producao/",
+  "imagens": ["1.png", "2.png"]
+}

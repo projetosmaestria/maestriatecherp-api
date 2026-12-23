@@ -1,0 +1,9 @@
+{
+  "titulo": "Link de pagamento do Banco do Brasil (BB Pay)",
+  "descricao": "Agora dá para cobrar um título a receber com um link do BB Pay, com PIX e boleto. Em Recebimentos, abra \"Mais ações\" > \"Link de pagamento\" e escolha BB Pay.\nDepois de gerado, a janela mostra o QR Code do Pix, o Pix Copia e Cola e a linha digitável do boleto, com botões para copiar, enviar pelo WhatsApp e atualizar a situação. Quando o pagamento é confirmado, \"Atualizar situação\" baixa o título.\nPara usar, configure a empresa em Integrações > BB Pay e ligue \"BB Pay\" no tipo de recebimento. Sem a integração ativa, nada disso aparece.\nPermissões: 1027.07 para gerar o link e 1014.03 para configurar a integração.",
+  "modulo": 3,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-bb-pay/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

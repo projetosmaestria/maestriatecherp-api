@@ -17,6 +17,7 @@ const { normalizarCst } = require('./blocoC');
  *   - unidade usada no documento sem conversão no cadastro do produto;
  *   - CT-e sem participante;
  *   - problemas do CIAP (bem sem conta contábil, centro de custo ou nota; crédito sem o código do ajuste);
+ *   - ressarcimento de ST do SAX Web aberto, com notas mudadas depois de fechado ou sem o código ou o protocolo do ajuste;
  *   - problemas do bloco E, H e 1 (ajuste com código inválido, obrigação sem código de receita, inventário não
  *     encerrado ou fora do prazo, conta do inventário faltando) e qualquer erro do escritor (campo obrigatório vazio,
  *     tamanho, formato);
@@ -43,7 +44,8 @@ const REGISTROS = {
 	E112: 'Ajustes da apuração do ICMS', E113: 'Ajustes da apuração do ICMS', E115: 'Apuração do ICMS', E116: 'Obrigações do ICMS',
 	E200: 'Apuração da ST', E210: 'Apuração da ST', E220: 'Ajustes da ST', E250: 'Obrigações da ST', E300: 'Apuração do DIFAL/FCP',
 	E310: 'Apuração do DIFAL/FCP', E311: 'Ajustes do DIFAL/FCP', E316: 'Obrigações do DIFAL/FCP', E500: 'Apuração do IPI', E510: 'Apuração do IPI',
-	E520: 'Apuração do IPI', E530: 'Ajustes do IPI', G110: 'CIAP', G125: 'CIAP', G130: 'CIAP', G140: 'CIAP', H005: 'Inventário', H010: 'Inventário', H020: 'Inventário', 1010: 'Outras informações',
+	E520: 'Apuração do IPI', E530: 'Ajustes do IPI', G110: 'CIAP', G125: 'CIAP', G130: 'CIAP', G140: 'CIAP', H005: 'Inventário', H010: 'Inventário', H020: 'Inventário', H030: 'Inventário',
+	K010: 'Estoque (bloco K)', K100: 'Estoque (bloco K)', K200: 'Estoque (bloco K)', K220: 'Estoque (bloco K)', K230: 'Estoque (bloco K)', K235: 'Estoque (bloco K)', K280: 'Estoque (bloco K)', 1010: 'Outras informações', 1100: 'Exportação', 1105: 'Exportação', 1400: 'Valor agregado por município',
 	1700: 'Documentos em formulário', 1710: 'Documentos em formulário', 1900: 'Apuração em separado', 1920: 'Apuração em separado',
 	1921: 'Apuração em separado', 1926: 'Apuração em separado', ESPELHO: 'Espelho fiscal', NOTA: 'Notas fiscais',
 };

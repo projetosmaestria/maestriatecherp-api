@@ -1,0 +1,13 @@
+{
+  "titulo": "Gerador de OPs e Importador de estruturas de cara nova",
+  "descricao": "As duas telas agora funcionam por etapas, com a escolha do pedido em uma lista com busca, e podem ser usadas no celular.\n\nGerador de OPs: a estrutura abre limpa, com as operações recolhidas. Clique em Editar para mudar tempo, célula, máquina, recurso e datas. No fim, a tela lista as ordens geradas, com o link de cada uma.\n\nImportador de estruturas: antes de gravar, a tela mostra os produtos que serão criados e as estruturas e os roteiros que serão substituídos. A importação grava tudo ou nada, leva os tempos das operações da 2ª aba e não muda mais o custo médio.\n\nPermissão: além de 424 - Ordem de Produção: Inserir (424.02), o importador agora exige 009 - Cadastro de produtos: Novo (009.02) para criar produtos e Alterar (009.03) para mudar estruturas e roteiros. Quem só tinha a primeira precisa dessas liberações.\n\nOnde fica: PPCP > Cadastros > Gerador de OPs e PPCP > Cadastros > Importador de Estruturas.",
+  "modulo": 9,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-importador-de-estruturas/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

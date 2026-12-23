@@ -7,7 +7,7 @@
 // MELIPAYMENTS, crédito sem referência, venda sem pedido no SAX, diferença de valor, Full sem título, já baixada e
 // devolvida de pedido cancelado antes do faturamento (sem título: "Conciliar devolução" lança as linhas do extrato) e
 // venda faturada por outra filial (pedido 113: nota e título da segunda empresa, que fatura pela conta — chamado 52438).
-// Tudo fictício. Sozinho: node demo/dados/conciliacao_marketplace.js [--limpar]   (com a API demo no ar)
+// Tudo fictício. Sozinho: node demo/dados/conciliacao_marketplace.js [--limpar | --comissoes]   (com a API demo no ar)
 const fs = require('fs');
 const path = require('path');
 const u = require('./util');
@@ -86,6 +86,7 @@ async function limpar() {
   }
   await u.sql(`DELETE FROM ${T('financeiro', 'ct_receb')} WHERE DOCUMENTO LIKE '${DOC}%' OR DOCUMENTO LIKE '${PREFIXO_PEDIDO}%'`);
   await u.sql(`DELETE FROM ${T('principal', 'cad_nf')} WHERE PEDIDO IN (SELECT CODIGO FROM ${T('principal', 'cad_orca')} WHERE PEDIDO_PARCEIRO_PRECODE LIKE '${PREFIXO_PEDIDO}%')`);
+  await u.sql(`DELETE FROM ${T('principal', 'comissao_marketplace')} WHERE PEDIDO_ID IN (SELECT CODIGO FROM ${T('principal', 'cad_orca')} WHERE PEDIDO_PARCEIRO_PRECODE LIKE '${PREFIXO_PEDIDO}%')`);
   await u.sql(`DELETE FROM ${T('principal', 'cad_orca')} WHERE PEDIDO_PARCEIRO_PRECODE LIKE '${PREFIXO_PEDIDO}%'`);
 }
 
@@ -101,6 +102,29 @@ async function copiar(banco, tabela, chave, origem, sobrescrever) {
   const r = await u.sql(`INSERT INTO ${u.T(banco, tabela)} (${cols.map((c) => `\`${c}\``).join(',')}) SELECT ${sel.join(',')} FROM ${u.T(banco, tabela)} WHERE \`${chave}\` = ? LIMIT 1`,
     [...valores, origem]);
   return r.insertId;
+}
+
+/**
+ * Comissão calculada dos pedidos (comissao_marketplace) e o parâmetro REGRAS_COMISSAO_MARKETPLACE ligado, para o aviso
+ * "Comissão difere": 101 confere, 102 com a comissão menor que a tarifa do relatório, 103 sem a comissão das tarifas.
+ */
+async function comissoesDaConferencia() {
+  const T = u.T;
+  const [col] = await u.sql("SELECT COUNT(*) q FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'parametros' AND COLUMN_NAME = 'REGRAS_COMISSAO_MARKETPLACE'", [`${u.PREFIXO}_principal`]);
+  if (!col.q) await u.sql(`ALTER TABLE ${T('principal', 'parametros')} ADD COLUMN REGRAS_COMISSAO_MARKETPLACE ENUM('S','N') DEFAULT 'N'`);
+  await u.sql(`UPDATE ${T('principal', 'parametros')} SET REGRAS_COMISSAO_MARKETPLACE = 'S'`);
+  const itens = [[101, 'PRODUTO', 200, 24], [101, 'FRETE', 200, 18.9], [102, 'PRODUTO', 159, 17.49], [102, 'FRETE', 159, 21.45], [102, 'DESCONTO', 159, 10],
+    [103, 'PRODUTO', 300, 36], [107, 'PRODUTO', 185, 22.2], [107, 'FRETE', 185, 18.9], [109, 'PRODUTO', 64.9, 7.79],
+    [110, 'PRODUTO', 129.9, 15.59], [110, 'FRETE', 129.9, 18.9], [112, 'PRODUTO', 159, 17.88], [112, 'FRETE', 159, 21.35], [112, 'DESCONTO', 159, 10],
+    [113, 'PRODUTO', 149.99, 13.26], [113, 'FRETE', 149.99, 67.14]];
+  // Quem recebe a comissão é um vendedor (cad_vend), como nas demais comissões de marketplace do demo
+  const [vend] = await u.sql(`SELECT COALESCE((SELECT MIN(VENDEDOR_MARKETPLACE_ID) FROM ${T('principal', 'comissao_marketplace')}), (SELECT MIN(CODIGO) FROM ${T('publico', 'cad_vend')})) c`);
+  for (const [n, tipo, base, valor] of itens) {
+    const [p] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'cad_orca')} WHERE PEDIDO_PARCEIRO_PRECODE = ?`, [num(n)]);
+    if (!p) continue;
+    await u.sql(`DELETE FROM ${T('principal', 'comissao_marketplace')} WHERE PEDIDO_ID = ? AND TIPO = ?`, [p.c, tipo]);
+    await u.inserir('principal', 'comissao_marketplace', [{ PEDIDO_ID: p.c, TIPO: tipo, VENDEDOR_MARKETPLACE_ID: vend.c, VALOR_BASE_CALCULO: base, VALOR_COMISSAO: valor, DATA_CADASTRO: `${u.dia(-10)} 08:00:00`, TIPO_LANCAMENTO_ID: 0 }]);
+  }
 }
 
 async function gerar(ctx) {
@@ -222,6 +246,7 @@ async function gerar(ctx) {
   XLSX.utils.book_append_sheet(livro, XLSX.utils.aoa_to_sheet(linhasRelatorio((d) => u.dia(d))), 'Sheet0');
   XLSX.writeFile(livro, ARQUIVO);
 
+  await comissoesDaConferencia();
   if (ctx && ctx.contagem) ctx.contagem['Conciliação marketplace'] = `${PEDIDOS.length} pedidos, conta ${NUMERO_CONTA}`;
   return PEDIDOS.length;
 }
@@ -238,6 +263,11 @@ if (require.main === module) {
       const csv = linhasRelatorio(datas).map((l) => l.map((c) => (/[",;\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : c)).join(',')).join('\n');
       fs.writeFileSync(path.join(__dirname, '..', '..', 'test', 'marketplace', 'dados', 'liberacoes_pt_ficticio.csv'), `${csv}\n`);
       console.log('CSV dos testes gravado');
+      return;
+    }
+    if (process.argv.includes('--comissoes')) { // só a conferência das comissões, sem mexer nos pedidos
+      await comissoesDaConferencia();
+      console.log('Comissões dos pedidos do Mercado Livre e parâmetro da conferência gravados');
       return;
     }
     await u.prepararApi();

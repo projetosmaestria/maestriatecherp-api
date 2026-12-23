@@ -1,0 +1,9 @@
+{
+  "titulo": "Gerar link de pagamento pelo SAX Web",
+  "descricao": "Agora dá para gerar o link de pagamento (PIX, boleto e cartão) pelo SAX Web, em \"Mais ações\" > \"Link de pagamento\" de Recebimentos, Orçamentos e Pedidos.\nO mesmo link pode juntar vários títulos do cliente: receber todos de uma vez ou cobrar uma parte e parcelar o restante. Depois de gerado, a janela mostra o QR Code e os botões para copiar, abrir, enviar pelo WhatsApp e atualizar a situação.\nPara usar, configure a empresa em Integrações > XKEY Pagamentos e ligue \"Link de pagamento\" no tipo de recebimento. Sem a integração ativa, nada disso aparece.\nPermissões: 1027.07 para gerar o link e 1014.03 para configurar a integração.",
+  "modulo": 3,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-xkey-pagamentos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

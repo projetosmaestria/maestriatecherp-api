@@ -700,7 +700,8 @@ async function excluirComponente(req, id, item) {
 /**
  * Registra uma perda (POST /ordens_producao/:id/empenho/perdas { item (do componente), produto_destino, motivo,
  * quantidade, lote?, perdido_componente? }) em apon_perda como o desktop: PRODUTO_ORIGINAL = componente, PRODUTO_PERDA =
- * produto destino (sem destino, o próprio componente). Só registro, sem estoque (dec. 12). Com perdido_componente,
+ * produto destino (sem destino, o próprio componente). Só registro, sem estoque: o destino diferente do
+ * componente entra no estoque no encerramento da OP (services/ppcp/perda_destino.js). Com perdido_componente,
  * grava também o perdido do componente (o "Qtde. prod. origem" do desktop), não menor que o já baixado (dec. 4).
  */
 async function registrarPerda(req, id, dados = {}) {

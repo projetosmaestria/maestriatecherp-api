@@ -65,6 +65,60 @@ describe('filtros rápidos', () => {
 	});
 });
 
+describe('o que a tela pode oferecer', () => {
+	const CHAVE = '41261211222333000181580260000000771000123456';
+
+	test('lista: três booleanos por linha, sem devolver a chave a mais', async () => {
+		quando(/SELECT COUNT\(\*\) total/, [{ total: 3 }]);
+		quando(/SELECT m.codigo, m.filial/, [
+			{ codigo: 1, situacao: 'N', cancelada: 'N', tem_protocolo: 0, chave_acesso: null }, { codigo: 2, situacao: 'P', cancelada: 'N', tem_protocolo: 0, chave_acesso: CHAVE },
+			{ codigo: 3, situacao: 'E', cancelada: 'N', tem_protocolo: 1, chave_acesso: CHAVE },
+		]);
+		const r = await mdfes.listar({}, { permitido: () => true });
+		const linhas = r.registros || r.rows || r.data || r.dados;
+		expect(linhas.map((l) => [l.pode_transmitir, l.pode_consultar_sefaz, l.pode_damdfe])).toEqual([[true, false, false], [false, true, false], [false, true, true]]);
+		expect(linhas[1]).not.toHaveProperty('chave_acesso');
+	});
+
+	test('detalhe: os três booleanos e se a empresa usa o SysNF', async () => {
+		prepararMdfes([MDFE(4, { situacao_mdfe: 'A', protocolo_mdfe: 941, chave_mdfe: CHAVE })]);
+		await expect(mdfes.ler(4, liberada)).resolves.toMatchObject({ pode_transmitir: false, pode_consultar_sefaz: true, pode_damdfe: true, usa_sysnf: false });
+	});
+});
+
+describe('pagamento do frete no detalhe', () => {
+	const CTE = '41261211222333000181570010000000071123456780';
+	beforeEach(() => {
+		prepararMdfes([MDFE(4)]);
+		quando(/SELECT chave_mvto codigo/, [{ codigo: 12, chave: CTE }]);
+		quando(/FROM dp_principal.cad_cte C/, [{ ID_CTE: 12, NUMERO_CTE: 7, TOTAL_RECEBER: '890.00' }]);
+	});
+	const parcelas = (banco) => quando(/cte_parcelas P/, [{ PARCELA: 1, VALOR: '890.00', VENCIMENTO: '2027-01-10', BANCO: banco, AGENCIA: '4321' }]);
+
+	test('sem pagamento no MDF-e: origem CTE com parcelas e conta; sem conta, nenhuma', async () => {
+		parcelas('756');
+		await expect(mdfes.detalhar(4, liberada)).resolves.toMatchObject({ pagamentos: [], pagamento_origem: 'CTE' });
+		parcelas(null);
+		await expect(mdfes.detalhar(4, liberada)).resolves.toMatchObject({ pagamentos: [], pagamento_origem: null });
+	});
+
+	test('com pagamento no MDF-e: origem MDFE, sem ler o CT-e', async () => {
+		quando(/FROM dp_principal.mdfe_pagamento WHERE/, [{ id: 3, valor_contrato: '10.00', forma: 'A_VISTA', antecipa_adiantamento: 'N', alto_desempenho: 'S' }]);
+		quando(/mdfe_pagamento_componente C/, [{ pagamento: 3, tipo: 'FRETE', valor: '10.00', descricao: null }]);
+		await expect(mdfes.detalhar(4, liberada)).resolves.toMatchObject({ pagamento_origem: 'MDFE', pagamentos: [{ valor_contrato: 10, alto_desempenho: true, componentes: [{ tipo: 'FRETE', valor: 10 }], parcelas: [] }] });
+		expect(comandos.some((c) => /cad_cte/.test(c.sql))).toBe(false);
+	});
+
+	test('banco sem as tabelas vale como sem pagamento; outra falha não', async () => {
+		parcelas('756');
+		const falha = (code) => quando(/FROM dp_principal.mdfe_pagamento WHERE/, Object.assign(new Error(code), { original: { code } }));
+		falha('ER_NO_SUCH_TABLE');
+		await expect(mdfes.detalhar(4, liberada)).resolves.toMatchObject({ pagamento_origem: 'CTE' });
+		falha('ER_LOCK_WAIT_TIMEOUT');
+		await expect(mdfes.detalhar(4, liberada)).rejects.toThrow('ER_LOCK_WAIT_TIMEOUT');
+	});
+});
+
 describe('XML', () => {
 	test('só de MDF-e com protocolo (autorizado, encerrado, cancelado ou denegado)', async () => {
 		prepararMdfes([MDFE(1, { situacao_mdfe: 'R' }), MDFE(2, { situacao_mdfe: 'E', protocolo_mdfe: 941, chave_mdfe: '4123' })]);
@@ -74,9 +128,9 @@ describe('XML', () => {
 		await expect(mdfes.xml(2, 'cancelamento', liberada)).rejects.toThrow('não está cancelado');
 	});
 
-	test('sem XML guardado: orienta a recuperar pelo desktop', async () => {
+	test('sem XML guardado: orienta a recuperar', async () => {
 		prepararMdfes([MDFE(2, { situacao_mdfe: 'A', protocolo_mdfe: 941 })]);
-		await expect(mdfes.xml(2, '', liberada)).rejects.toThrow('Recupere o XML pelo SAX desktop');
+		await expect(mdfes.xml(2, '', liberada)).rejects.toThrow('Use "Recuperar XML"');
 	});
 
 	test('empresa não liberada: 403', async () => {
@@ -100,7 +154,7 @@ describe('exclusão', () => {
 		await mdfes.excluir('1,2', liberada);
 		expect(deletes()).toEqual([
 			'DELETE FROM cad_mdfe_condutor', 'DELETE FROM cad_mdfe_ciot', 'DELETE FROM cad_mdfe_xml', 'DELETE FROM cad_mdfe_trajeto', 'DELETE FROM cad_mdfe_mun_descarga',
-			'DELETE FROM mdfe_seguros', 'DELETE FROM xml_mdfe', 'DELETE FROM cad_mdfe',
+			'DELETE FROM mdfe_seguros', 'DELETE FROM xml_mdfe', 'DELETE FROM mdfe_pagamento', 'DELETE FROM cad_mdfe',
 		]);
 	});
 
