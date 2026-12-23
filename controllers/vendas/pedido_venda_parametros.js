@@ -90,8 +90,11 @@ async function setorDaEmpresa(req) {
 async function regrasTela(req, filial) {
 	const s = await sistema(req);
 	const projetoAtivo = await modulosCliente.ativo('projeto').catch(() => false);
-	const e = projetoAtivo && filial !== undefined ? await empresa(filial) : {};
+	const daEmpresa = filial !== undefined ? await empresa(filial) : {};
+	const e = projetoAtivo ? daEmpresa : {};
 	return {
+		// Validade do orçamento novo em dias (0 = sem validade), para o formulário mostrar a data padrão
+		dias_validade: numero(daEmpresa.DIAS_VALIDADE_ORCAMENTO),
 		// Projeto e atividade no formulário só com o módulo Projetos liberado (VerificaEmpresas_liberacao('PROJETO'))
 		projeto_ativo: projetoAtivo,
 		projeto_obrigatorio: projetoAtivo && sim(e.PROJETO_OBRIGATORIO),
