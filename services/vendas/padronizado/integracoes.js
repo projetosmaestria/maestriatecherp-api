@@ -10,7 +10,8 @@ const consulta = require('./consulta');
  *   Magento 2:  PADRONIZADO (9); FOTO_PADRONIZADO (10)
  *   Wapstore:   PADRONIZADO (9) só para o que ainda não foi criado lá (WAPSTORE_ID vazio), com "Integrar com a Wapstore"
  *               e a empresa integrando padronizados; FOTO_PADRONIZADO (10)
- *   Tray:       PRECO_PADRONIZADO quando o valor total muda, nas empresas que integram preço
+ *   Tray:       PRECO_PADRONIZADO quando o valor total muda, nas empresas que integram preço; e ESTOQUE_PADRONIZADO nas
+ *               empresas processadas pelo SAX Web que integram estoque (os itens do kit podem ter mudado)
  * Uma integração que falhar só é registrada no log (não impede a gravação), como o desktop.
  */
 
@@ -69,6 +70,12 @@ async function avisar(t, codigo, { cadastro = true, fotos = false, preco = false
 		await tentar('TRAY', async () => {
 			const empresas = await empresasLigadas(t, { integracao: 'integracao_tray', extra: "AND i.INTEGRAR_PRECO_PRODUTO = 'S'", ligacao: { tabela: `${PUB()}.padronizado_tray_filial`, coluna: 'INTEGRAR_TRAY', codigo } });
 			await enfileirar('TRAY', empresas, [['PRECO_PADRONIZADO', 0, codigo]]);
+		});
+	}
+	if (existe('principal', 'pedido_tray') && existe('publico', 'padronizado_tray_filial')) {
+		await tentar('TRAY', async () => {
+			const empresas = await empresasLigadas(t, { integracao: 'integracao_tray', extra: "AND i.PROCESSADO_POR = 'WEB' AND i.INTEGRAR_ESTOQUE = 'S'", ligacao: { tabela: `${PUB()}.padronizado_tray_filial`, coluna: 'INTEGRAR_TRAY', codigo } });
+			await enfileirar('TRAY', empresas, [['ESTOQUE_PADRONIZADO', 0, codigo]]);
 		});
 	}
 	return feitas;

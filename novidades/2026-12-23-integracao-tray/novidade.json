@@ -1,0 +1,13 @@
+{
+  "titulo": "Integração com a Tray pelo SAX Web",
+  "descricao": "Agora a integração com a Tray pode ser feita pelo SAX Web, como no SAX desktop.\n\nOs pedidos da loja entram no SAX a cada 5 minutos. Você escolhe quais situações da loja viram pedido e quais viram orçamento. Quando falta ligar a transportadora, o canal de venda ou um produto, o pedido espera na lista e a ligação é feita ali mesmo. Os produtos, as fotos, o estoque, o preço, a nota e o rastreio vão do SAX para a loja, inclusive o estoque dos kits.\n\nOnde fica: Parâmetros e Configurações > Parâmetros > Loja de integrações > Tray (ative a integração e ela aparece no menu Integrações > Tray, com os pedidos importados). O código de cada item na loja fica em Produtos, Grades e Padronizados > Mais ações > Tray.",
+  "modulo": 11,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-tray/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

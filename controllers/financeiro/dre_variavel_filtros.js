@@ -1,5 +1,6 @@
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const { sqlUso } = require('../../services/financeiro/dre_bloco_variavel');
+const ajustes = require('../../services/financeiro/dre_ajustes');
 
 /*
  * Filtro avançado e colunas da grid de Financeiro > Variáveis de DRE (controllers/financeiro/dre_variavel.js).
@@ -8,7 +9,10 @@ const { sqlUso } = require('../../services/financeiro/dre_bloco_variavel');
  */
 
 const ORIGENS = { C: 'Calculada pelo sistema', D: 'Digitada no DRE' };
-const CALCULOS = { cmv: 'Custo das mercadorias vendidas (CMV)', faturamento: 'Faturamento', frete: 'Frete' };
+const CALCULOS = { cmv: 'Custo das mercadorias vendidas (CMV)', faturamento: 'Faturamento', frete: 'Frete', ...ajustes.NOMES };
+// Nome curto do CMV na grid; os demais com o nome do cálculo
+const CURTOS = { ...CALCULOS, cmv: 'CMV' };
+const lista = (textos) => textos.map((t) => `'${t}'`).join(', ');
 const MODOS = { B: 'Marcadas com Vendas/BI', L: 'Escolhidas na lista' };
 const CALCULO = "LOWER(IF(dre_variavel.ORIGEM = 'C', COALESCE(dre_variavel.CALCULO, dre_variavel.IDENTIFICADOR), ''))";
 const QTD_TRANSACOES = '(SELECT COUNT(*) FROM dre_variavel_transacao t WHERE t.VARIAVEL_ID = dre_variavel.CODIGO)';
@@ -46,8 +50,8 @@ function colunas() {
 		modelos: { rotulo: 'Modelos', grupo: 'Uso', tipo: 'contagem', padrao: true, sql: MODELOS() },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', padrao: true, dado: 'data_cadastro', ordem: 'data_cadastro' },
 		ativo: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'situacao', padrao: true, dado: 'ativo', ordem: 'ativo' },
-		calculo: { rotulo: 'Cálculo', grupo: 'Cálculo', tipo: 'texto', sql: `ELT(FIELD(${CALCULO}, 'cmv', 'faturamento', 'frete'), 'CMV', 'Faturamento', 'Frete')` },
-		transacoes_modo: { rotulo: 'Transações', grupo: 'Cálculo', tipo: 'texto', sql: `IF(dre_variavel.TRANSACOES_MODO = 'L', CONCAT('Lista (', ${QTD_TRANSACOES}, ')'), IF(dre_variavel.ORIGEM = 'C', 'Vendas/BI', NULL))` },
+		calculo: { rotulo: 'Cálculo', grupo: 'Cálculo', tipo: 'texto', sql: `ELT(FIELD(${CALCULO}, ${lista(Object.keys(CURTOS))}), ${lista(Object.values(CURTOS))})` },
+		transacoes_modo: { rotulo: 'Transações', grupo: 'Cálculo', tipo: 'texto', sql: `IF(dre_variavel.TRANSACOES_MODO = 'L', CONCAT('Lista (', ${QTD_TRANSACOES}, ')'), IF(dre_variavel.ORIGEM = 'C' AND ${CALCULO} NOT IN (${lista(Object.keys(ajustes.NOMES))}), 'Vendas/BI', NULL))` },
 		nomes_modelos: { rotulo: 'Usada nos modelos', grupo: 'Uso', tipo: 'texto', sql: NOMES_MODELOS() },
 		valores: { rotulo: 'Valores digitados', grupo: 'Uso', tipo: 'contagem', sql: VALORES },
 		descricao: { rotulo: 'Descrição', grupo: 'Identificação', tipo: 'texto', dado: 'descricao', ordem: 'descricao' },

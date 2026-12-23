@@ -5,6 +5,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const calculo = require('./dre_calculo');
 const cmv = require('./dre_cmv');
+const ajustes = require('./dre_ajustes');
 const blocoVariavel = require('./dre_bloco_variavel');
 
 const { ErroDre } = calculo;
@@ -16,7 +17,8 @@ const { ErroDre } = calculo;
  *   - blocos de contas: receitas (contas a receber) menos despesas (contas a pagar) das contas escolhidas e das
  *     subcontas delas, pelo regime escolhido (competência, pagamento = valor pago, ou vencimento) e pela situação
  *     (todos, pagos, em aberto); título com rateio conta pelo rateio (plano, centro de custo e projeto de cada linha);
- *   - variáveis calculadas pelo sistema (ORIGEM 'C': cmv) ou digitadas no DRE (ORIGEM 'D', gravadas por modelo,
+ *   - variáveis calculadas pelo sistema (ORIGEM 'C': cmv, faturamento e frete, das notas; juros, multas e descontos,
+ *     dos títulos baixados — dre_ajustes.js) ou digitadas no DRE (ORIGEM 'D', gravadas por modelo,
  *     mês e empresa em dre_variavel_valor);
  *   - fórmulas e sinais em services/financeiro/dre_calculo.js (o sinal do bloco vale; não há mais a regra pelo
  *     nome "cancelamento/devolução" do plano, que continua só no dashboard do Financeiro);
@@ -33,12 +35,14 @@ const CALCULADAS = {
 	cmv: 'Custo das mercadorias vendidas: custo dos produtos das notas de venda do período, das transações da variável (as marcadas com "Gerar BI" ou a lista própria), menos as devoluções (como no SAX desktop).',
 	faturamento: 'Faturamento: valor dos produtos e dos serviços (total do item menos o desconto) das notas de venda do período, das transações da variável (as marcadas com "Gerar BI" ou a lista própria), menos as devoluções.',
 	frete: 'Frete: frete dos produtos (rateado nos itens) das notas de venda do período, das transações da variável (as marcadas com "Gerar BI" ou a lista própria), menos as devoluções.',
+	...ajustes.DESCRICOES,
 };
 /** Nome sugerido de cada variável calculada (lista da tela de cadastro: origem "Calculada pelo sistema"). */
 const NOMES_CALCULADAS = {
 	cmv: 'Custo das mercadorias vendidas (CMV)',
 	faturamento: 'Faturamento',
 	frete: 'Frete',
+	...ajustes.NOMES,
 };
 
 /** Todos os planos financeiros (ativos ou não: conta inativa usada no modelo continua somando). */
@@ -135,7 +139,7 @@ function expressoesValor(regime) {
  * Condições comuns de um título e dos vínculos (plano, projeto, centro de custo) do título ou do rateio.
  * filiaisLista: null = todas.
  */
-function condicoes(filtros, filiaisLista, rateio, { semCartao = false } = {}) {
+function condicoes(filtros, filiaisLista, rateio, { semCartao = false, semPlano = false } = {}) {
 	const lista = [
 		'P.CODIGO <> 0',
 		'IFNULL(P.AGRUP_DESTINO, 0) = 0',
@@ -147,7 +151,7 @@ function condicoes(filtros, filiaisLista, rateio, { semCartao = false } = {}) {
 	if (FILTRO_SITUACAO[filtros.situacao]) lista.push(FILTRO_SITUACAO[filtros.situacao]);
 	if (filiaisLista !== null) lista.push('P.FILIAL + 0 IN (:filiais)');
 	const [plano, projeto, centro] = rateio ? ['ra.PLANO_ID', 'ra.PROJETO_ID', 'ra.CENTROCUSTO_ID'] : ['P.CENTRO_CUSTO', 'P.ID_PROJETO', 'P.DEPART'];
-	lista.push(`${plano} IN (:planos)`);
+	if (!semPlano) lista.push(`${plano} IN (:planos)`);
 	if (filtros.projetos && filtros.projetos.length) lista.push(`${projeto} IN (:projetos)`);
 	if (filtros.centrosCusto.length) lista.push(`${centro} IN (:centrosCusto)`);
 	// Atividade do projeto (Previsto x realizado: a do cenário); o DRE não filtra
@@ -289,6 +293,22 @@ async function somarTitulos(filtros, filiaisLista, planoIds) {
 	return saldos;
 }
 
+/**
+ * Juros, multas e descontos dos títulos baixados, por período: { 'AAAA-MM': { juros_pagos: 0, ... } }. Só consulta as
+ * tabelas dos cálculos pedidos; vazio quando os filtros não deixam calcular (ajustes.motivoZerada).
+ */
+async function somarAjustes(filtros, filiaisLista, calculos) {
+	const tabelas = ajustes.TABELAS.filter((t) => calculos.some((c) => ajustes.AJUSTES[c].tabela === t));
+	if (!tabelas.length || ajustes.motivoZerada(filtros)) return {};
+	const pagos = { ...filtros, situacao: 'pagos' };
+	const porRateio = (filtros.projetos || []).length > 0 || filtros.centrosCusto.length > 0;
+	const opcoes = substituicoes(filtros, filiaisLista, []);
+	const partes = await Promise.all(tabelas.map((t) => consultarFin(ajustes.sqlSoma(t, {
+		periodo: EXPR_PERIODO[filtros.regime], porRateio, condicoes: (rateio) => condicoes(pagos, filiaisLista, rateio, { semPlano: true }),
+	}), opcoes)));
+	return ajustes.juntar([].concat(...partes));
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Variáveis digitadas (dre_variavel_valor)
 
@@ -308,7 +328,7 @@ async function valoresDigitados(modelo, periodos, filial) {
 const calculoDe = (b) => String(b.variavel_calculo || b.variavel_identificador || '').trim().toLowerCase();
 const variavelCalculada = (b) => b.variavel_origem === 'C' && CALCULADAS[calculoDe(b)];
 /** Variável calculada com lista própria de transações (ignora "Gerar BI" e o filtro de transações da tela). */
-const comListaPropria = (b) => variavelCalculada(b) && b.variavel_transacoes_modo === 'L';
+const comListaPropria = (b) => variavelCalculada(b) && !ajustes.ehAjuste(calculoDe(b)) && b.variavel_transacoes_modo === 'L';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Apuração
@@ -349,7 +369,13 @@ async function apurar(req, codigo, query) {
 
 	// CMV, faturamento e frete saem da mesma consulta das notas: calcula uma vez para as variáveis que seguem o
 	// "Gerar BI" (e o filtro de transações da tela) e uma vez por lista própria diferente
-	const calculadas = variaveisDoModelo(modelo).filter(variavelCalculada);
+	const todasCalculadas = variaveisDoModelo(modelo).filter(variavelCalculada);
+	const calculadas = todasCalculadas.filter((v) => !ajustes.ehAjuste(calculoDe(v)));
+	// Juros, multas e descontos: dos títulos baixados, não das notas
+	const deAjuste = todasCalculadas.filter((v) => ajustes.ehAjuste(calculoDe(v)));
+	const valoresAjustes = await somarAjustes(filtros, lista, [...new Set(deAjuste.map(calculoDe))]);
+	const zerada = deAjuste.length ? ajustes.motivoZerada(filtros) : null;
+	if (zerada) avisos.push(`Variáveis zeradas (${[...new Set(deAjuste.map((v) => v.variavel_nome))].join(', ')}): ${zerada}.`);
 	const custo = calculadas.some((b) => !comListaPropria(b)) ? await cmv.calcular(req, filtros) : null;
 	const custosLista = new Map();
 	const listas = [];
@@ -375,6 +401,7 @@ async function apurar(req, codigo, query) {
 	// Valor da variável no período, antes da operação (+/-) e do sinal do bloco
 	const valorDaVariavel = (v, p) => {
 		if (!variavelCalculada(v)) return (digitados[v.variavel_id] || {})[p] || 0;
+		if (ajustes.ehAjuste(calculoDe(v))) return (valoresAjustes[p] || {})[calculoDe(v)] || 0;
 		const campo = cmv.CAMPO_DA_VARIAVEL[calculoDe(v)];
 		const fonte = comListaPropria(v) ? custosLista.get(v.chave_lista) : custo;
 		return fonte && fonte.periodos[p] && campo ? fonte.periodos[p][campo] : 0;
@@ -636,6 +663,6 @@ async function opcoes(req) {
 }
 
 module.exports = {
-	CALCULADAS, NOMES_CALCULADAS, ErroDre, planos, carregarModelo, sqlSomaTitulos, sqlListaTitulos, somarTitulos, apurar, titulos, sqlSomaCartao,
+	CALCULADAS, NOMES_CALCULADAS, ErroDre, planos, carregarModelo, sqlSomaTitulos, sqlListaTitulos, somarTitulos, somarAjustes, apurar, titulos, sqlSomaCartao,
 	gravarValores, opcoes, empresasLiberadas, rotulosDosFiltros, valoresDigitados, regimePadrao, expressoesValor, substituicoes, usaCartao,
 };
