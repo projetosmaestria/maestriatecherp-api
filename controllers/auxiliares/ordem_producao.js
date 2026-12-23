@@ -41,7 +41,7 @@ module.exports.listarRecursos = async function(req, res) {
     try {
         const dbProducao = require('../../databases/sq_producao');
         const [recursos] = await dbProducao.query(
-            `SELECT CODIGO, NOME, COD_TIPO, ${await ativoDe('recursos')} ATIVO FROM recursos ORDER BY NOME ASC;`
+            `SELECT CODIGO, NOME, TIPO, COD_TIPO, ${await ativoDe('recursos')} ATIVO FROM recursos ORDER BY NOME ASC;`
         );
         res.json({ success: true, data: recursos || [] });
     } catch (err) {

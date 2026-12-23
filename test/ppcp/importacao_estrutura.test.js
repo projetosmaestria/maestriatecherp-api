@@ -10,7 +10,7 @@ jest.mock('../../databases/sq_producao', () => ({ query: jest.fn(), transaction:
 jest.mock('../../services/estoque/movimento', () => ({ criarLinhasSetores: jest.fn(async () => 1) }));
 jest.mock('../../services/ppcp/roteiro', () => {
 	const real = jest.requireActual('../../services/ppcp/roteiro');
-	return { hhmmss: real.hhmmss, segundos: real.segundos, roteiroProprio: jest.fn(async () => null), etapasDoRoteiro: jest.fn(async () => []) };
+	return { hhmmss: real.hhmmss, segundos: real.segundos, temColuna: jest.fn(async () => true), roteiroProprio: jest.fn(async () => null), etapasDoRoteiro: jest.fn(async () => []) };
 });
 
 const db = require('../../databases/sq_producao');
@@ -27,15 +27,20 @@ beforeEach(() => {
 	jest.clearAllMocks();
 	roteiros.roteiroProprio.mockResolvedValue(null);
 	roteiros.etapasDoRoteiro.mockResolvedValue([]);
-	base = { pedido: [{ codigo: 1, situacao: 'AI', tem: 1 }], produtos: [PORTAO, TUBO, QUADRO], estrutura: [], gravados: [] };
+	base = { pedido: [{ codigo: 1, situacao: 'AI', tem: 1 }], produtos: [PORTAO, TUBO, QUADRO], estrutura: [], gravados: [],
+		celulas: [{ codigo: 1, nome: 'Corte' }, { codigo: 2, nome: 'Solda' }], recursos: [{ codigo: 5, nome: 'Serra de fita', celula: 1 }, { codigo: 6, nome: 'Solda MIG', celula: 2 }],
+		unidades: [{ codigo: 7, sigla: 'UND', descricao: 'Unidade', ativo: 'S' }, { codigo: 8, sigla: 'MM', descricao: 'Milímetro', ativo: 'N' }],
+		padroes: { grupo: 2, subgrupo: 3, marca: 4, categoria: 5, class_fiscal: 6 } };
 	db.query.mockImplementation(async (sql, { replacements: r } = {}) => {
 		if (/FROM x_principal\.cad_orca/.test(sql)) return base.pedido;
 		if (/p\.NUM_ORIGINAL IN/.test(sql)) return base.produtos.filter((p) => r.textos.includes(p.num_original));
 		if (/p\.NUM_FABRICANTE IN/.test(sql)) return base.produtos.filter((p) => r.textos.includes(p.num_fabricante));
 		if (/p\.CODIGO IN/.test(sql)) return base.produtos.filter((p) => r.pks.includes(p.codigo));
 		if (/p\.CODIGO = :produto/.test(sql)) return base.produtos.filter((p) => p.codigo === r.produto);
-		if (/FROM celulas_trab/.test(sql)) return [{ codigo: 1, nome: 'Corte' }, { codigo: 2, nome: 'Solda' }];
-		if (/FROM recursos/.test(sql)) return [{ codigo: 5, nome: 'Serra de fita', celula: 1 }, { codigo: 6, nome: 'Solda MIG', celula: 2 }];
+		if (/FROM celulas_trab/.test(sql)) return base.celulas;
+		if (/FROM recursos/.test(sql)) return base.recursos;
+		if (/FROM x_publico\.cad_unid/.test(sql)) return base.unidades;
+		if (/MIN\(CODIGO\) FROM x_publico\.cad_pgru/.test(sql)) return [base.padroes];
 		if (/PRODUTO IN \(:abrir\)/.test(sql)) return base.estrutura.filter((e) => r.abrir.includes(e.produto)).map((e) => ({ p: e.produto, s: e.subproduto }));
 		if (/PRODUTO IN \(:existentes\)/.test(sql)) return base.estrutura.filter((e) => r.existentes.includes(e.produto));
 		if (/MAX\(SEQ\)/.test(sql)) return [{ seq: 0 }];
@@ -128,6 +133,52 @@ describe('plano da importação', () => {
 		expect((await planejar([linha('1.1')])).problemas).toEqual(['Pedido não encontrado']);
 		base.pedido = [{ codigo: 1, situacao: 'AI', tem: 0 }];
 		expect((await planejar([linha('1.1')])).problemas.join()).toMatch(/não está neste pedido/);
+	});
+});
+
+describe('vínculos conferidos antes de gravar', () => {
+	test('produto novo: unidade equivalente vale; inativa, não cadastrada ou sem cadastro padrão impede', async () => {
+		const ok = await planejar([linha('1.1', { codigo: 'NOVO-1', unit: 'UN' })]);
+		expect(ok.problemas).toEqual([]);
+		expect(ok.novos[0]).toMatchObject({ unidade: 'UND', unidade_id: 7 });
+		expect((await planejar([linha('1.1', { codigo: 'NOVO-1', unit: 'MM' })])).problemas.join()).toMatch(/unidade MM está inativa/);
+		expect((await planejar([linha('1.1', { codigo: 'NOVO-1', unit: 'M2' })])).problemas.join()).toMatch(/unidade M2 não está cadastrada/);
+		base.padroes = { ...base.padroes, categoria: null };
+		expect((await planejar([linha('1.1', { codigo: 'NOVO-1' })])).problemas.join()).toMatch(/cadastre antes: categoria ativa/);
+		expect((await planejar([linha('1.1', { codigo: 'PCP-06' })])).problemas).toEqual([]);
+	});
+	test('produto novo é gravado com o código da unidade do cadastro', async () => {
+		await servico.gravar(await planejar([linha('1.1', { codigo: 'NOVO-1' })]), {}, {}, jest.fn());
+		expect(base.gravados.find((g) => /INSERT INTO x_publico\.unid_prod/.test(g.sql)).r).toMatchObject({ unidade: 7, sigla: 'UND' });
+		expect(base.gravados.find((g) => /INSERT INTO x_publico\.cad_prod/.test(g.sql)).r).toMatchObject({ GRUPO: 2, MARCA: 4, CATEGORIA: 5 });
+	});
+	test('código em mais de um produto: usa o ativo e avisa', async () => {
+		base.produtos = [PORTAO, { ...QUADRO, codigo: 25, descricao: 'Quadro antigo', ativo: 'N' }, QUADRO];
+		const p = await planejar([linha('1.1', { codigo: 'PCP-06' })]);
+		expect(p.linhas[0].codigo).toBe(30);
+		expect(p.avisos.join()).toMatch(/PCP-06 está em 2 produtos do cadastro; será usado Quadro soldado/);
+	});
+	test('célula e recurso inativos não entram em etapa nova, mas continuam na que já existe', async () => {
+		base.celulas[0].ativo = 'N';
+		base.recursos[0].ativo = 'N';
+		const automatico = await planejar([linha('1.1', { codigo: 'PCP-06', operacoes: [{ name: 'Montar' }] })]);
+		expect(automatico.roteiros[0].linhas[0]).toMatchObject({ celula: 2, recurso: 6 });
+		const itens = [linha('1.1', { codigo: 'PCP-06', operacoes: [{ name: '1 - Corte', recurso: 'Serra de fita', tempo: '1' }] })];
+		expect((await planejar(itens)).problemas.join()).toMatch(/célula de trabalho Corte está inativa.*recurso Serra de fita está inativo/);
+		roteiros.roteiroProprio.mockResolvedValue({ codigo: 3, numero: 1 });
+		roteiros.etapasDoRoteiro.mockResolvedValue([{ codigo: 70, descricao: 'Corte', cod_celula_ter: 1, cod_recurso: 5, tempo_prev: '00:05:00' }]);
+		expect((await planejar(itens)).problemas).toEqual([]);
+	});
+	test('sem célula ou recurso ativo impede', async () => {
+		base.celulas = []; base.recursos = [];
+		expect((await planejar([linha('1.1', { codigo: 'PCP-06', operacoes: [{ name: 'Montar' }] })])).problemas.join()).toMatch(/não há célula de trabalho ativa.*não há recurso ativo/);
+	});
+	test('trava os produtos que mudam, em ordem', async () => {
+		const plano = await planejar([linha('1.1', { codigo: 'PCP-06' }), linha('1.1.1', { codigo: '4567', unit: 'M' })]);
+		db.query.mockClear();
+		await servico.travar(plano, { id: 't' });
+		expect(db.query.mock.calls[0][0]).toMatch(/FOR UPDATE/);
+		expect(db.query.mock.calls[0][1].replacements.codigos).toEqual([10, 30]);
 	});
 });
 

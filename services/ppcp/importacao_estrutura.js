@@ -17,7 +17,10 @@ const roteiros = require('./roteiro');
  *
  * Regras:
  *   - a linha 1 é sempre o produto do pedido, mesmo com outro código na planilha (vira aviso, não produto novo);
- *   - o componente é procurado pelo código original, código do fabricante e código do cadastro, nesta ordem;
+ *   - o componente é procurado pelo código original, código do fabricante e código do cadastro, nesta ordem; código
+ *     repetido no cadastro usa o produto ativo de menor código, com aviso;
+ *   - produto novo só com a unidade cadastrada e com grupo, subgrupo, marca, categoria e classificação fiscal para usar;
+ *   - etapa nova só com célula e recurso ativos; a etapa que já está no roteiro continua como está;
  *   - unidade MM num produto cadastrado em metro é convertida (/1000); outra unidade diferente do cadastro impede a gravação;
  *   - o mesmo produto em várias linhas tem uma estrutura e um roteiro só: vale a primeira linha, com aviso se diferem;
  *   - a estrutura substituída mantém as linhas dos componentes que continuam (perda, setor e colunas dos módulos) e as
@@ -139,11 +142,12 @@ function normalizar(itens, problemas, avisos) {
 	return lista;
 }
 
+/** Produtos por código, com os ativos primeiro: código (minúsculo) -> [produtos]. */
 const porChave = (linhas, campo) => {
 	const mapa = new Map();
-	for (const l of linhas) {
+	for (const l of [...linhas].sort((a, b) => (a.ativo === 'N') - (b.ativo === 'N'))) {
 		const chave = texto(l[campo]).toLowerCase();
-		if (chave && !mapa.has(chave)) mapa.set(chave, l);
+		if (chave) mapa.set(chave, [...(mapa.get(chave) || []), l]);
 	}
 	return mapa;
 };
@@ -161,7 +165,7 @@ const SELECT_PRODUTO = () => `SELECT p.CODIGO codigo, TRIM(p.DESCRICAO) descrica
 	LEFT JOIN ${PUB()}.unid_prod u ON u.CODIGO = (SELECT u2.CODIGO FROM ${PUB()}.unid_prod u2 WHERE u2.PRODUTO = p.CODIGO AND u2.PADR_SAI = 'S' ORDER BY u2.ITEM LIMIT 1)`;
 
 /** Liga cada linha ao produto do cadastro, com as buscas em lote (a ordem de prioridade é a de sempre do importador). */
-async function localizar(lista, transaction) {
+async function localizar(lista, avisos, transaction) {
 	const textos = [...new Set(lista.flatMap((i) => [i.cor, i.extraido, i.coluna]).filter(Boolean))];
 	if (!textos.length) return new Map();
 	const pks = [...new Set(textos.map(chavePrimaria).filter(Boolean))];
@@ -172,19 +176,64 @@ async function localizar(lista, transaction) {
 	const original = porChave(originais, 'num_original');
 	const fabricante = porChave(fabricantes, 'num_fabricante');
 	const codigo = new Map(codigos.map((p) => [Number(p.codigo), p]));
-	const de = (mapa, valor) => (valor ? mapa.get(valor.toLowerCase()) : null);
+	const de = (mapa, valor) => {
+		const iguais = (valor && mapa.get(valor.toLowerCase())) || null;
+		return iguais && { p: iguais[0], valor, quantos: iguais.length };
+	};
+	const pk = (valor) => { const p = codigo.get(chavePrimaria(valor)); return p && { p, quantos: 1 }; };
 	const achados = new Map();
 	for (const i of lista) {
-		const p = de(original, i.cor) || codigo.get(chavePrimaria(i.cor)) || de(original, i.extraido) || de(original, i.coluna)
-			|| de(fabricante, i.extraido) || codigo.get(chavePrimaria(i.extraido)) || codigo.get(chavePrimaria(i.coluna));
-		if (p) achados.set(i.code, p);
+		const achado = de(original, i.cor) || pk(i.cor) || de(original, i.extraido) || de(original, i.coluna)
+			|| de(fabricante, i.extraido) || pk(i.extraido) || pk(i.coluna);
+		if (!achado) continue;
+		achados.set(i.code, achado.p);
+		if (achado.quantos > 1 && i.code !== '1') {
+			avisos.push(`Posição ${i.code}: o código ${achado.valor} está em ${achado.quantos} produtos do cadastro; será usado ${achado.p.descricao} (código ${texto(helper.verificarCodificarPk(achado.p.codigo))})`);
+		}
 	}
 	return achados;
+}
+
+const UNIDADES_IGUAIS = [['UN', 'UND', 'UNID', 'UNIDADE'], ['M', 'MT', 'METRO', 'METROS'], ['MM', 'MILIMETRO', 'MILIMETROS'], ['M2', 'M²', 'METRO QUADRADO', 'METROS QUADRADOS']];
+
+/** Unidade do cadastro para o produto novo: a de mesma sigla ou, sem ela, uma equivalente (UN = UND). Só ativas. */
+function acharUnidade(planilha, unidades) {
+	const u = semAcento(planilha).toUpperCase();
+	const siglas = [u, ...(UNIDADES_IGUAIS.find((g) => g.includes(u)) || [])];
+	for (const s of siglas) {
+		const iguais = unidades.filter((x) => x.ativo !== 'N' && semAcento(x.sigla).toUpperCase() === s);
+		if (iguais.length) return { unidade: iguais[0], quantas: new Set(iguais.map((x) => semAcento(x.descricao))).size };
+	}
+	return { inativa: unidades.some((x) => siglas.includes(semAcento(x.sigla).toUpperCase())) };
+}
+
+/** Confere o que o produto novo precisa do cadastro e guarda a unidade em cada um. */
+async function conferirNovos(novos, problemas, avisos, transaction) {
+	const [unidades, base] = await Promise.all([
+		consultar(`SELECT CODIGO codigo, TRIM(SIGLA) sigla, TRIM(DESCRICAO) descricao, COALESCE(ATIVO, 'S') ativo FROM ${PUB()}.cad_unid ORDER BY CODIGO`, {}, transaction),
+		padroes(transaction),
+	]);
+	const faltam = [['grupo', 'grupo de produtos ativo'], ['subgrupo', 'subgrupo ativo'], ['marca', 'marca ativa'], ['categoria', 'categoria ativa'], ['class_fiscal', 'classificação fiscal']]
+		.filter(([campo]) => !Number(base && base[campo])).map(([, nome]) => nome);
+	if (faltam.length) problemas.push(`Para criar os produtos novos, cadastre antes: ${faltam.join(', ')}`);
+	for (const n of novos) {
+		const { unidade, quantas, inativa } = acharUnidade(n.unidade, unidades);
+		if (!unidade) {
+			problemas.push(`Posição ${n.code}, ${n.descricao}: a unidade ${n.unidade} ${inativa ? 'está inativa; ative' : 'não está cadastrada; inclua'} em Cadastros > Unidades de medida ou troque a unidade na planilha`);
+			continue;
+		}
+		if (quantas > 1) avisos.push(`Posição ${n.code}, ${n.descricao}: há ${quantas} unidades ativas com a sigla ${unidade.sigla}; será usada ${unidade.descricao}`);
+		n.unidade_id = Number(unidade.codigo);
+		n.unidade = unidade.sigla;
+	}
 }
 
 /** Operações da linha com a célula, o recurso e o tempo conferidos nos cadastros. */
 function lerOperacoes(item, cadastros, problemas, avisos) {
 	const lista = [];
+	const celulasAtivas = cadastros.celulas.filter((c) => c.ativo !== 'N');
+	const recursosAtivos = cadastros.recursos.filter((r) => r.ativo !== 'N');
+	const celulaAtiva = (codigo) => celulasAtivas.some((c) => Number(c.codigo) === Number(codigo));
 	for (const op of item.operacoes) {
 		const bruto = texto(typeof op === 'object' && op ? op.name : op);
 		if (!bruto) continue;
@@ -198,21 +247,26 @@ function lerOperacoes(item, cadastros, problemas, avisos) {
 		let recurso = null;
 		if (nomeRecurso) {
 			const separado = codigoENome(nomeRecurso);
-			recurso = cadastros.recursos.find((r) => String(r.codigo) === nomeRecurso || semAcento(r.nome) === semAcento(nomeRecurso))
-				|| (separado && cadastros.recursos.find((r) => String(r.codigo) === separado.codigo)) || null;
-			if (!recurso) avisos.push(`${rotulo}: recurso "${nomeRecurso}" não encontrado no cadastro; será usado o primeiro recurso`);
+			const achar = (lista2) => lista2.find((r) => String(r.codigo) === nomeRecurso || semAcento(r.nome) === semAcento(nomeRecurso))
+				|| (separado && lista2.find((r) => String(r.codigo) === separado.codigo)) || null;
+			recurso = achar(recursosAtivos) || achar(cadastros.recursos);
+			if (!recurso) avisos.push(`${rotulo}: recurso "${nomeRecurso}" não encontrado no cadastro; será usado o primeiro recurso ativo`);
 		}
 		// Célula: o número da planilha ("12 - Corte"); sem ele, a da máquina do recurso, a de mesmo nome ou a primeira
 		const informada = partes ? Number(partes[1]) : Number(op && op.cod_celula_ter) || 0;
 		let celula = informada;
 		if (informada && !cadastros.celulas.some((c) => Number(c.codigo) === informada)) problemas.push(`${rotulo}: a célula de trabalho ${informada} não está cadastrada`);
 		if (!informada) {
-			const mesmoNome = cadastros.celulas.find((c) => semAcento(c.nome) === semAcento(nome));
-			celula = Number((recurso && recurso.celula) || (mesmoNome && mesmoNome.codigo) || (cadastros.celulas[0] && cadastros.celulas[0].codigo)) || 1;
-			if (!(recurso && recurso.celula) && !mesmoNome) avisos.push(`${rotulo}: sem célula de trabalho na planilha; será usada a primeira cadastrada`);
+			const daMaquina = recurso && celulaAtiva(recurso.celula) ? recurso.celula : 0;
+			const mesmoNome = celulasAtivas.find((c) => semAcento(c.nome) === semAcento(nome));
+			celula = Number(daMaquina || (mesmoNome && mesmoNome.codigo) || (celulasAtivas[0] && celulasAtivas[0].codigo)) || 0;
+			if (!celula) problemas.push(`${rotulo}: não há célula de trabalho ativa; cadastre em PPCP > Cadastros > Células de trabalho`);
+			else if (!daMaquina && !mesmoNome) avisos.push(`${rotulo}: sem célula de trabalho na planilha; será usada a primeira ativa`);
 		}
+		const codigoRecurso = Number(recurso && recurso.codigo) || Number(recursosAtivos[0] && recursosAtivos[0].codigo) || 0;
+		if (!codigoRecurso) problemas.push(`${rotulo}: não há recurso ativo; cadastre em PPCP > Cadastros > Recursos`);
 		lista.push({
-			descricao: nome, celula, recurso: Number(recurso && recurso.codigo) || Number(cadastros.recursos[0] && cadastros.recursos[0].codigo) || 1,
+			descricao: nome, celula, recurso: codigoRecurso,
 			tempo: tempo || TEMPO_PADRAO, semTempo: !tempo,
 		});
 	}
@@ -268,10 +322,13 @@ async function planejar({ pedido, produto, itens, filial = '' }, transaction) {
 	if (problemas.length) return vazio;
 
 	const lista = normalizar(itens, problemas, avisos);
+	const [celulaComAtivo, recursoComAtivo] = await Promise.all([roteiros.temColuna('celulas_trab', 'ATIVO'), roteiros.temColuna('recursos', 'ATIVO')]);
 	const [achados, celulas, recursos] = await Promise.all([
-		localizar(lista, transaction),
-		consultar('SELECT CODIGO codigo, TRIM(NOME) nome FROM celulas_trab ORDER BY CODIGO', {}, transaction),
-		consultar('SELECT r.CODIGO codigo, TRIM(r.NOME) nome, m.CELULA_TRAB celula FROM recursos r LEFT JOIN maquinas m ON m.CODIGO = r.COD_TIPO ORDER BY r.CODIGO', {}, transaction),
+		localizar(lista, avisos, transaction),
+		consultar(`SELECT CODIGO codigo, TRIM(NOME) nome, ${celulaComAtivo ? 'ATIVO' : "'S'"} ativo FROM celulas_trab ORDER BY CODIGO`, {}, transaction),
+		// Só o recurso do tipo máquina tem célula: no tipo operador, COD_TIPO é o código do operador
+		consultar(`SELECT r.CODIGO codigo, TRIM(r.NOME) nome, m.CELULA_TRAB celula, ${recursoComAtivo ? 'r.ATIVO' : "'S'"} ativo FROM recursos r
+			LEFT JOIN maquinas m ON m.CODIGO = r.COD_TIPO AND r.TIPO = 'M' ORDER BY r.CODIGO`, {}, transaction),
 	]);
 	const cadastros = { celulas, recursos };
 
@@ -324,6 +381,8 @@ async function planejar({ pedido, produto, itens, filial = '' }, transaction) {
 		linhas.push({ code: i.code, chave, descricao, novo: !existente, quantidade, unidade, codigo: existente ? Number(existente.codigo) : 0, num_original: existente ? texto(existente.num_original) : i.coluna, operacoes: lerOperacoes(i, cadastros, problemas, avisos) });
 	}
 
+	if (novos.length) await conferirNovos(novos, problemas, avisos, transaction);
+
 	// Estruturas e roteiros por produto: a primeira linha do produto vale, com aviso se outra linha dele é diferente
 	const estruturas = [];
 	const roteirosPlano = [];
@@ -370,6 +429,15 @@ async function planejar({ pedido, produto, itens, filial = '' }, transaction) {
 		r.antes = etapas.map((e) => ({ codigo: Number(e.codigo), descricao: texto(e.descricao), celula: Number(e.cod_celula_ter), recurso: Number(e.cod_recurso), tempo: texto(e.tempo_prev) }));
 		r.numero = atual ? Number(atual.numero) : 1;
 		r.linhas.forEach((l) => { l.celula_nome = (celulas.find((c) => Number(c.codigo) === l.celula) || {}).nome || ''; });
+		// Célula ou recurso inativo só continua na etapa que já estava no roteiro com ele
+		for (const l of r.linhas) {
+			const mesma = r.antes.filter((a) => semAcento(a.descricao) === semAcento(l.descricao) && a.celula === l.celula);
+			const inativo = (cadastro, codigo) => cadastro.some((c) => Number(c.codigo) === codigo && c.ativo === 'N');
+			if (inativo(celulas, l.celula) && !mesma.length) problemas.push(`Posição ${r.code}, operação "${l.descricao}": a célula de trabalho ${l.celula_nome || l.celula} está inativa`);
+			if (inativo(recursos, l.recurso) && !mesma.some((a) => a.recurso === l.recurso)) {
+				problemas.push(`Posição ${r.code}, operação "${l.descricao}": o recurso ${recursos.find((c) => Number(c.codigo) === l.recurso).nome} está inativo`);
+			}
+		}
 		const resumo = (ls) => ls.map((l) => [semAcento(l.descricao), l.celula, l.recurso, roteiros.segundos(l.tempo)]);
 		r.igual = assinatura(resumo(r.antes)) === assinatura(resumo(r.linhas));
 	}
@@ -409,18 +477,15 @@ async function marcaDoProduto(marca, padrao, transaction, criadas) {
 
 async function criarProduto(novo, base, transaction, req, marcas) {
 	const valores = {
-		DESCRICAO: novo.descricao, GRUPO: base.grupo || 1, SUBGRUPO: base.subgrupo || 1, MARCA: await marcaDoProduto(novo.marca, base.marca || 1, transaction, marcas),
-		CATEGORIA: base.categoria || 1, CLASS_FISCAL: base.class_fiscal || 1, NUM_FABRICANTE: novo.num_fabricante, NUM_ORIGINAL: novo.num_original, OUTRO_COD: '',
+		DESCRICAO: novo.descricao, GRUPO: base.grupo, SUBGRUPO: base.subgrupo, MARCA: await marcaDoProduto(novo.marca, base.marca, transaction, marcas),
+		CATEGORIA: base.categoria, CLASS_FISCAL: base.class_fiscal, NUM_FABRICANTE: novo.num_fabricante, NUM_ORIGINAL: novo.num_original, OUTRO_COD: '',
 		TIPO: novo.tipo, peso: novo.peso, ORIGEM: '0', PRODUTO_SEM_GTIN: 'S', CONTR_LOTE_SERIE: 'N', ATIVO: 'S', MOV_SALDO: 'N', APLICACAO: '', OBSERVACOES1: '', OBSERVACOES2: '',
 	};
 	const colunas = Object.keys(valores);
 	const [id] = await executar(`INSERT INTO ${PUB()}.cad_prod (${colunas.map((c) => `\`${c}\``).join(', ')}, DATA_CADASTRO, DATA_RECAD, DATA_LANCAMENTO)
 		VALUES (${colunas.map((c) => `:${c}`).join(', ')}, CURDATE(), CURDATE(), CURDATE())`, valores, transaction);
-	const siglas = novo.unidade === 'M2' ? ['M2', 'M²'] : [novo.unidade];
-	const [un] = await consultar(`SELECT CODIGO codigo, TRIM(SIGLA) sigla FROM ${PUB()}.cad_unid WHERE SIGLA IN (:siglas) ORDER BY CODIGO LIMIT 1`, { siglas }, transaction);
-	const sigla = novo.unidade === 'M2' ? 'M2' : ((un && un.sigla) || novo.unidade);
 	await executar(`INSERT INTO ${PUB()}.unid_prod (PRODUTO, ITEM, CODUNID, SIGLA, DESCRICAO, FRACIONAVEL, FATOR_QTDE, FATOR_VAL, PADR_ENT, PADR_SAI, CODIGO_BARRAS)
-		VALUES (:id, 1, :unidade, :sigla, :sigla, 'S', 1, 1, 'S', 'S', '')`, { id, unidade: un ? un.codigo : 1, sigla }, transaction);
+		VALUES (:id, 1, :unidade, :sigla, :sigla, 'S', 1, 1, 'S', 'S', '')`, { id, unidade: novo.unidade_id, sigla: novo.unidade }, transaction);
 	await estoque.criarLinhasSetores(id, { transaction, req });
 	return Number(id);
 }
@@ -446,6 +511,16 @@ async function gravarEstrutura(produto, linhas, antes, transaction) {
 }
 
 const estruturaParaLog = (linhas) => ({ estrutura: linhas.map((l) => `${l.descricao}: ${Number(l.quantidade).toLocaleString('pt-BR', { maximumFractionDigits: 7 })}`).join('; ') });
+
+/**
+ * Trava os produtos que a importação muda até o fim da transação: outra importação do mesmo produto espera esta terminar
+ * e não cria um segundo roteiro. Chame antes de qualquer leitura da transação.
+ */
+async function travar(plano, transaction) {
+	const codigos = [...new Set([plano.produto && plano.produto.codigo, ...plano.estruturas.map((e) => e.chave), ...plano.roteiros.map((r) => r.chave)])]
+		.filter((c) => typeof c === 'number').sort((a, b) => a - b);
+	if (codigos.length) await consultar(`SELECT CODIGO FROM ${PUB()}.cad_prod WHERE CODIGO IN (:codigos) ORDER BY CODIGO FOR UPDATE`, { codigos }, transaction);
+}
 
 /**
  * Aplica o plano (sem problemas) na transação. salvarRoteiro vem do cadastro de roteiros (controllers/ppcp/roteiro.js).
@@ -492,6 +567,6 @@ async function gravar(plano, transaction, req, salvarRoteiro) {
 }
 
 module.exports = {
-	planejar, gravar, permissoesDoPlano, TEMPO_PADRAO,
-	interno: { normalizar, lerIdentificacao, converterUnidade, lerTempo, lerOperacoes, acharCiclo },
+	planejar, travar, gravar, permissoesDoPlano, TEMPO_PADRAO,
+	interno: { normalizar, lerIdentificacao, converterUnidade, lerTempo, lerOperacoes, acharCiclo, acharUnidade },
 };

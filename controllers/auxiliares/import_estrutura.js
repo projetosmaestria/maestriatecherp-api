@@ -79,23 +79,6 @@ module.exports.etapasRoteiro = async function(req, res) {
     }
 };
 
-module.exports.getImportacoes = async function(req, res) {
-    try {
-        // Retorna array vazio pois a tabela import_estrutura foi descontinuada
-        res.json({
-            success: true,
-            data: []
-        });
-    } catch (error) {
-        console.error("Erro ao obter importações de estruturas:", error);
-        res.status(500).json({
-            success: false,
-            message: "Erro interno no servidor ao obter importações de estruturas.",
-            error: error.message
-        });
-    }
-};
-
 module.exports.getArvore = async function(req, res) {
     try {
         const produtoId = helper.verificarDecodificarPk(req.params.id);
@@ -264,8 +247,11 @@ module.exports.importar = async function(req, res) {
        #swagger.description = 'Grava os produtos novos, as estruturas e os roteiros da planilha, tudo ou nada. Mesmo corpo de /prod_engenharia/importar/analisar. A linha 1 é sempre o produto do pedido e o custo médio não muda. Responde produto, produtos_criados, estruturas e roteiros (quantidades) e avisos. Erros: 403 (sem 009.02 para criar produtos ou 009.03 para mudar os cadastrados), 422 (erros da planilha). Permissão 424.02.' */
     try {
         const dados = await dadosDaImportacao(req);
-        // O plano é refeito dentro da transação: vale o cadastro de agora, não o da hora da revisão
+        // O primeiro plano diz quais produtos travar; ele é refeito com os produtos travados: vale o cadastro de agora
+        const previa = await importacao.planejar(dados);
+        if (previa.problemas.length) return erro422(res, previa.problemas);
         const r = await dbProducao.transaction(async (transaction) => {
+            await importacao.travar(previa, transaction);
             const plano = await importacao.planejar(dados, transaction);
             if (plano.problemas.length) return { problemas: plano.problemas };
             const faltam = await permissoesQueFaltam(req, plano);

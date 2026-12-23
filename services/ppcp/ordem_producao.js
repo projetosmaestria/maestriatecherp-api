@@ -682,7 +682,7 @@ const dataDe = (t) => String(t).slice(0, 10);
 const horaDe = (t) => String(t).slice(11, 19);
 
 async function inserirOperacao(producaoId, o, posicao, comTipo, transaction) {
-	const codBarras = roteiroServico.codigoBarrasOperacao(producaoId, o.etapa);
+	const codBarras = await roteiroServico.codigoBarrasLivre(producaoId, o.etapa, { transaction });
 	const [opId] = await executar(`INSERT INTO operacao_producao (PRODUCAO, COD_BARRAS, SEQUENCIA, CODIGO_OP, OPERACAO, TEMPO_PREV, COD_RECURSO, COD_CELULA_TER, SETUP,
 			LOTE_PADRAO, FERRAMENTA, DESCRICAO, TIPO_LINHA, LINHA_PRODUCAO, TEMPO_PADRAO, SOBREPOSICAO, TEMPO_SOBRE, SITUACAO, DATA_INICIO, DATA_FIM${comTipo ? ', FERRAMENTA_TIPO' : ''})
 		VALUES (:producaoId, :codBarras, :posicao, :etapa, :roteiro, :tempo, :recurso, :celula, :setup, :lote, :ferramenta, :descricao, :tipoLinha, :linha, :tempoPadrao,
@@ -784,7 +784,7 @@ async function alterar(codigo, plano, { transaction } = {}) {
 				{ posicao, codigo, id: o.id, cb: o.anterior.cod_barras }, transaction);
 			continue;
 		}
-		const codBarras = roteiroServico.codigoBarrasOperacao(codigo, o.etapa);
+		const codBarras = await roteiroServico.codigoBarrasLivre(codigo, o.etapa, { transaction, atual: o.anterior.cod_barras });
 		await executar(`UPDATE operacao_producao SET COD_BARRAS = :codBarras, SEQUENCIA = :posicao, CODIGO_OP = :etapa, OPERACAO = :roteiro, TEMPO_PREV = :tempo,
 				COD_RECURSO = :recurso, COD_CELULA_TER = :celula, SETUP = :setup, FERRAMENTA = :ferramenta, DESCRICAO = :descricao, DATA_INICIO = :ini, DATA_FIM = :fim
 				${comTipo ? ', FERRAMENTA_TIPO = :tipo' : ''} WHERE Id = :id`, {

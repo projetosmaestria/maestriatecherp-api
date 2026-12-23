@@ -81,13 +81,13 @@ module.exports.painel = async function (req, res) {
                 p.PRODUCAO_USUARIO_ID,
                 c.NOME AS CELULA_NOME,
                 r.NOME AS RECURSO_NOME,
-                r.COD_TIPO AS MAQUINA_ID,
+                m.CODIGO AS MAQUINA_ID,
                 m.DESCRICAO AS MAQUINA_NOME
             FROM operacao_producao op
             LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
             LEFT JOIN celulas_trab c ON c.CODIGO = op.COD_CELULA_TER
             LEFT JOIN recursos r ON r.CODIGO = op.COD_RECURSO
-            LEFT JOIN maquinas m ON m.CODIGO = r.COD_TIPO
+            LEFT JOIN maquinas m ON m.CODIGO = r.COD_TIPO AND r.TIPO = 'M'
             WHERE 1 = 1 ${await visibilidade.condicao(req, 'p')}
             ORDER BY op.ID DESC
             ${limitClause};

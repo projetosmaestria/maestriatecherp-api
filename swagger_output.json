@@ -933,22 +933,6 @@
         ]
       }
     },
-    "/prod_engenharia/importacoes": {
-      "get": {
-        "description": "",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "tags": [
-          "Auxiliares"
-        ]
-      }
-    },
     "/prod_engenharia/arvore/{id}": {
       "get": {
         "description": "",

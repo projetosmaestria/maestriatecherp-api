@@ -607,8 +607,9 @@ module.exports.delete = async function (req, res) {
 
 		const avisos = await avisosDaExclusao(registros);
 		// Padrão do grupo que deixa de existir: limpa cad_pgru.ROTEIRO_PADRAO (o grupo passa a usar o de menor número).
-		// O padrão do produto não é limpo, como no desktop.
+		// O mesmo no produto (cad_prod.ROTEIRO_PADRAO): com um número que não existe, o lote de produção do desktop não acha o roteiro.
 		const padroes = registros.filter((x) => x.r.tipo === 'G' && x.r.grupo_padrao !== null && Number(x.r.roteiro) === Number(x.r.grupo_padrao));
+		const padroesProduto = registros.filter((x) => x.r.tipo === 'P' && Number(x.r.roteiro_padrao) > 0 && Number(x.r.roteiro) === Number(x.r.roteiro_padrao));
 		await dbProducao.transaction(async (transaction) => {
 			const lista = registros.map((x) => x.codigo);
 			await executar('DELETE FROM itemoperacao WHERE OPERACAO IN (:lista)', { lista }, { transaction });
@@ -616,6 +617,10 @@ module.exports.delete = async function (req, res) {
 			for (const x of padroes) {
 				await executar(`UPDATE ${P()}_publico.cad_pgru SET ROTEIRO_PADRAO = NULL WHERE CODIGO = :grupo AND ROTEIRO_PADRAO = :roteiro`,
 					{ grupo: Number(x.r.grupo_id), roteiro: Number(x.r.roteiro) }, { transaction });
+			}
+			for (const x of padroesProduto) {
+				await executar(`UPDATE ${P()}_publico.cad_prod SET ROTEIRO_PADRAO = NULL WHERE CODIGO = :produto AND ROTEIRO_PADRAO = :roteiro`,
+					{ produto: Number(x.r.produto_id), roteiro: Number(x.r.roteiro) }, { transaction });
 			}
 		});
 		for (const x of registros) {
@@ -627,6 +632,13 @@ module.exports.delete = async function (req, res) {
 				tabela: 'cad_pgru', entidade: 'Grupo de produtos', registroId: x.r.grupo_id, acao: 'A',
 				antes: { roteiro_padrao: String(x.r.roteiro) }, depois: { roteiro_padrao: '' }, rotulos: { roteiro_padrao: 'Roteiro padrão' },
 				descricao: `${x.r.grupo_nome || ''} (roteiro ${x.r.roteiro} excluído)`,
+			});
+		}
+		for (const x of padroesProduto) {
+			await auditoria.registrar(req, {
+				tabela: 'cad_prod', entidade: 'Produto', registroId: x.r.produto_id, acao: 'A',
+				antes: { roteiro_padrao: String(x.r.roteiro) }, depois: { roteiro_padrao: '' }, rotulos: { roteiro_padrao: 'Roteiro padrão' },
+				descricao: `${x.r.produto || ''} (roteiro ${x.r.roteiro} excluído)`,
 			});
 		}
 		res.json({ message: `${registros.length === 1 ? 'Roteiro excluído' : `${registros.length} roteiros excluídos`}.${avisos.length ? ` ${avisos.join('; ')}.` : ''}`, avisos });

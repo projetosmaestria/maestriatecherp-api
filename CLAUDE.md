@@ -141,7 +141,7 @@ cadastro, com o custo inicial de `precos.custoMedio.CUSTO_PRODUTO_NOVO`; as rota
 | `tabelas.contexto` / `recalcular` / `gravar`, `atualizarCustoEPrecos` | Desbloqueio de produtos (`controllers/compra/desbloqueio_produtos.js`), Reajuste de preços |
 | `reajuste.*` (`estadoInicial`, `aplicarAjustes`, `planejar`, `gravar`, `custoEngenharia`), `gravarDescontoMaximo`, `trocarMargensProduto` | Reajuste de preços (`controllers/compra/reajuste_precos.js` e `reajuste_precos_planilha.js`) |
 | `custoMedio.novoCustoPelaUltimaCompra`, `atualizarCompostos` | Desbloqueio de produtos |
-| `custoMedio.gravarCusto` | Desbloqueio, encerramento de OP (`ppcp/ordens_producao_encerramento.js`), estorno do encerramento (`ppcp/ordens_producao_acoes.js`), importação de estrutura (`auxiliares/import_estrutura.js`) |
+| `custoMedio.gravarCusto` | Desbloqueio, encerramento de OP (`ppcp/ordens_producao_encerramento.js`), estorno do encerramento (`ppcp/ordens_producao_acoes.js`) |
 | `custoMedio.excluirHistorico` | Estorno do encerramento de OP |
 | `custoMedio.CUSTO_PRODUTO_NOVO`, `semCamposDeCusto` | Duplicar produto (`compra/produto_acoes.js`), `PUT /produto` antigo (`services/compras/produto.js`) |
 | `bloqueio.conferir` / `transacaoConfere` / `marcarPelaNota` | Notas (`services/financeiro/faturamento_entrada.js`: confere e marca), vendas web (`vendas/pedido_venda_gravacao.js`, `pedido_venda_acoes.js` duplicar), `/pedido` (`vendas/pedido.js`) |
