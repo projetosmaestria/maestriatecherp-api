@@ -1,0 +1,13 @@
+{
+  "titulo": "Estoque do bloco K no SPED Fiscal",
+  "descricao": "O SAX Web agora calcula o estoque do fim do mês para o bloco K do SPED Fiscal. Você confere os saldos, corrige o que for preciso e fecha o mês. O arquivo usa o que foi fechado.\n\nNa indústria, também leva as ordens de produção e os componentes consumidos. Se o estoque de um mês já entregue mudar, a tela mostra a diferença para você enviar como correção.\n\nAntes de usar, escolha a opção do bloco K em Empresas > Parâmetros da empresa e confirme com o contador se a empresa é obrigada.\n\nOnde fica: Contábil e Escrita > SPED > Estoque do bloco K.\n\nPermissão: 1067 - Estoque do bloco K.",
+  "modulo": 4,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-estoque-do-bloco-k/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

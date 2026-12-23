@@ -1,0 +1,13 @@
+{
+  "titulo": "Importação e antecipação do ICMS no Rio Grande do Sul",
+  "descricao": "Empresas do Rio Grande do Sul agora lançam no SAX Web o ICMS da importação e o da compra de mercadoria de outro estado. Escolha as notas do mês, confira os valores e o SPED Fiscal faz os débitos e os créditos na apuração.\n\nNa compra de outro estado, o sistema calcula a diferença até a alíquota interna. Na importação, leva também a guia paga ou a autorização para compensar com saldo credor.\n\nAntes do primeiro envio, confirme com o contador o mês do crédito e a alíquota interna dos produtos.\n\nOnde fica: Contábil e Escrita > SPED > Importação e antecipação (RS).\n\nPermissão: 1068 - Importação e antecipação do RS.",
+  "modulo": 4,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-importacao-e-antecipacao-rs/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}
