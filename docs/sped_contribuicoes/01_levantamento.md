@@ -1,6 +1,6 @@
 # SPED PIS/COFINS (EFD-Contribuições) no SAX Web: levantamento (etapa 5)
 
-- Data: 23/12/2026. Situação: **15 decisões aprovadas em 23/12/2026**; entrega 1 pronta no ramo (`02_motor.md`), com um ponto novo a decidir na entrega 2: onde guardar a conta contábil.
+- Data: 23/12/2026. Situação: **15 decisões aprovadas em 23/12/2026**; entregas 1 (`02_motor.md`) e 2 (`03_apuracao.md`) prontas.
 - Desktop: `CONTABIL/SpedPisCofins.pas` (3.979 linhas), `USped.pas` e `forms_consulta/u_consultaSpedPisConfins.pas` (ramo
   develop, 23/12/2026). Permissão 383. Base de testes consultada só para leitura.
 
