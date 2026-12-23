@@ -2,10 +2,11 @@ const regras = require('./regras');
 
 /*
  * SPED PIS/COFINS: totais do período a partir dos itens que entraram no arquivo. Alimenta o 0110/0111 (tipo de contribuição
- * e receita bruta do rateio) e a conferência; as listas de devoluções são a base dos ajustes do bloco M (entrega 2).
+ * e receita bruta do rateio) e a conferência; as listas de devoluções são a base dos ajustes do bloco M (apuracao.js).
  */
 
-const { n, r2, REGIME } = regras;
+const { n, r2, cst2, REGIME } = regras;
+const isoData = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').slice(0, 10));
 
 const novo = () => ({
 	notas: 0, excluidas: {}, documentos: { A100: 0, C100: 0, C500: 0, D100: 0, D500: 0 }, fretesSemCredito: [], receitas: {}, creditos: {},
@@ -21,10 +22,10 @@ function somar(destino, chave, i, valor) {
 }
 
 /** Acumula um documento que entrou. As naturezas dos créditos já estão em i.nat. */
-function acumular(resumo, reg, doc, regime) {
+function acumular(resumo, reg, doc, regime, filial) {
 	const { nota, itens } = doc;
 	resumo.documentos[reg]++;
-	const devolucao = (lista) => (i) => lista.push({ codigo: Number(nota.CODIGO), numero: Number(nota.NUMERO_NF), item: Number(i.it.ITEM), cfop: i.cfop, valor: r2(i.total - i.desc),
+	const devolucao = (lista) => (i) => lista.push({ codigo: Number(nota.CODIGO), numero: Number(nota.NUMERO_NF), item: Number(i.it.ITEM), cfop: i.cfop, valor: r2(i.total - i.desc), cst: cst2(i.it.CST_PIS), data: isoData(nota.DATA_SAIDA_ENTRADA), filial,
 		bcPis: r2(i.it.BASE_PIS), pis: r2(i.it.VALOR_PIS), bcCofins: r2(i.it.BASE_COFINS), cofins: r2(i.it.VALOR_COFINS), aliqPis: n(i.it.ALIQ_PIS), aliqCofins: n(i.it.ALIQ_COFINS) });
 	for (const i of itens) {
 		if (i.tipo === 'ESTORNO') devolucao(resumo.devolucoesCompra)(i);

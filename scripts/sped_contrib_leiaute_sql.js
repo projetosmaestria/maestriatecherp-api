@@ -19,7 +19,7 @@ const ARQ_SQL_SAX = path.join(RAIZ, 'scripts_banco/versao_sax', NOME);
 
 const cabecalho = (dados, regs) => [
 	'-- ==============================================================================',
-	'-- SPED PIS/COFINS (EFD-Contribuições): leiaute por versão para o motor da API (etapa 5, entrega 1; 23/12/2026)',
+	'-- SPED PIS/COFINS (EFD-Contribuições): leiaute por versão para o motor da API (etapa 5, entregas 1 e 2; 23/12/2026)',
 	'-- Sem chamado: Refatoração: migração do Gerar SPED PIS/COFINS para o SAX Web',
 	'-- Banco Alvo: MySQL 5.6+ — substitua ${DB_PREFIX} pelo prefixo do cliente (ex.: engepad)',
 	'--',
@@ -33,7 +33,7 @@ const cabecalho = (dados, regs) => [
 	'--                                                  colunas de sped_leiaute (SPED Fiscal)',
 	'--',
 	`-- Fonte: ${dados.fonte}.`,
-	`-- Carga: ${regs.length} registros e ${regs.reduce((t, r) => t + r.campos.length, 0)} campos (blocos 0, A, C, D e 9; dos blocos F, I, M e 1, só a abertura e o encerramento).`,
+	`-- Carga: ${regs.length} registros e ${regs.reduce((t, r) => t + r.campos.length, 0)} campos (blocos 0, A, C, D, F, M, 1 e 9; do bloco I, só a abertura e o encerramento).`,
 	'--',
 	'-- Impacto no SAX desktop: nenhum (tabelas novas, lidas só pela API). Reexecutável: as versões são atualizadas e os',
 	'-- campos dos registros deste script são apagados e gravados de novo.',

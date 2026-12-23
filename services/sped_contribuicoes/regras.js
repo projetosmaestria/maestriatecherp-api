@@ -6,8 +6,8 @@ const { algarismos, arredondar } = require('../sped_fiscal/formatar');
  * O que entra no arquivo é decidido pelo CST do PIS/COFINS do item, não pelo tipo da transação (decisão 5):
  *   RECEITA  saída com CST 01 a 09
  *   CREDITO  entrada com CST 50 a 56 e 60 a 66 na apuração não cumulativa (inclui a devolução de venda)
- *   ESTORNO  devolução de compra: sai com o CST 49, sem base; o estorno do crédito vai no bloco M (entrega 2)
- *   DEVOLUCAO devolução de venda no regime cumulativo: CST 98, sem base; a redução da base vai no bloco M (entrega 2)
+ *   ESTORNO  devolução de compra: sai com o CST 49, sem base; o estorno do crédito vai no bloco M (apuracao.js)
+ *   DEVOLUCAO devolução de venda no regime cumulativo: CST 98, sem base; a redução da base vai no bloco M (apuracao.js)
  *   NEUTRO   os demais: só saem no arquivo quando a nota tem outro item que entra (Guia, C170: a nota vai inteira)
  */
 
