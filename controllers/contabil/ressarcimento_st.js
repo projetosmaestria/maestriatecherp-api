@@ -1,6 +1,8 @@
+const archiver = require('archiver');
 const helper = require('../../utils/helper.util');
 const ressarcimento = require('../../services/contabil/ressarcimento_st');
 const consulta = require('../../services/contabil/ressarcimento_st/consulta');
+const adrc = require('../../services/contabil/ressarcimento_st/adrc');
 const filtros = require('./ressarcimento_st_filtros');
 
 /*
@@ -26,7 +28,7 @@ const rota = (contexto, exigida, executar) => async function (req, res) {
 		}
 		await executar(req, res);
 	} catch (erro) {
-		if (erro instanceof ressarcimento.ErroRessarcimento) return void res.status(STATUS_DO_ERRO[erro.tipo] || 422).json({ message: erro.message });
+		if (erro instanceof ressarcimento.ErroRessarcimento) return void res.status(STATUS_DO_ERRO[erro.tipo] || 422).json({ message: erro.message, ...(erro.erros ? { erros: erro.erros } : {}) });
 		console.error(`Ressarcimento de ST: erro ao ${contexto}:`, erro);
 		res.status(500).json({ message: `Erro ao ${contexto}.` });
 	}
@@ -53,7 +55,33 @@ module.exports.informar = rota('gravar o valor da compra', PERMISSAO.apurar, asy
 	const r = await ressarcimento.informar(req, req.params.id, req.body || {});
 	res.json({ valor_icms: r.VALOR_ICMS, valor_st: r.VALOR_ST, valor_fcp_st: r.VALOR_FCP_ST, message: 'Valor gravado. Apure o mês de novo para usá-lo.' });
 });
+module.exports.guia = rota('gravar a guia de recolhimento', PERMISSAO.apurar, async (req, res) => {
+	await ressarcimento.guia(req, req.params.id, req.body || {});
+	res.json({ message: 'Guia gravada. Gere o arquivo de novo para levar os dados dela.' });
+});
 module.exports.fechar = rota('fechar o mês', PERMISSAO.fechar, async (req, res) => { await ressarcimento.fechar(req, req.params.id, req.body || {}); res.json({ message: 'Mês fechado.' }); });
 module.exports.reabrir = rota('reabrir o mês', PERMISSAO.fechar, async (req, res) => { await ressarcimento.reabrir(req, req.params.id); res.json({ message: 'Mês reaberto.' }); });
+
+// Arquivo ADRC-ST do PR
+module.exports.arquivos = rota('carregar os arquivos do ADRC-ST', PERMISSAO.consultar, async (req, res) => res.json(await adrc.listar(req, req.params.id)));
+module.exports.conferirArquivo = rota('conferir o arquivo do ADRC-ST', PERMISSAO.apurar, async (req, res) => res.json(await adrc.conferir(req, req.params.id, req.query)));
+module.exports.gerarArquivo = rota('gerar o arquivo do ADRC-ST', PERMISSAO.apurar, async (req, res) => {
+	const r = await adrc.gerar(req, req.params.id, req.body || {});
+	res.json({ ...r, message: `Arquivo ADRC-ST gerado: ${reais(r.valor)} a recuperar.` });
+});
+module.exports.informarArquivo = rota('gravar a situação do arquivo do ADRC-ST', PERMISSAO.fechar, async (req, res) => {
+	const r = await adrc.informar(req, req.params.id, req.params.arquivo, req.body || {});
+	res.json({ ...r, message: r.situacao === 'VALIDADO' ? 'Protocolo gravado. O mês já pode ser fechado.' : 'Situação do arquivo gravada.' });
+});
+module.exports.baixarArquivo = rota('baixar o arquivo do ADRC-ST', PERMISSAO.consultar, async (req, res) => {
+	const a = await adrc.ler(req, req.params.id, req.params.arquivo);
+	res.setHeader('Content-Type', 'application/zip');
+	res.setHeader('Content-Disposition', `attachment; filename="${a.nome}.zip"`);
+	const zip = archiver('zip', { zlib: { level: 9 } });
+	zip.on('error', (e) => { console.error('Ressarcimento de ST: erro ao montar o zip:', e); res.destroy(e); });
+	zip.pipe(res);
+	zip.append(a.texto, { name: `${a.nome}.txt` });
+	await zip.finalize();
+});
 
 module.exports.PERMISSAO = PERMISSAO;

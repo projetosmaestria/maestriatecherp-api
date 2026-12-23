@@ -88,6 +88,7 @@ function lerOpcoes(bruto = {}) {
 	if (bruto.subApuracoes && typeof bruto.subApuracoes === 'object') o.subApuracoes = bruto.subApuracoes;
 	if (bruto.contador && typeof bruto.contador === 'object') o.contador = bruto.contador;
 	if (Number(bruto.inventario) > 0) o.inventario = Number(bruto.inventario);
+	if (Number(bruto.inventarioSt) > 0) o.inventarioSt = Number(bruto.inventarioSt);
 	if (/^0[1-5]$/.test(texto(bruto.motivoInventario))) o.motivoInventario = texto(bruto.motivoInventario);
 	if (Number(bruto.contaInventario) > 0) o.contaInventario = Number(bruto.contaInventario);
 	if (/^\d{2,4}$/.test(texto(bruto.cstInventario))) o.cstInventario = texto(bruto.cstInventario);

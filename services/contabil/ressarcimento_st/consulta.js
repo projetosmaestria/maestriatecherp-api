@@ -5,7 +5,7 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../../utils/filtro_a
 const colunasGrid = require('../../../utils/colunas_grid');
 const filtros = require('../../../controllers/contabil/ressarcimento_st_filtros');
 const { ErroRessarcimento, avisosDaApuracao } = require('./index');
-const { UFS, n, r2 } = require('./regras');
+const { UFS, INFORMAVEIS, n, r2 } = require('./regras');
 const { PRI, lotes } = require('./leitura');
 
 /*
@@ -15,8 +15,8 @@ const { PRI, lotes } = require('./leitura');
 
 const PUB = bancoEmpresa.banco('publico');
 const { SQL, SITUACOES, METODOS, MOTIVOS } = filtros;
-const SITUACOES_ITEM = { CALCULADO: 'Calculado', ENTRADA_SEM_VALOR: 'Compra sem o valor do ST', SALDO_INSUFICIENTE: 'Falta quantidade nas compras' };
-const ORIGENS = { NOTA: 'Destacado na nota', XML: 'Lido do XML', GUIA: 'Guia de recolhimento', INFORMADA: 'Informado', PENDENTE: 'Falta informar' };
+const SITUACOES_ITEM = { CALCULADO: 'Calculado', ENTRADA_SEM_VALOR: 'Compra sem o valor do ST', SALDO_INSUFICIENTE: 'Falta quantidade nas compras', SEM_ICMS_DESTACADO: 'Venda sem ICMS destacado' };
+const ORIGENS = { NOTA: 'Destacado na nota', XML: 'Lido do XML', GUIA: 'Guia de recolhimento', INFORMADA: 'Informado', PENDENTE: 'Falta informar', VALOR_COMPRA: 'Alíquota sobre o valor da compra' };
 const texto = (v) => String(v ?? '').trim();
 const dataSql = (c) => `DATE_FORMAT(${c}, '%Y-%m-%d')`;
 const dataHora = (c) => `DATE_FORMAT(${c}, '%Y-%m-%d %H:%i')`;
@@ -163,7 +163,7 @@ async function itens(req, id, q = {}) {
 	const from = `${PRI}.ressarcimento_st_item i LEFT JOIN ${PRI}.cad_nf nf ON nf.CODIGO = i.ID_NOTA LEFT JOIN ${PUB}.cad_prod p ON p.CODIGO = i.PRODUTO WHERE ${where.join(' AND ')}`;
 	const [s] = await b.consultar(`SELECT COUNT(*) total, COALESCE(SUM(i.VALOR_ICMS), 0) valor_icms, COALESCE(SUM(i.VALOR_ST), 0) valor_st FROM ${from}`, repl);
 	const linhas = await b.consultar(`SELECT i.ID codigo, i.ID_NOTA nota, nf.NUMERO_NF numero_nf, TRIM(nf.ESTADO_CLI_FOR) uf_destino, i.ITEM item, i.PRODUTO produto, TRIM(p.DESCRICAO) produto_nome, i.CFOP cfop,
-			${dataSql('i.DATA_SAIDA')} data, i.MOTIVO motivo, i.QUANTIDADE quantidade, i.SITUACAO situacao, i.VALOR_ICMS valor_icms, i.VALOR_ST valor_st, i.VALOR_FCP_ST valor_fcp_st
+			${dataSql('i.DATA_SAIDA')} data, i.MOTIVO motivo, i.QUANTIDADE quantidade, i.QUANTIDADE_DEVOLVIDA quantidade_devolvida, i.ICMS_DESTACADO icms_destacado, i.SITUACAO situacao, i.VALOR_ICMS valor_icms, i.VALOR_ST valor_st, i.VALOR_FCP_ST valor_fcp_st
 		FROM ${from} ORDER BY ${ordenacao(q.ordem, ORDENACOES_ITENS, [], 'i.DATA_SAIDA, nf.NUMERO_NF, i.ITEM, i.ID')}${pagina(q, 50)}`, repl);
 	const porItem = new Map();
 	for (const lote of lotes(linhas.map((l) => n(l.codigo)))) {
@@ -178,7 +178,7 @@ async function itens(req, id, q = {}) {
 		total: n(s.total), totais: { valor_icms: r2(s.valor_icms), valor_st: r2(s.valor_st), valor_total: r2(n(s.valor_icms) + n(s.valor_st)) }, apuracao: a,
 		data: linhas.map((l) => ({
 			codigo: n(l.codigo), nota: n(l.nota), numero_nf: n(l.numero_nf), uf_destino: texto(l.uf_destino), item: n(l.item), produto: n(l.produto), produto_nome: texto(l.produto_nome) || `Produto ${l.produto}`,
-			cfop: l.cfop, data: l.data, motivo: l.motivo, motivo_nome: MOTIVOS[l.motivo], quantidade: n(l.quantidade), situacao: l.situacao, situacao_nome: SITUACOES_ITEM[l.situacao],
+			cfop: l.cfop, data: l.data, motivo: l.motivo, motivo_nome: MOTIVOS[l.motivo], quantidade: n(l.quantidade), quantidade_devolvida: n(l.quantidade_devolvida), icms_destacado: l.icms_destacado === null ? null : r2(l.icms_destacado), situacao: l.situacao, situacao_nome: SITUACOES_ITEM[l.situacao],
 			valor_icms: r2(l.valor_icms), valor_st: r2(l.valor_st), valor_fcp_st: r2(l.valor_fcp_st), valor_total: r2(n(l.valor_icms) + n(l.valor_st)), compras: porItem.get(n(l.codigo)) || [],
 		})),
 	};
@@ -194,16 +194,18 @@ async function compras(req, id, q = {}) {
 		LEFT JOIN ${PRI}.cad_nf nf ON nf.CODIGO = en.ID_NOTA LEFT JOIN ${PUB}.cad_forn f ON f.CODIGO = nf.CODIGO_CLI_FOR LEFT JOIN ${PUB}.cad_prod p ON p.CODIGO = en.PRODUTO
 		LEFT JOIN ${PRI}.mvto_produtos m ON m.CODIGO = en.ID_MVTO ${origens.length ? 'WHERE en.ORIGEM IN (:origens)' : ''}`;
 	const [s] = await b.consultar(`SELECT COUNT(*) total FROM ${from}`, repl);
-	const linhas = await b.consultar(`SELECT ${COMPRA}, en.PRODUTO produto, TRIM(p.DESCRICAO) produto_nome, TRIM(f.RAZAO_SOCIAL) fornecedor, en.QUANTIDADE quantidade, u.quantidade usada, u.itens itens, m.TOTAL total, en.RESPONSAVEL responsavel,
-			en.BASE_ST base_st, en.ALIQUOTA_ST aliquota_st, en.VALOR_ICMS valor_icms, en.VALOR_ST valor_st, en.VALOR_FCP_ST valor_fcp_st
+	const linhas = await b.consultar(`SELECT ${COMPRA}, en.PRODUTO produto, TRIM(p.DESCRICAO) produto_nome, TRIM(f.RAZAO_SOCIAL) fornecedor, en.QUANTIDADE quantidade, en.QUANTIDADE_DEVOLVIDA quantidade_devolvida, u.quantidade usada, u.itens itens, m.TOTAL total, en.RESPONSAVEL responsavel,
+			en.BASE_ST base_st, en.ALIQUOTA_ST aliquota_st, en.VALOR_ICMS valor_icms, en.VALOR_ST valor_st, en.VALOR_FCP_ST valor_fcp_st,
+			en.TIPO_GUIA guia_tipo, en.NUMERO_GUIA guia_numero, ${dataSql('en.DATA_EMISSAO_GUIA')} guia_emissao, ${dataSql('en.DATA_PAGAMENTO_GUIA')} guia_pagamento, en.CODIGO_ARRECADACAO guia_codigo, en.VALOR_GUIA guia_valor
 		FROM ${from} ORDER BY en.ORIGEM = 'PENDENTE' DESC, p.DESCRICAO, en.DATA_ENTRADA DESC, en.ID${pagina(q, 50)}`, repl);
 	return {
 		total: n(s.total),
 		data: linhas.map((l) => ({
 			codigo: n(l.codigo), nota: n(l.nota), numero_nf: n(l.numero_nf), item: n(l.item), data: l.data, fornecedor: texto(l.fornecedor), produto: n(l.produto), produto_nome: texto(l.produto_nome) || `Produto ${l.produto}`,
-			quantidade: n(l.quantidade), usada: n(l.usada), itens: n(l.itens), total: r2(l.total), origem: l.origem, origem_nome: ORIGENS[l.origem], base_st: r2(l.base_st), aliquota_st: r2(l.aliquota_st),
+			quantidade: n(l.quantidade), quantidade_devolvida: n(l.quantidade_devolvida), usada: n(l.usada), itens: n(l.itens), total: r2(l.total), origem: l.origem, origem_nome: ORIGENS[l.origem], base_st: r2(l.base_st), aliquota_st: r2(l.aliquota_st),
 			valor_icms: r2(l.valor_icms), valor_st: r2(l.valor_st), valor_fcp_st: r2(l.valor_fcp_st),
-			informavel: ['PENDENTE', 'INFORMADA'].includes(l.origem), so_aliquota: l.responsavel !== 'REMETENTE_INDIRETO', // ST destacado ou de guia: a base já é conhecida
+			informavel: INFORMAVEIS.includes(l.origem), aceita_valor_compra: a.uf === 'PR' && INFORMAVEIS.includes(l.origem) && l.responsavel === 'REMETENTE_INDIRETO', so_aliquota: l.responsavel !== 'REMETENTE_INDIRETO', // ST destacado ou de guia: a base já é conhecida
+			pede_guia: a.uf === 'PR' && l.responsavel === 'PROPRIO_DECLARANTE', guia: l.guia_numero ? { tipo: l.guia_tipo, numero: l.guia_numero, emissao: l.guia_emissao, pagamento: l.guia_pagamento, codigo: l.guia_codigo, valor: r2(l.guia_valor) } : null,
 		})),
 	};
 }

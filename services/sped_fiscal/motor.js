@@ -12,6 +12,7 @@ const blocoE = require('./blocoE');
 const blocoG = require('./blocoG');
 const blocoH = require('./blocoH');
 const bloco1 = require('./bloco1');
+const ressarcimentoSt = require('./ressarcimentoSt');
 
 /*
  * SPED Fiscal: montagem do arquivo (etapa 2, docs/sped_fiscal/motor.md). Só leitura: não grava nada.
@@ -20,13 +21,14 @@ const bloco1 = require('./bloco1');
  * naturezas e textos no coletor de referências), o bloco E a partir dos registros C e D já montados (o E110 fecha com o
  * arquivo), o H a partir do inventário escolhido e o 1; só então o bloco 0, com o que foi citado (inclusive os itens e
  * a conta do inventário), e completa o H010 com a unidade do 0200 e a conta do 0500. O bloco G (CIAP,
- * etapa 4a) é montado antes do E, porque o crédito entra na apuração como ajuste (E111). O bloco K sai vazio.
+ * etapa 4a) é montado antes do E, porque o crédito entra na apuração como ajuste (E111); o mesmo vale para o ressarcimento
+ * de ST do PR e de SC (etapa 4b, ressarcimentoSt.js). O bloco K sai vazio.
  *
  * ctx = { filial, ano, mes, opcoes }; opções (padrões em blocoC.OPCOES_PADRAO e nas descrições de blocoE/H/1):
  *   finalidade, perfil, apuracaoIpi, clasEstabInd, contador, notasServico, regimeST, gerarC176, gerarC101, gerarC120,
  *   documentosReferenciados, creditoPresumido, denegadas, informarPisCofins, saldoCredorAnterior, saldosAnteriores,
  *   ajustesApuracao, informacoesAdicionais, ajustesSt, ajustesDifal, ufsSubstituto, codigosReceita, ajustesIpi,
- *   inventario, motivoInventario, contaInventario, cstInventario, aliquotaInterna, documentosPapel, subApuracoes.
+ *   inventario, inventarioSt, motivoInventario, contaInventario, cstInventario, aliquotaInterna, documentosPapel, subApuracoes.
  * Opcional (testes): ctx.leiaute, ctx.dados (espelho já lido), ctx.parametros, ctx.inventario, ctx.inutilizacoes, ctx.ciap.
  */
 
@@ -44,7 +46,7 @@ function periodo(ano, mes) {
 
 // Parâmetros da empresa usados pelo bloco E, H e 1 (utils/parametros_catalogo.js, assunto sped_fiscal)
 const COLUNAS_EMPRESA = ['SPED_E116', 'SPED_E250', 'SPED_E316_DIFAL', 'SPED_E316_FCP', 'SPED_REG1926', 'SPED_PERFIL_EMPRESA'];
-const COLUNAS_PARAMETROS = ['sped_dia_venc_icms', 'sped_dia_venc_st', 'sped_dia_venc_difal', 'sped_cod_or_e116', 'sped_conta_inventario', 'sped_ajuste_ciap'];
+const COLUNAS_PARAMETROS = ['sped_dia_venc_icms', 'sped_dia_venc_st', 'sped_dia_venc_difal', 'sped_cod_or_e116', 'sped_conta_inventario', 'sped_ajuste_ciap', 'sped_ajuste_ressarc_st'];
 
 async function lerParametros(filial) {
 	const parametrosCliente = require('../../utils/parametros_cliente');
@@ -60,7 +62,7 @@ async function lerParametros(filial) {
 		codRec1926: texto(x.SPED_REG1926), perfil: texto(x.SPED_PERFIL_EMPRESA).toUpperCase(),
 		diaVencIcms: dia(x.sped_dia_venc_icms), diaVencSt: dia(x.sped_dia_venc_st), diaVencDifal: dia(x.sped_dia_venc_difal),
 		codOrIcms: texto(x.sped_cod_or_e116) || '000', contaInventario: Number(x.sped_conta_inventario) || null,
-		ajusteCiap: texto(x.sped_ajuste_ciap).toUpperCase(),
+		ajusteCiap: texto(x.sped_ajuste_ciap).toUpperCase(), ajusteRessarcimentoSt: texto(x.sped_ajuste_ressarc_st).toUpperCase(),
 	};
 }
 
@@ -84,9 +86,13 @@ async function gerar(ctx) {
 	const ufPropria = texto((dados.empresa || {}).ESTADO).toUpperCase();
 	const g = await blocoG.montar({ filial, dtIni, dtFin, ufPropria, empresa: dados.empresa || {}, opcoes, parametros, ciap: ctx.ciap }, ref, cd);
 	if (g.registros.length && !lay.registros.has('G110')) throw new leiaute.ErroLeiaute('O leiaute do SPED Fiscal no banco não tem o bloco G (CIAP): aplique de novo o scripts_banco/script_sped_leiaute.sql.');
-	const opcoesE = g.ajuste ? { ...opcoes, ajustesApuracao: [...(opcoes.ajustesApuracao || []), g.ajuste] } : opcoes;
+	const st = ressarcimentoSt.montar({ ano, mes, opcoes, parametros }, dados, cd);
+	const automaticos = [g.ajuste, st.ajuste].filter(Boolean);
+	const opcoesE = automaticos.length ? { ...opcoes, ajustesApuracao: [...(opcoes.ajustesApuracao || []), ...automaticos] } : opcoes;
 	const e = blocoE.montar({ dtIni, dtFin, ufPropria, opcoes: opcoesE, parametros, codVer: lay.codVer, beneficios: dados.beneficios || new Map() }, cd);
-	const h = await blocoH.montar({ filial, dtIni, dtFin, opcoes: { ...opcoes, perfil }, parametros, inventario: ctx.inventario }, ref, dados, blocoC.normalizarCst);
+	const h = await blocoH.montar({ filial, dtIni, dtFin, opcoes: { ...opcoes, perfil }, parametros, inventario: ctx.inventario, inventarioSt: ctx.inventarioSt, mediasSt: ctx.mediasSt }, ref, dados, blocoC.normalizarCst);
+	// NPF 3/2020 do PR, art. 6º, § 2º: a recuperação do ST pede o estoque do último dia do mês anterior
+	if (st.ajuste && ufPropria === 'PR' && !opcoes.inventarioSt) h.avisos.push({ reg: 'H005', chave: '', mensagem: 'há recuperação de ST no período e o Paraná pede o estoque do último dia do mês anterior: escolha o inventário em "Inventário dos produtos com ST"' });
 	const um = await bloco1.montar({ filial, dtIni, dtFin, codVer: lay.codVer, opcoes, parametros, beneficios: dados.beneficios || new Map(), inutilizacoes: ctx.inutilizacoes }, cd);
 	const b0 = await bloco0.montar({ ...base, opcoes: { ...opcoes, perfil } }, ref);
 	blocoH.completar(h.registros, b0);
@@ -102,9 +108,9 @@ async function gerar(ctx) {
 	const arquivo = escritor.finalizar();
 	return {
 		dtIni, dtFin, codVer: lay.codVer, perfil, ...arquivo,
-		avisos: [...b0.avisos, ...c.avisos, ...d.avisos, ...g.avisos, ...e.avisos, ...h.avisos, ...um.avisos],
-		bloqueios: [...g.bloqueios, ...e.bloqueios, ...h.bloqueios, ...um.bloqueios],
-		resumo: { ...c.resumo, ...d.resumo, inventario: h.resumo, ciap: g.resumo },
+		avisos: [...b0.avisos, ...c.avisos, ...d.avisos, ...g.avisos, ...st.avisos, ...e.avisos, ...h.avisos, ...um.avisos],
+		bloqueios: [...g.bloqueios, ...st.bloqueios, ...e.bloqueios, ...h.bloqueios, ...um.bloqueios],
+		resumo: { ...c.resumo, ...d.resumo, inventario: h.resumo, ciap: g.resumo, ressarcimentoSt: st.resumo },
 		apuracao: e.apuracao,
 		registros: [...b0.registros, ...cd, ...e.registros, ...g.registros, ...h.registros, ...um.registros],
 		dados,
