@@ -7,6 +7,7 @@ const regrasPedido = require('../vendas/faturar_pedido/regras');
 const lotesEstoque = require('../estoque/lotes');
 const unidadesEstoque = require('../estoque/unidades');
 const precos = require('../precos');
+const rateioDoPedido = require('../compras/orcamento_compra_rateio');
 
 /*
  * Pedido de compra na nota de entrada (entrega 2 da nota de entrada, decisões 4 e 5 de 22/12/2026;
@@ -220,7 +221,7 @@ async function visibilidade(req, alias = 'c') {
 }
 
 const SQL_ITENS = () => `
-	SELECT pc.ORDEM, pc.SEQUENCIA, pc.PRODUTO, pc.GRADE, TRIM(pc.UNIDADE) UNIDADE, pc.ITEM_UNID, pc.FATOR_QTDE, pc.QUANTIDADE, pc.QTDE_SEPARADA,
+	SELECT pc.ORDEM, pc.SEQUENCIA, pc.PRODUTO, pc.GRADE, TRIM(pc.COMPLEMENTO) COMPLEMENTO, TRIM(pc.UNIDADE) UNIDADE, pc.ITEM_UNID, pc.FATOR_QTDE, pc.QUANTIDADE, pc.QTDE_SEPARADA,
 	       pc.QTDE_MOV, pc.QTDE_FATURADA, pc.UNITARIO, pc.DESCONTO, pc.APROVADO, p.TIPO, p.CODIGO TEM_PRODUTO, TRIM(p.DESCRICAO) DESCRICAO,
 	       TRIM(p.REFERENCIA) REFERENCIA, UPPER(p.CONTR_LOTE_SERIE) CONTR_LOTE_SERIE
 	  FROM ${PRI()}.pro_comp pc
@@ -524,6 +525,39 @@ async function lotesConferidos(pedidos) {
  * GET /faturamentos/entrada/pedidos/itens?pedidos=1,2 — o que os pedidos trazem para a nota: dados do cabeçalho (os do
  * pedido mais recente; forma de pagamento e vencimentos, os do primeiro, como o desktop) e os itens com o disponível.
  */
+/**
+ * Rateio dos pedidos para as parcelas da nota: junta as linhas iguais (plano, centro, projeto e atividade) e tira a
+ * proporção pelo valor, porque as parcelas da nota podem ser outras. null = nenhum pedido rateado. Pura.
+ * pedidos: [{ codigo, linhas: orcamento_compra_rateio.ler }]
+ */
+function rateioSugerido(pedidos) {
+	const rateados = pedidos.filter((p) => p.linhas.some((l) => l.valor > 0));
+	if (!rateados.length) return null;
+	const juntar = (linhas) => {
+		const mapa = new Map();
+		for (const l of linhas.filter((x) => x.valor > 0)) {
+			const k = `${l.plano}|${l.centro}|${l.projeto}|${l.atividade}`;
+			mapa.set(k, { ...(mapa.get(k) || l), valor: num(mapa.get(k) && mapa.get(k).valor) + l.valor });
+		}
+		const total = [...mapa.values()].reduce((s, l) => s + l.valor, 0);
+		return new Map([...mapa].map(([k, l]) => [k, { ...l, fracao: l.valor / total }]));
+	};
+	const todas = juntar(rateados.flatMap((p) => p.linhas));
+	// Cada parcela (de cada pedido) tem a mesma divisão do conjunto? A folga cobre os centavos da última linha
+	const parcelas = rateados.flatMap((p) => [...new Set(p.linhas.map((l) => l.parcela))].map((n) => p.linhas.filter((l) => l.parcela === n)));
+	const iguais = parcelas.every((linhas) => {
+		const parte = juntar(linhas);
+		return parte.size === 0 || (parte.size === todas.size && [...parte].every(([k, l]) => todas.has(k) && Math.abs(l.fracao - todas.get(k).fracao) < 0.005));
+	});
+	return {
+		pedidos: rateados.map((p) => p.codigo), sem_rateio: pedidos.filter((p) => !rateados.includes(p)).map((p) => p.codigo), media: !iguais,
+		partes: [...todas.values()].map((l) => ({
+			plano: l.plano, plano_nome: l.plano_nome, centro: l.centro, centro_nome: l.centro_nome, projeto: l.projeto, projeto_nome: l.projeto_nome,
+			atividade: l.atividade, atividade_nome: l.atividade_nome, fracao: Math.round(l.fracao * 1e8) / 1e8,
+		})),
+	};
+}
+
 async function itensParaNota(req) {
 	const q = req.query || {};
 	const { filial, fornecedor, transacao } = await transacaoDaTela(q);
@@ -566,7 +600,7 @@ async function itensParaNota(req) {
 		if (!motivo && doProduto.length && !unidade) motivo = `A unidade do pedido (${texto(l.UNIDADE)}) mudou no cadastro do produto: lance o item sem o pedido ou acerte o pedido.`;
 		const quantidade = motivo ? 0 : disponivel(l, transacao, { acima });
 		return {
-			pedido: num(l.ORDEM), item: num(l.SEQUENCIA), produto: num(l.PRODUTO), descricao: texto(l.DESCRICAO), referencia: texto(l.REFERENCIA),
+			pedido: num(l.ORDEM), item: num(l.SEQUENCIA), produto: num(l.PRODUTO), descricao: texto(l.DESCRICAO), complemento: texto(l.COMPLEMENTO), referencia: texto(l.REFERENCIA),
 			unidade: unidade ? unidade.sigla : texto(l.UNIDADE), unidade_id: unidade ? unidade.id : null, fator_qtde: num(l.FATOR_QTDE) || 1, unidades: doProduto,
 			quantidade_pedido: num(l.QUANTIDADE), recebido: num(l.QTDE_MOV), conferido: num(l.QTDE_SEPARADA), disponivel: quantidade,
 			unitario: num(l.UNITARIO), desconto: descontoProporcional(l, quantidade),
@@ -584,6 +618,7 @@ async function itensParaNota(req) {
 		};
 	});
 
+	const sugestao = rateioSugerido(await Promise.all(codigos.map(async (codigo) => ({ codigo, linhas: await rateioDoPedido.ler(null, codigo) }))));
 	const recente = cabecalhos[cabecalhos.length - 1];
 	const primeiro = cabecalhos.find((p) => num(p.FORMA_PAGAMENTO)) || cabecalhos[0];
 	const vencimentos = await consultar(`SELECT PARCELA parcela, VALOR valor, DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') vencimento, TIPO_RECEB tipo_recebimento
@@ -599,12 +634,12 @@ async function itensParaNota(req) {
 			frete: maiuscula(recente.FRETE), observacoes: texto(recente.OBSERVACOES), forma_pagamento: comNome(primeiro.FORMA_PAGAMENTO, primeiro.FORMA_NOME),
 			vencimentos: vencimentos.map((v) => ({ parcela: num(v.parcela), valor: num(v.valor), vencimento: v.vencimento, tipo_recebimento: num(v.tipo_recebimento) })),
 		},
-		itens, servicos, avisos, perguntar_situacao: maiuscula(transacao.SITUACAO_PEDIDO) === 'P' && maiuscula(transacao.EXCLUIR_PEDIDO) !== 'S',
+		itens, servicos, avisos, rateio: sugestao, perguntar_situacao: maiuscula(transacao.SITUACAO_PEDIDO) === 'P' && maiuscula(transacao.EXCLUIR_PEDIDO) !== 'S',
 	};
 }
 
 module.exports = {
 	listar, itensParaNota, lerVinculo, conferir, baixar, devolver, auditorias, aceitaPedido, exigePedido, ErroPedido,
 	// regras puras (testes)
-	disponivel, descontoProporcional, naUnidadeDoPedido, compararPreco, motivoFora, conferirItens, movimentaTipo, disponivelServico, motivoServicoFora, conferirServicos,
+	rateioSugerido, disponivel, descontoProporcional, naUnidadeDoPedido, compararPreco, motivoFora, conferirItens, movimentaTipo, disponivelServico, motivoServicoFora, conferirServicos,
 };

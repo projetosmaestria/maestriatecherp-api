@@ -182,7 +182,10 @@ async function calcularServicos(ctx, itens, opcoes = {}) {
 
 	// Impostos digitados na linha (ISS e/ou PIS/COFINS): por cima da regra, só nas linhas que calculam tributos
 	lista.forEach((it, i) => {
-		if (it.tributosDigitados && calculaTributos && base[i].considerado) regrasLinhas[i] = digitados.regrasDoServico(regrasLinhas[i], it.tributosDigitados);
+		if (!it.tributosDigitados || !base[i].considerado) return;
+		if (calculaTributos) regrasLinhas[i] = digitados.regrasDoServico(regrasLinhas[i], it.tributosDigitados);
+		// O IBS/CBS é calculado mesmo sem tributos (ponto 14 do fiscal)
+		if (it.tributosDigitados.ibscbs) regrasLinhas[i] = { ...regrasLinhas[i], ibscbs: it.tributosDigitados.ibscbs };
 	});
 
 	// Percentual de serviço (base do ISS): informado, ou o do cliente no município de destino (cidades_cliente)

@@ -44,7 +44,7 @@ nomes em camelCase do serviço.
 `produtos[].tributos` (desde 05/12/2026, etapa 0 do faturamento): impostos digitados do item, no formato da nota
 (`cst` com a origem, `aliquota_icms`, `incidencia_icms`, `aliquota_st`, `margem_st`, `incidencia_st`, `cst_ipi`,
 `aliquota_ipi`, `tipo_ipi` A/V, `cst_pis`, `aliquota_pis`, `cst_cofins`, `aliquota_cofins`, `aliquota_fcp`;
-`services/fiscal/tributacao/digitados.js`). O item usa esses valores no lugar das regras (o IBS/CBS segue a regra); inválido
+`services/fiscal/tributacao/digitados.js`). O item usa esses valores no lugar das regras (o IBS/CBS segue a regra, salvo o digitado em `produtos[].ibscbs` ou `servicos[].tributos.ibscbs`: ver `docs/nota_entrada/07_complementos.md`); inválido
 dá 422. Só calcula: quem grava confere a permissão (033.19 ou transação de impostos digitados).
 
 Limite: 500 itens por lista.
