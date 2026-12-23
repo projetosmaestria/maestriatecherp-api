@@ -153,16 +153,16 @@ const COBRANCAS_EMPRESA = {
 	STATUS_HISTORICO_IMPRIME_BOLETO: { tipo: 'status', min: 0, max: 999999999, rotulo: 'Status do histórico do cliente ao imprimir o boleto', ajuda: 'Status do contato que a impressão do boleto grava no histórico do cliente (Clientes > Histórico). Só vale com "Inserir histórico de cobrança automaticamente" ligado. Em branco (nenhum), a impressão grava só o histórico de cobrança do título. Vale no SAX Web e no SAX desktop.' },
 };
 
-const SO_EMAIL_DESKTOP = ' (Só no SAX desktop: o SAX Web ainda não envia estes e-mails.)';
+const EMAIL_COMPRADOR = ' Vale no SAX desktop, no SAX Web e no aplicativo. O e-mail vai para o endereço do comprador (Cadastros > Colaboradores), pela conta de orçamentos da empresa ou, sem ela, pela de notas; comprador sem e-mail não recebe.';
 const COMPRAS_SISTEMA = {
 	APROVAR_ORCAMENTO_COMPRA_AUTOMA: { ...SN, rotulo: 'Aprovar automaticamente o orçamento de compra', ajuda: 'Todo orçamento de compra novo já nasce aprovado em nome de quem o cadastrou; falta só finalizar para virar pedido.' },
 	DATA_PARCELAS_PEDIDO_COMPRA: { tipo: 'lista', opcoes: { DATA_CADASTRO: 'Data do orçamento', DATA_PREVISAO_ENTREGA: 'Previsão de entrega' }, rotulo: 'Base dos vencimentos do orçamento de compra', ajuda: 'Data a partir da qual os vencimentos das parcelas são contados. Pela previsão de entrega, mudar a previsão permite deslocar os vencimentos.' },
 };
 const COMPRAS_EMPRESA = {
 	SEPAR_AUTO_COMPRA: { ...SN, rotulo: 'Separar automaticamente o pedido de compra', ajuda: 'Ao finalizar ou reabrir um pedido de compra, os produtos sem controle de lote/série já ficam separados.' },
-	ENVIA_EMAIL_APROVA_PED_COMPRA: { ...SN, rotulo: 'E-mail ao aprovar o pedido de compra', ajuda: `Envia e-mail ao comprador quando o orçamento de compra é aprovado.${SO_EMAIL_DESKTOP} O aviso no sino do comprador (SAX Web e aplicativo) é sempre enviado quando o orçamento é aprovado ou reprovado pelo SAX Web ou pelo aplicativo, independente deste parâmetro.` },
-	ENVIA_EMAIL_FINALIZA_PED_COMPRA: { ...SN, rotulo: 'E-mail ao finalizar o pedido de compra', ajuda: `Envia e-mail ao comprador quando o orçamento vira pedido.${SO_EMAIL_DESKTOP}` },
-	ENVIA_STATUS_ORDEM_COMPRA: { ...SN, rotulo: 'E-mail com o status do pedido de compra', ajuda: `Liga o envio dos e-mails de status do pedido de compra (aprovação, finalização e cancelamento).${SO_EMAIL_DESKTOP} O aviso no sino do comprador (SAX Web e aplicativo) é sempre enviado quando o orçamento é aprovado ou reprovado pelo SAX Web ou pelo aplicativo, independente deste parâmetro.` },
+	ENVIA_EMAIL_APROVA_PED_COMPRA: { ...SN, rotulo: 'E-mail ao aprovar o pedido de compra', ajuda: `Envia e-mail ao comprador quando o orçamento de compra é aprovado. Só funciona com "E-mail com o status do pedido de compra" ligado.${EMAIL_COMPRADOR} O aviso no sino do comprador (SAX Web e aplicativo) é sempre enviado quando o orçamento é aprovado ou reprovado pelo SAX Web ou pelo aplicativo, independente deste parâmetro.` },
+	ENVIA_EMAIL_FINALIZA_PED_COMPRA: { ...SN, rotulo: 'E-mail ao finalizar o pedido de compra', ajuda: `Envia e-mail ao comprador quando o orçamento vira pedido. Só funciona com "E-mail com o status do pedido de compra" ligado.${EMAIL_COMPRADOR}` },
+	ENVIA_STATUS_ORDEM_COMPRA: { ...SN, rotulo: 'E-mail com o status do pedido de compra', ajuda: `Liga os e-mails de situação ao comprador. Reprovação e cancelamento avisam sempre que este estiver ligado; aprovação e finalização dependem também dos dois parâmetros próprios.${EMAIL_COMPRADOR} O aviso no sino do comprador (SAX Web e aplicativo) é sempre enviado quando o orçamento é aprovado ou reprovado pelo SAX Web ou pelo aplicativo, independente deste parâmetro.` },
 };
 const VENDAS_COMPRAS_SISTEMA = {
 	AGRUPA_PRODUTOS_VENDA: { ...SN, rotulo: 'Agrupar produto repetido', ajuda: 'Ao lançar de novo um produto que já está no orçamento, soma a quantidade na linha existente em vez de criar outra.' },

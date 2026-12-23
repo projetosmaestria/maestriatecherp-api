@@ -674,6 +674,8 @@ async function decidir(req, res, { aprovar }) {
 		descricao: `nº ${codigo} ${aprovar ? 'aprovado' : 'reprovado'} ${onde}`,
 	});
 	await avisarComprador(codigo, { aprovar, usuario, quem, onde, motivo });
+	// E-mail ao comprador pelos parâmetros da empresa, sem segurar a resposta (a decisão já foi gravada)
+	require('../../services/compras/orcamento_compra_email').avisarComprador(codigo, aprovar ? 'aprovado' : 'reprovado', { quem, motivo });
 	if (devolvidas.length) {
 		await require('./solicitacao_compra_vinculo').depoisDeDevolver(req, devolvidas, { orcamento: codigo, pedido: false, motivo: 'reprovado' })
 			.catch((e) => console.error(`[Orçamento de compra ${codigo}] solicitações devolvidas:`, e.message));
