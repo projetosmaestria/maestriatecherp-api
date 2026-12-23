@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de saída: impostos, CFOP e custo dos serviços",
+  "descricao": "Na nota de saída, cada serviço mostra o CFOP, o ISS e o PIS/COFINS/CSLL calculados, antes de salvar.\nNo menu ao lado do serviço, você pode informar o CFOP, o ISS (alíquota, base e retenção), o PIS/COFINS/CSLL e o custo no lugar do que vem da regra fiscal e do cadastro, e consultar o IBS/CBS. \"Voltar à regra fiscal\" desfaz.\nO CFOP, o ISS e o PIS/COFINS/CSLL podem ser aplicados a todos os serviços da nota de uma vez.\nMarque \"Descontar o ISS retido do total da nota e das parcelas\" quando o cliente paga já sem o ISS.\nOnde fica: Gerenciador de faturamentos > Nota de saída.\nPermissões: 033.19 para alterar os impostos e 031.15 para alterar o custo.",
+  "modulo": 1,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-nota-de-saida/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

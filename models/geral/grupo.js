@@ -55,6 +55,12 @@ const Grupo = database.define('cad_pgru', {
         defaultValue: 'N',
         field: 'GERAR_LOTEPRODUCAO'
     },
+    // Dias necessários para comprar os produtos do grupo (data esperada das solicitações); nulo = parâmetro da empresa
+    tempo_compra_dias: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'TEMPO_COMPRA_DIAS'
+    },
     // Código externo no Xkey Marketplace (só aparece na tela com a integração ligada)
     plug4market_id: {
         type: Sequelize.STRING,

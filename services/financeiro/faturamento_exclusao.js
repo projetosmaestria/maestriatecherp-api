@@ -8,6 +8,9 @@ const estornoPedido = require('../vendas/faturar_pedido/estorno');
 const credito = require('./baixa/credito');
 const creditoFornecedor = require('./baixa/credito_fornecedor');
 const wms = require('../estoque/wms_nota');
+const precos = require('../precos');
+const pedidoNaNota = require('../compra/pedido_na_nota');
+const documentoRecebido = require('../compra/documento_recebido/vinculo');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -38,6 +41,10 @@ const wms = require('../estoque/wms_nota');
  * WMS (20/12/2026, docs/ordem_faturamento/03_recebimentos_cancelar.md): com ATIVAR_RECURSOS_WMS = 'S', o endereçamento
  * da nota no armazém (amz_historico) é desfeito na mesma transação, como o desktop ao excluir a nota (ConsNF.pas
  * l. 5081-5160) e ao estornar a ordem (OrdensFatur.pas l. 331-360) — services/estoque/wms_nota.js.
+ * Custos (22/12/2026, docs/nota_entrada/01_levantamento.md): a nota de entrada que atualizou o custo dos produtos volta o
+ * custo de antes, se ele não mudou depois dela (services/precos/nota_entrada.js); se mudou, a nota não é excluída.
+ * Documentos recebidos (22/12/2026, docs/nota_entrada/04_documentos_recebidos.md): a nota de frete (CT-e de terceiros em
+ * transação de entrada) sai com as linhas de mvto_cte, e o documento recebido volta a ficar sem lançamento.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -50,7 +57,6 @@ const SITUACOES = { T: 'transmitida (aguardando a Receita)', P: 'pendente na Rec
 /* Vínculos da nota que impedem a exclusão: [banco, tabela, coluna, descrição, condição extra] */
 const VINCULOS_NOTA = [
     ['principal', 'mvto_saldos', 'CHAVE_MVTO', 'movimento de saldo dos produtos'],
-    ['principal', 'historico_custo_produto', 'FATURAMENTO_ID', 'atualização do custo dos produtos'], // precos-somente-leitura: só confere uso (a nota com custo atualizado não é excluída)
     ['principal', 'margem_mvto_prod', 'CHAVE_MVTO', 'margem dos produtos'],
     ['principal', 'mvto_custo_inventario', 'CHAVE_MVTO', 'custo do inventário'],
     ['principal', 'mvto_produtos_espelho', 'CHAVE_MVTO', 'espelho da nota'],
@@ -61,8 +67,9 @@ const VINCULOS_NOTA = [
     ['principal', 'comp_nf', 'CHAVE_MVTO', 'nota complementar'],
     ['principal', 'fatur_refer', 'REFERENCIADO', 'referenciada por outra nota'],
     ['principal', 'cad_nf', 'NF_DEVOLVIDA', 'devolução lançada para esta nota', "CANCELADA <> 'S'"],
-    ['principal', 'contabil_lote_mvto', 'CHAVE_MVTO', 'contabilização'],
-    ['principal', 'mvto_cte', 'CHAVE_MVTO', 'conhecimento de transporte (CT-e)'],
+    ['principal', 'contabil_lote_mvto', 'CHAVE_MVTO', 'contabilização', "TIPO_LANCAMENTO NOT IN ('R', 'P')"], // R e P: a chave é o título, não a nota
+    // Só o CT-e emitido pela empresa: na nota de frete (entrada) as linhas são apagadas com a nota
+    ['principal', 'mvto_cte', 'CHAVE_MVTO', 'conhecimento de transporte (CT-e)', { saida: true }],
     ['principal', 'cad_mdfe_xml', 'chave_mvto', 'MDF-e'],
     ['principal', 'gnre', 'NOTA_FISCAL_ID', 'GNRE'],
     ['principal', 'num_inut_serie', 'CHAVE_NF', 'inutilização de numeração'],
@@ -148,7 +155,9 @@ async function existentes() {
     return tabelasExistentes;
 }
 
+const ehEntrada = (nota) => String(nota.ent_sai || '').trim().toUpperCase() === 'E';
 const nomeTabela = (banco, tabela) => `${P()}_${banco}.${tabela}`;
+const TABELA_HISTORICO_CUSTO = () => nomeTabela('principal', 'historico_custo_produto').toLowerCase(); // precos-somente-leitura: só confere se a tabela existe
 
 async function lerNotas(ids) {
     return consultar(`
@@ -186,14 +195,17 @@ async function condicaoTituloPreservado(apelido = '') {
  * Título recebido que uma ordem de faturamento de recebimentos ligou à nota (docs/ordem_faturamento/03_recebimentos_cancelar.md):
  * a parcela do título está numa ordem de recebimentos. Ele existia antes da nota e já foi baixado: ao excluir, estornar ou
  * cancelar a nota, só perde a ligação (CHAVE_MVTO = 0), como os títulos da condição de parcelamento no CancelarFatur do
- * desktop (FuncoesVendas.pas l. 12260-12275), e a baixa não impede. '0' quando o banco não tem a ordem de faturamento.
+ * desktop (FuncoesVendas.pas l. 12260-12275), e a baixa não impede.
+ * Vale também para a nota gerada direto do título (Recebimentos > Gerar faturamento, services/vendas/faturar_recebimento.js),
+ * que não tem ordem: os vínculos dela com o pedido (itens_ped_fatur) não têm quantidade nenhuma.
  */
 async function condicaoTituloRecebimento(apelido = '') {
     const tabelas = await existentes();
-    if (!tabelas.has(nomeTabela('principal', 'ordens_fatur').toLowerCase())) return '0';
-    const a = apelido ? `${apelido}.` : '';
-    return `(IFNULL(${a}PARCELA_ID, 0) > 0 AND ${a}PARCELA_ID IN (SELECT po_rec.CODIGO FROM ${P()}_principal.par_orca po_rec
-        JOIN ${P()}_principal.ordens_fatur of_rec ON of_rec.CODIGO = po_rec.ORDEM_FATUR WHERE of_rec.ORDEM_FATURAMENTO_RECEBIMENTO = 'S'))`;
+    const a = apelido ? `${apelido}.` : `${P()}_financeiro.ct_receb.`;
+    const semOrdem = estornoPedido.condicaoNotaDoTitulo(a);
+    if (!tabelas.has(nomeTabela('principal', 'ordens_fatur').toLowerCase())) return `(IFNULL(${a}PARCELA_ID, 0) > 0 AND ${semOrdem})`;
+    return `(IFNULL(${a}PARCELA_ID, 0) > 0 AND (${semOrdem} OR ${a}PARCELA_ID IN (SELECT po_rec.CODIGO FROM ${P()}_principal.par_orca po_rec
+        JOIN ${P()}_principal.ordens_fatur of_rec ON of_rec.CODIGO = po_rec.ORDEM_FATUR WHERE of_rec.ORDEM_FATURAMENTO_RECEBIMENTO = 'S')))`;
 }
 
 async function titulosDaNota(codigo) {
@@ -219,13 +231,21 @@ async function motivosDaNota(nota, titulos) {
     }
 
     const vistos = new Set();
-    for (const [banco, tabela, coluna, descricao, extra] of VINCULOS_NOTA) {
+    for (const [banco, tabela, coluna, descricao, condicao] of VINCULOS_NOTA) {
+        if (condicao && condicao.saida && ehEntrada(nota)) continue;
+        const extra = typeof condicao === 'string' ? condicao : '';
         if (vistos.has(descricao) || !tabelas.has(nomeTabela(banco, tabela).toLowerCase())) continue;
         const [linha] = await consultar(
             `SELECT 1 AS achou FROM ${nomeTabela(banco, tabela)} WHERE ${coluna} = :codigo ${extra ? `AND ${extra}` : ''} LIMIT 1`,
             { codigo: nota.codigo }
         );
         if (linha) { motivos.push(descricao); vistos.add(descricao); }
+    }
+
+    // Custo dos produtos atualizado pela nota: só sai se der para voltar ao custo de antes
+    if (tabelas.has(TABELA_HISTORICO_CUSTO())) {
+        const custo = await precos.notaEntrada.motivoParaNaoDesfazer(nota.codigo);
+        if (custo) motivos.push(custo);
     }
 
     // Crédito do cliente gerado pela nota: sai com ela, salvo se já foi usado numa baixa
@@ -391,6 +411,12 @@ async function excluir(notas, { req } = {}) {
     const armazem = { linhas: 0, logs: [], avisos: [] };
 
     await db_principal.transaction(async (transaction) => {
+        // Custos: da nota mais nova para a mais antiga, para cada uma voltar ao custo que encontrou
+        if (tabelas.has(TABELA_HISTORICO_CUSTO())) {
+            for (const nota of [...notas].sort((a, b) => Number(b.codigo) - Number(a.codigo))) {
+                nota.custos = await precos.notaEntrada.desfazer(nota.codigo, { transaction, usuario: Number(req && req.userId) || 0 });
+            }
+        }
         for (const nota of notas) {
             await devolverEstoque(nota.codigo, transaction, req);
             // WMS: endereçamento da nota no armazém desfeito (só com o recurso ligado e histórico da nota)
@@ -405,6 +431,8 @@ async function excluir(notas, { req } = {}) {
             }
             // Pedido faturado nesta nota: volta as quantidades, os lotes, as parcelas e a situação (antes de apagar os vínculos)
             await estornoPedido.devolverPedidos(nota.codigo, transaction);
+            // Pedido de compra recebido nesta nota: volta o saldo, a conferência, os lotes e a situação
+            nota.pedidosCompra = await pedidoNaNota.devolver(nota.codigo, transaction);
             // Nota gerada por ordem de faturamento: sai da ordem, e a ordem sem notas volta para "em aberto"
             if (tabelas.has(nomeTabela('principal', 'fatur_ordem').toLowerCase())) await desligarDaOrdem(nota.codigo, transaction);
             if (tabelas.has(nomeTabela('principal', 'mvto_servico_ibscbs').toLowerCase())) {
@@ -417,6 +445,14 @@ async function excluir(notas, { req } = {}) {
                     `DELETE FROM ${nomeTabela(banco, tabela)} WHERE ${coluna} = :codigo ${extra ? `AND ${extra}` : ''}`,
                     { replacements: { codigo: nota.codigo }, transaction }
                 );
+            }
+            // XML do fornecedor, linhas do CT-e de frete e o documento recebido que a nota lançou
+            if (ehEntrada(nota)) {
+                for (const [tabela, coluna] of [['xml_fatur', 'FATUR'], ['mvto_cte', 'CHAVE_MVTO']]) {
+                    if (!tabelas.has(nomeTabela('principal', tabela).toLowerCase())) continue;
+                    await db_principal.query(`DELETE FROM ${nomeTabela('principal', tabela)} WHERE ${coluna} = :codigo`, { replacements: { codigo: nota.codigo }, transaction });
+                }
+                await documentoRecebido.soltar(nota.codigo, transaction);
             }
             // Crédito do cliente gerado pela nota (409 se usado numa baixa) e estorno do crédito do fornecedor
             if (tabelas.has(nomeTabela('financeiro', 'cred_clie').toLowerCase())) {
@@ -470,6 +506,15 @@ async function auditar(req, notas, { logNf = LOG_NF_EXCLUSAO, descricaoNota = de
             },
             descricao: descricaoNota(nota),
         });
+        // Custos dos produtos que voltaram ao valor de antes da nota
+        for (const p of nota.custos || []) {
+            await auditoria.registrar(req, {
+                tabela: 'cad_prod', entidade: 'Produto', registroId: p.produto, acao: 'A', rotulos: precos.notaEntrada.ROTULOS,
+                antes: p.antes, depois: p.depois, descricao: `${p.descricao || ''} - custos de antes do faturamento ${descricaoNota(nota)} excluído`,
+            });
+        }
+        // Pedidos de compra que voltaram a ter saldo
+        for (const registro of pedidoNaNota.auditorias(nota.pedidosCompra, `devolvido pela exclusão da nota de entrada ${descricaoNota(nota)}`)) await auditoria.registrar(req, registro);
         for (const titulo of nota.titulos) {
             const preservado = Number(titulo.preservar);
             await auditoria.registrar(req, {

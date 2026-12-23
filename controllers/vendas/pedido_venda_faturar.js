@@ -89,3 +89,4 @@ module.exports.faturar = async function (req, res) {
 		res.status(500).json({ message: 'Não foi possível faturar o pedido. Nada foi gravado.' });
 	}
 };
+module.exports.interno = { PERMISSAO_FATURAR, CAMINHO_017 };

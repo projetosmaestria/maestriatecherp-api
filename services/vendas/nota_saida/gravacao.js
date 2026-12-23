@@ -84,6 +84,7 @@ function extrasCabecalho(c, { numero }) {
 		ID_PROJETO: n.projeto || undefined, ID_ATIVIDADE: n.atividade || undefined,
 		PARA_CONSUMO: n.consumidorFinal || undefined, INDICADOR_PRESENCA: n.presenca === null ? undefined : n.presenca,
 		DADOS5: n.dadosAdicionais || undefined, CODIGO_IBGE_CLI_FOR: num(c.dest.ibge) || undefined,
+		SUBTR_ISSQN: c.servicos.length ? (n.subtrairIss ? 'S' : 'N') : undefined,
 		COMPETENCIA: undefined, ERRO_GRAV: 'N', NUMERO_NF: numero,
 		// Colunas do perfil (SAX PDV: caixa, situação da separação)
 		...((c.perfil && c.perfil.colunasCabecalho) || {}),
@@ -128,9 +129,42 @@ async function gravarServicos(t, { c, nf, hoje }) {
 		await nucleoSaida.colunas.inserir(t, b.PRI, 'mvto_servicos', {
 			CHAVE_MVTO: nf.codigo, ITEM: indice + 1, SERVICO: s.servico, COMPLEMENTO: s.complemento, QUANTIDADE: s.quantidade,
 			VALOR_UNITARIO: s.unitario, VALOR_DESCONTO: s.desconto, TOTAL: arred(s.bruto - s.desconto), DATA_MVTO: c.dataEmissao || hoje.data,
-			CUSTO_MEDIO: num(s.cad.CUSTO_MEDIO) || undefined, CANCELADA: 'N', VEIO_PED: 'N', STATUS: 'A',
+			CFOP: s.cfop || undefined, CUSTO_MEDIO: s.custo !== null ? arred(s.custo) : (num(s.cad.CUSTO_MEDIO) || undefined), ULT_CUSTO: s.custo !== null ? arred(s.custo) : undefined, CANCELADA: 'N', VEIO_PED: 'N', STATUS: 'A',
 		});
 	}
+}
+
+/**
+ * Dados da NFS-e no cabeçalho (cad_nf), que o cálculo dos tributos não grava: item da lista de serviço, tributação do
+ * município, responsável pela retenção do ISS. Vêm da regra de ISS; sem item na regra, vale o do cadastro do serviço, com a
+ * tributação do município quando o item só tem uma. Devolve os avisos do que falta (só para a série de NFS-e).
+ */
+async function gravarDadosNfse(t, { c, chave, resultado }) {
+	const calculados = resultado && resultado.servicos;
+	if (!c.servicos.length || !calculados) return [];
+	const cab = (calculados.totais && calculados.totais.issCabecalho) || {};
+	const itemRegra = num(cab.itemListaServico);
+	const daRegra = calculados.itens.find((i) => i.considerado && i.iss && num(i.iss.itemListaServico) === itemRegra && itemRegra > 0);
+	const item = itemRegra || num((c.servicos.find((s) => num(s.cad.CODIGO_LISTA_SERVICO)) || { cad: {} }).cad.CODIGO_LISTA_SERVICO);
+	let tributacao = num(cab.tributacaoMunicipioId);
+	if (item && !tributacao) {
+		const l = await b.consultar(`SELECT ID FROM ${b.PRI()}.tributacao_municipio WHERE CODIGO_SERVICO_ID = :item LIMIT 2`, { item }, t);
+		if (l.length === 1) tributacao = num(l[0].ID);
+	}
+	const comIss = calculados.itens.filter((i) => i.considerado && i.iss && num(i.iss.valor) > 0);
+	const retidos = comIss.filter((i) => num(i.iss.retido) > 0);
+	const avisos = [];
+	if (retidos.length && retidos.length < comIss.length) avisos.push('Só parte dos serviços retém o ISS, e a NFS-e tem um único responsável pela retenção: a nota ficou com o tomador como responsável.');
+	await nucleoSaida.colunas.atualizar(t, b.PRI, 'cad_nf', {
+		ITEM_SERVICO: item || undefined, TRIBUTACAO_MUNICIPIO_ID: tributacao || undefined, RESP_RETENCAO_ISS: retidos.length ? 'T' : 'P',
+		CODIGO_SERVICO_MUNICIPIO: texto(daRegra && daRegra.iss.codigoServicoMunicipio) || undefined,
+		CODIGO_BENEFICIO_MUNICIPIO: texto(daRegra && daRegra.iss.codigoBeneficioMunicipio) || undefined,
+		SITUACAO_ISS_LONDRINA: daRegra ? texto(cab.situacaoIssLondrina) || undefined : undefined,
+	}, { CODIGO: chave });
+	if (texto(c.serie.MODELO) !== '99') return avisos;
+	if (!item) return [...avisos, 'A NFS-e não vai ser aceita sem o item da lista de serviço: informe-o na regra de ISS ou no cadastro do serviço.'];
+	if (!tributacao) return [...avisos, 'A NFS-e não vai ser aceita sem a tributação do município: informe-a na regra de ISS (o item da lista de serviço tem mais de uma ou nenhuma).'];
+	return avisos;
 }
 
 /** Parcelas do financeiro: as digitadas ou as da forma de pagamento (com a conferência da 031.19 e da soma). */
@@ -276,13 +310,16 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 
 		let tributos;
 		try {
-			tributos = await tributacaoNota.gravarTributos(chave, { transaction: t });
+			tributos = await tributacaoNota.gravarTributos(chave, {
+				transaction: t, tributosServicos: new Map(c.servicos.map((s, i) => [i + 1, s.tributosDigitados ? s.tributos : null])),
+			});
 		} catch (e) {
 			if (!(e instanceof ErroCalculo)) throw e;
 			const lista = (e.detalhes && e.detalhes.length ? e.detalhes : [e.message]).map((x) => `Impostos: ${x}`);
 			throw new ErroNotaSaida(422, lista.join(' '), lista);
 		}
 		avisos.push(...(tributos.avisos || []));
+		avisos.push(...await gravarDadosNfse(t, { c, chave, resultado: tributos.resultado }));
 		const total = arred(tributos.total);
 
 		// Drawback só nos CFOPs 7.127/7.211 (CFOP final do item, depois do cálculo)
@@ -345,11 +382,11 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 			tabela: 'cad_nf', entidade, registroId: chave, acao: 'I', antes: null,
 			depois: {
 				numero: `${nomeSerie}-${numero}`, transacao: `${c.tr.CODIGO} - ${texto(c.tr.NOME)}`, destinatario: `${d.codigo} - ${d.nome}`,
-				total, itens: c.produtos.length + c.servicos.length, origem: c.origem ? `${texto(c.origem.SERIE_NOME)}-${c.origem.NUMERO_NF}` : '',
+				total, itens: c.produtos.length + c.servicos.length, tributos_servicos: regras.descreverTributosServicos(c.servicos), origem: c.origem ? `${texto(c.origem.SERIE_NOME)}-${c.origem.NUMERO_NF}` : '',
 				referenciadas: refs.join(', '), credito_liberado: cred && cred.liberado ? 'Sim' : 'Não',
 			},
 			rotulos: {
-				numero: 'Número', transacao: 'Transação', destinatario: n.cliFor === 'F' ? 'Fornecedor' : 'Cliente', total: 'Total', itens: 'Itens',
+				numero: 'Número', transacao: 'Transação', destinatario: n.cliFor === 'F' ? 'Fornecedor' : 'Cliente', total: 'Total', itens: 'Itens', tributos_servicos: 'Tributos digitados nos serviços',
 				origem: 'Nota de origem', referenciadas: 'Notas referenciadas', credito_liberado: `Bloqueio de venda liberado (${permLiberar.codigo})`,
 			},
 			descricao: `${c.notaDebito ? 'nota de débito de pagamento antecipado' : entidade.toLowerCase()} ${nomeSerie}-${numero} gravada${cred && cred.liberado ? ` com o bloqueio de venda liberado (${permLiberar.codigo})` : ''}`,

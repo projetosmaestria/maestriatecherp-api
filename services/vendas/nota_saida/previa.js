@@ -33,7 +33,9 @@ function entradaDoCalculo(c) {
 		entrada.cabecalho = { frete: arred(n.valorFrete), seguro: arred(n.valorSeguro), outras: o ? arred(o.outras) : 0 };
 	}
 	if (c.servicos.length) {
-		entrada.servicos = c.servicos.map((s, i) => ({ sequencia: i + 1, servico: s.servico, quantidade: s.quantidade, valor_unitario: s.unitario, desconto: s.desconto, status: 'A' }));
+		entrada.servicos = c.servicos.map((s, i) => ({ sequencia: i + 1, servico: s.servico, quantidade: s.quantidade, valor_unitario: s.unitario, desconto: s.desconto, status: 'A', ...(s.tributosDigitados ? { tributos: s.tributos } : {}) }));
+		// Como a gravação (cad_nf.SUBTR_*): o ISS retido só sai do total quando pedido
+		entrada.servico = { subtrair: { iss: n.subtrairIss ? 'S' : 'N', inss: 'N', irrf: 'N', csll: 'N' } };
 	}
 	if (c.origem) entrada.devolucao = { nota_origem: num(c.origem.CODIGO) };
 	return { entrada, regrasInformadas };
@@ -44,6 +46,22 @@ function ibsCbsDaTela(x) {
 	if (!x || !(x.cst || x.classificacaoTributaria)) return null;
 	const t = (v) => ({ aliquota: num(v && v.aliquotaEfetiva), valor: num(v && v.valor) });
 	return { cst: texto(x.cst), classificacao: texto(x.classificacaoTributaria), base: num(x.base), ibs_estadual: t(x.ibsEstadual), ibs_municipal: t(x.ibsMunicipal), cbs: t(x.cbs) };
+}
+
+/** Serviço calculado no formato da tela (prévia): CFOP, ISS, PIS/COFINS/CSLL e IBS/CBS. Pura. */
+function tributosDoServico(it) {
+	if (!it) return {};
+	const r = it.regras || {};
+	const t = (x) => ({ cst: texto(x && x.cst), aliquota: num(x && x.aliquota), valor: num(x && x.valor) });
+	const iss = it.iss || {};
+	const pc = it.pisCofins || {};
+	return {
+		cfop: tributacaoNota.cfopComPonto((r.cfop && (r.cfop.cfopFormatado || r.cfop.cfop)) || (it.cfop && it.cfop.cfop) || ''),
+		iss: { aliquota: num(iss.aliquota), base: num(iss.base), valor: num(iss.valor), reter: !!iss.reter, retido: num(iss.retido), percentual_base: num(it.percentualServico) },
+		pis: t(it.pis), cofins: t(it.cofins), csll: { aliquota: num(it.csll && it.csll.aliquota), valor: num(it.csll && it.csll.valor) },
+		reter_pis_cofins: !!pc.reterValor, totaliza_em_csll: !!pc.totalizaEmCsll,
+		ibscbs: ibsCbsDaTela(it.ibscbs),
+	};
 }
 
 async function montar(corpo, { req } = {}) {
@@ -87,11 +105,14 @@ async function montar(corpo, { req } = {}) {
 	erros.push(...regras.conferirDrawback(c.produtos.map((p, i) => ({ numero: p.numero, drawback: p.drawback, cfop: itens[i] && itens[i].cfop }))));
 	const total = calculo && calculo.total ? arred(num(calculo.total.total) + num(n.adicional)) : 0;
 	const pt = (calculo && calculo.produtos && calculo.produtos.totais) || {};
+	const itensS = (calculo && calculo.servicos && calculo.servicos.itens) || [];
+	const st = (calculo && calculo.servicos && calculo.servicos.totais) || {};
 	const totais = {
 		produtos: arred(c.produtos.reduce((s, p) => s + p.bruto, 0)), desconto: arred([...c.produtos, ...c.servicos].reduce((s, x) => s + x.desconto, 0)),
 		servicos: arred(c.servicos.reduce((s, x) => s + x.bruto, 0)), frete: arred(n.valorFrete), seguro: arred(n.valorSeguro),
 		outras_despesas: c.outrasDespesas ? arred(c.outrasDespesas.outras) : 0, icms: num(pt.icms), st: num(pt.icmsSt), ipi: num(pt.ipi),
 		adicional_financeiro: arred(n.adicional), total,
+		iss: num(st.iss), iss_retido: num(st.issRetido), retencoes: num(st.retencoes && st.retencoes.total),
 	};
 
 	// Parcelas (as digitadas ou as da forma) e a soma
@@ -141,9 +162,13 @@ async function montar(corpo, { req } = {}) {
 		tipo: c.tipo ? { codigo: c.tipo, nome: regras.TIPOS[c.tipo] || '' } : null,
 		exportacao: c.exportacao, transmitir_automatico: !!(c.tr && regras.sn(c.tr.TRANSMITE_SEFAZ_AUTOMATICAMENTE)),
 		vendedores: c.vendedores, forma_pagamento: c.forma || 0, tabela: c.tabela || 0,
-		itens, servicos: c.servicos.map((s) => ({ numero: s.numero, servico: s.servico, quantidade: s.quantidade, unitario: s.unitario, desconto: s.desconto, total: arred(s.bruto - s.desconto) })),
+		itens,
+		servicos: c.servicos.map((s, i) => {
+			const t = tributosDoServico(itensS[i]);
+			return { numero: s.numero, servico: s.servico, quantidade: s.quantidade, unitario: s.unitario, desconto: s.desconto, total: arred(s.bruto - s.desconto), ...t, cfop: s.cfop || t.cfop || '' };
+		}),
 		totais, parcelas: parcelas.map((p) => ({ parcela: p.parcela, valor: p.valor, vencimento: p.vencimento, tipo: p.tipo })), credito,
 	};
 }
 
-module.exports = { montar, entradaDoCalculo, ibsCbsDaTela };
+module.exports = { montar, entradaDoCalculo, ibsCbsDaTela, tributosDoServico };

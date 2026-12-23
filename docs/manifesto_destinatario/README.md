@@ -81,4 +81,5 @@ controller (403 por função, 033.20/485.01, 404 de filial, 422, auditoria sem a
 - Aplicar o script na engepad e gravar a versão na `versao_script_sax` na entrega (autorização do usuário).
 - Permissão 1043 no `PERMISSOES.xml` e no `VENDAS-TREEVIEW.TRV` do desktop (com o agente do desktop) e no registro
   `saxweb-ia/registro/permissoes.md`.
-- Etapa 5 (desktop), etapa 6 (lançamento), DACTE, wiki e artefato.
+- Etapa 5 (desktop), DACTE, wiki e artefato.
+- Etapa 6 (lançamento): feita na entrega 4 da nota de entrada ([docs/nota_entrada/04_documentos_recebidos.md](../nota_entrada/04_documentos_recebidos.md)).

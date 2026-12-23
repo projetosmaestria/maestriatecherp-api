@@ -106,7 +106,11 @@ async function sugestaoFornecedores(req, res) {
 
 /* ---------------------------------------------------------------- solicitações, cotação e orçamentos */
 
-/** POST /necessidade_compra/solicitacoes — { filial, data_expec_receb, observacao, itens: [{ produto, quantidade }] }. */
+/**
+ * POST /necessidade_compra/solicitacoes — { filial, data_expec_receb, justificativa_urgencia, observacao, itens: [{ produto, quantidade }] }.
+ * Data em branco: cada produto fica com a prevista dele (dias para compra). Data anterior à prevista de algum produto é
+ * urgência: a justificativa vale para esses produtos (sem ela, 422).
+ */
 async function solicitacoes(req, res) {
 	try {
 		if (!(await exigir(req, res, 'consultar', 'usar a necessidade de compra'))) return;
@@ -123,7 +127,7 @@ async function solicitacoes(req, res) {
 			itens: itens.map((i) => {
 				const u = uns.get(i.produto);
 				const fator = u ? numero(u.compra.fator_qtde) || 1 : 1;
-				return { tipo: 'P', produto: i.produto, quantidade: Math.round(i.quantidade * fator * 1e5) / 1e5, data_expec_receb: corpo.data_expec_receb || '', observacao };
+				return { tipo: 'P', produto: i.produto, quantidade: Math.round(i.quantidade * fator * 1e5) / 1e5, data_expec_receb: corpo.data_expec_receb || '', data_automatica: true, justificativa_urgencia: corpo.justificativa_urgencia, observacao };
 			}),
 		};
 		const r = await chamar(require('./solicitacao_compra').criar, req, novo);

@@ -1,0 +1,12 @@
+{
+  "titulo": "Pedido de compra na nota de entrada",
+  "descricao": "Na nota de entrada, o botão Pedido de compra traz os itens de um ou mais pedidos do fornecedor: produtos, quantidades a receber, preços, descontos, lotes conferidos, forma de pagamento e vencimentos. Dá para receber só uma parte: o que faltar continua no pedido para a próxima nota.\nSe o preço for diferente do pedido, a tela avisa no item. Quando a transação confere o recebimento, só vem o que já foi conferido, e a tela mostra o que ficou de fora e por quê.\nAo salvar, o pedido recebe a baixa. Se a nota for excluída, o saldo volta para o pedido.\nOnde fica: Compra e Estoque > Faturamentos > Nova nota de entrada.",
+  "modulo": 2,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

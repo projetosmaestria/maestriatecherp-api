@@ -28,7 +28,7 @@ router.get('/sugestao_fornecedores', verificarjwt, (req, res) => {
 });
 router.post('/solicitacoes', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
-    /* #swagger.description = `Gera uma solicitação de compra aguardando por item: <code>{ filial, data_expec_receb, observacao, itens: [{ produto, quantidade (unidade de compra) }] }</code>. Exige 060.01 e 343.02.` */
+    /* #swagger.description = `Gera uma solicitação de compra aguardando por item: <code>{ filial, data_expec_receb, justificativa_urgencia, observacao, itens: [{ produto, quantidade (unidade de compra) }] }</code>. Sem data esperada, cada produto fica com a prevista dele (dias para compra); data anterior à prevista de algum produto exige a justificativa (422). Exige 060.01 e 343.02.` */
     acoes.solicitacoes(req, res);
 });
 router.post('/cotacao', verificarjwt, (req, res) => {

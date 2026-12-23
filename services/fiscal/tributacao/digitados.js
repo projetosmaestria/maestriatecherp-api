@@ -64,4 +64,66 @@ function regrasDigitadas(linha) {
 	return { icms, ipi, fcp: r.fcp, cofins: r.cofins, ipiDevolvido: r.ipiDevolvido, ibscbs: null };
 }
 
-module.exports = { itemDigitado, colunasDigitadas, regrasDigitadas };
+/** Impostos que continuam pela regra no item com os outros informados (o FCP acompanha o ICMS). Pura. */
+function gruposPelaRegra(grupos) {
+	const lista = (Array.isArray(grupos) ? grupos : []).filter((g) => ['icms', 'ipi', 'cofins'].includes(g));
+	return lista.includes('icms') ? [...lista, 'fcp'] : lista;
+}
+
+/**
+ * Impostos digitados no SERVIÇO (servico.tributos do corpo; NF.pas: "Alterar a tributação do ISSQN / do Cofins"). Pura.
+ * Os dois grupos são independentes: o que não vier continua pela regra fiscal.
+ *   iss: { aliquota, reter (S|N), percentual_base (% do serviço que forma a base; vazio = o do cadastro do cliente) }
+ *   pis_cofins: { cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll, reter (S|N), totaliza_em_csll (S|N) }
+ * @returns {{ digitados: { iss: object|null, cofins: object|null }|null, erros: string[] }}
+ */
+function servicoDigitado(t, rotulo = 'Serviço') {
+	const erros = [];
+	if (t === undefined || t === null) return { digitados: null, erros };
+	if (typeof t !== 'object' || Array.isArray(t)) return { digitados: null, erros: [`${rotulo}: tributos inválido (informe um objeto)`] };
+	const grupo = (chave, nome) => {
+		const g = t[chave];
+		if (g === undefined || g === null) return null;
+		if (typeof g !== 'object' || Array.isArray(g)) { erros.push(`${rotulo}: ${nome} inválido (informe um objeto)`); return null; }
+		return g;
+	};
+	const perc = (v, nome) => {
+		if (v === undefined || v === null || v === '') return 0;
+		const x = Number(String(v).replace(',', '.'));
+		if (!Number.isFinite(x) || x < 0 || x > 100) { erros.push(`${rotulo}: ${nome} inválida (${v}); informe de 0 a 100`); return 0; }
+		// As colunas de mvto_servicos têm 2 casas: mais casas dariam um imposto diferente do que fica gravado
+		if (Math.abs(x * 100 - Math.round(x * 100)) > 1e-6) { erros.push(`${rotulo}: ${nome} com mais de 2 casas decimais (${v})`); return 0; }
+		return x;
+	};
+	const cst = (v, nome) => {
+		const c = texto(v) || '99';
+		if (!/^\d{2}$/.test(c)) erros.push(`${rotulo}: CST ${nome} inválido (${v})`);
+		return c;
+	};
+	const sim = (v) => v === true || letra(v) === 'S';
+	const i = grupo('iss', 'ISS');
+	const p = grupo('pis_cofins', 'PIS/COFINS');
+	const iss = i && { aliquota: perc(i.aliquota, 'alíquota do ISS'), reter: sim(i.reter), percentualBase: perc(i.percentual_base, 'base do ISS') };
+	if (iss && iss.reter && !(iss.aliquota > 0) && !erros.length) erros.push(`${rotulo}: para reter o ISS, informe a alíquota`);
+	const cofins = p && {
+		cstPis: cst(p.cst_pis, 'do PIS'), aliquotaPis: perc(p.aliquota_pis, 'alíquota do PIS'),
+		cstCofins: cst(p.cst_cofins, 'da COFINS'), aliquotaCofins: perc(p.aliquota_cofins, 'alíquota da COFINS'),
+		aliquotaCsll: perc(p.aliquota_csll, 'alíquota da CSLL'), reterValor: sim(p.reter), totalizaEmCsll: sim(p.totaliza_em_csll),
+	};
+	if (erros.length || (!iss && !cofins)) return { digitados: null, erros };
+	return { digitados: { iss: iss || null, cofins: cofins || null }, erros };
+}
+
+/**
+ * Regras do serviço com os impostos digitados por cima (código da regra 0, como o desktop grava). O que não se digita
+ * continua da regra: item da lista e tributação do município (NFS-e) e o valor mínimo de retenção. Pura.
+ */
+function regrasDoServico(regras, digitado) {
+	if (!digitado) return regras;
+	const r = { ...regras };
+	if (digitado.iss) r.issqn = { ...(regras.issqn || {}), regraId: 0, aliquota: digitado.iss.aliquota, reter: digitado.iss.reter };
+	if (digitado.cofins) r.cofins = { ...(regras.cofins || {}), regraId: 0, ...digitado.cofins };
+	return r;
+}
+
+module.exports = { itemDigitado, colunasDigitadas, regrasDigitadas, gruposPelaRegra, servicoDigitado, regrasDoServico };

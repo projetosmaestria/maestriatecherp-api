@@ -123,7 +123,12 @@ function normalizar(corpo = {}) {
 			unitario: num(s && (s.valor_unitario ?? s.unitario)),
 			desconto: num(s && (s.desconto ?? s.valor_desconto)),
 			complemento: texto(s && s.complemento),
+			cfop: texto(s && s.cfop),
+			custo: s && informado(s.custo_unitario) ? num(s.custo_unitario) : null,
+			tributos: s && s.tributos !== undefined && s.tributos !== null ? s.tributos : null,
 		})),
+		// ISS retido pelo tomador sai do total da nota e das parcelas (caixa do cabeçalho no desktop, SUBTR_ISSQN; padrão não)
+		subtrairIss: c.subtrair_iss_retido === true || texto(c.subtrair_iss_retido).toUpperCase() === 'S',
 		descontoGeral: num(c.desconto_geral),
 		notaDevolvida: inteiro(c.nota_devolvida || c.nf_devolvida),
 		referenciadas: Array.isArray(c.referenciadas) ? [...new Set(c.referenciadas.map((x) => inteiro(x && typeof x === 'object' ? x.nota : x)).filter(Boolean))] : [],
@@ -279,8 +284,20 @@ function parcelasSemTipo(parcelas, receber) {
 	return (parcelas || []).filter((p) => !(Number(p.tipo) > 0)).map((p, i) => `Parcela ${p.parcela || i + 1} sem tipo de recebimento: o cliente não tem tipo de recebimento padrão, escolha o tipo em Editar parcelas.`);
 }
 
+/** Impostos digitados nos serviços, em texto, para o log de alterações. Pura. */
+function descreverTributosServicos(servicos) {
+	const v = (x) => `${String(x).replace('.', ',')}%`;
+	return (servicos || []).filter((s) => s.tributosDigitados).map((s) => {
+		const { iss, cofins } = s.tributosDigitados;
+		return `Serviço ${s.numero}: ${[
+			iss && `ISS ${v(iss.aliquota)}${iss.percentualBase ? ` sobre ${v(iss.percentualBase)}` : ''}${iss.reter ? ' retido' : ''}`,
+			cofins && `PIS ${cofins.cstPis} ${v(cofins.aliquotaPis)}, COFINS ${cofins.cstCofins} ${v(cofins.aliquotaCofins)}, CSLL ${v(cofins.aliquotaCsll)}${cofins.reterValor ? ' retidos' : ''}`,
+		].filter(Boolean).join('; ')}`;
+	}).join(' | ');
+}
+
 module.exports = {
-	parcelasSemTipo,
+	parcelasSemTipo, descreverTributosServicos,
 	TIPOS, GERA_CREDITO, CFOPS_DRAWBACK, PERMISSOES, num, inteiro, texto, sn, arred, dataIso, informado, cfopDigitos,
 	normalizar, conferirTransacao, totalDasParcelas, parcelasDaForma, parcelasAlteradas, ratearDesconto,
 	conferirTransporte, conferirExportacao, conferirDrawback, vendedorInicial, letraFrete,

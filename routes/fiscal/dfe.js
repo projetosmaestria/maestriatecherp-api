@@ -26,6 +26,29 @@ router.post('/documentos/manifestar', verificarjwt, (req, res) => {
 	   #swagger.description = 'Manifestação { ids, evento: ciencia|confirmacao|desconhecimento|nao_realizada|desacordo, justificativa (15 a 255) }. Exige 1043.03.' */
 	dfe.manifestar(req, res);
 });
+router.post('/documentos/cte/conferir', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Documentos fiscais recebidos']
+	   #swagger.description = `Confere os CT-e recebidos antes de lançar como nota de frete (não grava nada): <code>ids</code> (até 50, de uma empresa) e
+	   <code>dados</code> (transacao, cfop). Devolve <code>opcoes</code> (transações tipo H com as séries de terceiros modelo 57 e os CFOPs, planos, centros de custo, tipos de
+	   pagamento) e, por documento, valor, CFOP de entrada, fornecedor, <code>erros</code>, <code>avisos</code> e <code>confirmar</code> (frete pago por outra empresa).
+	   Exige 1043.04 e 032.01.`
+	   #swagger.parameters['body'] = { in: 'body', required: true, schema: { ids: [10, 11], dados: { transacao: 12, cfop: '353' } } } */
+	dfe.conferirCte(req, res);
+});
+router.post('/documentos/cte/lancar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Documentos fiscais recebidos']
+	   #swagger.description = `Lança os CT-e recebidos como nota de entrada de frete, com o contas a pagar quando a transação gera financeiro. Os <code>dados</code> valem para todos;
+	   <code>cfop</code> é opcional (sem ele vale a relação de CFOP da transação ou o do CT-e) e <code>confirmados</code> traz os ids em que o frete é pago por outra empresa.
+	   Dados com problema respondem 422 e nada é gravado; depois disso cada CT-e é gravado separado, e <code>resultados</code> diz o que aconteceu com cada um. Exige 1043.04 e 032.01.`
+	   #swagger.parameters['body'] = { in: 'body', required: true, schema: { ids: [10, 11], dados: { transacao: 12, serie: 40, plano: 13, centro_custo: 1, tipo_pagamento: 5, entrada: '2026-12-22', vencimento: '2027-01-10', cfop: '353' }, confirmados: [11] } }
+	   #swagger.responses[422] = { description: 'Dados do lançamento com problema (lista em erros).' } */
+	dfe.lancarCte(req, res);
+});
+router.get('/documentos/:id/entrada', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Documentos fiscais recebidos']
+	   #swagger.description = 'XML completo da NF-e recebida para lançar a nota de entrada (confira em POST /faturamentos/entrada/xml e grave em POST /faturamentos com importacao_xml). Já lançada ou sem o XML completo: 409; cancelada, denegada, desconhecida ou não realizada: 422. Exige 1043.04 e 032.01.' */
+	dfe.entrada(req, res);
+});
 router.get('/documentos/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Documentos fiscais recebidos']
 	   #swagger.description = 'Prévia: dados, prazos, eventos, itens e conferência (fornecedor e produtos), CT-e e documentos transportados.' */

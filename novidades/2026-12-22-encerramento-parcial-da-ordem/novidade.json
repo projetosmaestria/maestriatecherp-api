@@ -1,0 +1,9 @@
+{
+  "titulo": "Encerramento parcial da ordem de produção",
+  "descricao": "Agora dá para colocar no estoque o que já ficou pronto sem esperar a ordem terminar. O encerramento parcial usa as quantidades apontadas na última operação: a janela mostra cada apontamento, o setor e o total que vai entrar, e a ordem continua aberta.\nNo encerramento da ordem, entra só o que falta. Os componentes saem do estoque nesse momento.\nErrou? \"Estornar encerramento parcial\" desfaz um apontamento por vez, do último para o primeiro.\nProdutos com controle de lote ou série pedem os lotes de cada apontamento.\nOnde fica: PPCP > Ordens de produção > Mais ações (na lista ou dentro da ordem). Quem pode: usuários com as permissões 424.08 (encerrar) e 424.09 (estornar).",
+  "modulo": 9,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-producao/",
+  "imagens": ["1.png", "2.png"]
+}

@@ -7,6 +7,7 @@ const regraContribuicao = require('./regras/contribuicao_previdenciaria');
 const regraIbsCbs = require('./regras/ibscbs');
 const rateio = require('./calculo/rateio');
 const servicoCalc = require('./calculo/servico');
+const digitados = require('./digitados');
 
 /*
  * Cálculo dos itens de SERVIÇO de uma operação (etapa 3): carrega o cadastro dos serviços, busca as regras de cada
@@ -91,7 +92,8 @@ async function buscarRegras(ctx, servico, { transaction = null, municipioInciden
  * Calcula os impostos dos itens de serviço e as retenções da nota.
  * @param {object} ctx cabeçalho de contexto.montarCabecalho / carregarCabecalho
  * @param {object[]} itens `{ servico (código), quantidade, valorUnitario | valor_unitario, valor? | total?, desconto?,
- *   status? (A, C, G, D, P; padrão A), percentualServico? (percentual que forma a base do ISS), nbs? }`
+ *   status? (A, C, G, D, P; padrão A), percentualServico? (percentual que forma a base do ISS), nbs?,
+ *   tributosDigitados? (ISS e/ou PIS/COFINS digitados: digitados.servicoDigitado) }`
  * @param {object} [opcoes]
  * @param {object} [opcoes.transaction] transação do Sequelize (só leitura)
  * @param {object} [opcoes.parametros] `{ aliquotaIrrf, aliquotaInss, custeio: { cortesia, garantia, repasse } }`; os
@@ -177,10 +179,16 @@ async function calcularServicos(ctx, itens, opcoes = {}) {
 		regrasLinhas.push(cache.get(chave) || cache.get(codigos[i]));
 	}
 
+	// Impostos digitados na linha (ISS e/ou PIS/COFINS): por cima da regra, só nas linhas que calculam tributos
+	lista.forEach((it, i) => {
+		if (it.tributosDigitados && calculaTributos && base[i].considerado) regrasLinhas[i] = digitados.regrasDoServico(regrasLinhas[i], it.tributosDigitados);
+	});
+
 	// Percentual de serviço (base do ISS): informado, ou o do cliente no município de destino (cidades_cliente)
 	const percentuais = [];
 	for (let i = 0; i < lista.length; i += 1) {
-		const informadoLinha = num(campo(lista[i], 'percentualServico', 'percentual_servico'));
+		const issDigitado = lista[i].tributosDigitados && lista[i].tributosDigitados.iss;
+		const informadoLinha = (issDigitado && num(issDigitado.percentualBase)) || num(campo(lista[i], 'percentualServico', 'percentual_servico'));
 		let cadastro = 0;
 		// Ponto 10 do fiscal: o padrão é usar o percentual do cliente no município de incidência (false = como o desktop)
 		const manter = opcoes.manterPercentualComMunicipioIncidencia !== false;
@@ -218,7 +226,7 @@ async function calcularServicos(ctx, itens, opcoes = {}) {
 	});
 	for (const a of totais.avisos) avisar(a);
 	// Cabeçalho do ISS (um por nota, da 1ª linha considerada, como o desktop): NFS-e
-	const primeira = resultados.find((r) => r.considerado && r.iss.regraId > 0);
+	const primeira = resultados.find((r) => r.considerado && (r.iss.regraId > 0 || r.iss.itemListaServico > 0));
 	totais.issCabecalho = {
 		responsavelRetencao: primeira ? primeira.iss.responsavelRetencao : (String(opcoes.responsavelRetencaoIss || 'P').charAt(0).toUpperCase()),
 		itemListaServico: primeira ? primeira.iss.itemListaServico : 0,

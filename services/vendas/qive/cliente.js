@@ -13,7 +13,7 @@ const { ErroBaixa } = b;
  *   CT-e : POST {base}/v1/dfe/cte   { fields: [Xml, AccessKey], Filters: { IsTaker, EmitterCnpj, CreatedAt: { From, To } }, limit, Paginator }
  *          → { Total, Ctes: [{ AccessKey, Xml (base64) }], paginator }
  *
- * Configuração por empresa na tabela do desktop principal.integracao_qive (EMPRESA_ID, ATIVO, HOMOLOGACAO, API_ID,
+ * Configuração por empresa (tela Integrações > Qive, controllers/parametro/integracao_qive.js) na tabela do desktop principal.integracao_qive (EMPRESA_ID, ATIVO, HOMOLOGACAO, API_ID,
  * API_KEY). API_ID e API_KEY nunca saem desta camada (nem no log nem nas respostas).
  *
  * Endereços:
@@ -27,7 +27,7 @@ const URL_PRODUCAO = 'https://api.arquivei.com.br';
 const URL_HOMOLOGACAO = 'https://sandbox-api.arquivei.com.br';
 const TEMPO_LIMITE_MS = 60000;
 const TENTATIVAS_429 = 3;
-const CONFIGURAR = 'Confira no SAX desktop em Supervisor > Cadastro/parâmetros de empresas > clique com o botão direito na empresa > Integrações > Qive.';
+const CONFIGURAR = 'Confira em Parâmetros e Configurações > Integrações > Qive.';
 
 /** Campos das NFS-e pedidos à Qive: o id, o XML original e o XML no padrão ABRASF (o desktop também pede esses). */
 const CAMPOS_NFSE = ['id', 'xmlAbrasf', 'originalXml'];
@@ -151,6 +151,11 @@ async function buscarPorChave(config, { papel, chave }) {
 	return nota || null;
 }
 
+/** Teste de conexão: uma NF-e recebida do último dia, só leitura. Devolve a quantidade que veio (0 ou 1); erro de acesso sobe. */
+async function testar(config, hoje) {
+	return notasDoCorpo(await chamar(config, consultaQive({ papel: 'received', de: hoje, ate: hoje, limite: 1, cursor: 0 }))).length;
+}
+
 /* ---------------------------------------------------------------- NFS-e */
 
 /** Corpo do POST de NFS-e, como o desktop (getListaJSONNFSe): papel, CNPJ do emitente, período de entrada e paginador. */
@@ -234,7 +239,7 @@ async function buscarCte(config, { tomador, cnpj, de, ate, maximo }) {
 }
 
 module.exports = {
-	configuracao, configuracaoAtiva, urlBase, chamar,
+	configuracao, configuracaoAtiva, urlBase, chamar, testar, CONFIGURAR,
 	buscarNotas, buscarPorChave, consultaQive, notasDoCorpo,
 	buscarNfse, consultaNfse, nfseDoCorpo,
 	buscarCte, consultaCte, cteDoCorpo,

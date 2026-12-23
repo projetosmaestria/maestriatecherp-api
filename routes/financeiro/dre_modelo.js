@@ -103,7 +103,7 @@ router.put('/:id/valores', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Retorna os dados completos do modelo de DRE e a listagem estruturada de seus blocos.` */
+    /* #swagger.description = `Retorna os dados completos do modelo de DRE e a listagem estruturada de seus blocos (no bloco de variável, variaveis traz cada variável com o operador + ou -).` */
     dre_modelo.read(req, res);
 });
 
@@ -112,7 +112,7 @@ router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Atualiza um modelo de DRE e sincroniza seus blocos, contas e fórmulas.<br><br>
-        <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).` */
+        <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array, como no cadastro; no bloco de variável, variaveis: [{ variavel_id, operador }]), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).` */
     dre_modelo.update(req, res);
 });
 
@@ -121,7 +121,7 @@ router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Cria um novo modelo de DRE e seus respectivos blocos, contas e fórmulas no banco _financeiro.<br><br>
-        <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variavel_id, formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).` */
+        <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variaveis: [{ variavel_id, operador (+ soma, - subtrai) }] (uma ou mais, sem repetir; variavel_id sozinho continua aceito), formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).` */
     dre_modelo.create(req, res);
 });
 

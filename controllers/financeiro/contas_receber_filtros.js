@@ -23,6 +23,9 @@ const noRateio = (colunaTitulo, colunaRateio) => (p) => `(${colunaTitulo} IN (${
 
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
 const dataValida = (expr) => `(${expr} > '1900-01-01')`;
+// Título em aberto e a promessa do cliente (a de data maior, como o desktop: principal.promessa_cliente)
+const EM_ABERTO = "IFNULL(ct_receb.VALOR_PAGO, 0) <= 0 AND (ct_receb.DATA_PGTO IS NULL OR ct_receb.DATA_PGTO <= '1900-01-01')";
+const promessaCliente = () => `(SELECT DATE(MAX(pc.PROMESSA_PAGAMENTO)) FROM ${P()}_principal.promessa_cliente pc WHERE pc.CLIENTE_ID = ct_receb.CLIENTE AND pc.PROMESSA_PAGAMENTO > '1900-01-01')`;
 const dataSql = (expr) => `IF(${expr} > '1900-01-01', DATE_FORMAT(${expr}, '%Y-%m-%d'), NULL)`;
 const COMPETENCIA = "STR_TO_DATE(CONCAT('01/', ct_receb.COMPETENCIA), '%d/%m/%Y')";
 const doCliente = (coluna) => `(SELECT ${coluna} FROM ${P()}_publico.cad_clie c WHERE c.CODIGO = ct_receb.CLIENTE)`;
@@ -100,7 +103,19 @@ function campos() {
 		data_lancamento: { rotulo: 'Lançamento', grupo: 'Datas', tipo: 'data', sql: 'ct_receb.DATA_LANCAMENTO' },
 		data_pagamento: { rotulo: 'Recebimento', grupo: 'Datas', tipo: 'data', sql: 'ct_receb.DATA_PGTO' },
 		competencia: { rotulo: 'Competência', grupo: 'Datas', tipo: 'data', sql: COMPETENCIA },
-		promessa: { rotulo: 'Promessa de pagamento', grupo: 'Datas', tipo: 'data', sql: 'DATE(ct_receb.PROMESSADEPAGAMENTO)' },
+		promessa: {
+			rotulo: 'Promessa do título', grupo: 'Datas', tipo: 'data', sql: 'DATE(ct_receb.PROMESSADEPAGAMENTO)',
+			ajuda: 'Data prometida no histórico de cobrança do título.',
+			especiais: { vencida: { rotulo: 'já passou e o título está em aberto', sql: `ct_receb.PROMESSADEPAGAMENTO > '1900-01-01' AND DATE(ct_receb.PROMESSADEPAGAMENTO) < CURDATE() AND ${EM_ABERTO}` } },
+		},
+		get promessa_cliente() {
+			const sql = promessaCliente();
+			return {
+				rotulo: 'Promessa do cliente', grupo: 'Datas', tipo: 'data', sql,
+				ajuda: 'A maior data das promessas do cliente (Mais ações > Promessas do cliente).',
+				especiais: { vencida: { rotulo: 'já passou e o título está em aberto', sql: `${sql} < CURDATE() AND ${EM_ABERTO}` } },
+			};
+		},
 		data_desconto: { rotulo: 'Data do desconto (banco)', grupo: 'Datas', tipo: 'data', sql: 'ct_receb.DATA_DESCONTO' },
 	};
 }
@@ -140,6 +155,8 @@ function colunas() {
 		data_lancamento: { rotulo: 'Lançamento', grupo: 'Datas', tipo: 'data', dado: 'data_lancamento', ordem: 'data_lancamento' },
 		data_pagamento: { rotulo: 'Recebimento', grupo: 'Datas', tipo: 'data', dado: 'data_pagamento', ordem: 'data_pagamento' },
 		competencia: { rotulo: 'Competência', grupo: 'Datas', tipo: 'texto', dado: 'competencia', ordem: false },
+		promessa: { rotulo: 'Promessa do título', grupo: 'Datas', tipo: 'data', sql: dataSql('ct_receb.PROMESSADEPAGAMENTO') },
+		get promessa_cliente() { return { rotulo: 'Promessa do cliente', grupo: 'Datas', tipo: 'data', sql: `DATE_FORMAT(${promessaCliente()}, '%Y-%m-%d')` }; },
 		data_desconto: { rotulo: 'Data do desconto', grupo: 'Datas', tipo: 'data', dado: 'data_desconto', ordem: 'data_desconto' },
 		get conta_desconto() { return { rotulo: 'Conta do desconto', grupo: 'Valores', tipo: 'texto', sql: nomeEm('ct_mvto', FIN(), 'CODIGO', 'ct_receb.CONTA_DESCONTO') }; },
 		get conta_baixa() {
@@ -163,6 +180,7 @@ function colunas() {
 // Filtros prontos
 const ATALHOS = [
 	{ nome: 'Vencidos e não recebidos', definicao: { op: 'E', itens: [{ campo: 'vencimento', operador: 'vencido' }] } },
+	{ nome: 'Promessa vencida', definicao: { op: 'E', itens: [{ campo: 'promessa', operador: 'vencida' }] } },
 	{ nome: 'Vencem nos próximos 7 dias', definicao: { op: 'E', itens: [{ campo: 'vencimento', operador: 'proximos_7' }] } },
 	{ nome: 'Lançados manualmente (sem nota)', definicao: { op: 'E', itens: [{ campo: 'do_faturamento', operador: 'nao' }] } },
 	{ nome: 'Sem centro de custo', definicao: { op: 'E', itens: [{ campo: 'centro_custo', operador: 'vazio' }] } },

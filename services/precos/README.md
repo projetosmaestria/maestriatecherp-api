@@ -13,6 +13,7 @@ const precos = require('../../services/precos'); // index.js
 | `calculo.js` | Funções puras (sem banco), com a fórmula e a fonte do desktop em cada JSDoc |
 | `tabelas.js` | Contexto do produto, recálculo de todas as tabelas, gravação em `prod_tabprecos`/`descmax_prod`/`log_prod`, cadastros de preço |
 | `custo_medio.js` | Novo custo pela última compra (regra completa da transação), gravação do custo (`cad_prod`) e do histórico, compostos |
+| `nota_entrada.js` | Custos pela nota de entrada de compra: `aplicar` (último custo, última compra, fornecedor do produto, custo médio e preços) e `desfazer` na exclusão da nota |
 | `bloqueio.js` | Bloqueio para recálculo pela transação (`BLOQ_RECALC`) e a conferência nos documentos |
 | `produto.js` | Bloco de preços do cadastro de produtos: estado de uma tabela, edições (preço, LBV, LBC, margem adicional, promoção, regra pelo custo, desconto por unidade), demonstrativo e `gravarEdicoes` (origem `P`) |
 | `venda.js` | **Preço de venda do item para o cliente** (só leitura): tabela/promoção × índice × unidade × fator do cliente ± acréscimos e descontos do cliente e da forma, desconto do produto para o cliente, desconto máximo e preço mínimo (orçamento, pedido e OS do SAX Web e do aplicativo); `precoNaUnidade` dá o preço e a promoção da tabela numa unidade, sem cliente (Distribuição por unidade de Produtos) |
@@ -51,6 +52,8 @@ await db_principal.transaction(async (transaction) => {
 - `gravar` atualiza `prod_tabprecos` (preço, LBV, LBC, ponto de equilíbrio, totais e a promoção marcada), os descontos
   máximos de cada unidade, grava `xlog.log_prod` (origem `RA` reajuste, `RC` recálculo/desbloqueio, `P` produto,
   `CP` composição, `FE` nota, `PR` produção) e chama `extensoes.aoGravarPreco`.
+- `semZerarPreco(novas)` separa as linhas em que o recálculo zeraria um preço que existe (margem de 100% ou mais): a nota de
+  entrada e os compostos gravam só `gravar` e mantêm as `mantidas`.
 - Para custo + preços de uma vez: `precos.atualizarCustoEPrecos({ produto, novoCusto, precosManuais, desbloquear, ultRecalc, historico }, { transaction, usuario, origem })`.
 - A auditoria (`utils/auditoria.js`) fica com quem chama (a tela sabe o que mostrar); o log de preços é do serviço.
 

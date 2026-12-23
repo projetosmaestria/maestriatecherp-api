@@ -1,0 +1,9 @@
+{
+  "titulo": "Lançar a entrada e o frete pelos documentos recebidos",
+  "descricao": "Em Documentos fiscais recebidos, a NF-e e o CT-e já podem ser lançados sem digitar nada de novo.\nNF-e: Lançar a entrada abre a nota de entrada na empresa do documento. Ao escolher a transação, o sistema confere o XML que já está gravado, com a mesma janela do Importar XML.\nCT-e: Lançar o frete mostra o valor, o CFOP e o que falta em cada conhecimento, grava a nota de frete e a conta a pagar da transportadora. Para lançar vários de uma vez, marque os CT-e na lista e use Lançar CT-e.\nLançar a nota não registra a manifestação na SEFAZ: a confirmação da operação continua no menu Mais ações.\nOnde fica: Venda e Faturamento > Documentos fiscais recebidos.\nPermissões: 1043 - Documentos fiscais recebidos (Lançar entrada) e 032 - Entradas (Acessar).",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-documentos-fiscais-recebidos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

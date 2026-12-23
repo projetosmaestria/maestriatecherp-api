@@ -304,7 +304,8 @@ async function iniciar(ctx, { codBarrasEntrada = null, usuarioId = 0 }, p, t) {
 async function lerDetalhe(id, t, travar = false) {
 	const [d] = await q(`SELECT ID_APONTAMENTO id, TRIM(LIG_ID_OPERACAO) cod_barras, DATE_FORMAT(DATA_INICIO, '%Y-%m-%d') data_inicio, HORA_INICIO hora_inicio,
 		DATE_FORMAT(DATA_FIM, '%Y-%m-%d') data_fim, HORA_FIM hora_fim, PRODUZIDO produzido, PERDIDO perdido, COD_FORNECEDOR fornecedor,
-		TRIM(COD_BARRAS_APONTAMENTO) cod_barras_apontamento, TRIM(COD_BARRAS_ENTRADA) cod_barras_entrada
+		TRIM(COD_BARRAS_APONTAMENTO) cod_barras_apontamento, TRIM(COD_BARRAS_ENTRADA) cod_barras_entrada,
+		ENCERRAMENTO_PARCIAL encerramento_parcial
 		FROM ${PROD()}.apontamento_detalhe WHERE ID_APONTAMENTO = :id${travar ? ' FOR UPDATE' : ''}`, { id }, t);
 	if (!d) return null;
 	d.produzido = numero(d.produzido);
@@ -358,6 +359,7 @@ async function finalizarApontamento(ctx, detalhe, { produzido = 0, perdido = 0, 
 async function excluirApontamento(id, { confirmarContaPagar = false } = {}, t) {
 	const detalhe = await lerDetalhe(id, t, true);
 	if (!detalhe) throw new ErroApontamento(404, 'Apontamento não encontrado.');
+	if (detalhe.encerramento_parcial === 'S') throw new ErroApontamento(409, 'Este apontamento já entrou no estoque por um encerramento parcial. Estorne o encerramento parcial da ordem (PPCP > Ordens de produção > Mais ações > Estornar encerramento parcial) antes de excluir.');
 	// baixas-somente-leitura: só confere se o título do apontamento está pago
 	const contas = await q(`SELECT CODIGO codigo, DATE_FORMAT(DATA_PGTO, '%Y-%m-%d') data_pgto, VALOR_PAGO valor_pago FROM ${FIN()}.ct_pagar WHERE ID_APONTAMENTO = :id`, { id }, t);
 	if (contas.length) {
