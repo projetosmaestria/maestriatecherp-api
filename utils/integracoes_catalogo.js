@@ -83,7 +83,12 @@ const INTEGRACOES = [
     desktop('gdplace', 'GDPLACE', 'lojas', 'Plataforma GDPLACE.', '#00897b', [tab('integracao_gdplace')], MENU + 'GDPLACE'),
     desktop('virtuemart', 'VirtueMart', 'lojas', 'Integração antiga com lojas VirtueMart (Joomla).', '#3b5998', [emp('INTEGRACAO_VIRTUEMART_ATIVA')], CADASTRO + 'VirtueMart'),
     desktop('saxweb_site', 'Site SAX', 'lojas', 'Site da Xkey ligado ao SAX: turmas, eventos, contratos e pedidos.', '#1f4e79', [tab('integracao_saxweb'), emp('INTEGRASAXWEB')], MENU + 'SaxWeb', { logo: 'xkey' }),
-    desktop('distribuidor', 'API Distribuidor', 'lojas', 'Catálogo e pedidos de revendas pela API do distribuidor.', '#455a64', [tab('integracao_distribuidor')], MENU + 'API-Distribuidor'),
+    {
+        chave: 'distribuidor', nome: 'API Distribuidor', bloco: 'lojas', logo: 'distribuidor', cor: '#455a64', nivel: 'empresa', web: 'refeita',
+        descricao: 'Pedidos das revendas pela API do distribuidor, com o integrador como projeto; produtos, preços e estoque do SAX no distribuidor.',
+        flag: [tab('integracao_distribuidor')], tela: 'param/integracoes/distribuidor', icone: 'fa-truck-loading',
+        caminhoDesktop: MENU + 'API-Distribuidor', permissoes: ['1014.01', '315.01', '1069.01'],
+    },
 
     // Marketplaces e hubs
     desktop('mercadolivre', 'Mercado Livre', 'marketplaces', 'Anúncios, estoque e pedidos do Mercado Livre.', '#ffe600', [tab('integracao_mercadolivre')], MENU + 'Mercado Livre'),
