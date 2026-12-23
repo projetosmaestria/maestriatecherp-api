@@ -52,7 +52,8 @@ ACBrSpedFiscal) para a API e o SAX Web. Sem chamado: Refatoração (migração).
 | 2 | Motor na API (blocos 0, C, D, E, H, 1, 9), validação prévia, geração em segundo plano com o sino; teste dourado contra o desktop (engepad jul–set/2026) e o PVA | Concluída na API em 12/12/2026 (rotas `/contabil_sped_fiscal`, ver `motor.md`); falta rodar o teste dourado com os TXT reais e validar no PVA |
 | 3 | Tela "Gerar SPED Fiscal" no padrão (arquivos por período, opções, inconsistências, download, histórico) e cadastro do indicador de benefício | API e desktop em 13/12/2026 (ramo `tarefa/sped-fiscal-tela`: listagem das gerações no padrão, opções da tela, 383.03 Marcar como transmitida, cadastros `/contabil_sped_creditos` e `/contabil_sped_beneficio`, dados do demo; ver `tela.md`); falta o front |
 | 4a | CIAP e bloco G | Implementada em 22/12/2026 (ramo `tarefa/ciap`, ver `ciap.md`); falta validar no PVA |
-| 4b–4d | C176 calculado na API (consumo próprio do ressarcimento, ver `tela.md`), bloco K, 1400, C191 e regras de SC e RS | Pendente |
+| 4b | Ressarcimento de ST: apuração, tela e C176/E111 no arquivo | Entregas 1 a 3 implementadas em 22/12/2026 (ver `ressarcimento_st.md`); falta validar no PVA e a wiki |
+| 4c–4d | Bloco K, 1400, C191 e regras de SC e RS | Pendente |
 | 5 | SPED PIS/COFINS (`SpedPisCofins.pas`), levantamento próprio | Pendente |
 
 ## Referências

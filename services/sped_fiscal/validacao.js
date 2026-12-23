@@ -17,6 +17,7 @@ const { normalizarCst } = require('./blocoC');
  *   - unidade usada no documento sem conversão no cadastro do produto;
  *   - CT-e sem participante;
  *   - problemas do CIAP (bem sem conta contábil, centro de custo ou nota; crédito sem o código do ajuste);
+ *   - ressarcimento de ST do SAX Web aberto, com notas mudadas depois de fechado ou sem o código ou o protocolo do ajuste;
  *   - problemas do bloco E, H e 1 (ajuste com código inválido, obrigação sem código de receita, inventário não
  *     encerrado ou fora do prazo, conta do inventário faltando) e qualquer erro do escritor (campo obrigatório vazio,
  *     tamanho, formato);

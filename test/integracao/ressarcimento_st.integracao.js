@@ -8,6 +8,9 @@ const path = require('path');
 const { conectar, config, T } = require('./banco/conexao');
 const servico = require('../../services/contabil/ressarcimento_st');
 const consulta = require('../../services/contabil/ressarcimento_st/consulta');
+const sped = require('../../services/sped_fiscal/ressarcimentoSt');
+const { Referencias } = require('../../services/sped_fiscal/referencias');
+const { lerParametros } = require('../../services/sped_fiscal/motor');
 
 const P = (t) => T('principal', t);
 const SPED = `\`${config().prefixo}_sped_efd\``;
@@ -51,8 +54,9 @@ const doProduto = (r, produto) => r.itens.filter((i) => i.produto === produto);
 
 beforeAll(async () => {
 	con = await conectar();
-	const script = fs.readFileSync(path.join(__dirname, '../../scripts_banco/script_ressarcimento_st.sql'), 'utf8').split('${DB_PREFIX}').join(config().prefixo);
-	await con.query(script);
+	for (const arquivo of ['script_ressarcimento_st.sql', 'script_ressarcimento_st_sped.sql']) {
+		await con.query(fs.readFileSync(path.join(__dirname, '../../scripts_banco', arquivo), 'utf8').split('${DB_PREFIX}').join(config().prefixo));
+	}
 	// Reexecução com os bancos mantidos
 	await con.query('SET FOREIGN_KEY_CHECKS = 0');
 	for (const t of ['ressarcimento_st_consumo', 'ressarcimento_st_item', 'ressarcimento_st_apuracao', 'ressarcimento_st_entrada', 'cad_nf', 'cad_nf_espelho', 'mvto_produtos', 'mvto_produtos_espelho', 'mvto_tributos', 'mvto_tributos_espelho', 'xml_fatur', 'sped_geracao', 'series', 'transacoes']) await con.query(`TRUNCATE ${P(t)}`);
@@ -241,4 +245,23 @@ test('compra com guia do desktop: só a alíquota é pedida', async () => {
 	expect(c).toMatchObject({ origem: 'PENDENTE', so_aliquota: true });
 	await servico.informar(SUP, c.codigo, { aliquota_st: 18 });
 	expect(await servico.apurar(SUP, { filial: 1, ano: 2026, mes: 9 })).toMatchObject({ PENDENTES: 0, VALOR_ICMS: 60, VALOR_ST: 40 });
+});
+
+test('SPED Fiscal: só com o parâmetro ligado, só o mês fechado, e o C176 fecha com a apuração', async () => {
+	expect(await sped.ler(1, 2026, 1)).toBeNull();
+	await con.query(`REPLACE INTO ${P('empresa_parametros')} (empresa_id, ressarcimento_st_saxweb, sped_ajuste_ressarc_st) VALUES (1, 'S', 'RS020000')`);
+	expect((await lerParametros(1)).ajusteRessarcimentoSt).toBe('RS020000');
+	const jan = await sped.ler(1, 2026, 1);
+	expect(jan).toMatchObject({ ajusteRs: false, apuracao: { UF: 'RS', SITUACAO: 'FECHADA', PROTOCOLO: 'P-1' } });
+	expect(Number(jan.apuracao.VALOR_TOTAL)).toBe(1836);
+	expect(new Set(jan.linhas.map((l) => l.MODELO_ULT_E))).toEqual(new Set(['55']));
+	const porItem = new Map();
+	for (const l of jan.linhas) { const k = `${l.CHAVE_MVTO_SAI}|${l.ITEM_SAI}`; porItem.set(k, [...(porItem.get(k) || []), l]); }
+	const c176 = [...porItem.values()].flatMap((ls) => sped.montarC176({ NUMERO_NF: 1, DATA_EMISSAO: '2026-01-31' }, ls, Number(ls[0].QTDE_SAI), 1, new Referencias()));
+	expect(c176.reduce((s, r) => s + r.QUANT_ULT_E, 0)).toBe(51);
+	expect(c176.reduce((s, r) => s + r.QUANT_ULT_E * (r.VL_UNIT_ICMS_ULT_E + r.VL_UNIT_RES), 0)).toBeCloseTo(1836, 2);
+	expect(c176[0]).toMatchObject({ VL_UNIT_ULT_E: 170, VL_UNIT_BC_ST: 200, VL_UNIT_ICMS_ULT_E: 30.6, VL_UNIT_RES: 5.4, COD_RESP_RET: '2' });
+	expect(await sped.ler(1, 2026, 7)).toMatchObject({ apuracao: { SITUACAO: 'ABERTA' }, linhas: [] });
+	expect(await sped.ler(1, 2020, 1)).toMatchObject({ apuracao: null, linhas: [] });
+	await con.query(`DELETE FROM ${P('empresa_parametros')} WHERE empresa_id = 1`);
 });

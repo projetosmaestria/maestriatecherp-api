@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const ressarcimentoSt = require('./ressarcimentoSt');
 
 /*
  * SPED Fiscal: leitura do espelho fiscal do período para os blocos C e D (parte 2b da etapa 2, docs/sped_fiscal/motor.md).
@@ -240,13 +241,17 @@ async function ler(ctx) {
 		nota.dis = dis.get(Number(nota.CODIGO)) || [];
 		nota.referenciadas = referenciadas.get(Number(nota.CODIGO)) || [];
 	}
+	const comC176 = !ctx.opcoes || ctx.opcoes.gerarC176 !== false;
+	const st = comC176 ? await ressarcimentoSt.ler(filial, ano, mes) : null;
 	return {
 		empresa,
 		notas,
 		ctes: await lerCtes(filial, dtIni, dtFin),
 		creditos: await lerCreditos(filial),
 		beneficios: await lerBeneficios(),
-		recuperacao: ctx.opcoes && ctx.opcoes.gerarC176 === false ? [] : await lerRecuperacao(filial, ano, mes),
+		// Um só sistema calcula por empresa: com o SAX Web, o cálculo do desktop não é lido
+		ressarcimentoSt: st,
+		recuperacao: comC176 && !st ? await lerRecuperacao(filial, ano, mes) : [],
 	};
 }
 

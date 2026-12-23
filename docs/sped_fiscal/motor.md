@@ -143,7 +143,7 @@ direta do espelho da parte 2a (`referencias.coletarDoEspelho`) saiu. Testes em `
 | Opção | Padrão | O que faz |
 |---|---|---|
 | `regimeST` | não | ICMS de 1.403/2.403 sem base e imposto (regime de ST do PR) |
-| `gerarC176` | sim | C176 a partir de `sped_efd.recuperacao_mvto` do mês (a tabela continua sendo preenchida pelo desktop) |
+| `gerarC176` | sim | C176 (e E111 no PR e em SC) da apuração fechada no SAX Web, com `ressarcimento_st_saxweb = 'S'` (`ressarcimento_st.md`); senão, C176 de `sped_efd.recuperacao_mvto`, preenchida pelo desktop |
 | `gerarC101` | sim | C101 na saída interestadual (CFOP 6) para consumidor final não contribuinte com DIFAL/FCP |
 | `gerarC120` | não | C120 por DI/DUIMP (`di_fatur`) nas entradas com CFOP 3 |
 | `documentosReferenciados` | não | C110 (0450 `DOCREF`) + C113 das notas de `fatur_refer` (o desktop só gerava em SC/RS) |
@@ -252,7 +252,7 @@ endereço).
 
 - C500 COD_CONS: o Guia lista os valores válidos para 06/28/29 sem dizer se é obrigatório na entrada; o espelho não
   tem a classe de consumo, e o campo sai vazio (o desktop também deixava).
-- C176 COD_RESP_RET/COD_MOT_RES: o motivo real depende da operação (venda interestadual, Simples, perda...); a regra
+- C176 do cálculo do desktop, COD_RESP_RET/COD_MOT_RES: o motivo real depende da operação (venda interestadual, Simples, perda...); a regra
   por CFOP é provisória.
 - C170 de NF-e própria de saída com C176: saem só os itens com C176 [suposição: o Guia diz que o C170 é apresentado
   nesse caso, sem dizer se todos os itens].
