@@ -255,6 +255,27 @@ router.post('/:id/baixar', verificarjwt, (req, res) => {
 	/* #swagger.description = `Baixa manual do pedido (AI/AP/FP -> BM): separação volta a N, grava data/hora da baixa e libera os lotes/séries reservados. Exige 019.12.` */
 	acoes.baixar(req, res);
 });
+const entregaPedido = require('../../controllers/vendas/pedido_venda_reabertura');
+router.get('/:id/entrega', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Entrega gravada no pedido: { setor, data, hora, receptor }.` */
+	entregaPedido.entrega(req, res);
+});
+router.put('/:id/entrega', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Informa a entrega do pedido { data, hora (HH:MM), receptor }; receptor vazio desfaz a entrega. Exige 019.17.` */
+	entregaPedido.entregar(req, res);
+});
+router.get('/:id/lotes_series', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Lotes/séries separados e movimentados dos produtos do orçamento, OS ou pedido (lotes_series_orca).` */
+	entregaPedido.lotesSeries(req, res);
+});
+router.post('/:id/reabrir', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Reabre o pedido faturado ou baixado (FI/FP/BM -> AI/AP), sem separação. Com nota fiscal válida, o faturado não reabre (409) e o baixado volta a faturado em parte (FP). Exige 019.14.` */
+	entregaPedido.reabrir(req, res);
+});
 const linkPagamento = require('../../controllers/financeiro/link_pagamento_gerar');
 router.get('/:id/link_pagamento', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
