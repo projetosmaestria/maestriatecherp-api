@@ -124,6 +124,16 @@ nohup node "$(dirname "$0")/commerceplus_simulado.js" "$PORTA_COMMERCEPLUS" "$PO
 echo $! > "$RUN/commerceplus.pid"
 # Chave fictícia SÓ do demo para cifrar o acesso da loja gravado na base demo (nunca use em servidor real)
 COMMERCEPLUS_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-commerceplus').digest('hex'))")"
+# --- Tray simulada, com o FTP das fotos (nenhum teste chama a loja de verdade; a integração da empresa 1 do demo aponta para cá) ---
+PORTA_TRAY="${PORTA_TRAY:-3105}"
+PORTA_TRAY_FTP="${PORTA_TRAY_FTP:-3106}"
+if [ -f "$RUN/tray.pid" ] && kill -0 "$(cat "$RUN/tray.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/tray.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/tray_simulado.js" "$PORTA_TRAY" "$PORTA_TRAY_FTP" > "$RUN/tray.log" 2>&1 &
+echo $! > "$RUN/tray.pid"
+# Chave fictícia SÓ do demo para cifrar o acesso da loja gravado na base demo (nunca use em servidor real)
+TRAY_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-tray').digest('hex'))")"
 # --- Demander simulada (nenhum teste chama a Demander de verdade; a integração da empresa 1 do demo aponta para cá) ---
 PORTA_DEMANDER="${PORTA_DEMANDER:-3083}"
 if [ -f "$RUN/demander.pid" ] && kill -0 "$(cat "$RUN/demander.pid")" 2>/dev/null; then
@@ -287,6 +297,7 @@ LOJAINTEGRADA_LIBERADO= LOJAINTEGRADA_AGENDADO= LOJAINTEGRADA_CHAVE_CRIPTOGRAFIA
 SISECOMMERCE_LIBERADO= SISECOMMERCE_AGENDADO= SISECOMMERCE_CHAVE_CRIPTOGRAFIA="$SISECOMMERCE_CHAVE_DEMO" \
 DISTRIBUIDOR_LIBERADO= DISTRIBUIDOR_AGENDADO= DISTRIBUIDOR_CHAVE_CRIPTOGRAFIA="$DISTRIBUIDOR_CHAVE_DEMO" \
 COMMERCEPLUS_LIBERADO= COMMERCEPLUS_AGENDADO= COMMERCEPLUS_CHAVE_CRIPTOGRAFIA="$COMMERCEPLUS_CHAVE_DEMO" COMMERCEPLUS_URL_FOTOS="http://localhost:$PORTA_API" \
+TRAY_LIBERADO= TRAY_AGENDADO= TRAY_CHAVE_CRIPTOGRAFIA="$TRAY_CHAVE_DEMO" TRAY_CONSUMER_KEY=aplicativo-ficticio-demo TRAY_CONSUMER_SECRET=segredo-ficticio-tray TRAY_URL_FOTOS="http://localhost:$PORTA_API" \
 DEMANDER_LIBERADO= DEMANDER_AGENDADO= DEMANDER_CHAVE_CRIPTOGRAFIA="$DEMANDER_CHAVE_DEMO" \
 MERCOS_LIBERADO= MERCOS_AGENDADO= MERCOS_CHAVE_CRIPTOGRAFIA="$MERCOS_CHAVE_DEMO" \
 ANYMARKET_LIBERADO= ANYMARKET_AGENDADO= ANYMARKET_CHAVE_CRIPTOGRAFIA="$ANYMARKET_CHAVE_DEMO" ANYMARKET_URL_FOTOS="http://localhost:$PORTA_API" \

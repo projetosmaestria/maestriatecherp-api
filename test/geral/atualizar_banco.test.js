@@ -141,14 +141,25 @@ describe('execução de um script, como o desktop', () => {
 		expect(comandos(misto)).toHaveLength(2);
 	});
 
-	test('procedure/gatilho com BEGIN...END só com /***TRIGGER***/ (4.3.5.0 gravada com ";")', () => {
-		const { blocoSemMarcador } = servico._teste;
-		const rotina = 'CREATE PROCEDURE banco_principal.p(IN a INT)\r\nBEGIN\r\n    DECLARE fim INT DEFAULT 0;\r\n    DECLARE b INT;\r\nEND';
-		expect(blocoSemMarcador(`/***Cria a rotina***/\r\n/***IGNORAR_FALHA***/\r\n${rotina};\r\n`)).toBe(true);
-		expect(blocoSemMarcador(`/***IGNORAR_FALHA***/\r\nDROP PROCEDURE IF EXISTS banco_principal.p\r\n/***TRIGGER***/\r\n${rotina}\r\n/***TRIGGER***/\r\n`)).toBe(false);
-		expect(blocoSemMarcador('CREATE DEFINER=`root`@`%` TRIGGER t AFTER INSERT ON x FOR EACH ROW BEGIN SET @a = 1; END;')).toBe(true);
-		// o comentário com "BEGIN" e os comandos comuns não contam
-		expect(blocoSemMarcador('/***CREATE TRIGGER antigo: BEGIN***/\nALTER TABLE t ADD COLUMN a INT;\nUPDATE t SET a = 1;')).toBe(false);
+	test('procedure/gatilho sem /***TRIGGER***/ sai inteiro, um comando por bloco (4.2.9.3 parada em 23/12/2026)', () => {
+		const { blocoCortado } = servico._teste;
+		// como a 4.2.9.3: DROP e CREATE com ";", CASE e IF dentro, texto com "END;" e o primeiro END sem ";" depois
+		const bu = 'CREATE TRIGGER `f`.`bu` BEFORE UPDATE ON `f`.`t` FOR EACH ROW\r\nBEGIN\r\n  DECLARE v INT DEFAULT IF(1, 2, 3);\r\n  IF NEW.END > 0 THEN\r\n    SET v = CASE v WHEN 1 THEN 2 ELSE 3 END;\r\n  END IF;\r\n'
+			+ "  CASE v WHEN 1 THEN BEGIN SET v = 2; END; ELSE SET v = 3; END CASE; -- fim; END\r\n  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'nao; END; pode';\r\nEND";
+		const proc = 'CREATE DEFINER=`root`@`%` PROCEDURE p.x(IN a INT)\nsair: BEGIN\n  laco: LOOP SET a = a + 1; IF a > 5 THEN LEAVE laco; END IF; END LOOP laco;\n  WHILE a > 0 DO SET a = a - 1; END WHILE;\nEND sair';
+		const script = `/***A***/\r\nDROP TRIGGER IF EXISTS f.bu;\r\n\r\n/***B***/\r\n${bu}\r\n\r\n/***C***/\r\nDROP PROCEDURE IF EXISTS p.x;\n${proc};\nCALL p.x(1);\nUPDATE t SET a = CASE WHEN 1 THEN 2 END;\nALTER TABLE t ADD b INT;`;
+		expect(comandos(script)).toEqual(['/***A***/\r\nDROP TRIGGER IF EXISTS f.bu', `/***B***/\r\n${bu}`, '/***C***/\r\nDROP PROCEDURE IF EXISTS p.x', proc, 'CALL p.x(1)', 'UPDATE t SET a = CASE WHEN 1 THEN 2 END', 'ALTER TABLE t ADD b INT']);
+		expect(blocoCortado(script)).toBe(false);
+		// gatilho de um comando só, sem BEGIN
+		expect(comandos('CREATE TRIGGER t BEFORE INSERT ON x FOR EACH ROW SET NEW.a = 1;\nDROP TABLE y;')).toHaveLength(2);
+	});
+
+	test('bloco cortado de verdade (BEGIN sem END ou END sobrando) é recusado; comando comum e marcador, não', () => {
+		const { blocoCortado } = servico._teste;
+		expect(blocoCortado('CREATE PROCEDURE p.x()\nBEGIN\n  DECLARE a INT;\n  SET a = 1;\nUPDATE t SET a = 1;')).toBe(true);
+		expect(blocoCortado('SET @a = 1;\nEND;')).toBe(true);
+		expect(blocoCortado('CREATE PROCEDURE p.x() BEGIN SET @a = 1; END\n/***TRIGGER***/\nCALL p.x()')).toBe(false);
+		expect(blocoCortado('/***CREATE TRIGGER antigo: BEGIN***/\nALTER TABLE t ADD COLUMN a INT;\nUPDATE t SET a = 1;')).toBe(false);
 	});
 });
 
@@ -204,12 +215,24 @@ describe('todas as empresas', () => {
 		expect(s.situacao).toBe('concluido');
 	});
 
-	test('versão com procedure sem /***TRIGGER***/: recusada sem executar nenhum comando dela', async () => {
+	test('versão com procedure sem /***TRIGGER***/: aplicada, com a procedure num comando só', async () => {
 		mockCentrais[2].script = '/***IGNORAR_FALHA***/\nDROP PROCEDURE IF EXISTS banco_principal.p;\n\n/***IGNORAR_FALHA***/\nCREATE PROCEDURE banco_principal.p()\nBEGIN\n  DECLARE a INT;\n  SET a = 1;\nEND;';
 		await pedir(controller.iniciar, { body: { email: 'suporte@xkey', senha: 'certa', cnpjs: ['44444444000144'] } });
 		const s = await fim();
+		expect(s.empresas[0]).toEqual(expect.objectContaining({ situacao: 'atualizado', versoes_aplicadas: 3 }));
+		expect(mockBancos.gama.executados.filter((c) => /PROCEDURE/.test(c))).toEqual([
+			'/***IGNORAR_FALHA***/\nDROP PROCEDURE IF EXISTS gama_principal.p',
+			'/***IGNORAR_FALHA***/\nCREATE PROCEDURE gama_principal.p()\nBEGIN\n  DECLARE a INT;\n  SET a = 1;\nEND',
+		]);
+		expect(mockBancos.gama.inseridos).toEqual(['4.3.4.7', '4.3.4.8', '4.3.4.9']);
+	});
+
+	test('versão com a procedure cortada (sem o END): recusada sem executar nenhum comando dela', async () => {
+		mockCentrais[2].script = 'DROP PROCEDURE IF EXISTS banco_principal.p;\nCREATE PROCEDURE banco_principal.p()\nBEGIN\n  DECLARE a INT;\n  SET a = 1;';
+		await pedir(controller.iniciar, { body: { email: 'suporte@xkey', senha: 'certa', cnpjs: ['44444444000144'] } });
+		const s = await fim();
 		expect(s.empresas[0]).toEqual(expect.objectContaining({ situacao: 'erro', versoes_aplicadas: 2 }));
-		expect(s.empresas[0].erro).toMatch(/Versão 4\.3\.4\.9: o script tem procedure\/função\/gatilho .* Nada desta versão foi executado/);
+		expect(s.empresas[0].erro).toMatch(/Versão 4\.3\.4\.9: o script tem procedure\/função\/gatilho cortado .* Nada desta versão foi executado/);
 		expect(mockBancos.gama.executados.join('\n')).not.toMatch(/PROCEDURE/);
 		expect(mockBancos.gama.inseridos).toEqual(['4.3.4.7', '4.3.4.8']);
 	});

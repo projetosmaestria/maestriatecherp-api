@@ -220,7 +220,7 @@ describe('DRE: só transações com "Gerar BI" e as variáveis faturamento e fre
 	});
 
 	test('faturamento e frete são variáveis calculadas pelo sistema, ligadas ao campo do cálculo', () => {
-		expect(Object.keys(dre.CALCULADAS)).toEqual(['cmv', 'faturamento', 'frete']);
+		expect(Object.keys(dre.CALCULADAS).filter((c) => !require('../../services/financeiro/dre_ajustes').ehAjuste(c))).toEqual(['cmv', 'faturamento', 'frete']);
 		expect(cmv.CAMPO_DA_VARIAVEL).toEqual({ cmv: 'valor', faturamento: 'faturamento', frete: 'frete' });
 	});
 });

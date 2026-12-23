@@ -120,6 +120,22 @@ const INTEGRACOES = [
 		},
 	},
 	{
+		api: 'TRAY',
+		async gravar({ produto, grade, tabelas, transaction, PRI, PUB, seq }) {
+			if (!tabelas) return 0;
+			if (!(await existem(transaction, PRI, ['integracao_tray']))) return 0;
+			if (!(await existem(transaction, PUB, ['produto_tray_filial']))) return 0;
+			const [r] = await seq.query(`INSERT INTO ${PRI}.pendencias_integracao (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
+				SELECT DISTINCT p.CODIGO, 'PRECO_PRODUTO', 'TRAY', NOW(), i.EMPRESA_ID, 9, CAST(p.CODIGO AS CHAR), 0, ''
+				  FROM ${PRI}.integracao_tray i
+				  JOIN ${PUB}.cad_prod p ON ${grade ? 'p.GRADE = :grade' : 'p.CODIGO = :produto'}
+				  JOIN ${PUB}.produto_tray_filial f ON f.PRODUTO_ID = p.CODIGO AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_TRAY = 'S'
+				 WHERE i.ATIVO = 'S' AND i.INTEGRAR_PRECO_PRODUTO = 'S' AND i.TABELA_PRECO_PRODUTO_ID IN (:tabelas)
+				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
+			return Number(r && r.affectedRows) || 0;
+		},
+	},
+	{
 		api: 'COMMERCEPLUS',
 		async gravar({ produto, grade, tabelas, transaction, PRI, PUB, seq }) {
 			if (!tabelas) return 0;
