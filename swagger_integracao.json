@@ -13137,6 +13137,157 @@
         ]
       }
     },
+    "/produto/{id}/compondo_lotes": {
+      "get": {
+        "tags": [
+          "Produtos"
+        ],
+        "description": "Lotes de montagem abertos, sem pedido, em que o produto é componente, com o que falta montar. Exige 009.01.<br><br>Permissão do usuário de integração: <b>009.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/produto/{id}/compondo_pedidos": {
+      "get": {
+        "tags": [
+          "Produtos"
+        ],
+        "description": "Pedidos de venda a faturar em que o produto é componente, com a quantidade pendente. Exige 009.01.<br><br>Permissão do usuário de integração: <b>009.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/produto/{id}/estoque_inventariado": {
+      "get": {
+        "tags": [
+          "Produtos"
+        ],
+        "description": "Estoque fiscal (inventário + notas), custo médio fiscal e total do produto por empresa liberada. Exige 009.14; os custos, 009.11.<br><br>Permissão do usuário de integração: <b>009.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/produto/{id}/volumes": {
+      "get": {
+        "tags": [
+          "Produtos"
+        ],
+        "description": "Volumes do produto (produtos_volumes): medidas em cm, peso em kg e empilhamento máximo. Exige 009.01.<br><br>Permissão do usuário de integração: <b>009.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Produtos"
+        ],
+        "description": "Grava a lista de volumes { volumes: [{ id, altura, largura, profundidade, peso, empilhamento }] }. Volume com endereço no armazém não pode sair (409). Exige 009.03.<br><br>Permissão do usuário de integração: <b>009.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Alterar - Produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/produto/{id}/anexos": {
       "get": {
         "description": "Permissão do usuário de integração: <b>009.01</b>.",
@@ -17346,6 +17497,66 @@
         ]
       }
     },
+    "/pedidos_venda/{id}/entrega": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Entrega gravada no pedido: { setor, data, hora, receptor }.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/{id}/lotes_series": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Lotes/séries separados e movimentados dos produtos do orçamento, OS ou pedido (lotes_series_orca).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/pedidos_venda/{id}/link_pagamento": {
       "get": {
         "tags": [
@@ -17405,7 +17616,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Acessos ao link online do registro (data e hora, IP, navegador e ação: abriu ou baixou o PDF), os 200 mais recentes.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -17785,7 +17996,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "D4Sign: cofres da conta (GET /safes) e as pastas (GET /folders/{cofre}/find) do cofre pedido em ?cofre= ou, sem ele, do cofre padrão da empresa (Integrações > D4Sign) ou do primeiro. Resposta { cofres: [{ uuid, nome }], pastas: [{ uuid, nome }], cofre, pasta, cofre_padrao, pasta_padrao }. 409 sem a D4Sign ativa na empresa do registro. Exige 017.86.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",

@@ -36,7 +36,7 @@ router.put('/:id', verificarjwt, (req, res) => {
 router.post('/precos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Preço de venda de cada item para o cliente, como o desktop (serviço único services/precos/venda.js): corpo { filial, cliente, forma_pagamento, tabela, produtos: [{ produto, sequencia?, tabela?, item_unid? }], servicos: [{ servico, sequencia? }] }. Para cada produto: <code>unitario</code> (tabela ou promoção × índice do indexado × fator da unidade × fator do cliente + acréscimos do cliente e da forma − descontos embutidos), <code>desconto_perc</code> (descontos automáticos no campo de desconto do item), <code>preco_tabela</code>, <code>minimo_unitario</code>, <code>desconto_maximo_perc</code> e <code>desconto_maximo_fonte</code> (produto, forma, promocao, sem_forma, sem_preco), <code>origem</code> (linhas "de onde veio o preço") e <code>unidades</code> do produto ({ item, sigla, fator_val, fator_qtde, fracionavel, padrao }). Mais <code>permissoes</code> (alterar_unidade 017.65, alterar_unitario 017.61, abaixo_minimo 017.14, trocar_tabela 017.36), <code>liberacao_supervisor</code> (parâmetro DESCONTO_ACIMA_MAX_SUPERVISOR) e <code>casas</code>. Só consulta; exige 017.05 ou 017.06 (ou 031.01, da nota de saída manual).` */
+	/* #swagger.description = `Preço de venda de cada item para o cliente, como o desktop (serviço único services/precos/venda.js): corpo { filial, cliente, forma_pagamento, tabela, produtos: [{ produto, sequencia?, tabela?, item_unid? }], servicos: [{ servico, sequencia? }] }. Para cada produto: <code>unitario</code> (tabela ou promoção × índice do indexado × fator da unidade × fator do cliente + acréscimos do cliente e da forma − descontos embutidos), <code>desconto_perc</code> (descontos automáticos no campo de desconto do item), <code>preco_tabela</code>, <code>minimo_unitario</code>, <code>desconto_maximo_perc</code> e <code>desconto_maximo_fonte</code> (produto, forma, promocao, sem_forma, sem_preco), <code>origem</code> (linhas "de onde veio o preço") e <code>unidades</code> do produto ({ id, item, sigla, fator_val, fator_qtde, fracionavel, padrao (de saída), entrada (padrão de entrada) }). Mais <code>permissoes</code> (alterar_unidade 017.65, alterar_unitario 017.61, abaixo_minimo 017.14, trocar_tabela 017.36), <code>liberacao_supervisor</code> (parâmetro DESCONTO_ACIMA_MAX_SUPERVISOR) e <code>casas</code>. Só consulta; exige 017.05 ou 017.06 (ou 031.01, da nota de saída manual).` */
 	require('../../controllers/vendas/pedido_venda_precos').consultar(req, res);
 });
 
@@ -254,6 +254,27 @@ router.post('/:id/baixar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.description = `Baixa manual do pedido (AI/AP/FP -> BM): separação volta a N, grava data/hora da baixa e libera os lotes/séries reservados. Exige 019.12.` */
 	acoes.baixar(req, res);
+});
+const entregaPedido = require('../../controllers/vendas/pedido_venda_reabertura');
+router.get('/:id/entrega', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Entrega gravada no pedido: { setor, data, hora, receptor }.` */
+	entregaPedido.entrega(req, res);
+});
+router.put('/:id/entrega', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Informa a entrega do pedido { data, hora (HH:MM), receptor }; receptor vazio desfaz a entrega. Exige 019.17.` */
+	entregaPedido.entregar(req, res);
+});
+router.get('/:id/lotes_series', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Lotes/séries separados e movimentados dos produtos do orçamento, OS ou pedido (lotes_series_orca).` */
+	entregaPedido.lotesSeries(req, res);
+});
+router.post('/:id/reabrir', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Reabre o pedido faturado ou baixado (FI/FP/BM -> AI/AP), sem separação. Com nota fiscal válida, o faturado não reabre (409) e o baixado volta a faturado em parte (FP). Exige 019.14.` */
+	entregaPedido.reabrir(req, res);
 });
 const linkPagamento = require('../../controllers/financeiro/link_pagamento_gerar');
 router.get('/:id/link_pagamento', verificarjwt, (req, res) => {

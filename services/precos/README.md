@@ -18,6 +18,7 @@ const precos = require('../../services/precos'); // index.js
 | `produto.js` | Bloco de preços do cadastro de produtos: estado de uma tabela, edições (preço, LBV, LBC, margem adicional, promoção, regra pelo custo, desconto por unidade), demonstrativo e `gravarEdicoes` (origem `P`) |
 | `venda.js` | **Preço de venda do item para o cliente** (só leitura): tabela/promoção × índice × unidade × fator do cliente ± acréscimos e descontos do cliente e da forma, desconto do produto para o cliente, desconto máximo e preço mínimo (orçamento, pedido e OS do SAX Web e do aplicativo); `precoNaUnidade` dá o preço e a promoção da tabela numa unidade, sem cliente (Distribuição por unidade de Produtos) |
 | `extensoes.js` | `aoGravarPreco` / `aoGravarCusto`: ponto de extensão das integrações — `aoGravarPreco` grava, na transação de quem gravou, a pendência `PRECO_PRODUTO` do Magento 2 (`INTEGRACOES`); as outras integrações do desktop entram quando forem refeitas |
+| `recalculo_tabelas.js` | Tabelas de preços: copiar para outra, atualizar pela tabela base e atualizar as dependentes (prévia e gravação em lotes) |
 | `banco.js` | Consultas na conexão da transação recebida, com o nome completo das tabelas |
 
 ## Cálculo (`precos.calculo`)
@@ -55,6 +56,12 @@ await db_principal.transaction(async (transaction) => {
   entrada e os compostos gravam só `gravar` e mantêm as `mantidas`.
 - Para custo + preços de uma vez: `precos.atualizarCustoEPrecos({ produto, novoCusto, precosManuais, desbloquear, ultRecalc, historico }, { transaction, usuario, origem })`.
 - A auditoria (`utils/auditoria.js`) fica com quem chama (a tela sabe o que mostrar); o log de preços é do serviço.
+
+## Copiar e atualizar tabelas (`precos.recalculoTabelas`)
+
+- `previaCopia(origem, destino, { descontos })` / `copiarProdutos(lote, origem, destino, { descontos, transaction, usuario })`
+- `lerTabelas(codigos)` → `previaDependente(tab)` / `atualizarProdutos(lote, tabs, { transaction, usuario })`: preço da base com o reajuste do cadastro.
+- `planejarDependente` e `situacaoCopia` são puras e usadas na prévia e na gravação. Regras em `docs/tabelas_precos/recalculos.md`.
 
 ## Reajuste de preços (`precos.reajuste`)
 

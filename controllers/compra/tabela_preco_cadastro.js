@@ -831,3 +831,5 @@ module.exports.PERMISSOES = PERMISSOES;
 // Tabelas liberadas ao usuário (também usada pelo Reajuste de preços)
 module.exports.condicaoVisivel = condicaoVisivel;
 module.exports.mensagemPermissao = mensagemPermissao;
+// Usado por tabela_preco_recalculo.js (copiar para, atualizar pela base e atualizar dependentes)
+module.exports._interno = { carregar, paraLog, LOG, pk };
