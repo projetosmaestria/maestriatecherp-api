@@ -39,8 +39,8 @@ quantidade     = entrada deste encerramento + o que já entrou nos encerramentos
 
 - **Encerramento parcial + final**: todas as parcelas da mesma OP ficam com o mesmo custo unitário (consumido ÷ tudo que
   entra pela OP). A parcela final **não** absorve a diferença das parcelas anteriores (não se usa "consumido − valor já
-  entrado" ÷ parcela final): essa conta daria custo distorcido, até negativo, numa parcela pequena. O SAX Web não faz
-  encerramento parcial; ele só conclui a OP que teve parciais no desktop.
+  entrado" ÷ parcela final): essa conta daria custo distorcido, até negativo, numa parcela pequena. O parcial (424.08)
+  não muda o custo médio; ele é tratado no encerramento (seção 7).
 - **Sem quantidade entrando** (parciais já cobriram a OP, ou quantidade zero): não há entrada, não há custo e não há
   divisão por zero (`unitario = 0`, nada é gravado no custo).
 - **Perda e retalho**: a perda do componente (apontada ou informada no ajuste) está no `PERDIDO` do empenho e continua
@@ -48,7 +48,8 @@ quantidade     = entrada deste encerramento + o que já entrou nos encerramentos
 - **Parâmetro do custo médio** (`CALC_CUSTO_MEDIO_ORDEM_PRODUC`): não mudou. "Alterar automaticamente" altera; "Não
   alterar" não altera (o movimento leva o custo novo, o cadastro do produto fica); "Perguntar" altera só com a resposta
   da tela (`alterar_custo_medio`), e o encerramento automático não altera. A média ponderada continua
-  `(estoque antes × custo médio atual + quantidade que entrou × custo unitário) ÷ estoque novo`.
+  `(estoque antes × custo médio atual + quantidade que entrou × custo unitário) ÷ estoque novo`; com encerramento
+  parcial, ver a seção 7.
 - **Estorno** (`ordens_producao_acoes.estornar`): não mudou e desfaz o mesmo valor. Ele não refaz a conta: devolve o
   custo médio e o último custo de antes (gravados no log e no histórico do custo do próprio encerramento), apaga o
   histórico e desfaz os movimentos pela rotina única de estoque.
@@ -151,3 +152,20 @@ histórico. Rodar a consulta acima na base do cliente antes de decidir.
 - Registrar a decisão em `saxweb-ia/decisoes/ppcp/` (pull request) e citar esta regra na skill `dominio-ppcp`.
 - Tela do encerramento (SAX Web e aplicativo): hoje não mostram o custo previsto; `custo_previsto` já vem na prévia.
 - Post da wiki das ordens de produção: incluir a regra do custo em "Pontos de atenção".
+
+## 7. Custo médio com encerramento parcial (correção de 23/12/2026)
+
+O encerramento final ponderava só a última parcela: as unidades que já tinham entrado pelos parciais ficavam no custo médio
+antigo. OP de 10 a R$ 28,00, custo médio de R$ 100,00 e sem estoque: R$ 78,40 com parciais de 3 e 4, R$ 28,00 sem parcial. Quando
+os parciais cobriam tudo o que foi produzido, o custo médio nem era atualizado.
+
+```
+do parcial   = o menor entre (parciais da OP no setor − o que já está no histórico do custo da OP) e o saldo do setor
+custo médio  = ((saldo antes − do parcial) × custo atual + (entrada + do parcial) × custo unitário da OP) ÷ saldo novo
+```
+
+- Parcial que já saiu do estoque não entra na média. Havendo estoque antigo junto, a conta supõe que saiu primeiro o antigo.
+- O parcial do desktop com "Alterar automaticamente" já muda o custo e grava o histórico: por isso o desconto.
+- Sem entrada no encerramento, o custo médio e o último custo são atualizados pelo custo da OP; nenhum movimento é criado.
+- O valor dos movimentos dos parciais não muda (custo previsto da OP naquele momento). O estorno restaura o custo como antes.
+- Ordens já encerradas não são recalculadas.
