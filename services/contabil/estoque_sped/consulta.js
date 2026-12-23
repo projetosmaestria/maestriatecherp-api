@@ -125,7 +125,7 @@ async function ler(req, id) {
 	return { ...a, correcoes_incluidas: n(c.total), avisos, transmitida: a.situacao === 'FECHADA' && (await transmitidas(a.filial)).has(a.codigo), tipos_estoque: agrupar('tipo_estoque', TIPOS_ESTOQUE), tipos_item: agrupar('tipo_item', NOMES) };
 }
 
-const PRODUTO = `TRIM(p.DESCRICAO) produto_nome, COALESCE(${unidades.sql.siglaBase('x.PRODUTO')}, '') unidade, x.PARTICIPANTE participante, COALESCE(NULLIF(TRIM(cl.NOME), ''), NULLIF(TRIM(f.RAZAO_SOCIAL), '')) participante_nome`;
+const PRODUTO = () => `TRIM(p.DESCRICAO) produto_nome, COALESCE(${unidades.sql.siglaBase('x.PRODUTO')}, '') unidade, x.PARTICIPANTE participante, COALESCE(NULLIF(TRIM(cl.NOME), ''), NULLIF(TRIM(f.RAZAO_SOCIAL), '')) participante_nome`;
 const JUNCOES = () => `LEFT JOIN ${PUB}.cad_prod p ON p.CODIGO = x.PRODUTO
 	LEFT JOIN ${PUB}.cad_clie cl ON x.PARTICIPANTE LIKE 'C%' AND cl.CODIGO = SUBSTRING(x.PARTICIPANTE, 2) + 0
 	LEFT JOIN ${PUB}.cad_forn f ON x.PARTICIPANTE LIKE 'F%' AND f.CODIGO = SUBSTRING(x.PARTICIPANTE, 2) + 0`;
@@ -155,7 +155,7 @@ async function saldos(req, id, q = {}) {
 	if (q.situacao === 'NEGATIVO') where.push('x.QUANTIDADE < 0');
 	const from = `${PRI}.sped_estoque_saldo x ${JUNCOES()} WHERE ${where.join(' AND ')}`;
 	const [s] = await b.consultar(`SELECT COUNT(*) total FROM ${from}`, repl);
-	const linhas = await b.consultar(`SELECT x.ID codigo, x.PRODUTO produto, x.TIPO_ITEM tipo_item, x.TIPO_ESTOQUE tipo_estoque, x.QUANTIDADE quantidade, ${PRODUTO}
+	const linhas = await b.consultar(`SELECT x.ID codigo, x.PRODUTO produto, x.TIPO_ITEM tipo_item, x.TIPO_ESTOQUE tipo_estoque, x.QUANTIDADE quantidade, ${PRODUTO()}
 		FROM ${from} ORDER BY ${ordenacao(q.ordem, ORDENACOES_SALDOS, [], 'p.DESCRICAO, x.PRODUTO, x.TIPO_ESTOQUE, x.PARTICIPANTE, x.ID')}${pagina(q, 50)}`, repl);
 	return { total: n(s.total), apuracao: a, data: linhas.map((l) => ({ ...comuns(l), quantidade: n(l.quantidade), no_arquivo: n(l.quantidade) > 0 })) };
 }
@@ -168,7 +168,7 @@ async function correcoes(req, id, q = {}) {
 	if (['S', 'N'].includes(q.incluir)) { where.push('x.INCLUIR = :incluir'); repl.incluir = q.incluir; }
 	const from = `${PRI}.sped_estoque_correcao x ${JUNCOES()} WHERE ${where.join(' AND ')}`;
 	const [s] = await b.consultar(`SELECT COUNT(*) total FROM ${from}`, repl);
-	const linhas = await b.consultar(`SELECT x.ID codigo, x.PRODUTO produto, x.TIPO_ITEM tipo_item, x.TIPO_ESTOQUE tipo_estoque, ${dataSql('x.DATA_ESTOQUE')} data, x.QUANTIDADE_INFORMADA informada, x.QUANTIDADE_ATUAL atual, x.INCLUIR incluir, ${PRODUTO}
+	const linhas = await b.consultar(`SELECT x.ID codigo, x.PRODUTO produto, x.TIPO_ITEM tipo_item, x.TIPO_ESTOQUE tipo_estoque, ${dataSql('x.DATA_ESTOQUE')} data, x.QUANTIDADE_INFORMADA informada, x.QUANTIDADE_ATUAL atual, x.INCLUIR incluir, ${PRODUTO()}
 		FROM ${from} ORDER BY x.DATA_ESTOQUE, p.DESCRICAO, x.PRODUTO, x.ID${pagina(q, 50)}`, repl);
 	return {
 		total: n(s.total), apuracao: a,
