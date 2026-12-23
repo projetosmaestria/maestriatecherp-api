@@ -110,6 +110,9 @@ Regras:
   `docs/nota_entrada/02_pedido_de_compra.md` (422 com o motivo). A resposta traz `pedidos_compra: [{ pedido, situacao }]`.
   Transação que exige pedido: com `origem: "APP"` só avisa. Os pedidos e os itens a trazer vêm de
   `GET /faturamentos/entrada/pedidos` e `GET /faturamentos/entrada/pedidos/itens`.
+- **XML do fornecedor** (desde 22/12/2026, opcional): `importacao_xml: { xml, confirmar_destinatario }` na nota e `itens[].xml_item`
+  (número do item no XML), com `produto_novo` ou `unidade_nova` quando for o caso. A conferência é `POST /faturamentos/entrada/xml`;
+  a resposta da gravação traz `produtos_criados: [{ codigo, descricao }]`. Regras em `docs/nota_entrada/03_importar_xml.md`.
 - **Financeiro**: as parcelas de `contas_pagar` só são gravadas se a transação tiver `GERA_FINANCEIRO = 'S'`.
   Caso contrário são ignoradas e a resposta traz `financeiro_gerado: false`.
   Cada parcela: `valor > 0`, `vencimento` (AAAA-MM-DD) e `parcela` obrigatórios. Os demais campos (filial, fornecedor,

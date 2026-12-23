@@ -64,4 +64,10 @@ function regrasDigitadas(linha) {
 	return { icms, ipi, fcp: r.fcp, cofins: r.cofins, ipiDevolvido: r.ipiDevolvido, ibscbs: null };
 }
 
-module.exports = { itemDigitado, colunasDigitadas, regrasDigitadas };
+/** Impostos que continuam pela regra no item com os outros informados (o FCP acompanha o ICMS). Pura. */
+function gruposPelaRegra(grupos) {
+	const lista = (Array.isArray(grupos) ? grupos : []).filter((g) => ['icms', 'ipi', 'cofins'].includes(g));
+	return lista.includes('icms') ? [...lista, 'fcp'] : lista;
+}
+
+module.exports = { itemDigitado, colunasDigitadas, regrasDigitadas, gruposPelaRegra };

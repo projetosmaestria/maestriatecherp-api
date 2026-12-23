@@ -14,6 +14,8 @@ const FaturamentoService = require("../../services/financeiro/faturamento");
 const FaturamentoEntrada = require("../../services/financeiro/faturamento_entrada");
 const precos = require("../../services/precos");
 const pedidoNaNota = require("../../services/compra/pedido_na_nota");
+const conferenciaXml = require("../../services/compra/xml_nota/conferencia");
+const xmlNaNota = require("../../services/compra/xml_nota/gravacao");
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
 const WhatsappAprovacao = require("../../services/financeiro/whatsapp_aprovacao");
 const FaturamentoFotos = require("./faturamento_fotos");
@@ -655,7 +657,7 @@ function decodificarBlob(valor) {
 const PERMISSAO_NOTA_ENTRADA = '032.01'; // 032 - Nota fiscal - entrada > Acessar
 const CAMINHO_PERMISSAO_NOTA_ENTRADA = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 032 - Entradas';
 
-/** Pedidos de compra para a nota de entrada: só leitura, com a permissão da nota (032.01). */
+/** Consultas da nota de entrada (pedidos de compra e conferência do XML): só leitura, com a permissão da nota (032.01). */
 const consultaPedidoNaNota = (consulta) => async function (req, res) {
     try {
         if (!await helper.verificarPermissao(PERMISSAO_NOTA_ENTRADA, req.userId)) {
@@ -665,11 +667,13 @@ const consultaPedidoNaNota = (consulta) => async function (req, res) {
         }
         return res.json(await consulta(req));
     } catch (erro) {
-        if (erro instanceof pedidoNaNota.ErroPedido) return res.status(erro.status).json({ message: erro.message });
-        console.error('Pedido de compra na nota de entrada:', erro);
-        return res.status(500).json({ message: 'Não foi possível consultar os pedidos de compra.' });
+        if (erro instanceof pedidoNaNota.ErroPedido || erro instanceof conferenciaXml.ErroXml) return res.status(erro.status).json({ message: erro.message });
+        console.error('Consulta da nota de entrada:', erro);
+        return res.status(500).json({ message: 'Não foi possível consultar os dados para a nota de entrada.' });
     }
 };
+/** Confere o XML do fornecedor para a nota de entrada: só leitura, com a permissão da nota (032.01). */
+module.exports.conferirXml = consultaPedidoNaNota((req) => conferenciaXml.conferir(req.body || {}, { req }));
 module.exports.pedidosCompra = consultaPedidoNaNota(pedidoNaNota.listar);
 module.exports.pedidosCompraItens = consultaPedidoNaNota(pedidoNaNota.itensParaNota);
 
@@ -689,7 +693,7 @@ module.exports.create = async function (req, res) {
         const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
         if (origemApp) req.origemAuditoria = 'APP';
 
-        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos, tributos, custos, chave, pedidos } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
+        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos, tributos, custos, chave, pedidos, importacao } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
 
         // Auditoria: inclusão da nota e de cada título gerado
         const plano = nf.get({ plain: true });
@@ -698,13 +702,18 @@ module.exports.create = async function (req, res) {
             depois: {
                 ...plano, observacoes: decodificarBlob(plano.observacoes),
                 itens: itensGravados ? `${itensGravados} item(ns)` : '', parcelas: parcelas.length ? `${parcelas.length} parcela(s)` : '',
-                origem: origemApp ? 'Aplicativo' : '', chave_nfe: chave, emissao: plano.data_emissao,
+                origem: origemApp ? 'Aplicativo' : importacao ? 'XML do fornecedor' : '', chave_nfe: chave, emissao: plano.data_emissao,
             },
             descricao: `nº ${nf.numero_nf}`,
         });
         // Custos dos produtos alterados pela compra (é também de onde a exclusão da nota tira o custo de antes)
         for (const registro of precos.notaEntrada.auditorias(nf.codigo, nf.numero_nf, custos)) await auditoria.registrar(req, registro);
         for (const registro of pedidoNaNota.auditorias(pedidos, `recebido na nota de entrada nº ${nf.numero_nf}`)) await auditoria.registrar(req, registro);
+        if (importacao) {
+            // Produtos e unidades cadastrados e NCM/código de barras atualizados pelo XML do fornecedor
+            for (const registro of await xmlNaNota.auditorias(importacao)) await auditoria.registrar(req, registro);
+            await xmlNaNota.avisarIntegracoes(importacao);
+        }
         for (const p of parcelas) {
             await auditoria.registrar(req, {
                 tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: p.codigo, acao: 'I',
@@ -748,6 +757,8 @@ module.exports.create = async function (req, res) {
             custos_atualizados: custos.filter((c) => c.medio).map((c) => ({
                 produto: c.produto, descricao: c.descricao, custo_medio_anterior: c.antes.custo_medio, custo_medio: c.depois.custo_medio,
             })),
+            // Produtos cadastrados pela importação do XML: [{ codigo, descricao }]
+            produtos_criados: importacao ? importacao.criados : [],
             // Pedidos de compra recebidos na nota, com a situação em que ficaram
             pedidos_compra: (pedidos || []).map((p) => ({ pedido: p.pedido, situacao: p.depois.situacao })),
             // Avisos que não impedem a gravação: lote vencido na saída, validade diferente do lote já cadastrado e o
@@ -759,6 +770,7 @@ module.exports.create = async function (req, res) {
         });
     } catch (error) {
         if (error instanceof FaturamentoEntrada.ErroPermissao) {
+            if (error.permissao.produto) return semPermissaoProduto(res, error.acao, error.permissao);
             if (error.permissao.entrada) {
                 return res.status(403).json({
                     message: `Você não tem permissão para ${error.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_NOTA_ENTRADA} &gt; Marcar ${error.permissao.nome} (${error.permissao.codigo})</small>`,
@@ -804,6 +816,14 @@ const PERMISSAO_NFE = { codigo: '033.20', nome: 'Nota Fiscal Eletrônica (NF-e)'
 function semPermissaoFaturamento(res, acao, permissao) {
   return res.status(403).json({
     message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_FATURAMENTO} &gt; Marcar ${permissao.nome} (${permissao.codigo})</small>`,
+  });
+}
+
+// Produto ou unidade cadastrados pela importação do XML
+const CAMINHO_PERMISSAO_PRODUTO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro';
+function semPermissaoProduto(res, acao, permissao) {
+  return res.status(403).json({
+    message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_PRODUTO} &gt; Marcar ${permissao.nome} (${permissao.codigo})</small>`,
   });
 }
 

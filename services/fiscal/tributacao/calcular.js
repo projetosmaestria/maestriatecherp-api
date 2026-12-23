@@ -4,7 +4,8 @@ const { ErroCalculo } = contexto;
 const { calcularProdutos } = require('./produtos');
 const { calcularServicos } = require('./servicos');
 const { calcularPermuta } = require('./permuta');
-const { calcularTotalNota } = require('./calculo/totais');
+const { calcularTotais, calcularTotalNota } = require('./calculo/totais');
+const valoresInformados = require('./valores_informados');
 const filiais = require('../../../utils/filiais_usuario');
 const transacaoVenda = require('./transacao_venda');
 const helper = require('../../../utils/helper.util');
@@ -312,6 +313,8 @@ function resumoCabecalho(ctx) {
  * @param {Map} [opcoes.regras] / [opcoes.regrasServicos] regras já buscadas (testes e conferência)
  * @param {Map} [opcoes.regrasInformadas] índice do produto na entrada → regras digitadas (formato de regrasDaOrigem;
  *   usado pela gravação da nota, nota.js). Pelo corpo, só `produtos[].tributos` no formato de digitados.colunasDigitadas
+ * @param {Map} [opcoes.valoresInformados] índice do produto → valores exatos do XML da nota de entrada, que substituem os
+ *   do cálculo (valores_informados.js). Pelo corpo, `produtos[].tributos.valores` (só mostra: a gravação relê o XML)
  * @param {object} [opcoes.parametros] / [opcoes.parametrosServicos] parâmetros já conhecidos (testes)
  * @returns {Promise<{ cabecalho, produtos, servicos, permuta, total, avisos }>}
  * @throws {ErroCalculo} 422 com a lista dos problemas; 404 para empresa não liberada ao usuário
@@ -425,13 +428,21 @@ async function calcular(entradaRecebida, opcoes = {}) {
 			if (informadas && informadas.has(i)) r.regrasInformadas = informadas.get(i);
 			else if (it && it.tributos && typeof it.tributos === 'object') {
 				const { colunas } = digitados.colunasDigitadas(it.tributos);
-				if (colunas) r.regrasInformadas = digitados.regrasDigitadas(colunas);
+				// `calcular`: impostos que continuam pela regra (nota de entrada pelo XML, conforme a transação)
+				if (colunas) r.regrasInformadas = { ...digitados.regrasDigitadas(colunas), buscar: digitados.gruposPelaRegra(it.tributos.calcular) };
 			}
 			return r;
 		});
 		const r = await calcularProdutos(ctx, itens, {
 			...comuns, devolucao, cabecalho: valoresCabecalho(cab), ...(semTributos ? { tributos: false } : {}),
 		});
+		const exatos = opcoes.valoresInformados instanceof Map ? opcoes.valoresInformados
+			: new Map(listaProdutos.map((it, i) => [i, it && it.tributos && it.tributos.valores]).filter(([, v]) => v && typeof v === 'object'));
+		if (exatos.size) {
+			r.itens = r.itens.map((it, i) => (exatos.has(i) ? valoresInformados.aplicarNoItem(it, exatos.get(i)) : it));
+			const desonerado = [...exatos.values()].some((v) => v.icms && v.icms.desonerado > 0);
+			r.totais = calcularTotais(r.itens, { reterDesoneracao: desonerado || comuns.reterDesoneracao !== false });
+		}
 		avisar(r.avisos);
 		produtos = comSequencia(r, listaProdutos);
 	}

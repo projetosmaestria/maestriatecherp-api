@@ -2,7 +2,7 @@ const banco = require('./banco');
 const codigos = require('./codigos');
 const { calcular } = require('./calcular');
 const { num, arred } = require('./numero');
-const { itemDigitado, colunasDigitadas, regrasDigitadas } = require('./digitados');
+const { itemDigitado, colunasDigitadas, regrasDigitadas, gruposPelaRegra } = require('./digitados');
 const pedidoImpostos = require('../../vendas/pedido_impostos');
 
 /*
@@ -22,6 +22,9 @@ const pedidoImpostos = require('../../vendas/pedido_impostos');
  * com o CST do IPI como está) e o cálculo só aplica as contas; as colunas de regra do item não são regravadas. Quem grava
  * a nota escreve o digitado no item antes de chamar esta rotina (colunasDigitadas) e confere a permissão (033.19, ou
  * transação de impostos digitados).
+ *
+ * Nota de entrada pelo XML do fornecedor (services/compra/xml_nota): `importados` traz, por item, os impostos que a
+ * transação manda calcular pela regra e os valores exatos do documento, lidos do XML pela própria API.
  *
  * Os impostos mandados pela tela ou pelo aplicativo nunca são gravados direto (decisão 5): a API recalcula.
  */
@@ -145,6 +148,32 @@ function colunasItemNota(it, linha = {}, digitado = false) {
 		CALCULO_IMPORTACAO_BASE_ICMS: sn(rIcms.importacaoBaseIcms), CALCULO_IMPORTACAO_TOTAL_NF: sn(rIcms.importacaoTotalNfIgualBaseIcms),
 		SUBTRAIR_DESCONTO_BASE_ICMS: sn(rIcms.subtrairDescontoBaseIcms), USAR_DESONERACAO_ICMS: sn(rIcms.usarDesoneracao),
 		ALIQUOTA_ICMS_MONOFASICO: num(it.monofasico && it.monofasico.aliquotaAdRem),
+	};
+}
+
+// Colunas de regra e alíquota de cada imposto em mvto_produtos (item do XML com parte dos impostos pela regra)
+const COLUNAS_DO_GRUPO = {
+	icms: ['REGRA_ICMS', 'CST', 'IND_ALIQ_ECF', 'ALIQ_ICMS', 'REC_ICMS', 'INCI_ICMS', 'DIFER', 'JUST_ICMS', 'CREDITAR_ICMS', 'CREDITAR_ICMSST', 'ALIQ_SUBST',
+		'INCID_SUBST', 'MARG_SUBST', 'PAUTA_SUBST', 'APLIC_MVA', 'ALIQ_SUBTR', 'INCID_SUBTR', 'JUST_SUBST', 'BASE_CALCULO_ALIQUOTA_ICMSST', 'SOMAR_FCP_BASE_CALCULO_ICMSST',
+		'SOMAR_TOTAL_IPI_BASE_ICMSST', 'SOMAR_IPI_BASE_ICMS_PRESUMIDO', 'ALIQUOTA_DIFAL', 'INCIDENCIA_DIFAL', 'CALCULAR_ALIQUOTA_DIFAL', 'BASE_CALCULO_ALIQUOTA_DIFAL',
+		'SOMA_PIS_BASE_ICMS', 'SOMA_COFINS_BASE_ICMS', 'SOMA_II_BASE_ICMS', 'SOMA_FRETE_BASE_ICMS', 'CALCULO_IMPORTACAO_BASE_ICMS', 'CALCULO_IMPORTACAO_TOTAL_NF',
+		'SUBTRAIR_DESCONTO_BASE_ICMS', 'USAR_DESONERACAO_ICMS', 'ALIQUOTA_ICMS_MONOFASICO'],
+	fcp: ['REGRA_FCP', 'ALIQ_FCP', 'BASE_ALIQUOTA_FCP', 'SOMAR_FCP_TOTAL_NOTA_FISCAL'],
+	ipi: ['REGRA_IPI', 'CST_IPI', 'TIPO_TRIBUT_IPI', 'ALIQ_VAL_IPI', 'FRETE_IPI', 'JUST_IPI', 'CREDITAR_IPI', 'SUBTRAI_DESCONTO_BASE_IPI', 'CLASSE_ENQUADRAMENTO_LEGAL_IPI',
+		'ENQUADRAMENTO_LEGAL_IPI', 'II_INCIDE_TOTAL_PRODUTOS', 'TEC'],
+	cofins: ['REGRA_COFINS', 'ALIQ_PIS', 'ALIQ_COFINS', 'CST_PIS', 'CST_COFINS', 'JUST_PISPASEP', 'JUST_COFINS', 'RETER_VALOR', 'FRETE_COFINS', 'INCIDENCIA_PIS', 'INCIDENCIA_COFINS',
+		'INCIDENCIA_IPI_PIS', 'INCIDENCIA_IPI_COFINS', 'INCIDENCIA_II_PIS', 'INCIDENCIA_II_COFINS', 'INCIDENCIA_OUTRAS_PIS', 'INCIDENCIA_OUTRAS_COFINS',
+		'SOMAR_PIS_TOTAL_NOTA_FISCAL', 'SOMAR_COFINS_TOTAL_NOTA_FISCAL', 'SUBTRAIR_ICMSST_BASE_PIS', 'SUBTRAIR_ICMSST_BASE_COFINS'],
+};
+
+/** Item com impostos do documento: despesas e valores do item, mais as colunas dos impostos que vieram da regra. Pura. */
+function colunasItemImportado(it, linha, grupos) {
+	const todas = colunasItemNota(it, linha, false);
+	const daRegra = grupos.flatMap((g) => COLUNAS_DO_GRUPO[g] || []);
+	return {
+		...colunasItemNota(it, linha, true),
+		...(texto(linha.CFOP) ? {} : { CFOP: todas.CFOP }),
+		...Object.fromEntries(daRegra.filter((c) => todas[c] !== undefined).map((c) => [c, todas[c]])),
 	};
 }
 
@@ -344,10 +373,11 @@ const latin1 = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [
  *   recálculo do Espelho fiscal; IBS/CBS não têm espelho e ficam de fora
  * @param {boolean} [opcoes.somenteCalcular] não grava: devolve em `previsto` as colunas que seriam gravadas (itens,
  *   tributos e cabeçalho) para comparar com o que está na nota
+ * @param {Map} [opcoes.importados] nota de entrada pelo XML: ITEM → `{ calcular: string[], valores: object }`
  * @returns {Promise<{ total: number, totais: object, avisos: string[], resultado: object }>}
  * @throws {ErroCalculo} 422 com a lista dos problemas do cálculo
  */
-async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false } = {}) {
+async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false, importados = new Map() } = {}) {
 	if (!somenteCalcular) conexao(transaction);
 	const sx = espelho ? '_espelho' : '';
 	const T = { nf: `cad_nf${sx}`, produtos: `mvto_produtos${sx}`, servicos: `mvto_servicos${sx}`, tributos: `mvto_tributos${sx}` };
@@ -363,6 +393,14 @@ async function gravarTributos(codigo, { transaction, espelho = false, somenteCal
 	const digitados = produtos.map(itemDigitado);
 	const regrasInformadas = new Map();
 	digitados.forEach((d, i) => { if (d) regrasInformadas.set(i, regrasDigitadas(produtos[i])); });
+	const importado = (i) => (digitados[i] ? importados.get(num(produtos[i].ITEM)) : null) || null;
+	const valoresInformados = new Map();
+	produtos.forEach((l, i) => {
+		const x = importado(i);
+		if (!x) return;
+		regrasInformadas.get(i).buscar = gruposPelaRegra(x.calcular);
+		if (x.valores) valoresInformados.set(i, x.valores);
+	});
 
 	const entrada = entradaDaNota(nf, produtos, servicos);
 	const somas = {
@@ -373,7 +411,7 @@ async function gravarTributos(codigo, { transaction, espelho = false, somenteCal
 
 	let r = null;
 	if (produtos.length || servicos.length) {
-		r = await calcular(entrada, { transaction, incluirRegras: true, regrasInformadas });
+		r = await calcular(entrada, { transaction, incluirRegras: true, regrasInformadas, valoresInformados });
 	}
 
 	const [colProd, colTrib, colServ, colNf] = await Promise.all([T.produtos, T.tributos, T.servicos, T.nf].map((t) => colunasDa(t, transaction)));
@@ -394,7 +432,7 @@ async function gravarTributos(codigo, { transaction, espelho = false, somenteCal
 		const l = produtos[i];
 		const it = itensP[i];
 		if (!it) continue;
-		const colunasItem = colunasItemNota(it, l, digitados[i]);
+		const colunasItem = importado(i) ? colunasItemImportado(it, l, gruposPelaRegra(importado(i).calcular)) : colunasItemNota(it, l, digitados[i]);
 		if (!texto(colunasItem.CFOP !== undefined ? colunasItem.CFOP : l.CFOP)) semCfop.push(num(l.ITEM));
 		await atualizar(transaction, T.produtos, latin1(filtrar(colunasItem, colProd)), { CODIGO: num(l.CODIGO) });
 		await gravarTributo(filtrar(linhaTributoProduto(it, {
@@ -438,6 +476,6 @@ async function gravarTributos(codigo, { transaction, espelho = false, somenteCal
 module.exports = {
 	gravarTributos,
 	// puras (testes)
-	cfopComPonto, itemDigitado, colunasDigitadas, regrasDigitadas, entradaDaNota, colunasItemNota, linhaTributoProduto,
+	cfopComPonto, itemDigitado, colunasDigitadas, regrasDigitadas, entradaDaNota, colunasItemNota, colunasItemImportado, linhaTributoProduto,
 	linhaTributoServico, colunasServicoNota, cabecalhoNota, mensagemCreditoSimples,
 };

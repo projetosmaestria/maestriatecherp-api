@@ -41,6 +41,17 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	faturamentos.filtros(req, res);
 });
 
+/* Nota de entrada: conferência do XML da NF-e do fornecedor (services/compra/xml_nota/) */
+router.post('/entrada/xml', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Confere o XML da NF-e do fornecedor antes de preencher a nota de entrada (não grava nada; exige 032.01). Devolve <code>fornecedor</code> (ou <code>fornecedor_xml</code>, com os dados para o cadastro), <code>cabecalho</code>, <code>parcelas</code> e <code>itens</code> com o produto, a unidade, o CFOP, os impostos do XML, os lotes e as <code>linhas</code> ligadas aos pedidos de compra. <code>itens[].falta</code> diz o que resolver (<code>produto</code>, <code>unidade</code> ou <code>impedimento</code>) e <code>pendentes</code> conta quantos faltam; chame de novo com as escolhas em <code>itens</code> (pelo número do item no XML). <code>confirmacoes</code> traz o destinatário diferente da empresa. Chave já lançada na empresa responde 409; XML inválido, 422. Para gravar, envie a nota em POST /faturamentos com <code>importacao_xml</code> e <code>itens[].xml_item</code>.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { xml: '<nfeProc>...</nfeProc>', filial: 1, transacao: 2, itens: { '1': { produto_id: 10, unidade_id: 25 }, '2': { produto_id: 11, unidade_nova: { codunid: 3, fator_qtde: 12 } } }, pedidos: [1201] } } */
+	/* #swagger.responses[409] = { description: 'A chave da NF-e já foi lançada nesta empresa.' } */
+	/* #swagger.responses[422] = { description: 'XML inválido, cancelado, de outro modelo ou transação que não é de entrada.' } */
+	faturamentos.conferirXml(req, res);
+});
+
 /* Nota de entrada: pedidos de compra do fornecedor (services/compra/pedido_na_nota.js) */
 router.get('/entrada/pedidos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */

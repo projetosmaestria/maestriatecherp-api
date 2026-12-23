@@ -436,6 +436,10 @@ async function excluir(notas, { req } = {}) {
                     { replacements: { codigo: nota.codigo }, transaction }
                 );
             }
+            // XML do fornecedor guardado na importação da nota de entrada
+            if (String(nota.ent_sai || '').trim().toUpperCase() === 'E' && tabelas.has(nomeTabela('principal', 'xml_fatur').toLowerCase())) {
+                await db_principal.query(`DELETE FROM ${P()}_principal.xml_fatur WHERE FATUR = :codigo`, { replacements: { codigo: nota.codigo }, transaction });
+            }
             // Crédito do cliente gerado pela nota (409 se usado numa baixa) e estorno do crédito do fornecedor
             if (tabelas.has(nomeTabela('financeiro', 'cred_clie').toLowerCase())) {
                 await credito.excluirDaNota(transaction, { nota: nota.codigo, codigos: await creditosDaNota(nota.codigo, transaction) });

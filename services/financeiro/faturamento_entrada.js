@@ -12,6 +12,7 @@ const unidadesEstoque = require('../estoque/unidades');
 const lotesEstoque = require('../estoque/lotes');
 const precos = require('../precos');
 const pedidoNaNota = require('../compra/pedido_na_nota');
+const xmlNaNota = require('../compra/xml_nota/gravacao');
 const tributacaoNota = require('../fiscal/tributacao/nota');
 const { ErroCalculo } = require('../fiscal/tributacao/contexto');
 const VendNf = require('../../models/financeiro/vend_nf');
@@ -39,6 +40,8 @@ const { chaveValida, dadosDaChave } = require('../../utils/leitura_comprovante')
  * NF-e do fornecedor.
  * Entrega 2 (docs/nota_entrada/02_pedido_de_compra.md): itens[].pedido liga o item a um pedido de compra do fornecedor;
  * a nota confere o saldo, dá baixa no pedido e avisa o preço diferente (services/compra/pedido_na_nota.js).
+ * Entrega 3 (docs/nota_entrada/03_importar_xml.md): importacao_xml traz o XML do fornecedor; itens[].xml_item liga a linha
+ * ao item dele, e a API tira do XML os impostos, a chave, o número e a emissão (services/compra/xml_nota/gravacao.js).
  */
 
 class ErroValidacao extends Error {
@@ -109,8 +112,8 @@ async function existe(Model, codigo, extra = {}) {
 }
 
 /** Lê e valida o corpo; devolve os dados prontos para gravar ou lança ErroValidacao com todos os problemas. */
-async function preparar(corpo, { req, origemApp } = {}) {
-    const erros = [];
+async function preparar(corpo, { req, origemApp, xml = null } = {}) {
+    const erros = xml ? [...xml.erros] : [];
     const filial = inteiro(corpo.filial);
     const serie = inteiro(corpo.serie);
     const transacaoCodigo = inteiro(corpo.transacao);
@@ -165,13 +168,15 @@ async function preparar(corpo, { req, origemApp } = {}) {
         const mapa = new Map(produtos.map((p) => [Number(p.codigo), p]));
         itensCorpo.forEach((bruto, i) => {
             const n = i + 1;
-            const produtoId = inteiro(bruto && bruto.produto_id);
+            // Item do XML do fornecedor: o produto novo ainda não tem código (vai negativo até ser gravado na transação)
+            const doXml = (xml && xml.importacao.linhas[i]) || {};
+            const produtoId = inteiro(bruto && bruto.produto_id) || (doXml.produto ? doXml.produto.chave : 0);
             const quantidade = numero(bruto && bruto.quantidade);
             const unitario = numero(bruto && bruto.valor_unitario);
             const desconto = numero(bruto && bruto.valor_desconto);
             if (!produtoId) { erros.push(`Item ${n}: informe o produto.`); return; }
-            const produto = mapa.get(produtoId);
-            if (!produto) erros.push(`Item ${n}: produto ${produtoId} não encontrado.`);
+            const produto = doXml.produto ? doXml.produto.dados && { ...doXml.produto.dados, custo_medio: 0, ult_custo: 0 } : mapa.get(produtoId);
+            if (!produto && !doXml.produto) erros.push(`Item ${n}: produto ${produtoId} não encontrado.`);
             if (!(quantidade > 0)) erros.push(`Item ${n}: quantidade deve ser maior que zero.`);
             if (isNaN(unitario) || unitario < 0) erros.push(`Item ${n}: preço unitário inválido.`);
             if (!isNaN(desconto) && desconto < 0) erros.push(`Item ${n}: desconto inválido.`);
@@ -183,12 +188,19 @@ async function preparar(corpo, { req, origemApp } = {}) {
             // Impostos digitados no item (decisão 3 da etapa 0); sem eles, a API calcula pela regra
             const digitado = bruto.tributos && typeof bruto.tributos === 'object' ? tributacaoNota.colunasDigitadas(bruto.tributos, `Item ${n}`) : { colunas: null, erros: [] };
             erros.push(...digitado.erros);
+            const tributosXml = !digitado.colunas && doXml.tributos ? doXml.tributos : null;
             const vinculo = pedidoNaNota.lerVinculo(bruto.pedido, `Item ${n}`);
             if (vinculo.erro) erros.push(vinculo.erro);
             itens.push({
                 pedido: vinculo.pedido,
                 produto, produtoId, quantidade, unitario, desconto: isNaN(desconto) ? 0 : desconto,
-                total: arred(totalBruto, 2), liquido: arred(liquido, 7), tributosDigitados: digitado.colunas,
+                total: arred(totalBruto, 2), liquido: arred(liquido, 7), tributosDigitados: digitado.colunas || (tributosXml && tributosXml.colunas), tributosXml: !!tributosXml, doXml,
+                ...(doXml.x ? {
+                    colunasSeExistirem: {
+                        ...(tributosXml ? tributosXml.extras : {}),
+                        ...(doXml.x.pedido ? { ORDEM_COMPRA: doXml.x.pedido.slice(0, 15), ITEM_ORDEM_COMPRA: parseInt(doXml.x.item_pedido, 10) || 0 } : {}),
+                    },
+                } : {}),
                 // CFOP escolhido na tela (com ponto); sem ele, o da regra do item (services/fiscal/tributacao/nota.js)
                 cfop: tributacaoNota.cfopComPonto(String(bruto.cfop || '').trim()), unidade: String(bruto.unidade || '').trim(),
                 unidadeId: inteiro(bruto.unidade_id || bruto.id_unid_prod), numero: n,
@@ -199,7 +211,7 @@ async function preparar(corpo, { req, origemApp } = {}) {
         if (empresa && empresa.ver_repetido === 'S') {
             const vistos = new Set();
             for (const item of itens) {
-                if (vistos.has(item.produtoId)) erros.push(`O produto ${item.produtoId} foi adicionado mais de uma vez; a empresa não permite produto repetido na nota.`);
+                if (vistos.has(item.produtoId) && !item.doXml.x) erros.push(`O produto ${item.produtoId} foi adicionado mais de uma vez; a empresa não permite produto repetido na nota.`);
                 vistos.add(item.produtoId);
             }
         }
@@ -213,13 +225,17 @@ async function preparar(corpo, { req, origemApp } = {}) {
         const unidades = await unidadesEstoque.doProdutos(db_principal, itens.map((i) => i.produtoId), { uso: 'entrada' });
         for (const item of itens) {
             const doProduto = unidades.get(item.produtoId) || [];
-            const u = item.unidadeId
+            const nova = item.doXml.produto ? item.doXml.produto.unidades && item.doXml.produto.unidades[0] : item.doXml.unidade && item.doXml.unidade.unidade;
+            // A quantidade do XML entra com as casas que o fornecedor usou, mesmo acima das casas da empresa
+            if (item.doXml.x) item.casasQtde = Math.max(casasQtde, Math.min(unidadesEstoque.casasDe(item.quantidade), 7));
+            if ((item.doXml.produto || item.doXml.unidade) && !nova) continue; // problema já listado
+            const u = nova || (item.unidadeId
                 ? doProduto.find((x) => x.id === item.unidadeId)
-                : item.unidade ? doProduto.find((x) => x.sigla.toUpperCase() === item.unidade.toUpperCase()) : doProduto[0];
+                : item.unidade ? doProduto.find((x) => x.sigla.toUpperCase() === item.unidade.toUpperCase()) : doProduto[0]);
             const lista = doProduto.map((x) => `${x.sigla} (1 ${x.sigla} = ${Number(x.fator_qtde).toLocaleString('pt-BR', { maximumFractionDigits: 6 })} na unidade base)`).join(', ');
             if (u) {
                 item.unid = { id: u.id, item: u.item, fatorQtde: u.fator_qtde, fatorVal: u.fator_val, sigla: u.sigla, fracionavel: u.fracionavel };
-                const problema = item.quantidade > 0 && unidadesEstoque.conferirQuantidade({ quantidade: item.quantidade, unidade: u, casas: casasQtde, rotulo: `Item ${item.numero}: a quantidade` });
+                const problema = item.quantidade > 0 && unidadesEstoque.conferirQuantidade({ quantidade: item.quantidade, unidade: u, casas: item.casasQtde || casasQtde, rotulo: `Item ${item.numero}: a quantidade` });
                 if (problema) erros.push(problema);
             } else if (doProduto.length) {
                 erros.push(item.unidadeId
@@ -348,15 +364,21 @@ async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }
  * Lança ErroValidacao (422) ou o erro do banco (a transação é desfeita).
  */
 async function gravar(corpo, { usuarioId, origemApp, req }) {
-    const dados = await preparar(corpo, { req, origemApp });
+    // XML do fornecedor: relido e conferido pela API; completa a chave, o número e a emissão no corpo
+    const xml = await xmlNaNota.preparar(corpo, { usuarioId, ErroPermissao }).catch((e) => {
+        if (!(e instanceof xmlNaNota.ErroXml)) throw e;
+        throw e.lancada ? new ErroChaveRepetida(e.lancada) : new ErroValidacao([e.message]);
+    });
+    const importacao = xml ? xml.importacao : null;
+    const dados = await preparar(corpo, { req, origemApp, xml });
     const hoje = hojeLocal();
     // Impostos digitados: transação de impostos digitados (TRANSF_IMPOSTOS = 'S') ou permissão 033.19, como o desktop
-    if (dados.itens.some((i) => i.tributosDigitados) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
+    if (dados.itens.some((i) => i.tributosDigitados && !i.tributosXml) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
         && !(await helper.verificarPermissao(PERMISSAO_TRIBUTOS_DIGITADOS.codigo, usuarioId))) {
         throw new ErroPermissao('digitar os tributos dos itens do faturamento', PERMISSAO_TRIBUTOS_DIGITADOS);
     }
-    // Data de emissão diferente de hoje na nota de entrada: 032.02, como o desktop
-    if (dados.documento.dataEmissao !== hoje.data && String(dados.transacao.ent_sai || '').toUpperCase() === 'E'
+    // Data de emissão diferente de hoje na nota de entrada: 032.02, como o desktop (a do XML não é digitada)
+    if (!importacao && dados.documento.dataEmissao !== hoje.data && String(dados.transacao.ent_sai || '').toUpperCase() === 'E'
         && !(await helper.verificarPermissao(PERMISSAO_DATA_EMISSAO.codigo, usuarioId))) {
         throw new ErroPermissao('alterar a data de emissão da nota de entrada', PERMISSAO_DATA_EMISSAO);
     }
@@ -385,7 +407,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     // Balanço de inventário e corretor de estoque abertos (ou balanço encerrado depois da data) nos itens que movimentam
     if (movimenta && setor) {
         const tipoNao = (i) => { const tipo = i.produto ? i.produto.tipo : null; return tipo !== null && tipo !== undefined && String(dados.transacao.mov_estoque || '').split('')[tipo] === 'N'; };
-        const bloqueios = await balanco.conferirItens(dados.itens.filter((i) => !tipoNao(i)).map((i) => ({
+        const bloqueios = await balanco.conferirItens(dados.itens.filter((i) => i.produtoId > 0 && !tipoNao(i)).map((i) => ({
             produto: i.produtoId, setor, rotulo: `Item ${i.numero} (produto ${i.produtoId})`,
         })), { momento: `${dataIso(corpo.dt_saida_entrada) || hoje.data} ${hoje.hora}` });
         if (bloqueios.length) throw new ErroValidacao(bloqueios);
@@ -394,7 +416,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     // Campos do cabeçalho (o model ignora o que não for coluna de cad_nf)
     const cabecalho = { ...corpo };
     const numeroInformado = corpo.numero_nf;
-    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas', 'chave_nfe', 'atualizar_custo_medio', 'atualizar_situacao_pedido'].forEach((c) => delete cabecalho[c]);
+    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas', 'chave_nfe', 'atualizar_custo_medio', 'atualizar_situacao_pedido', 'importacao_xml'].forEach((c) => delete cabecalho[c]);
     Object.assign(cabecalho, {
         filial: dados.filial, serie: dados.serie, transacao: dados.transacao.codigo, cli_for: dados.cliFor,
         codigo_cli_for: dados.codigoCliFor, data_cadastro: hoje.data, data_emissao: dados.documento.dataEmissao,
@@ -461,7 +483,14 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             if (repetida) throw new ErroChaveRepetida(repetida);
         }
 
+        // Produtos e unidades novos do XML e o NCM/código de barras do cadastro (antes dos itens e dos impostos)
+        if (importacao) {
+            await xmlNaNota.criarCadastros(importacao, dados.itens, { transaction, req, usuarioId });
+            await xmlNaNota.atualizarProdutos(importacao, dados.itens, transaction);
+        }
+
         const nf = await Faturamento.create(cabecalho, { transaction });
+        if (importacao) await xmlNaNota.gravarDocumento(importacao, nf.codigo, transaction);
 
         if (chave) {
             await db_principal.query(`UPDATE ${P()}_principal.cad_nf SET CHAVE_NFE = :chave WHERE CODIGO = :codigo`, {
@@ -486,7 +515,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         const avisos = [...dados.documento.avisos, ...compra.avisos];
         const lotesGravados = new Map();
         for (let i = 0; i < dados.itens.length; i++) {
-            const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0, despesas: dados.outrasDespesas ? dados.outrasDespesas.itens[i] : null });
+            const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.itens[i].casasQtde || dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0, despesas: dados.outrasDespesas ? dados.outrasDespesas.itens[i] : null });
             avisos.push(...g.avisos);
             lotesGravados.set(dados.itens[i].numero, g.lotes);
         }
@@ -504,12 +533,15 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         let tributos = null;
         if (dados.itens.length) {
             try {
-                tributos = await tributacaoNota.gravarTributos(nf.codigo, { transaction });
+                tributos = await tributacaoNota.gravarTributos(nf.codigo, { transaction, ...(importacao ? { importados: xmlNaNota.importados(importacao) } : {}) });
             } catch (e) {
                 if (!(e instanceof ErroCalculo)) throw e;
                 throw new ErroValidacao((e.detalhes && e.detalhes.length ? e.detalhes : [e.message]).map((d) => `Impostos: ${d}`));
             }
             avisos.push(...(tributos.avisos || []));
+        }
+        if (importacao && tributos && Math.abs(arred(tributos.total) - importacao.nota.totais.vNF) >= 0.01) {
+            avisos.push(`O total da nota ficou em R$ ${arred(tributos.total).toFixed(2).replace('.', ',')} e o do XML é R$ ${importacao.nota.totais.vNF.toFixed(2).replace('.', ',')}.`);
         }
         if (tributos && dados.geraFinanceiro && dados.parcelas.length) {
             const somaParcelas = arred(dados.parcelas.reduce((s, p) => s + p.valor, 0));
@@ -524,6 +556,12 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         const bloqueados = !atualizarMedio && precos.notaEntrada.recalculaMedio(dados.transacao)
             ? [] : await precos.bloqueio.marcarPelaNota(dados.itens, dados.transacao, { transaction });
 
+        // Código do fornecedor em cada produto: a próxima nota dele já vem relacionada
+        if (importacao) {
+            await xmlNaNota.gravarCodigos(importacao, dados.itens, dados.codigoCliFor, transaction);
+            avisos.push(...importacao.avisos);
+        }
+
         // Último custo, última compra, fornecedor do produto e custo médio pela regra da transação (depois dos tributos)
         const custos = await precos.notaEntrada.aplicar({
             nota: nf.codigo, itens: dados.itens, transacao: dados.transacao, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0,
@@ -533,7 +571,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
 
         const parcelas = dados.geraFinanceiro ? await gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) : [];
         if (tributos) nf.total_nf = tributos.total;
-        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave, pedidos: baixa.pedidos };
+        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave, pedidos: baixa.pedidos, importacao };
     });
 }
 
