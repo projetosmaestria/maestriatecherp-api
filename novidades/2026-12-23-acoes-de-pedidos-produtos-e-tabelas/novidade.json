@@ -1,0 +1,9 @@
+{
+  "titulo": "Novas ações em Pedidos, Produtos e Tabelas de preços",
+  "descricao": "Mais ações do SAX desktop chegaram ao SAX Web, no botão ▾ ao lado de \"Ver\".\nPedidos (Vendas > Pedidos): informar a entrega com data, hora e quem recebeu; reabrir um pedido faturado ou baixado; ver os lotes e séries; e gerar o lote de montagem com o que falta montar do pedido. Pedido faturado com nota fiscal válida não reabre: cancele ou devolva a nota antes.\nProdutos (Cadastros > Produtos): estoque inventariado por empresa, com o custo médio fiscal; volumes, com medidas, peso e empilhamento; e onde o produto entra como componente, em lotes de montagem e em pedidos de venda. Os códigos de barras extras viraram coluna da listagem e da exportação.\nTabelas de preços: copiar os preços de uma tabela para outras, atualizar pela tabela base e atualizar as tabelas dependentes.\nPermissões: 019.17 Entregue, 019.14 Reabrir pedido, 063.02 Novo lote de montagem, 009.14 Estoque inventariado, 009.03 Alterar produtos (volumes) e 024.03 Alterar tabelas de preços.",
+  "modulo": 1,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -106,6 +106,7 @@ const CODIGOS_FORNECEDOR = () => `(SELECT GROUP_CONCAT(DISTINCT TRIM(fp.COD_PROD
 // Locais do produto nos setores (seção Setores do cadastro, prod_setor.LOCAL_PRODUTO) e códigos extras (produtos_codigos_extras)
 const LOCAIS_SETOR = () => `(SELECT GROUP_CONCAT(DISTINCT TRIM(ls.LOCAL_PRODUTO) ORDER BY ls.LOCAL_PRODUTO SEPARATOR ', ') FROM ${PRINCIPAL}.prod_setor ls WHERE ls.PRODUTO = p.CODIGO AND TRIM(ls.LOCAL_PRODUTO) <> '')`;
 const CODIGOS_EXTRAS = () => `(SELECT GROUP_CONCAT(DISTINCT TRIM(ce.CODIGO_EXTRA) ORDER BY ce.CODIGO_EXTRA SEPARATOR ', ') FROM ${PRINCIPAL}.produtos_codigos_extras ce WHERE ce.PRODUTO_ID = p.CODIGO)`;
+const BARRAS_EXTRAS = () => `(SELECT GROUP_CONCAT(DISTINCT TRIM(ce.CODIGO_BARRAS) ORDER BY ce.CODIGO_EXTRA SEPARATOR ', ') FROM ${PRINCIPAL}.produtos_codigos_extras ce WHERE ce.PRODUTO_ID = p.CODIGO AND TRIM(ce.CODIGO_BARRAS) <> '')`;
 // Classificação do produto (cad_prod.CLASSIFICACAO_ID → classificacao_produto, como o desktop: código e nome)
 const CLASSIFICACAO = "(SELECT CONCAT(TRIM(cl.COD_CLASSIFICACAO), ' - ', TRIM(cl.NOME)) FROM classificacao_produto cl WHERE cl.ID = p.CLASSIFICACAO_ID AND p.CLASSIFICACAO_ID <> 0)";
 const CODIGOS_BENEFICIO = "(SELECT GROUP_CONCAT(DISTINCT TRIM(b.CODIGO_BENEFICIO_FISCAL) ORDER BY b.CODIGO_BENEFICIO_FISCAL SEPARATOR ', ') FROM beneficio_fiscal_produto b WHERE b.PRODUTO_ID = p.CODIGO)";
@@ -297,6 +298,7 @@ const COLUNAS = {
 	estoque_min: { rotulo: 'Estoque mínimo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MIN' },
 	local_setor: { rotulo: 'Local nos setores', grupo: 'Estoque', tipo: 'texto', get sql() { return LOCAIS_SETOR(); } },
 	codigos_extras: { rotulo: 'Códigos extras', grupo: 'Identificação', tipo: 'texto', get sql() { return CODIGOS_EXTRAS(); } },
+	barras_extras: { rotulo: 'Códigos de barras extras', grupo: 'Identificação', tipo: 'texto', get sql() { return BARRAS_EXTRAS(); } },
 	classificacao_produto: { rotulo: 'Classificação do produto', grupo: 'Classificação', tipo: 'texto', sql: CLASSIFICACAO },
 	estoque_max: { rotulo: 'Estoque máximo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MAX' },
 	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.LOTE_ECONOMICO' },

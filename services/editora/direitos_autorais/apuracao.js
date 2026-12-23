@@ -151,6 +151,10 @@ function validarPeriodo({ inicio, fim }) {
 
 const sn = (coluna) => `IFNULL(p.${coluna}, 'N')`;
 
+/** Parcelas já apuradas (menos as que estão sendo refeitas). Tabela derivada: lida uma vez só, pois não há índice pelo título. */
+const JA_APURADOS = () => `(SELECT DISTINCT RECEB_ID, PRODUTO_ID, AUTOR_ID, PARCELA FROM ${PRI()}.direitosautorais_apurados
+			WHERE NOT (LIG_ID_ORDEM = :refazendo AND LIG_ID_COMIS = 0))`;
+
 /**
  * O que falta apurar no período: uma linha por nota, produto, autor e parcela, com a base calculada.
  * `refazendo`: código da apuração cujos itens sem comissão serão substituídos (por isso contam como não apurados).
@@ -175,12 +179,12 @@ async function calcular({ empresa, inicio, fim, produto = 0, refazendo = 0 }, t 
 			WHERE mp.TIPO = 'F' AND nn.FILIAL = :empresa AND nn.DATA_EMISSAO BETWEEN :inicio AND :fim GROUP BY mp.CHAVE_MVTO, mp.PRODUTO) m ON m.CHAVE_MVTO = n.CODIGO
 		JOIN (SELECT PRODUTO_ID, AUTOR_ID, MAX(COMISSAO) AS COMISSAO FROM ${PUB()}.autores_edicao_produto WHERE AUTOR_ID > 0 GROUP BY PRODUTO_ID, AUTOR_ID) a ON a.PRODUTO_ID = m.PRODUTO
 		JOIN ${FIN()}.ct_receb r ON r.CHAVE_MVTO = n.CODIGO
+		LEFT JOIN ${JA_APURADOS()} ja ON ja.RECEB_ID = r.CODIGO AND ja.PRODUTO_ID = m.PRODUTO AND ja.AUTOR_ID = a.AUTOR_ID AND ja.PARCELA = r.PARCELA
 		LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = m.PRODUTO
 		LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = a.AUTOR_ID
 		WHERE n.FILIAL = :empresa AND n.DATA_EMISSAO BETWEEN :inicio AND :fim AND n.CANCELADA <> 'S' AND n.TOTAL_PRODUTOS > 0
 			${produto ? 'AND m.PRODUTO = :produto' : ''}
-			AND NOT EXISTS (SELECT 1 FROM ${PRI()}.direitosautorais_apurados y WHERE y.RECEB_ID = r.CODIGO AND y.PRODUTO_ID = m.PRODUTO AND y.AUTOR_ID = a.AUTOR_ID
-				AND y.PARCELA = r.PARCELA AND NOT (y.LIG_ID_ORDEM = :refazendo AND y.LIG_ID_COMIS = 0))
+			AND ja.RECEB_ID IS NULL
 		ORDER BY n.DATA_EMISSAO, n.CODIGO, m.PRODUTO, a.AUTOR_ID, r.PARCELA`, { empresa, inicio, fim, produto, refazendo }, t);
 	return regras.linhasApuradas(linhas);
 }
