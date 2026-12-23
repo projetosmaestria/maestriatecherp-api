@@ -87,7 +87,8 @@ O tipo vem da transação (`transacoes.TIPO_NOTA_DEBITO` / `TIPO_NOTA_CREDITO`, 
 - CST 60 (ST retida): usa a base e o valor gravados em `mvto_tributos`; a busca do ST retido em `recuperacao_st` não foi portada.
 - `total_tributos` é a soma dos impostos do item (sem tabela IBPT); `data_saida` é omitida.
 - O cancelamento só marca `SITUACAO_NFE = 'C'` (e guarda o XML do evento); estorno de estoque e financeiro não faz parte desta rota.
-- Inutilização de numeração (`POST /api/v1/nfe/inutilizar`) não foi implementada.
+- Inutilização de numeração (`POST /api/v1/nfe/inutilizar` e `/api/v1/nfce/inutilizar`): em Cadastros > Séries
+  (`services/vendas/serie_inutilizacao.js`, permissão 037.07). O XML (`ProcInutNFe`) vem no campo `xml` da resposta do SysNF.
 - A NFC-e exige o CSC cadastrado no SysNF (a `param_nfce.TOKEN` da base de testes está vazia).
 
 ## Perguntas em aberto

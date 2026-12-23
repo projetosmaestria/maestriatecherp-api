@@ -54,6 +54,33 @@ router.get('/:id/completo', verificarjwt, (req, res) => {
     serie.completo(req, res);
 });
 
+/* GET números livres e faixas inutilizadas da série */
+router.get('/:id/numeracao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Números sem faturamento entre o primeiro e o último da série (<code>livres</code>) e faixas já inutilizadas (<code>inutilizadas</code>), no ambiente da empresa. <code>disponivel</code> diz se a série pode ter numeração inutilizada pelo SAX Web (NF-e ou NFC-e própria, com o SysNF ativo na empresa); se não, <code>motivo</code> explica. Até 300 faixas de cada, das mais novas para as mais antigas.` */
+    serie.numeracao(req, res);
+});
+
+/* POST inutilizar numeração */
+router.post('/:id/inutilizar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Inutiliza uma faixa de números da NF-e ou da NFC-e na SEFAZ, pelo SysNF. <b>Não pode ser desfeito.</b> A faixa precisa estar entre o primeiro e o último número da série, sem faturamento e sem inutilização, com até 10.000 números. Só grava com a SEFAZ homologando (cStat 102). Exige a permissão 037.07.<br><br>
+        409: faixa com faturamento ou já inutilizada, ou empresa sem o SysNF; 422: dados inválidos ou recusa da SEFAZ (<code>cStat</code>); 504: sem resposta conclusiva (confira na SEFAZ antes de repetir).` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { inicio: 121, fim: 123, justificativa: 'Numeros pulados por falha de comunicacao', confirmado: true } } */
+    serie.inutilizar(req, res);
+});
+
+/* GET XML da inutilização */
+router.get('/inutilizacao/:codigo/xml', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `XML da inutilização (ProcInutNFe: pedido e resposta da SEFAZ), em <code>nome</code> e <code>xml</code>. Exige a permissão 037.07.` */
+    /* #swagger.parameters['codigo'] = { in: 'path', type: 'integer', description: 'Código da inutilização (GET /serie/{id}/numeracao).', required: true } */
+    serie.xmlInutilizacao(req, res);
+});
+
 /* GET serie (formato simples) */
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
