@@ -213,6 +213,10 @@ const VENDAS_EMPRESA = {
 	ATIVIDADE_OBRIGATORIA: { ...SN, rotulo: 'Atividade obrigatória no orçamento', ajuda: 'O orçamento desta empresa só é gravado com uma atividade do projeto (não vale para ordem de serviço nem contrato); a nota de saída que gera financeiro também. Só com o módulo Projetos liberado. Vale no SAX desktop e no SAX Web.' },
 	CLIENTE_PADRAO: { tipo: 'numero', min: 0, max: 99999999, rotulo: 'Cliente padrão (código)', ajuda: 'Cliente que já vem no orçamento novo e no lançamento novo de Financeiro > Clientes > Créditos de clientes. Zero = nenhum.' },
 	TABELA_PRECO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tabela de preços padrão (código)', ajuda: 'Tabela de preços usada no orçamento novo sem tabela.' },
+	// Integrações Mercos e Demander (services/integracao/*/pedidos.js); desktop: uFuncoesGenericasOrcamento.pas
+	STATUS_PEDIDO_ORCAMENTO_PEDIDO: { tipo: 'status', min: 0, max: 999999999, rotulo: 'Status do orçamento que vira pedido', ajuda: 'Status que o orçamento recebe ao virar pedido. No SAX desktop, vale para todo orçamento finalizado. No SAX Web, vale só para os orçamentos que viram pedido pela integração com a Mercos ou com a Demander. "Nenhum" mantém o status do orçamento.' },
+	// Observação fixa da ordem de serviço nos documentos (services/documentos/provedores/venda_extras.js); blob gravado pelo desktop em latin1
+	MENS_TEC: { tipo: 'texto', max: 2000, binario: true, rotulo: 'Mensagem da ordem de serviço', ajuda: 'Texto fixo impresso nas ordens de serviço desta empresa, como a observação fixa dos orçamentos. No SAX Web, sai nos modelos de documento da ordem de serviço que usam o campo "Observação fixa da empresa"; vale também nas impressões do SAX desktop.' },
 	// Solicitação de aprovação do orçamento (desktop: Empresa > Parâmetros, editStatusAguardandoAprovacaoPedido; ORCAMENTOS.pas
 	// SolicitarAprovao1Click). Tipo 'status' = um status de publico.cad_status (0 = nenhum)
 	STATUS_SOLICITACAO_APROVACAO_ID: { tipo: 'status', min: 0, max: 999999999, rotulo: 'Status de solicitação de aprovação', ajuda: 'Status que o orçamento ou a ordem de serviço em aberto recebe em "Solicitar aprovação" (Mais ações da listagem de Vendas, SAX Web e SAX desktop). Enquanto estiver neste status, o registro aparece como "Aguardando aprovação" e quem tem "Receber alertas de pedidos aguardando aprovação" no cadastro do colaborador é avisado; "Cancelar solicitação de aprovação" volta o registro para sem status. Em branco (nenhum), a solicitação de aprovação não pode ser usada nesta empresa.' },
@@ -498,6 +502,15 @@ const SHOPPING_SISTEMA = {
 	CLIENTE_DIFER_CHAMADACAPITAL: { tipo: 'cadastro', cadastro: 'cliente', min: 0, max: 999999999, rotulo: 'Cliente da diferença da chamada de capital', ajuda: 'Quando a soma calculada para os proprietários não fecha com o valor da ordem de chamada de capital (arredondamento ou coeficientes que não somam o total), a diferença é somada à cobrança deste cliente. Ele precisa estar entre os cobrados na ordem (o cliente do cadastro de um dos proprietários dos boxes). Em branco, ou se o cliente não estiver na ordem, o SAX desktop não cobra a diferença de ninguém; o SAX Web mostra quanto falta e só gera os títulos depois de escolhido um cliente que esteja na ordem. No SAX Web, a diferença é só a do arredondamento: a prévia exige que os coeficientes dos boxes ativos somem 1.' },
 	INSS: { tipo: 'percentual', min: 0, max: 100, rotulo: 'INSS nas notas de serviço (%)', ajuda: 'Percentual de INSS calculado sobre o total da nota de serviço, quando a transação calcula tributos. No Shopping (SAX desktop e SAX Web), vale nas notas das ordens de faturamento e dos extras individuais: o valor fica informado na nota, sem descontar do total. É o mesmo percentual das outras notas de serviço: mudar aqui muda para todas.' },
 	IRRF: { tipo: 'percentual', min: 0, max: 100, rotulo: 'IRRF nas notas de serviço (%)', ajuda: 'Percentual de IRRF retido na nota de serviço, quando a transação calcula tributos, a empresa é do regime normal e o cliente é pessoa jurídica. No Shopping (SAX desktop e SAX Web), o valor sai do total da nota e do título do contas a receber. É o mesmo percentual das outras notas de serviço: mudar aqui muda para todas.' },
+};
+const IMOBILIARIA_EMPRESA = {
+	ID_REPRESENTANTE: { tipo: 'cadastro', cadastro: 'cliente', min: 0, max: 999999999, rotulo: 'Representante da empresa', ajuda: 'Cliente do cadastro que representa a imobiliária: o nome e os documentos dele saem no contrato de administração e na procuração do proprietário, e ele é o responsável que já vem na geração da DIMOB. Vale no SAX desktop e no SAX Web.' },
+	DIMOB_COD_MUNICIPIO: { tipo: 'numero', min: 0, max: 9999, rotulo: 'Código do município na DIMOB', ajuda: 'Código do município da empresa na tabela da Receita Federal (até 4 algarismos; não é o código do IBGE), que já vem na geração da DIMOB no SAX Web. Zero = informar na hora de gerar.' },
+};
+// Vendas > Controle de sucata (desktop: Empresa > Parâmetros, editPrazoVencimentoSucata e cbxFinanceiroSucata)
+const SUCATA_EMPRESA = {
+	PRAZO_VENCIMENTO_SUCATA: { tipo: 'numero', min: 0, max: 9999, rotulo: 'Prazo de vencimento da sucata (dias)', ajuda: 'Dias somados à data para o vencimento que já vem no lançamento do controle de sucata. Vale no SAX desktop e no SAX Web.' },
+	GERAR_FINANCEIRO_SUCATA: { ...SN, rotulo: 'Gerar financeiro da sucata', ajuda: 'Com "Sim", o lançamento do controle de sucata já vem marcado para gerar o título no financeiro. Vale no SAX desktop e no SAX Web.' },
 };
 const SHOPPING_EMPRESA = {
 	REC_PADRAO: { ...FINANCEIRO_EMPRESA.REC_PADRAO, ajuda: `${FINANCEIRO_EMPRESA.REC_PADRAO.ajuda} No Shopping (SAX desktop e SAX Web), é o tipo de recebimento dos títulos das ordens de faturamento e dos extras individuais: define o boleto e, para o cliente marcado para cobrar acréscimo, o valor do acréscimo. Em branco, o SAX Web não fatura com transação que gera financeiro.` },
@@ -1010,6 +1023,9 @@ const CONTABIL_INADIMPLENCIA_EMPRESA = {
 const SPED_RECEITA = (registro, obrigacao) => `Código de receita da obrigação ${obrigacao}, informado no registro ${registro} do SPED Fiscal (EFD ICMS/IPI) como manda a legislação da UF (no Paraná, por exemplo, o código da GR-PR). Em branco, o arquivo não é gerado quando há valor a recolher: a validação pede o código. Vale no SAX desktop (Gerar SPED Fiscal) e no SAX Web.`;
 const SPED_FISCAL_EMPRESA = {
 	SPED_PERFIL_EMPRESA: { tipo: 'lista', opcoes: { A: 'A', B: 'B', C: 'C' }, padrao: 'A', rotulo: 'Perfil de apresentação do arquivo', ajuda: 'Perfil da empresa no SPED Fiscal (A, B ou C), definido pela SEFAZ da UF. Vem marcado na geração do arquivo, que pode trocar. No perfil C a conta contábil do inventário não é informada. Vale no SAX desktop e no SAX Web.' },
+	// Regras dos itens de entrada (desktop: Empresas > Receitas Sped Fiscal, u_cadastroParamSped.pas; services/sped_fiscal/blocoC.js)
+	SPED_SOMAR_ICMSST_AOPRODUTO: { ...SN, rotulo: 'Somar o ICMS ST ao valor do produto', ajuda: 'Com "Sim", o ICMS ST (e o FCP ST) dos itens das notas de entrada é somado ao valor do item no SPED Fiscal, em vez de ir nos campos do ICMS ST, porque é custo da empresa. Só tem efeito na empresa do regime Normal com lucro Real ou Presumido. No SAX desktop, é a opção que já vem marcada em Gerar SPED Fiscal; no SAX Web, vale direto na geração do arquivo.' },
+	SPED_TRANSPORTADORA: { ...SN, rotulo: 'Empresa transportadora', ajuda: 'Com "Sim", os itens de combustível com ICMS monofásico das notas de entrada (CST 02, 15, 53 e 61, modelos 55 e 66) entram no SPED Fiscal com o valor do ICMS monofásico, porque a transportadora aproveita esse crédito. Com "Não", a base do ICMS desses itens vai zerada. Vale no SAX desktop e no SAX Web.' },
 	SPED_E116: { tipo: 'texto', max: 20, rotulo: 'Código de receita do ICMS próprio', ajuda: SPED_RECEITA('E116', 'do ICMS próprio a recolher') },
 	SPED_E250: { tipo: 'texto', max: 20, rotulo: 'Código de receita do ICMS ST', ajuda: SPED_RECEITA('E250', 'do ICMS da substituição tributária') },
 	SPED_E316_DIFAL: { tipo: 'texto', max: 20, rotulo: 'Código de receita do DIFAL', ajuda: `${SPED_RECEITA('E316', 'do diferencial de alíquota (EC 87/2015) devido à UF de destino')} A geração aceita um código por UF nas opções; este vale quando a UF não tem um próprio. O desktop usava 100102 quando estava em branco; o SAX Web não usa código fixo.` },
@@ -1149,6 +1165,7 @@ const ASSUNTOS = {
 	},
 	venda_rapida: { rotulo: 'Vendas: Venda rápida e SAX PDV', icone: 'fa-cash-register', sistema: VENDA_RAPIDA_SISTEMA, empresa: VENDA_RAPIDA_EMPRESA },
 	pesagem: { rotulo: 'Vendas: pesagem (balança)', icone: 'fa-weight', sistema: PESAGEM_SISTEMA, empresa: PESAGEM_EMPRESA },
+	sucata: { rotulo: 'Vendas: controle de sucata', icone: 'fa-recycle', empresa: SUCATA_EMPRESA },
 	contratos: { rotulo: 'Contratos de venda', icone: 'fa-file-contract', sistema: CONTRATOS_SISTEMA, empresa: CONTRATOS_EMPRESA },
 	pedagogico: { rotulo: 'Pedagógico: contratos de alunos e turmas', icone: 'fa-graduation-cap', empresa: PEDAGOGICO_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
@@ -1247,7 +1264,7 @@ const ASSUNTOS = {
 	produtos_sem_movimento: { rotulo: 'Vendas: relatório de produtos sem movimentação', icone: 'fa-archive', sistema: SEM_MOVIMENTO_SISTEMA, empresa: SEM_MOVIMENTO_EMPRESA },
 	planilha_estoque: { rotulo: 'Estoque: planilha do estoque geral', icone: 'fa-table', sistema: PLANILHA_SISTEMA, empresa: PLANILHA_EMPRESA },
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
-	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
+	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA, empresa: IMOBILIARIA_EMPRESA },
 	// modulo: o assunto só aparece com o módulo liberado (utils/modulos_cliente.js)
 	shopping: { rotulo: 'Shopping', icone: 'fa-store', modulo: 'shopping', sistema: SHOPPING_SISTEMA, empresa: SHOPPING_EMPRESA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },

@@ -150,7 +150,12 @@ const INTEGRACOES = [
     desktop('totalexpress', 'Total Express', 'logistica', 'Entregas pela Total Express.', '#e30613', [emp('INTEGRACAO_TEX_ATIVA')], CADASTRO + 'Total Express'),
 
     // Fiscal e contábil
-    desktop('qive', 'Qive', 'fiscal', 'Captura das notas fiscais emitidas contra a empresa (antiga Arquivei).', '#5b2be0', [tab('integracao_qive')], MENU + 'Qive'),
+    {
+        chave: 'qive', nome: 'Qive', bloco: 'fiscal', logo: 'qive', cor: '#5b2be0', nivel: 'empresa', web: 'refeita',
+        descricao: 'Captura das notas fiscais, notas de serviço e conhecimentos de transporte emitidos contra a empresa (antiga Arquivei).',
+        flag: [tab('integracao_qive')], tela: 'param/integracoes/qive', icone: 'fa-cloud-download-alt',
+        caminhoDesktop: MENU + 'Qive', permissoes: ['1014.01', '315.01'],
+    },
     desktop('sieg', 'SIEG', 'fiscal', 'Cofre de documentos fiscais SIEG.', '#0a5eb0', [tab('integracao_sieg')], MENU + 'SIEG'),
     desktop('onvio', 'Onvio', 'fiscal', 'Envio de documentos para a contabilidade no Onvio (Thomson Reuters).', '#ff8000', [tab('integracao_onvio')], MENU + 'Onvio/Thomson Reuters'),
     desktop('questor', 'Questor', 'fiscal', 'Envio de lançamentos para a contabilidade no Questor.', '#00529b', [tab('integracao_questor')], MENU + 'Questor'),

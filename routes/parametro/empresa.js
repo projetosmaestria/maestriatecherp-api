@@ -7,6 +7,7 @@ var integracaoProjuris = require("../../controllers/parametro/integracao_projuri
 var integracaoBalanca = require("../../controllers/parametro/integracao_balanca");
 var integracaoD4sign = require("../../controllers/parametro/integracao_d4sign");
 var integracaoDatafrete = require("../../controllers/parametro/integracao_datafrete");
+var integracaoQive = require("../../controllers/parametro/integracao_qive");
 var integracaoNextop = require("../../controllers/parametro/integracao_nextop");
 
 /* GET empresas (formato antigo: selects de empresa das telas, PDFs e aplicativo — não muda) */
@@ -175,6 +176,24 @@ router.post('/:id/integracao_datafrete/testar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Testa a Datafrete (1014.06 ou, na transição, 315.03) simulando o frete de uma caixa de 1 kg da empresa para o próprio CEP. Não grava nada. Campos do corpo (url, token, ordem) substituem os gravados no teste. Responde { ok, opcoes, transportadoras } ou { ok: false, motivo }.' */
 	integracaoDatafrete.testar(req, res);
+});
+
+/* Integração com a Qive (Parâmetros e Configurações > Integrações > Qive) */
+router.get('/:id/integracao_qive', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração da Qive (captura de notas fiscais) da empresa: tabela integracao_qive do SAX desktop (1014.01 ou 315.01). O API ID e a API KEY nunca são devolvidos: vêm só api_id_configurado e api_key_configurada.' */
+	integracaoQive.obter(req, res);
+});
+router.put('/:id/integracao_qive', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = `Grava a integração com a Qive (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), homologacao (S/N), api_id e api_key.<br>
+	   API ID ou API KEY vazios mantêm os atuais. Para ligar, os dois são obrigatórios. Responde 422 com a lista dos campos a revisar e 409 quando a busca de documentos recebidos na SEFAZ da empresa é feita pelo SAX Web (duas buscas no mesmo CNPJ causam o bloqueio 656).` */
+	integracaoQive.salvar(req, res);
+});
+router.post('/:id/integracao_qive/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa a Qive (1014.06 ou, na transição, 315.03) com uma consulta de uma nota recebida hoje. Não grava nada. Campos do corpo (homologacao, api_id, api_key) substituem os gravados no teste. Responde { ok, ambiente } ou { ok: false, motivo }.' */
+	integracaoQive.testar(req, res);
 });
 
 /* Integração com a Nextop (Parâmetros e Configurações > Integrações > Nextop) */
