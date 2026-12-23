@@ -84373,7 +84373,7 @@
         "tags": [
           "Contábil - SPED Fiscal"
         ],
-        "description": "Escolhe as correções de meses já transmitidos que vão no arquivo: os códigos em <code>correcoes</code> ou <code>todas: true</code>. Exige 1067.02; 409 com o mês fechado.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -84412,12 +84412,114 @@
         }
       }
     },
+    "/contabil_estoque_sped/{id}/producao": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Ordens de produção e produtos de lotes de montagem com movimento no mês (registro K230), cada um com os componentes consumidos por dia (K235). Só há dados na apuração com o leiaute SIMPLIFICADO ou COMPLETO. <code>no_arquivo</code> false traz o motivo: TIPO_DO_PRODUTO, SEM_ENTRADA ou SEM_CONSUMO. Exige 1067.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Número da ordem (LM + número no lote de montagem), código ou descrição do produto."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "ARQUIVO (vão no arquivo) ou FORA (vazio = todas)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/reclassificacoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Reclassificações de um produto em outro código informadas no mês (registro K220). Exige 1067.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Informa a reclassificação de um produto em outro código, com as quantidades na unidade base de cada um. Não movimenta o estoque. Exige 1067.02; 409 com o mês fechado ou repetida na mesma data; 422 fora do mês, com produto de tipo não aceito ou em apuração só com os saldos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "string",
+                  "example": "2026-11-18"
+                },
+                "produto_origem": {
+                  "type": "number",
+                  "example": 10
+                },
+                "produto_destino": {
+                  "type": "number",
+                  "example": 11
+                },
+                "quantidade_origem": {
+                  "type": "number",
+                  "example": 5
+                },
+                "quantidade_destino": {
+                  "type": "number",
+                  "example": 5
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_estoque_sped/apurar": {
       "post": {
         "tags": [
           "Contábil - SPED Fiscal"
         ],
-        "description": "Apura (ou refaz) o estoque de um mês já terminado: MOVIMENTOS usa o estoque da empresa no último dia do mês; INVENTARIO, o inventário encerrado com essa data final. Exige 1067.02; 409 com o mês fechado; 422 em empresa do Simples Nacional ou sem o inventário.",
+        "description": "Apura (ou refaz) o estoque de um mês já terminado: MOVIMENTOS usa o estoque da empresa no último dia do mês; INVENTARIO, o inventário encerrado com essa data final. Com o parâmetro da empresa no leiaute SIMPLIFICADO ou COMPLETO, apura também a produção do mês. Exige 1067.02; 409 com o mês fechado; 422 em empresa do Simples Nacional ou sem o inventário.",
         "parameters": [
           {
             "name": "body",
@@ -84443,6 +84545,33 @@
                 }
               }
             }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/reclassificacoes/{linha}": {
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui uma reclassificação do mês. Exige 1067.02; 409 com o mês fechado.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "linha",
+            "in": "path",
+            "required": true,
+            "type": "string"
           }
         ],
         "responses": {
@@ -84478,7 +84607,7 @@
         "tags": [
           "Contábil - SPED Fiscal"
         ],
-        "description": "null0",
+        "description": "Reabre o mês. Exige 1067.03; 409 se o SPED Fiscal com este estoque já foi transmitido.",
         "parameters": [
           {
             "name": "id",

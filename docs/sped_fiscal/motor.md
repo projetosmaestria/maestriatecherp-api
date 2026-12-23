@@ -59,7 +59,7 @@ Arquivos: `services/sped_fiscal/` (`leiaute.js`, `leiaute/registros.json`, `form
 
 ### Leiaute
 
-- **Semente**: `services/sped_fiscal/leiaute/registros.json` (93 registros do escopo da decisão 1, 703 campos; 103 e 772 com o bloco G, o C191 e os saldos do bloco K), extraída
+- **Semente**: `services/sped_fiscal/leiaute/registros.json` (93 registros do escopo da decisão 1, 703 campos; 106 e 789 com o bloco G, o C191 e o bloco K), extraída
   do texto do **Guia Prático 3.2.4** (30/07/2026), com correções manuais onde o PDF quebra nomes ou tabelas, e
   conferida campo a campo com a ordem do **ACBrSPEDFiscal** (SVN trunk2, rev. 49725: mesma ordem em todos os
   registros, só nomes internos diferentes). O script SQL é gerado dela (`node scripts/sped_leiaute_sql.js`;

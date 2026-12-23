@@ -89,7 +89,7 @@ function montarProducao({ ordens, lotes, contagens = {}, tipos, ini, fim, leiaut
 	avisar(ordens.reduce((t, o) => t + o.movimentos.filter((m) => m.tipo === 'P' && m.produto !== o.produto && noMes(m)).length, 0), 'entrada(s) de retalho ou subproduto de ordens não são informadas como produção, como manda o Guia do SPED.');
 	avisar(ordens.reduce((t, o) => t + o.movimentos.filter((m) => m.tipo !== 'P' && m.produto === o.produto && noMes(m)).length, 0), 'consumo(s) do próprio produto da ordem não vão no arquivo.');
 	const semTipo = new Set(todas.flatMap((o) => o.movimentos.filter((m) => m.tipo !== 'P' && m.produto !== o.produto && noMes(m) && !MOVIMENTADOS.includes(tipos.get(m.produto))).map((m) => m.produto)));
-	avisar(semTipo.size, 'componente(s) consumido(s) não vão no arquivo pelo tipo do produto (máquina ou ferramenta, produto intermediário, serviço...). Se for o caso, informe o "Tipo no SPED" no cadastro do produto e apure de novo.');
+	avisar(semTipo.size, 'componente(s) consumido(s) não vão no arquivo pelo tipo do produto (uso e consumo, máquina ou ferramenta, produto intermediário, serviço...). Se for o caso, informe o "Tipo no SPED" no cadastro do produto e apure de novo.');
 	avisar(separados.reduce((t, s) => t + s.semItem, 0), 'componente(s) de lote de montagem com mais de um produto, feito no SAX desktop, não puderam ser ligados ao produto montado.');
 	avisar(n(contagens.semOrdem), 'movimento(s) de produção apontam para ordem que não existe mais e ficaram de fora.');
 	avisar(n(contagens.outraEmpresa), 'movimento(s) de ordens desta empresa foram feitos em setor de outra empresa, ou que não existe mais, e ficaram de fora.');
