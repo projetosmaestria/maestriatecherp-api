@@ -43,6 +43,7 @@ module.exports.read = rota('carregar a apuração', PERMISSAO.consultar, async (
 module.exports.avisos = rota('conferir a apuração', PERMISSAO.consultar, async (req, res) => res.json(await consulta.avisos(req, req.params.id)));
 module.exports.itens = rota('carregar os itens da apuração', PERMISSAO.consultar, async (req, res) => res.json(await consulta.itens(req, req.params.id, req.query)));
 module.exports.compras = rota('carregar as compras da apuração', PERMISSAO.consultar, async (req, res) => res.json(await consulta.compras(req, req.params.id, req.query)));
+module.exports.contaGrafica = rota('carregar a planilha da conta gráfica', PERMISSAO.consultar, async (req, res) => res.json(await consulta.contaGrafica(req, req.params.id)));
 
 module.exports.apurar = rota('apurar o mês', PERMISSAO.apurar, async (req, res) => {
 	const { itens, ...r } = await ressarcimento.apurar(req, req.body || {});

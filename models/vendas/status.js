@@ -58,6 +58,8 @@ const Status = database.define('cad_status', {
     mostrar_lead: textoBooleano('mostrar_lead'),
     encerra_estrategia: textoBooleano('ENCERRA_ESTRATEGIA'),
     mostrar_historico_obs: textoBooleano('MOSTRAR_HISTORICO_OBS'),
+    // Aba PPCP do cadastro de status do desktop: motivo oferecido ao pausar uma operação de produção
+    mostrar_motivo_pausa: textoBooleano('MOSTRAR_MOTIVO_PAUSA'),
 
     // Pedagógico (aba Pedagógico do cadastro de status do desktop, mais "Utilizar em movimentações de contratos")
     mostrar_contrato: textoBooleano('MOSTRAR_CONTRATO'),
