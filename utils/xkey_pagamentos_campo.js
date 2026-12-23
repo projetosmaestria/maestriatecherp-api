@@ -49,7 +49,7 @@ async function doCorpo(body) {
 		if (!(codigo > 0)) { problemas.push(`Link de pagamento: informe a ${rotulo}`); continue; }
 		const [c] = await consultar(`SELECT TIPO_CONTA AS tipo FROM ${FIN()}.ct_mvto WHERE CODIGO = :codigo`, { codigo });
 		if (!c) problemas.push(`Link de pagamento: conta ${codigo} não encontrada`);
-		else if (c.tipo === 'C') problemas.push(`Link de pagamento: a ${rotulo} não pode ser uma conta de cartão`);
+		else if (c.tipo === 'C') problemas.push(`Link de pagamento: a ${rotulo} não pode ser do tipo Caixa`);
 		else valor[campo] = codigo;
 	}
 	return { veio: true, valor, problemas };

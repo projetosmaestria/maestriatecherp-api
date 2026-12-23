@@ -4,13 +4,14 @@ const agrupamento = require('../agrupamento');
 const cartao = require('./cartao');
 const pix = require('./pix_sicredi');
 const gateway = require('./gateway');
+const bbpay = require('./bbpay');
 const { ErroLink, T, texto, n, lerLink, STATUS_ABERTOS } = require('./comum');
 
 /*
  * Situação e efetivação do link de pagamento (btnAtualizarDadosClick de u_consultaLinkPagamento.pas, com
  * TLinkPagamentoAgrupado, TLinkPagamentoOrcamento, TLinkPagamentoPixSicredi e uLiquidacaoLinkPagamento do desktop).
  *
- * atualizar(): consulta a situação no PIX Sicredi ou no XKEY Pagamentos e grava no link; link cancelado/expirado de um
+ * atualizar(): consulta a situação no PIX Sicredi, no BB Pay ou no XKEY Pagamentos e grava no link; link cancelado/expirado de um
  *   título libera o agrupamento pendente (STATUS_AGRUPAMENTO = CANCELADO).
  * efetivar(): link pago e ainda não liquidado:
  *   - orçamento/pedido: gera o título já baixado (conta ou cartão; crédito antecipado conforme o tipo de recebimento) e
@@ -37,12 +38,15 @@ const r2 = b.r2;
 
 // ---------------------------------------------------------------------------------------------- situação
 
-/** Consulta a situação do link no PIX Sicredi ou no gateway e grava no link. Devolve { status, anterior, mudou, aviso }. */
+/** Consulta a situação do link no serviço que o gerou (PIX Sicredi, BB Pay ou XKEY Pagamentos), que a grava. */
+const consultarNoServico = (link) => ({ pix, bbpay, gateway }[link.servico || (link.pix ? 'pix' : 'gateway')].consultar(link));
+
+/** Consulta a situação do link no serviço e grava no link. Devolve { status, anterior, mudou, aviso }. */
 async function atualizar(linkId) {
 	const link = await lerLink(null, linkId);
 	if (!link) throw new ErroLink(404, `Link de pagamento ${linkId} não encontrado.`);
 	if (!link.slug) throw new ErroLink(409, 'O link não tem identificador para consultar.');
-	const resultado = link.pix ? await pix.consultar(link) : await gateway.consultar(link);
+	const resultado = await consultarNoServico(link);
 	if (resultado.status === 'CANCELED' && link.origem === 'RECEBER') await cancelarAgrupamento(null, link.slug);
 	return { ...resultado, link_id: link.id, slug: link.slug };
 }
@@ -369,4 +373,4 @@ async function efetivar(linkId, { dadosNovos = null, logs = [] } = {}) {
 	}
 }
 
-module.exports = { atualizar, efetivar, pendente, sugestaoDadosNovos, validarDadosNovos, ratear, ajustesDoAvulso, cancelarAgrupamento, competenciaValida };
+module.exports = { atualizar, consultarNoServico, efetivar, pendente, sugestaoDadosNovos, validarDadosNovos, ratear, ajustesDoAvulso, cancelarAgrupamento, competenciaValida };

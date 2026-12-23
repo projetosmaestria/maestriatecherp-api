@@ -5,6 +5,7 @@ const { QueryTypes } = require('sequelize');
 const calculo = require('./calculo');
 const gateway = require('./gateway');
 const pix = require('./pix_sicredi');
+const bbpay = require('./bbpay');
 const efetivacao = require('./efetivacao');
 const { ErroLink, T, STATUS_ABERTOS, texto, n, lerLink, temColuna } = require('./comum');
 
@@ -15,10 +16,11 @@ const { ErroLink, T, STATUS_ABERTOS, texto, n, lerLink, temColuna } = require('.
  *   contexto()      o que a janela mostra: cliente, valor, formas de pagamento, PIX Sicredi, link aguardando e o que impede
  *   titulosAbertos()títulos do mesmo cliente e empresa que podem entrar no mesmo link
  *   configurar()    contas do agrupamento, sem gravar (desmembrar ou baixa direta)
- *   gerar()         cria o link no XKEY Pagamentos ou a cobrança no Sicredi e grava tudo numa transação
+ *   gerar()         cria o link no XKEY Pagamentos ou no BB Pay, ou a cobrança no Sicredi, e grava tudo numa transação
  *
  * Tipo de recebimento do link: o do título, se tem o link marcado; senão o primeiro da empresa. No orçamento é o "tipo de
- * recebimento do crédito" da configuração da integração.
+ * recebimento do crédito" da configuração da integração. O BB Pay cobra um título por link (sem agrupamento nem orçamento,
+ * como no desktop: uFrmBBpay.pas) e usa o tipo de recebimento marcado no cartão "BB Pay".
  *
  * Diferenças em relação ao desktop (correções):
  *   - um título com link aguardando (sozinho ou com outros) não entra em outro link;
@@ -65,16 +67,26 @@ async function tipoDoPix(tipoTitulo, empresa) {
 	return { codigo: n(l.codigo), nome: texto(l.nome), chave: texto(l.chave), recebedor: texto(l.recebedor), cidade: texto(l.cidade), expiracao: n(l.expiracao) || EXPIRACAO_PADRAO };
 }
 
+/** Tipo de recebimento marcado para o BB Pay: o do título, senão o primeiro da empresa (null na base sem as colunas). */
+async function tipoDoBbpay(tipoTitulo, empresa) {
+	const [l] = await b.consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome, IFNULL(BBPAY_PIX, 'N') AS pix, IFNULL(BBPAY_BOLETO, 'N') AS boleto, IFNULL(BBPAY_VALIDADE, 0) AS validade,
+			IFNULL(BBPAY_DIAS_MINUTOS, 'DIA') AS unidade, IFNULL(BBPAY_CONVENIO, 0) AS convenio
+		FROM ${b.FIN()}.tip_rece WHERE BBPAY = 'S' AND IFNULL(ATIVO, 'S') <> 'N' AND (CODIGO = :tipo OR FILIAL = :filial)
+		ORDER BY (CODIGO = :tipo) DESC, CODIGO LIMIT 1`, { tipo: n(tipoTitulo), filial: n(empresa) }).catch(() => []);
+	return l ? { ...lerTipo({ ...l, parcelas: 1 }), convenio: n(l.convenio) } : null;
+}
+
 /**
- * Empresas em que o link pode ser gerado, para as telas mostrarem (ou não) o item: { gateway: [empresas], pix: [empresas] }.
+ * Empresas em que o link pode ser gerado, para as telas mostrarem (ou não) o item: { gateway, pix, bbpay: [empresas] }.
  */
 async function empresasAtivas() {
-	const [g, p] = await Promise.all([
+	const [g, p, bb] = await Promise.all([
 		b.consultar(`SELECT DISTINCT i.EMPRESA_ID AS empresa, MAX(IFNULL(i.TIPO_RECEBIMENTO_CREDITO_ORCAMENTO_ID, 0)) AS orcamento
 			FROM ${b.PRI()}.integracao_increazy i WHERE i.ATIVOECOMMERCE = 'S' GROUP BY i.EMPRESA_ID`).catch(() => []),
 		b.consultar(`SELECT DISTINCT FILIAL AS empresa FROM ${b.FIN()}.tip_rece WHERE PIX_SICREDI_ATIVO = 'S' AND IFNULL(ATIVO, 'S') <> 'N'`).catch(() => []),
+		b.consultar(`SELECT DISTINCT EMPRESA_ID AS empresa FROM ${b.PRI()}.integracao_bbpay WHERE ATIVO = 'S'`).catch(() => []),
 	]);
-	return { gateway: g.map((x) => n(x.empresa)), orcamento: g.filter((x) => n(x.orcamento) > 0).map((x) => n(x.empresa)), pix: p.map((x) => n(x.empresa)) };
+	return { gateway: g.map((x) => n(x.empresa)), orcamento: g.filter((x) => n(x.orcamento) > 0).map((x) => n(x.empresa)), pix: p.map((x) => n(x.empresa)), bbpay: bb.map((x) => n(x.empresa)) };
 }
 
 /** Como o link do gateway sai nesta empresa: { disponivel, motivo, tipo, parametros }. */
@@ -106,6 +118,23 @@ async function pixDisponivel(empresa, tipoTitulo) {
 	if (!conf.ok) return { ativo: true, disponivel: false, motivo: conf.motivo, tipo };
 	if (!tipo.chave) return { ativo: true, disponivel: false, motivo: `O tipo de recebimento ${tipo.codigo} - ${tipo.nome} está sem a chave Pix recebedora.`, tipo };
 	return { ativo: true, disponivel: true, motivo: '', tipo, conf };
+}
+
+/** Como sai o link do BB Pay (só para título): { ativo, disponivel, motivo, tipo, parametros }. */
+async function bbpayDisponivel(empresa, tipoTitulo) {
+	const p = await bbpay.parametros(empresa);
+	if (!p || p.ativo !== 'S') return { ativo: false, disponivel: false, motivo: 'O BB Pay não está ativo para esta empresa.' };
+	const negar = (motivo, tipo) => ({ ativo: true, disponivel: false, motivo, tipo });
+	if (!(await bbpay.temEstrutura())) return negar('O banco de dados desta empresa ainda não tem as colunas do BB Pay (atualização 4.4.9.1 do SAX).');
+	const incompleta = bbpay.falta(p);
+	if (incompleta) return negar(incompleta);
+	const tipo = await tipoDoBbpay(tipoTitulo, empresa);
+	if (!tipo) return negar('Nenhum tipo de recebimento desta empresa está marcado para o BB Pay (Financeiro > Tipo de Pag./Receb., cartão "BB Pay").');
+	const nome = `O tipo de recebimento ${tipo.codigo} - ${tipo.nome}`;
+	if (!tipo.metodos.length) return negar(`${nome} não tem forma de pagamento marcada para o BB Pay.`, tipo);
+	if (!(tipo.convenio > 0)) return negar(`${nome} está sem o convênio do BB Pay.`, tipo);
+	if (!(tipo.validade > 0)) return negar(`${nome} está sem a validade do link do BB Pay.`, tipo);
+	return { ativo: true, disponivel: true, motivo: '', tipo, parametros: p };
 }
 
 // ----------------------------------------------------------------------------------------- cliente e links
@@ -161,8 +190,9 @@ const avisoLinkOrcamento = (l) => (l.status === 'SUCCESS'
  */
 async function contexto(alvo) {
 	const orcamento = alvo.origem === 'ORCAMENTO';
-	const [cliente, gate, px, preso] = await Promise.all([
+	const [cliente, gate, px, bb, preso] = await Promise.all([
 		lerCliente(alvo.cliente), gatewayDisponivel(alvo.empresa, alvo.tipo_recebimento, { orcamento }), pixDisponivel(alvo.empresa, orcamento ? 0 : alvo.tipo_recebimento),
+		orcamento ? { ativo: false, disponivel: false, motivo: '' } : bbpayDisponivel(alvo.empresa, alvo.tipo_recebimento),
 		orcamento ? linkDoOrcamento(alvo.codigo) : linksDosTitulos([alvo.codigo]).then((m) => m.get(n(alvo.codigo)) || null),
 	]);
 	// Orçamento: o PIX Sicredi também precisa do tipo de recebimento do crédito (é ele que gera o título depois de pago)
@@ -183,6 +213,10 @@ async function contexto(alvo) {
 			parcelas: gate.tipo ? gate.tipo.parcelas : 0, validade: gate.tipo ? gate.tipo.validade : 0, unidade: gate.tipo ? gate.tipo.unidade : '',
 		},
 		pix: { ativo: px.ativo, disponivel: px.disponivel, motivo: px.motivo, tipo: tipoTela(px.tipo), expiracao: px.tipo ? px.tipo.expiracao : 0 },
+		bbpay: {
+			ativo: bb.ativo, disponivel: bb.disponivel, motivo: bb.motivo, tipo: tipoTela(bb.tipo), metodos: bb.tipo ? bb.tipo.metodos.map((m) => ({ codigo: m, nome: NOMES_METODOS[m] })) : [],
+			validade: bb.tipo ? bb.tipo.validade : 0, unidade: bb.tipo ? bb.tipo.unidade : '', sem_endereco: !!cliente && !texto(cliente.endereco.logradouro),
+		},
 		link: preso,
 	};
 }
@@ -316,6 +350,10 @@ function validarCliente(c, { forma }) {
 	const doc = soDigitos(c.documento);
 	if (!c.nome) erros.push({ campo: 'nome', mensagem: 'Informe o nome do cliente.' });
 	if (![11, 14].includes(doc.length) || /^(\d)\1+$/.test(doc)) erros.push({ campo: 'documento', mensagem: 'Informe o CPF ou CNPJ completo do cliente.' });
+	if (forma === 'bbpay') {
+		if (c.email && !EMAIL.test(c.email)) erros.push({ campo: 'email', mensagem: 'Corrija o e-mail do cliente ou deixe em branco.' });
+		if (soDigitos(c.celular) && !bbpay.telefone(c.celular)) erros.push({ campo: 'celular', mensagem: 'Informe o celular com DDD ou deixe em branco.' });
+	}
 	if (forma === 'gateway') {
 		if (!EMAIL.test(c.email)) erros.push({ campo: 'email', mensagem: 'Informe um e-mail válido do cliente.' });
 		if (soDigitos(c.celular).length < 10) erros.push({ campo: 'celular', mensagem: 'Informe o celular do cliente com DDD.' });
@@ -443,21 +481,54 @@ async function gerarGateway(alvo, conta, cliente, gate, pedido, usuario) {
 	}
 }
 
+// -------------------------------------------------------------------------------------------------- BB Pay
+
+async function gerarBbpay(alvo, conta, cliente, bb, pedido, usuario) {
+	const { tipo, parametros } = bb;
+	const metodos = escolherMetodos(tipo, pedido.metodos);
+	const descricao = `XKEY - ${alvo.documento}`.slice(0, 200);
+	let criado;
+	try {
+		criado = await bbpay.criar(parametros, {
+			convenio: tipo.convenio, valor: conta.valor_cobrado, descricao, cliente, endereco: cliente.endereco, formas: metodos, validade: tipo.validade, unidade: tipo.unidade,
+		});
+	} catch (erro) {
+		if (erro.demorou) erro.message += ' A solicitação pode ter sido criada: confira no portal do BB Pay antes de tentar de novo.';
+		throw erro;
+	}
+	try {
+		const slug = `BB${criado.numero}`;
+		if (criado.url.length > 200 || slug.length > 20) throw new Error('endereço ou número maior que o campo do banco');
+		return await gravarLink(alvo, conta, {
+			SLUG: slug, NOME_LINK: descricao, SOLICITACAO_ID: Number(criado.numero), APP: 'BBPAY', TIPO: 'BBPAY', URL: criado.url, CREATED_AT: `${b.agora().data} ${b.agora().hora}`,
+			INSTALLMENTS: 1, PARCELAS: 1, METODO: metodos.length === 1 ? metodos[0] : 'NENHUM', METODO_TP_RECE: metodos.join(','), TEXTO_QRCODE: criado.copia_cola || null, TEXTO_ID: criado.txid || null,
+			LINHA_DIGITAVEL: criado.linha_digitavel || null, CODIGO_BARRAS: criado.codigo_barras || null, NUMERO_CONVENIO: tipo.convenio, TIPO_RECEBIMENTO_ID: tipo.codigo,
+		}, usuario);
+	} catch (erro) {
+		console.error('Link de pagamento: criado no BB Pay e não gravado:', erro);
+		throw new ErroLink(erro.status || 500, `A solicitação ${criado.numero} foi criada no BB Pay, mas não foi gravada no SAX: ${erro instanceof ErroLink ? erro.message : 'erro no banco de dados'}. Um pagamento por ela não seria reconhecido: cancele-a no portal do BB Pay (${criado.url}).`, { url: criado.url });
+	}
+}
+
 // --------------------------------------------------------------------------------------------------- gerar
 
 /**
- * Gera o link. pedido: { forma: 'gateway' | 'pix', cliente: { nome, documento, email, celular, nascimento }, metodos, parcelas_cartao,
+ * Gera o link. pedido: { forma: 'gateway' | 'pix' | 'bbpay', cliente: { nome, documento, email, celular, nascimento }, metodos, parcelas_cartao,
  *   valor (total cobrado), juros, desconto, agrupamento: { modo, titulos, ... }, confirmar_diferenca }.
  * Devolve { id, conta, logs } — o controller lê o detalhe do link e faz a auditoria.
  */
 async function gerar(alvo, pedido = {}, { usuario = null, visivel } = {}) {
 	if (alvo.impedimento) throw new ErroLink(409, alvo.impedimento);
-	const forma = pedido.forma === 'pix' ? 'pix' : 'gateway';
+	const forma = ['pix', 'bbpay'].includes(pedido.forma) ? pedido.forma : 'gateway';
 	const orcamento = alvo.origem === 'ORCAMENTO';
+	if (forma === 'bbpay' && (orcamento || (pedido.agrupamento && pedido.agrupamento.modo))) throw new ErroLink(422, 'O BB Pay cobra um título por link: use o XKEY Pagamentos ou o PIX Sicredi para vários títulos, orçamentos e pedidos.');
 	const cadastro = await lerCliente(alvo.cliente);
 	if (!cadastro) throw new ErroLink(409, 'O cliente deste registro não foi encontrado no cadastro.');
 	if (!(b.r2(alvo.valor) > 0)) throw new ErroLink(409, 'O registro não tem valor a cobrar.');
-	const ctx = forma === 'pix' ? await pixDisponivel(alvo.empresa, orcamento ? 0 : alvo.tipo_recebimento) : await gatewayDisponivel(alvo.empresa, alvo.tipo_recebimento, { orcamento });
+	let ctx;
+	if (forma === 'pix') ctx = await pixDisponivel(alvo.empresa, orcamento ? 0 : alvo.tipo_recebimento);
+	else if (forma === 'bbpay') ctx = await bbpayDisponivel(alvo.empresa, alvo.tipo_recebimento);
+	else ctx = await gatewayDisponivel(alvo.empresa, alvo.tipo_recebimento, { orcamento });
 	if (!ctx.disponivel) throw new ErroLink(409, ctx.motivo || 'O PIX Sicredi não está ativo para esta empresa.');
 	if (orcamento && forma === 'pix') {
 		const p = await gateway.parametros(alvo.empresa);
@@ -485,7 +556,10 @@ async function gerar(alvo, pedido = {}, { usuario = null, visivel } = {}) {
 			conta = calculo.valores({ titulo: alvo.valor, juros: pedido.juros, desconto: pedido.desconto, total: pedido.valor });
 		}
 		if (await temColuna('conta_receber_pix', 'PIX_TIPO')) await conferirCobrancasPix(alvo, codigos);
-		const id = forma === 'pix' ? await gerarPix(alvo, conta, cliente, ctx, usuario) : await gerarGateway(alvo, conta, cliente, ctx, pedido, usuario);
+		let id;
+		if (forma === 'pix') id = await gerarPix(alvo, conta, cliente, ctx, usuario);
+		else if (forma === 'bbpay') id = await gerarBbpay(alvo, conta, cliente, ctx, pedido, usuario);
+		else id = await gerarGateway(alvo, conta, cliente, ctx, pedido, usuario);
 		const link = await lerLink(null, id);
 		return { id, link, conta, cliente, logs: textosDoLog(alvo, conta, cliente, link, forma) };
 	});
@@ -498,6 +572,8 @@ function textosDoLog(alvo, conta, cliente, link, forma) {
 	const saida = [];
 	if (forma === 'pix') {
 		saida.push(`LINK DE PAGAMENTO PIX SICREDI GERADO (${orcamento ? 'PEDIDO' : 'CONTAS A RECEBER'}) - ${orcamento ? 'Orcamento' : 'Titulo'}: ${n(alvo.codigo)}; Valor: ${valor}; Slug: ${link.slug}`);
+	} else if (forma === 'bbpay') {
+		saida.push(`LINK DE PAGAMENTO BB PAY GERADO (CONTAS A RECEBER) - Documento: ${alvo.documento}; Cliente: ${cliente.nome}; Valor: ${valor}; Solicitacao: ${link.solicitacao_id}`);
 	} else {
 		const documento = conta.modo ? `AGRUPAMENTO: ${conta.documentos}`.slice(0, 100) : alvo.documento;
 		saida.push(`LINK DE PAGAMENTO GERADO (${orcamento ? 'PEDIDO' : 'CONTAS A RECEBER'}) - Documento: ${documento}; Cliente: ${cliente.nome}; Valor: ${valor}; Slug: ${link.slug}`);
@@ -520,6 +596,6 @@ async function qrCode(conteudo) {
 }
 
 module.exports = {
-	contexto, titulosAbertos, configurar, gerar, qrCode, empresasAtivas, tipoDoLink, linksDosTitulos, linkDoOrcamento, validarCliente, clienteDaJanela, escolherMetodos, textosDoLog,
+	contexto, titulosAbertos, configurar, gerar, qrCode, empresasAtivas, tipoDoLink, tipoDoBbpay, bbpayDisponivel, linksDosTitulos, linkDoOrcamento, validarCliente, clienteDaJanela, escolherMetodos, textosDoLog,
 	METODOS, NOMES_METODOS,
 };

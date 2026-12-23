@@ -9,6 +9,7 @@ var integracaoD4sign = require("../../controllers/parametro/integracao_d4sign");
 var integracaoDatafrete = require("../../controllers/parametro/integracao_datafrete");
 var integracaoNextop = require("../../controllers/parametro/integracao_nextop");
 var integracaoXkeyPagamentos = require("../../controllers/parametro/integracao_xkey_pagamentos");
+var integracaoBbpay = require("../../controllers/parametro/integracao_bbpay");
 
 /* GET empresas (formato antigo: selects de empresa das telas, PDFs e aplicativo — não muda) */
 router.get('/', verificarjwt, (req, res) => {
@@ -194,6 +195,24 @@ router.post('/:id/integracao_xkey_pagamentos/testar', verificarjwt, (req, res) =
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Testa o XKEY Pagamentos (1014.06 ou, na transição, 315.03) consultando a lista de links com o hash; não cria nada. O token só é conferido ao gerar um link. url e hash do corpo substituem os gravados; com url diferente da gravada, o hash precisa vir no corpo. Responde { ok, links } ou { ok: false, motivo }.' */
 	integracaoXkeyPagamentos.testar(req, res);
+});
+
+/* Integração com o BB Pay (Parâmetros e Configurações > Integrações > BB Pay) */
+router.get('/:id/integracao_bbpay', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração do BB Pay (link de pagamento do Banco do Brasil) da empresa: tabela integracao_bbpay do SAX desktop. As credenciais e o certificado nunca são devolvidos: vêm só app_key_configurada, client_id_configurado, segredo_configurado e o titular, o CNPJ e a validade do certificado. Traz também as cartas de cobrança de WhatsApp da empresa, os tipos de recebimento marcados para o BB Pay e os escopos disponíveis. Permissão 1014.01 (ou 315.01).' */
+	integracaoBbpay.obter(req, res);
+});
+router.put('/:id/integracao_bbpay', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = `Grava a integração com o BB Pay (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url_token e url (https), app_key, client_id, client_secret, escopos (lista), carta (modelo de WhatsApp da empresa) e certificado_crt com certificado_key (os dois arquivos juntos, em base64 ou texto PEM; ficam cifrados).<br>
+	   Credencial vazia e certificado não enviado mantêm os atuais. Para ligar: as duas URLs, as três credenciais, os escopos de solicitações e o certificado. Responde 422 com a lista dos campos a revisar.` */
+	integracaoBbpay.salvar(req, res);
+});
+router.post('/:id/integracao_bbpay/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa o BB Pay (1014.06 ou, na transição, 315.03) pedindo um token ao banco; não cria nada. A App Key, o convênio e o certificado só são conferidos ao gerar um link. url_token, client_id, client_secret e escopos do corpo substituem os gravados; com url_token diferente da gravada, as credenciais precisam vir no corpo. Responde { ok } ou { ok: false, motivo }.' */
+	integracaoBbpay.testar(req, res);
 });
 
 /* Integração com a Nextop (Parâmetros e Configurações > Integrações > Nextop) */

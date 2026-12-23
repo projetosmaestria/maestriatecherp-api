@@ -7,6 +7,8 @@ const b = require('../baixa/banco');
  *   STATUS   WAITING aguardando · SUCCESS pago · CANCELED cancelado/expirado
  *   ORIGEM   RECEBER (título existente) · ORCAMENTO (orçamento/pedido, o título nasce na efetivação)
  *   APP      SICREDI = PIX Sicredi (PIX_ID = cobrança em conta_receber_pix); outro = gateway XKEY Pagamentos (Increazy)
+ *   TIPO     BBPAY = BB Pay (SOLICITACAO_ID = número da solicitação no Banco do Brasil). O desktop não preenche o TIPO nem o
+ *            SLUG nos links do BB Pay: ficam reconhecidos pelo SLUG e APP '0' com SOLICITACAO_ID (BB_SQL)
  */
 
 class ErroLink extends Error {
@@ -34,6 +36,16 @@ const texto = (v) => (Buffer.isBuffer(v) ? v.toString('latin1') : String(v ?? ''
 const n = (v) => Number(v) || 0;
 const ehPix = (link) => String(link.app || link.APP || '').toUpperCase() === 'SICREDI' || n(link.pix_id ?? link.PIX_ID) > 0;
 
+/** Link do BB Pay (apelido L da tabela do link), inclusive os gerados pelo desktop. */
+const BB_SQL = "(IFNULL(L.TIPO, '') = 'BBPAY' OR (L.SLUG = '0' AND L.APP = '0' AND IFNULL(L.SOLICITACAO_ID, 0) > 0))";
+const ehBbpay = (link) => String(link.tipo_link || '').toUpperCase() === 'BBPAY'
+	|| (texto(link.slug) === '0' && texto(link.app) === '0' && n(link.solicitacao_id) > 0);
+/** Identificador mostrado: o do serviço; no BB Pay gerado pelo desktop, o número da solicitação. */
+const slugDoLink = (link) => (ehBbpay(link) && ['', '0'].includes(texto(link.slug)) ? `BB${n(link.solicitacao_id)}` : texto(link.slug));
+/** Serviço do link: 'pix' (PIX Sicredi), 'bbpay' (BB Pay) ou 'gateway' (XKEY Pagamentos). */
+const servicoDoLink = (link) => (ehPix(link) ? 'pix' : ehBbpay(link) ? 'bbpay' : 'gateway');
+const NOMES_SERVICO = { pix: 'PIX Sicredi', bbpay: 'BB Pay', gateway: 'Link de pagamento' };
+
 /** Texto que representa o link: o Pix Copia e Cola no PIX Sicredi, senão a URL do gateway (getTextoLink do desktop). */
 function textoDoLink(link) {
 	const copiaECola = texto(link.texto_qrcode);
@@ -42,6 +54,7 @@ function textoDoLink(link) {
 
 /** Link com o que a efetivação e a tela precisam. `travar` usa FOR UPDATE (na transação). */
 async function lerLink(t, id, { travar = false } = {}) {
+	const comBbpay = await temColuna('ct_receb_linkpagamento', 'NUMERO_CONVENIO');
 	const [l] = await b.consultar(`
 		SELECT L.ID AS id, TRIM(L.SLUG) AS slug, TRIM(L.APP) AS app, L.STATUS AS status, L.ORIGEM AS origem, L.AGRUPAMENTO AS agrupamento,
 		       IFNULL(L.STATUS_AGRUPAMENTO, 'NENHUM') AS status_agrupamento, L.CT_RECEB_ID AS ct_receb_id, IFNULL(L.ORCAMENTO_ID, 0) AS orcamento_id,
@@ -51,18 +64,20 @@ async function lerLink(t, id, { travar = false } = {}) {
 		       IFNULL(L.VALOR_DESCONTO, 0) AS valor_desconto, L.VALOR_COBRADO AS valor_cobrado, IFNULL(L.AGRUP_DESTINO, 0) AS agrup_destino,
 		       DATE_FORMAT(L.DATA_EFETIVACAO, '%Y-%m-%d %H:%i:%s') AS data_efetivacao, TRIM(IFNULL(L.MENSAGEM_ERRO, '')) AS mensagem_erro,
 		       IFNULL(L.USUARIO_ID, 0) AS usuario_id, IFNULL(L.CARTAO_CONTA_ID, 0) AS cartao_conta_id, IFNULL(L.CARTAO_ITEM, 0) AS cartao_item,
-		       IFNULL(L.PIX_ID, 0) AS pix_id, COALESCE(R.FILIAL, O.FILIAL, 0) AS empresa_id
+		       IFNULL(L.PIX_ID, 0) AS pix_id, COALESCE(R.FILIAL, O.FILIAL, 0) AS empresa_id,
+		       L.TIPO AS tipo_link, IFNULL(L.SOLICITACAO_ID, 0) AS solicitacao_id, L.LINHA_DIGITAVEL AS linha_digitavel,
+		       ${comBbpay ? 'IFNULL(L.NUMERO_CONVENIO, 0) AS convenio, IFNULL(L.TIPO_RECEBIMENTO_ID, 0) AS tipo_recebimento_id' : '0 AS convenio, 0 AS tipo_recebimento_id'}
 		  FROM ${T.link()} L
 		  LEFT JOIN ${b.FIN()}.ct_receb R ON R.CODIGO = L.CT_RECEB_ID AND L.ORIGEM = 'RECEBER'
 		  LEFT JOIN ${b.PRI()}.cad_orca O ON O.CODIGO = L.ORCAMENTO_ID AND L.ORIGEM = 'ORCAMENTO'
 		 WHERE L.ID = :id ${travar ? 'FOR UPDATE' : ''}`, { id: n(id) }, t);
 	if (!l) return null;
 	return {
-		...l, slug: texto(l.slug), app: texto(l.app), nome_link: texto(l.nome_link), url: texto(l.url), texto_qrcode: texto(l.texto_qrcode),
+		...l, slug: slugDoLink(l), app: texto(l.app), nome_link: texto(l.nome_link), url: texto(l.url), texto_qrcode: texto(l.texto_qrcode),
 		status: String(l.status || '').toUpperCase(), metodo: String(l.metodo || 'NENHUM').toUpperCase(), mensagem_erro: texto(l.mensagem_erro),
 		valor_link: l.valor_link === null ? null : b.r2(l.valor_link), valor_cobrado: l.valor_cobrado === null ? null : b.r2(l.valor_cobrado),
 		valor_juros: b.r2(l.valor_juros), valor_desconto: b.r2(l.valor_desconto), agrupamento: l.agrupamento === 'S',
-		pix: ehPix(l),
+		pix: ehPix(l), bbpay: !ehPix(l) && ehBbpay(l), servico: servicoDoLink(l), linha_digitavel: texto(l.linha_digitavel),
 	};
 }
 
@@ -94,4 +109,4 @@ async function logDesktop(req, mensagens, acao = '5') {
 	}
 }
 
-module.exports = { ErroLink, SITUACOES, METODOS, STATUS_ABERTOS, JANELA_SERVICO_DIAS, T, texto, n, ehPix, textoDoLink, lerLink, logDesktop, temColuna, _colunas: colunasLidas };
+module.exports = { ErroLink, SITUACOES, METODOS, STATUS_ABERTOS, JANELA_SERVICO_DIAS, T, texto, n, ehPix, ehBbpay, BB_SQL, slugDoLink, servicoDoLink, NOMES_SERVICO, textoDoLink, lerLink, logDesktop, temColuna, _colunas: colunasLidas };

@@ -28,7 +28,7 @@ const LOG = { tabela: 'ct_receb_linkpagamento', entidade: 'Link de pagamento' };
 const ROTULOS = { situacao: 'Situação', liquidacao: 'Liquidação', cartao: 'Cartão do pagamento', cliente: 'Cliente', titulo: 'Título', orcamento: 'Orçamento', valor: 'Valor cobrado', tipo: 'Tipo' };
 const descricao = (l) => `${l.slug}${l.nome_link ? ` - ${l.nome_link}` : ''}`;
 const paraLog = (l) => ({
-	situacao: servico.SITUACOES[l.status] || l.status, tipo: l.pix ? 'PIX Sicredi' : 'Link de pagamento', cliente: l.cliente_nome || '',
+	situacao: servico.SITUACOES[l.status] || l.status, tipo: servico.NOMES_SERVICO[l.servico || (l.pix ? 'pix' : 'gateway')], cliente: l.cliente_nome || '',
 	titulo: l.ct_receb_id ? String(l.ct_receb_id) : '', orcamento: l.orcamento_id ? String(l.orcamento_id) : '',
 	valor: l.valor_cobrado ?? l.valor_link ?? '',
 });
@@ -89,7 +89,7 @@ async function registrarEfetivacao(req, antes, resultado, logs) {
 }
 
 /**
- * POST /link_pagamento/:id/atualizar — consulta a situação no XKEY Pagamentos ou no PIX Sicredi e, se o link foi pago,
+ * POST /link_pagamento/:id/atualizar — consulta a situação no XKEY Pagamentos, no PIX Sicredi ou no BB Pay e, se o link foi pago,
  * já efetiva o pagamento (como o desktop). A efetivação pode voltar uma pendência (cartão ou dados dos títulos novos).
  */
 module.exports.atualizar = async function (req, res) {

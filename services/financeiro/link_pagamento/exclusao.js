@@ -1,15 +1,16 @@
 const b = require('../baixa/banco');
 const xkeychat = require('../../integracao/xkeychat');
 const fila = require('../../integracao/xkeychat_fila');
-const pix = require('./pix_sicredi');
 const gateway = require('./gateway');
+const bbpay = require('./bbpay');
+const { consultarNoServico } = require('./efetivacao');
 const { ErroLink, T, n, lerLink, textoDoLink } = require('./comum');
 
 /*
  * Exclusão do link (TConsultaLinkPagamentoUtils.excluirLink) e envio ao cliente pelo WhatsApp.
  *
  * Exclusão: remove o link e as tabelas do agrupamento para o usuário poder gerar outro. Link pago não é excluído. Link
- * aguardando: confere antes no gateway/Sicredi se não foi pago agora (se a consulta falhar, segue, como o desktop). O link
+ * aguardando: confere antes no serviço do link se não foi pago agora (se a consulta falhar, segue, como o desktop). O link
  * continua existindo no gateway: se o cliente pagar um link excluído, o pagamento não é identificado pelo sistema.
  * Diferença (proteção a mais): PIX Sicredi aguardando que a API não consegue consultar (certificado fora do servidor da API)
  * e ainda dentro da validade não é excluído — o PIX pode ser pago até expirar.
@@ -24,7 +25,7 @@ async function conferirAntesDeExcluir(link) {
 	let novo = null;
 	let aviso = '';
 	try {
-		const r = link.pix ? await pix.consultar(link) : await gateway.consultar(link);
+		const r = await consultarNoServico(link);
 		novo = r.status;
 		aviso = r.aviso || '';
 		if (link.pix && !r.consultado && r.cobranca && r.cobranca.status === 'ATIVA') {
@@ -90,7 +91,7 @@ function telefoneWhatsApp(valor) {
 }
 
 /**
- * Mensagem do envio. Link do XKEY Pagamentos de um título, com carta de cobrança escolhida na integração: vai o texto da
+ * Mensagem do envio. Link do XKEY Pagamentos ou do BB Pay de um título, com carta de cobrança escolhida na integração: vai o texto da
  * carta (como o desktop); se a carta não traz o link, ele é acrescentado no fim. PIX Sicredi, orçamento e integração sem
  * carta: só o endereço do link ou o Pix Copia e Cola. Devolve { texto } ou { texto, modelo } (modelo aprovado), com carta.
  */
@@ -98,7 +99,7 @@ async function mensagemDoLink(link) {
 	const doLink = textoDoLink(link);
 	const simples = { texto: doLink, cartaId: null };
 	if (link.pix || link.origem !== 'RECEBER' || !(link.ct_receb_id > 0)) return simples;
-	const parametros = await gateway.parametros(link.empresa_id);
+	const parametros = await (link.bbpay ? bbpay : gateway).parametros(link.empresa_id);
 	if (!parametros || !(parametros.carta > 0)) return simples;
 	const carta = require('../cobranca/carta');
 	const modelo = await carta.modelo(parametros.carta);

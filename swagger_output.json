@@ -31186,7 +31186,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os links de pagamento (XKEY Pagamentos e PIX Sicredi) gerados pelo contas a receber ou por orçamento/pedido, dos mais recentes para os mais antigos, com <code>contagem</code> por situação (mesmos filtros, sem a situação). Só as empresas liberadas para o usuário. Exige a permissão 1027.01 (Links de pagamento > Consultar); sem ela responde 403 com o caminho.<br><br>  <b>Exemplo</b>: <code>GET /link_pagamento?data_inicial=2026-10-01&data_final=2026-10-31&situacao=WAITING</code>",
+        "description": "Lista os links de pagamento (XKEY Pagamentos, PIX Sicredi e BB Pay) gerados pelo contas a receber ou por orçamento/pedido, dos mais recentes para os mais antigos, com <code>contagem</code> por situação (mesmos filtros, sem a situação). Só as empresas liberadas para o usuário. Exige a permissão 1027.01 (Links de pagamento > Consultar); sem ela responde 403 com o caminho.<br><br>  <b>Exemplo</b>: <code>GET /link_pagamento?data_inicial=2026-10-01&data_final=2026-10-31&situacao=WAITING</code>",
         "parameters": [
           {
             "name": "data_inicial",
@@ -31216,7 +31216,7 @@
             "name": "tipo",
             "in": "query",
             "type": "string",
-            "description": "pix (PIX Sicredi) ou gateway (XKEY Pagamentos)."
+            "description": "pix (PIX Sicredi), gateway (XKEY Pagamentos) ou bbpay (BB Pay)."
           },
           {
             "name": "liquidacao",
@@ -31299,7 +31299,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Empresas liberadas ao usuário em que dá para gerar link de pagamento: <code>{ ativa, titulos: [empresas], vendas: [empresas] }</code> (XKEY Pagamentos ligado ou tipo de recebimento com PIX Sicredi; em <code>vendas</code>, só as que têm o tipo de recebimento do crédito de orçamento). As telas mostram o item \"Link de pagamento\" só nessas empresas.",
+        "description": "Empresas liberadas ao usuário em que dá para gerar link de pagamento: <code>{ ativa, titulos: [empresas], vendas: [empresas] }</code> (XKEY Pagamentos ou BB Pay ligado, ou tipo de recebimento com PIX Sicredi; em <code>vendas</code>, só as que têm o tipo de recebimento do crédito de orçamento). As telas mostram o item \"Link de pagamento\" só nessas empresas.",
         "responses": {
           "200": {
             "description": "OK"
@@ -31370,7 +31370,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Consulta a situação do link no XKEY Pagamentos ou no PIX Sicredi e grava no link; link pago e ainda não liquidado é efetivado na hora (baixa do título, agrupamento/desmembramento ou título do orçamento), como o SAX desktop. A resposta traz <code>situacao</code>, <code>efetivacao</code> (com <code>pendencia</code> = <code>cartao</code> ou <code>dados_novos</code> quando falta uma escolha do usuário, ou <code>erro</code>) e o <code>link</code> atualizado. Exige 1027.02 (Atualizar situação e efetivar).",
+        "description": "Consulta a situação do link no XKEY Pagamentos, no PIX Sicredi ou no BB Pay e grava no link; link pago e ainda não liquidado é efetivado na hora (baixa do título, agrupamento/desmembramento ou título do orçamento), como o SAX desktop. A resposta traz <code>situacao</code>, <code>efetivacao</code> (com <code>pendencia</code> = <code>cartao</code> ou <code>dados_novos</code> quando falta uma escolha do usuário, ou <code>erro</code>) e o <code>link</code> atualizado. Exige 1027.02 (Atualizar situação e efetivar).",
         "parameters": [
           {
             "name": "id",
@@ -31475,7 +31475,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Envia o link ao celular do cliente pelo XKEYchat da empresa do link: o texto da carta de cobrança escolhida na integração XKEY Pagamentos (link de título) ou só a URL ou o Pix Copia e Cola. <code>telefone</code> no corpo vale no lugar do celular do cadastro. Grava o histórico de cobrança do título. Só link aguardando pagamento. Exige 1027.03 (Enviar ao cliente).",
+        "description": "Envia o link ao celular do cliente pelo XKEYchat da empresa do link: o texto da carta de cobrança escolhida na integração XKEY Pagamentos ou BB Pay (link de título) ou só a URL ou o Pix Copia e Cola. <code>telefone</code> no corpo vale no lugar do celular do cadastro. Grava o histórico de cobrança do título. Só link aguardando pagamento. Exige 1027.03 (Enviar ao cliente).",
         "parameters": [
           {
             "name": "id",
@@ -37212,7 +37212,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Dados para gerar o link de pagamento do título: cliente, valor, <code>gateway</code> (XKEY Pagamentos: disponivel, motivo, formas, parcelas e validade do tipo de recebimento), <code>pix</code> (PIX Sicredi), <code>bloqueio</code> (motivo de o título não aceitar link) e <code>link</code> (o que já está aguardando, com o QR Code em data URL). Exige 1027.07 (Gerar link) e a consulta do título.",
+        "description": "Dados para gerar o link de pagamento do título: cliente, valor, <code>gateway</code> (XKEY Pagamentos: disponivel, motivo, formas, parcelas e validade do tipo de recebimento), <code>pix</code> (PIX Sicredi), <code>bbpay</code> (BB Pay: disponivel, motivo, formas e validade), <code>bloqueio</code> (motivo de o título não aceitar link) e <code>link</code> (o que já está aguardando, com o QR Code em data URL). Exige 1027.07 (Gerar link) e a consulta do título.",
         "parameters": [
           {
             "name": "id",
@@ -37231,7 +37231,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Gera o link de pagamento do título: <code>forma</code> = <code>gateway</code> (XKEY Pagamentos) ou <code>pix</code> (PIX Sicredi). Com <code>agrupamento</code> (mesmo corpo do simular), cobra vários títulos do cliente no mesmo link. Se o valor cobrado não bate com títulos + juros - desconto, responde 409 com <code>confirmar: 'diferenca'</code>; repita com <code>confirmar_diferenca: true</code>. 409 também quando um título já está em outro link; 422 com <code>campos</code>; 502 quando o serviço recusa. Exige 1027.07.",
+        "description": "Gera o link de pagamento do título: <code>forma</code> = <code>gateway</code> (XKEY Pagamentos), <code>pix</code> (PIX Sicredi) ou <code>bbpay</code> (BB Pay, com <code>metodos</code> PIX e BOLETO). Com <code>agrupamento</code> (mesmo corpo do simular), cobra vários títulos do cliente no mesmo link (não vale para o BB Pay). Se o valor cobrado não bate com títulos + juros - desconto, responde 409 com <code>confirmar: 'diferenca'</code>; repita com <code>confirmar_diferenca: true</code>. 409 também quando um título já está em outro link; 422 com <code>campos</code>; 502 quando o serviço recusa. Exige 1027.07.",
         "parameters": [
           {
             "name": "id",
@@ -51033,6 +51033,67 @@
         }
       }
     },
+    "/empresa/{id}/integracao_bbpay": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração do BB Pay (link de pagamento do Banco do Brasil) da empresa: tabela integracao_bbpay do SAX desktop. As credenciais e o certificado nunca são devolvidos: vêm só app_key_configurada, client_id_configurado, segredo_configurado e o titular, o CNPJ e a validade do certificado. Traz também as cartas de cobrança de WhatsApp da empresa, os tipos de recebimento marcados para o BB Pay e os escopos disponíveis. Permissão 1014.01 (ou 315.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com o BB Pay (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url_token e url (https), app_key, client_id, client_secret, escopos (lista), carta (modelo de WhatsApp da empresa) e certificado_crt com certificado_key (os dois arquivos juntos, em base64 ou texto PEM; ficam cifrados).<br> \t Credencial vazia e certificado não enviado mantêm os atuais. Para ligar: as duas URLs, as três credenciais, os escopos de solicitações e o certificado. Responde 422 com a lista dos campos a revisar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_bbpay/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa o BB Pay (1014.06 ou, na transição, 315.03) pedindo um token ao banco; não cria nada. A App Key, o convênio e o certificado só são conferidos ao gerar um link. url_token, client_id, client_secret e escopos do corpo substituem os gravados; com url_token diferente da gravada, as credenciais precisam vir no corpo. Responde { ok } ou { ok: false, motivo }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/empresa/{id}/integracao_nextop": {
       "get": {
         "tags": [
@@ -51768,6 +51829,19 @@
           "Integrações"
         ],
         "description": "Se alguma empresa liberada ao usuário tem o XKEY Pagamentos ligado: { ativa }. O tipo de recebimento mostra o cartão &quot;Link de pagamento&quot; só quando ativa.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/bbpay/ativa": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Se alguma empresa liberada ao usuário tem o BB Pay ligado: { ativa }. O tipo de recebimento mostra o cartão &quot;BB Pay&quot; só quando ativa.",
         "responses": {
           "200": {
             "description": "OK"

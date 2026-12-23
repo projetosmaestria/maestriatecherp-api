@@ -107,7 +107,7 @@ describe('cartão do tipo de recebimento', () => {
 	});
 	test.each([
 		[{ pix: 'N', credito: 'N' }, /ao menos uma forma/], [{ validade: '0' }, /validade/], [{ validade: '1.5' }, /validade/], [{ parcelas: '' }, /parcelas/],
-		[{ conta_pix: '' }, /informe a conta que recebe o PIX/], [{ conta_cartao: 9 }, /conta 9 não encontrada/], [{ conta_cartao: 8 }, /não pode ser uma conta de cartão/],
+		[{ conta_pix: '' }, /informe a conta que recebe o PIX/], [{ conta_cartao: 9 }, /conta 9 não encontrada/], [{ conta_cartao: 8 }, /tipo Caixa/],
 	])('recusa %j', async (muda, msg) => {
 		expect((await campo.doCorpo({ link_pagamento: { ...base, ...muda } })).problemas.join()).toMatch(msg);
 	});

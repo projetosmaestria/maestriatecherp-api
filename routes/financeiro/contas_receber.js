@@ -166,7 +166,7 @@ router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res
 const linkPagamento = require('../../controllers/financeiro/link_pagamento_gerar');
 router.get('/:id/link_pagamento', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro']
-	   #swagger.description = `Dados para gerar o link de pagamento do título: cliente, valor, <code>gateway</code> (XKEY Pagamentos: disponivel, motivo, formas, parcelas e validade do tipo de recebimento), <code>pix</code> (PIX Sicredi), <code>bloqueio</code> (motivo de o título não aceitar link) e <code>link</code> (o que já está aguardando, com o QR Code em data URL). Exige 1027.07 (Gerar link) e a consulta do título.` */
+	   #swagger.description = `Dados para gerar o link de pagamento do título: cliente, valor, <code>gateway</code> (XKEY Pagamentos: disponivel, motivo, formas, parcelas e validade do tipo de recebimento), <code>pix</code> (PIX Sicredi), <code>bbpay</code> (BB Pay: disponivel, motivo, formas e validade), <code>bloqueio</code> (motivo de o título não aceitar link) e <code>link</code> (o que já está aguardando, com o QR Code em data URL). Exige 1027.07 (Gerar link) e a consulta do título.` */
 	linkPagamento.contextoTitulo(req, res);
 });
 router.get('/:id/link_pagamento/titulos', verificarjwt, (req, res) => {
@@ -182,7 +182,7 @@ router.post('/:id/link_pagamento/simular', verificarjwt, (req, res) => {
 });
 router.post('/:id/link_pagamento', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro']
-	   #swagger.description = `Gera o link de pagamento do título: <code>forma</code> = <code>gateway</code> (XKEY Pagamentos) ou <code>pix</code> (PIX Sicredi). Com <code>agrupamento</code> (mesmo corpo do simular), cobra vários títulos do cliente no mesmo link. Se o valor cobrado não bate com títulos + juros - desconto, responde 409 com <code>confirmar: 'diferenca'</code>; repita com <code>confirmar_diferenca: true</code>. 409 também quando um título já está em outro link; 422 com <code>campos</code>; 502 quando o serviço recusa. Exige 1027.07.` */
+	   #swagger.description = `Gera o link de pagamento do título: <code>forma</code> = <code>gateway</code> (XKEY Pagamentos), <code>pix</code> (PIX Sicredi) ou <code>bbpay</code> (BB Pay, com <code>metodos</code> PIX e BOLETO). Com <code>agrupamento</code> (mesmo corpo do simular), cobra vários títulos do cliente no mesmo link (não vale para o BB Pay). Se o valor cobrado não bate com títulos + juros - desconto, responde 409 com <code>confirmar: 'diferenca'</code>; repita com <code>confirmar_diferenca: true</code>. 409 também quando um título já está em outro link; 422 com <code>campos</code>; 502 quando o serviço recusa. Exige 1027.07.` */
 	/* #swagger.parameters['body'] = { in: 'body', schema: { forma: 'gateway', cliente: { nome: 'Cliente', documento: '000.000.000-00', email: 'cliente@exemplo.com.br', celular: '(47) 99999-0000', nascimento: '1990-01-31' }, metodos: ['PIX', 'CREDITO'], parcelas_cartao: 3, juros: 0, desconto: 0, valor: 150.00, agrupamento: { modo: 'baixa_direta', titulos: [101, 102] } } } */
 	linkPagamento.gerarTitulo(req, res);
 });

@@ -34,7 +34,7 @@ Decisões aprovadas em 23/12/2026 (Rodney). Base no SAX desktop: `uFrmParametroI
 - **Conferir com uma conta de teste real antes de liberar aos clientes.** Como o desktop, o valor vai como preço do item **e** como frete
   (`freight_value`): gerar um link e conferir o valor cobrado. O teste de conexão sem o cabeçalho `App` também não foi validado no serviço real.
 - **Baixa automática:** continua no serviço do desktop (links dos últimos 5 dias). Na web, "Atualizar situação". Levar para a API.
-- **BBpay:** próxima entrega.
+- **BB Pay:** entregue em seguida (`docs/bbpay/README.md`).
 
 Demo: `demo/xkey_pagamentos_simulado.js` (porta 3082) e `demo/dados/xkey_pagamentos.js`. Testes: `test/financeiro/link_pagamento*.test.js` e
 `test/parametro/integracao_xkey_pagamentos.test.js`.

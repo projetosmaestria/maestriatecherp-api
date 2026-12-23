@@ -122,7 +122,12 @@ const INTEGRACOES = [
         flag: [tab('integracao_conciliadora')], tela: 'param/integracoes/conciliadora', icone: 'fa-credit-card',
         caminhoDesktop: MENU + 'XKEY Conciliação', permissoes: ['1014.01', '315.01'],
     },
-    desktop('bbpay', 'BB Pay', 'pagamentos', 'Links de pagamento e Pix do Banco do Brasil.', '#fcfc30', [tab('integracao_bbpay')], MENU + 'Recebimentos > BBpay'),
+    {
+        chave: 'bbpay', nome: 'BB Pay', bloco: 'pagamentos', logo: 'bbpay', cor: '#fcfc30', nivel: 'empresa', web: 'refeita',
+        descricao: 'Link de pagamento do Banco do Brasil com PIX e boleto para cobrar títulos a receber, com a baixa pela confirmação do pagamento.',
+        flag: [tab('integracao_bbpay')], tela: 'param/integracoes/bb-pay', icone: 'fa-link',
+        caminhoDesktop: MENU + 'Recebimentos > BBpay', permissoes: ['1014.01', '315.01'],
+    },
     {
         chave: 'increazy', nome: 'XKEY Pagamentos', bloco: 'pagamentos', logo: 'xkey', cor: '#1f4e79', nivel: 'empresa', web: 'refeita',
         descricao: 'Link de pagamento com PIX, boleto e cartão para cobrar títulos, orçamentos e pedidos, com a baixa pela confirmação do pagamento.',

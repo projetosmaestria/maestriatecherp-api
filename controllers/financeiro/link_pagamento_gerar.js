@@ -9,7 +9,7 @@ const { consultar, PRI } = require('../../services/financeiro/baixa/banco');
 const { PERMISSAO, LOG, ROTULOS, descricao, paraLog, barrarSemPermissao, responderErro } = require('./link_pagamento').interno;
 
 /*
- * Geração do link de pagamento (XKEY Pagamentos ou PIX Sicredi) a partir de Recebimentos e de Orçamentos/Pedidos.
+ * Geração do link de pagamento (XKEY Pagamentos, PIX Sicredi ou BB Pay) a partir de Recebimentos e de Orçamentos/Pedidos.
  * Regras em services/financeiro/link_pagamento/gerar.js; aqui a permissão (1027.07), a visibilidade do registro (a mesma da
  * tela de origem), a resposta e a auditoria.
  *
@@ -69,8 +69,10 @@ async function linkParaTela(req, id) {
 		helper.verificarPermissao(PERMISSAO.enviar.codigo, req.userId),
 	]);
 	const texto = servico.textoDoLink(d);
+	const aguardando = d.status === 'WAITING';
 	return {
-		id: d.id, slug: d.slug, status: d.status, situacao: d.situacao, pix: d.pix, texto, url: d.pix ? '' : d.url, qr: d.status === 'WAITING' ? await servico.gerar.qrCode(texto) : '',
+		id: d.id, slug: d.slug, status: d.status, situacao: d.situacao, tipo: d.tipo, pix: d.pix, bbpay: d.bbpay, texto, url: d.pix ? '' : d.url, qr: aguardando ? await servico.gerar.qrCode((d.bbpay && d.texto_qrcode) || texto) : '',
+		copia_cola: d.bbpay && aguardando ? d.texto_qrcode : '', linha_digitavel: d.bbpay && aguardando ? d.linha_digitavel : '',
 		valor_link: d.valor_link, valor_cobrado: d.valor_cobrado, valor_juros: d.valor_juros, valor_desconto: d.valor_desconto, criado_em: d.criado_em,
 		agrupamento: d.agrupamento, composicao: d.composicao, expira_em: d.cobranca_pix ? d.cobranca_pix.expira_em : null, celular: d.cliente_celular,
 		permissoes: { consultar: !!consultar, atualizar: !!atualizar, enviar: !!enviar },
@@ -135,8 +137,9 @@ module.exports.ativa = async function (req, res) {
 		};
 		const gateway = await liberadas(e.gateway);
 		const pix = await liberadas(e.pix);
+		const bbpay = await liberadas(e.bbpay);
 		const comTipo = await liberadas(e.orcamento);
-		res.json({ ativa: gateway.length + pix.length > 0, titulos: [...new Set([...gateway, ...pix])], vendas: comTipo });
+		res.json({ ativa: gateway.length + pix.length + bbpay.length > 0, titulos: [...new Set([...gateway, ...pix, ...bbpay])], vendas: comTipo });
 	} catch (erro) {
 		console.error('Links de pagamento: erro ao verificar a integração:', erro);
 		res.json({ ativa: false, titulos: [], vendas: [] });
