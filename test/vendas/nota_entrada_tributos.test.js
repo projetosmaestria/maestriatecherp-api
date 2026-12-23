@@ -72,7 +72,7 @@ test('sem CFOP informado o item vai vazio e a regra preenche (gravarTributos)', 
 
 test('grava os tributos na transação, devolve os totais e o total da nota do cálculo, e avisa as parcelas diferentes', async () => {
 	const r = await gravar(corpo(), { usuarioId: 1 });
-	expect(tributacaoNota.gravarTributos).toHaveBeenCalledWith(777, { transaction: expect.any(Object) });
+	expect(tributacaoNota.gravarTributos).toHaveBeenCalledWith(777, { transaction: expect.any(Object), ibscbsProdutos: new Map() });
 	expect(r.nf.total_nf).toBe(112.5);
 	expect(r.tributos).toMatchObject({ VALOR_IPI: 5 });
 	expect(r.avisos).toEqual(expect.arrayContaining(['aviso do cálculo', expect.stringMatching(/soma das parcelas \(R\$ 100,00\) é diferente do total da nota .*R\$ 112,50/)]));
@@ -89,6 +89,16 @@ test('impostos digitados sem 033.19: 403 e nada gravado', async () => {
 	await expect(gravar(corpo({ itens: [{ ...ITEM, tributos: DIGITADOS }] }), { usuarioId: 1 })).rejects.toBeInstanceOf(ErroPermissao);
 	expect(helper.verificarPermissao).toHaveBeenCalledWith('033.19', 1);
 	expect(estoque.movimentar).not.toHaveBeenCalled();
+});
+
+test('IBS/CBS digitado: pede a 033.19 e vai para a gravação dos tributos pelo número do item; complemento no item', async () => {
+	const ibscbs = { cst: '000', classificacao: '000001', cbs: { aliquota: 0.9 } };
+	const itens = [ITEM, { ...ITEM, ibscbs, complemento: ' Lote A ' }];
+	await expect(gravar(corpo({ itens }), { usuarioId: 1 })).rejects.toBeInstanceOf(ErroPermissao);
+	expect(estoque.movimentar).not.toHaveBeenCalled();
+	mockPermissao.liberada = true;
+	await gravar(corpo({ itens }), { usuarioId: 1 });
+	expect([...tributacaoNota.gravarTributos.mock.calls[0][1].ibscbsProdutos]).toEqual([[2, ibscbs]]);
 });
 
 test('impostos digitados com 033.19: gravados no item com as regras zeradas', async () => {

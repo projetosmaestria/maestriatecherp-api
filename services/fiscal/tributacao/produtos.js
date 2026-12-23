@@ -391,6 +391,8 @@ async function calcularProdutos(ctx, itens, opcoes = {}) {
 	// Impostos digitados por grupo (digitados.gruposDigitados): por cima da regra do item, só quando a transação calcula tributos
 	lista.forEach((it, i) => {
 		if (it.gruposDigitados && calculaTributos && produtos.get(codigos[i])) regrasItens[i] = regrasComGrupos(regrasItens[i], it.gruposDigitados);
+		// IBS/CBS digitado: calculado mesmo sem tributos (ponto 14 do fiscal)
+		if (it.ibscbsDigitado && produtos.get(codigos[i])) regrasItens[i] = { ...regrasItens[i], ibscbs: it.ibscbsDigitado };
 	});
 
 	// Importação: reajuste do valor pela TEC da regra (antes do rateio das despesas, como o desktop)

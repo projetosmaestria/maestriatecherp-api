@@ -35230,7 +35230,7 @@
                 }
               }
             },
-            "description": "Serviços da nota de entrada de fornecedor (opcional). quantidade, valor_unitario e desconto com até 2 casas; cfop com 4 dígitos começando com 1, 2 ou 3; complemento com até 255 caracteres; natureza_credito (03, 05, 06, 07, 13, 14 ou 15) só vale quando a transação pede a natureza da base de crédito. tributos (opcional): iss (aliquota, reter, percentual_base) e pis_cofins (cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll, reter).",
+            "description": "Serviços da nota de entrada de fornecedor (opcional). quantidade, valor_unitario e desconto com até 2 casas; cfop com 4 dígitos começando com 1, 2 ou 3; complemento com até 255 caracteres; natureza_credito (03, 05, 06, 07, 13, 14 ou 15) só vale quando a transação pede a natureza da base de crédito. tributos (opcional): iss (aliquota, reter, percentual_base) e pis_cofins (cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll, reter) e ibscbs (o mesmo formato do ibscbs dos itens).",
             "example": [
               {
                 "servico": 8,
@@ -35275,7 +35275,7 @@
           {
             "name": "contas_pagar",
             "in": "body",
-            "description": "Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos. Na nota de cliente viram contas a receber, com tipo_recebimento (padrão: o do cliente). rateio (opcional) divide a parcela por plano financeiro, centro de custo, projeto e atividade: a soma tem de ser o valor da parcela; exige 115.21 (pagar) ou 102.33 (receber).",
+            "description": "Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos. historico é o texto do título; na nota de cliente, sem ele, valem as observações da nota. Na nota de cliente viram contas a receber, com tipo_recebimento (padrão: o do cliente). rateio (opcional) divide a parcela por plano financeiro, centro de custo, projeto e atividade: a soma tem de ser o valor da parcela; exige 115.21 (pagar) ou 102.33 (receber).",
             "example": [
               {
                 "parcela": 1,
@@ -35339,7 +35339,7 @@
           {
             "name": "itens",
             "in": "body",
-            "description": "Itens da nota. pedido (opcional) liga o item ao pedido de compra: codigo do pedido e sequência do item nele. item_origem (opcional): número do item na nota de nota_devolvida. ordem_compra e item_ordem_compra (opcionais): ordem de compra informada no XML da NF-e.",
+            "description": "Itens da nota. pedido (opcional) liga o item ao pedido de compra: codigo do pedido e sequência do item nele. item_origem (opcional): número do item na nota de nota_devolvida. ordem_compra e item_ordem_compra (opcionais): ordem de compra informada no XML da NF-e. complemento (até 255 caracteres) e observacoes (até 2000) do item. ibscbs (opcional; exige 033.19 ou transação de impostos digitados): cst, classificacao (código de 6 dígitos), ibs_estadual, ibs_municipal e cbs (cada um com aliquota, reducao, diferimento e devolucao S ou N) e regular (cst, classificacao e as três alíquotas); vale no lugar da regra de IBS/CBS, e as listas estão em GET /fiscal/impostos/ibscbs.",
             "example": [
               {
                 "produto_id": 1,
@@ -35761,7 +35761,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Prévia da nota de saída manual, sem gravar nada: número que a nota vai receber pela série, impostos e totais pelo serviço único de tributação, parcelas (as informadas ou as da forma de pagamento), bloqueio de venda do cliente, a lista completa dos problemas (os mesmos da gravação) e as permissões que faltam.<br><br> \t\tExige 031.01 (Saídas &gt; Acessar; 403 com o caminho). Empresa ou nota de origem/referenciada não liberada ao usuário: 404. Corpo igual ao de POST /faturamentos/saida.<br> \t\tResposta: <code>{ pode_gravar, erros: [], avisos: [], permissoes_faltando: [{ codigo, nome, acao }], numero: { numero, editavel, obrigatorio }, tipo, exportacao, transmitir_automatico, vendedores, itens: [{ numero, produto, cfop, quantidade, unitario, desconto, total, icms, st, ipi, tributos, difal, situacao, efeito_situacao }], servicos: [{ numero, servico, quantidade, unitario, desconto, total, situacao, efeito_situacao, cfop, iss: { aliquota, base, valor, reter, retido, percentual_base }, pis, cofins, csll, reter_pis_cofins, totaliza_em_csll, ibscbs }], totais: { produtos, desconto, servicos, frete, seguro, outras_despesas, icms, st, ipi, iss, iss_retido, retencoes, adicional_financeiro, total }, parcelas: [{ parcela, valor, vencimento, tipo, historico }], credito }</code>. Em cada item, <code>tributos</code> traz os impostos que estão valendo (origem, icms, ipi, pis_cofins), no formato de <code>tributos.grupos</code>, e <code>difal</code> a conta do DIFAL (null = o item não tem DIFAL): base do ICMS, base e tipo da base, alíquota interna e interestadual, valor e FCP do destino. <code>efeito_situacao</code> é o que a situação do item faz nesta transação: <code>{ cobra, estoque, comissao }</code>.",
+        "description": "null0",
         "parameters": [
           {
             "name": "body",
@@ -35971,7 +35971,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null1",
+        "description": "Arquivo XML da NF-e (xml_fatur) para baixar: só NF-e autorizada, denegada ou cancelada de série própria. ?tipo=cancelamento devolve o XML do cancelamento. Exige 033.20 (403 com o caminho); sem XML guardado, 422.",
         "parameters": [
           {
             "name": "id",
@@ -93842,7 +93842,7 @@
           "Fiscal"
         ],
         "summary": "Calcula os impostos de uma operação (só calcula, não grava)",
-        "description": "Produtos (ICMS, ST, IPI, II, PIS/COFINS, FCP, DIFAL, desoneração, monofásico), serviços (ISS, PIS/COFINS/CSLL, retenções), IBS/CBS, devolução com a nota de origem, importação e permuta, como a NF-e do SAX desktop. Presença e frete com os códigos da NF-e (indPres 0-5 e 9; modFrete 0-4 e 9). A empresa precisa estar liberada ao usuário (Colaboradores > Liberação de filial), senão 404. tributos = N (caixa &quot;Tributos&quot; do pedido desmarcada): ICMS, IPI, PIS/COFINS, ISS e retenções zerados e IBS/CBS pela regra. Erros de entrada: 422 com a lista de todos os problemas. Contrato e exemplos em docs/fiscal/07_endpoint.md.",
+        "description": "Produtos (ICMS, ST, IPI, II, PIS/COFINS, FCP, DIFAL, desoneração, monofásico), serviços (ISS, PIS/COFINS/CSLL, retenções), IBS/CBS, devolução com a nota de origem, importação e permuta, como a NF-e do SAX desktop. Presença e frete com os códigos da NF-e (indPres 0-5 e 9; modFrete 0-4 e 9). A empresa precisa estar liberada ao usuário (Colaboradores > Liberação de filial), senão 404. tributos = N (caixa &quot;Tributos&quot; do pedido desmarcada): ICMS, IPI, PIS/COFINS, ISS e retenções zerados e IBS/CBS pela regra. ibscbs no produto, ou em tributos.ibscbs no serviço: IBS/CBS digitado (cst, classificacao, ibs_estadual, ibs_municipal, cbs e regular), no lugar da regra; listas em GET /fiscal/impostos/ibscbs. Erros de entrada: 422 com a lista de todos os problemas. Contrato e exemplos em docs/fiscal/07_endpoint.md.",
         "parameters": [
           {
             "name": "body",
@@ -127221,6 +127221,106 @@
             "tokenApiSax": []
           }
         ]
+      }
+    },
+    "/faturamentos/entrada/xml/diferencas": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Compara, item a item, os impostos do XML do fornecedor com os calculados pela regra fiscal da transação (só leitura; exige 032.01). O corpo é o de POST /fiscal/impostos, com <code>xml</code> e, em cada produto, <code>xml_item</code> (número do item no XML) e <code>cfop</code> (o que está na nota). Itens sem produto cadastrado ficam de fora. Devolve <code>itens</code> (com <code>linhas</code>: imposto, campo, tipo, xml, regra e diferente), <code>com_diferenca</code>, <code>total_xml</code>, <code>total_regra</code> e <code>avisos</code>.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "xml": {
+                  "type": "string",
+                  "example": "<nfeProc>...</nfeProc>"
+                },
+                "empresa_id": {
+                  "type": "number",
+                  "example": 1
+                },
+                "fornecedor_id": {
+                  "type": "number",
+                  "example": 11
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 2
+                },
+                "produtos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "sequencia": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "xml_item": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "produto": {
+                        "type": "number",
+                        "example": 10
+                      },
+                      "quantidade": {
+                        "type": "number",
+                        "example": 5
+                      },
+                      "valor_unitario": {
+                        "type": "number",
+                        "example": 20.5
+                      },
+                      "desconto": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "cfop": {
+                        "type": "string",
+                        "example": "1.102"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "422": {
+            "description": "XML inválido, nenhum item com produto cadastrado ou dados que não deixam calcular."
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/fiscal/impostos/ibscbs": {
+      "get": {
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "CSTs e classificações tributárias para digitar o IBS/CBS do item",
+        "description": "Listas da tela de digitação do IBS/CBS: csts (cst, descricao e regular, se vale na tributação regular) e classificacoes vigentes (codigo, cst, descricao e exige_regular). Só leitura, sem permissão própria.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
       }
     }
   },
