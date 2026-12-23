@@ -206,12 +206,13 @@ function filtrosLista(q) {
 		where.push('p.CODIGO = :codigo_exato');
 		repl.codigo_exato = Number(helper.verificarDecodificarPk(exato[1]));
 	} else if (busca) {
-		// Cada palavra precisa aparecer em algum campo (descrição, códigos ou marca)
+		// Cada palavra precisa aparecer em algum campo (descrição, códigos, referências do produto ou marca)
 		busca.replace(/"/g, '').split(/\s+/).filter(Boolean).slice(0, 8).forEach((palavra, i) => {
 			repl['t' + i] = `%${palavra}%`;
 			const porCodigo = /^\d+$/.test(palavra) ? ` OR p.CODIGO = :c${i}` : '';
 			if (porCodigo) repl['c' + i] = Number(helper.verificarDecodificarPk(palavra));
-			where.push(`(p.DESCRICAO LIKE :t${i} OR p.DESCR_REDUZ LIKE :t${i} OR p.NUM_FABRICANTE LIKE :t${i} OR p.NUM_ORIGINAL LIKE :t${i} OR p.OUTRO_COD LIKE :t${i} OR m.DESCRICAO LIKE :t${i}${porCodigo})`);
+			where.push(`(p.DESCRICAO LIKE :t${i} OR p.DESCR_REDUZ LIKE :t${i} OR p.NUM_FABRICANTE LIKE :t${i} OR p.NUM_ORIGINAL LIKE :t${i} OR p.OUTRO_COD LIKE :t${i} OR m.DESCRICAO LIKE :t${i}
+				OR EXISTS (SELECT 1 FROM cad_prod_referencia pr WHERE pr.LIG_COD_PRODUTO = p.CODIGO AND pr.REFERENCIA LIKE :t${i})${porCodigo})`);
 		});
 	}
 	if (['S', 'N'].includes(q.ativo)) { where.push('p.ATIVO = :ativo'); repl.ativo = q.ativo; }
