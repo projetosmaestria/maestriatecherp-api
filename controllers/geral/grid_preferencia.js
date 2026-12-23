@@ -400,6 +400,10 @@ const TELAS = {
 		const f = require('../contabil/estoque_sped_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	contabil_icms_rs: () => {
+		const f = require('../contabil/icms_rs_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Contábil e Escrita > Escrita fiscal > SPED > Ressarcimento de ST
 	contabil_ressarcimento_st: () => {
 		const f = require('../contabil/ressarcimento_st_filtros');

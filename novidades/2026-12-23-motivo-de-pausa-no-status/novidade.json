@@ -1,0 +1,9 @@
+{
+  "titulo": "Motivos de pausa da produção cadastrados no SAX Web",
+  "descricao": "Agora você cria no SAX Web os motivos que aparecem ao pausar uma operação de produção, como falta de material ou manutenção da máquina. Antes, isso só era possível no SAX desktop.\nNo cadastro de Status, abra Outros módulos e marque PPCP: motivo de pausa. O status ativo com essa marca passa a aparecer na lista de motivos em Operações/Apontamentos e no Apontamento direto. Os motivos já cadastrados no desktop continuam valendo.\nOnde fica: Venda e Faturamento > Cadastros gerais > Status.\nPermissões: 1004.02 para cadastrar e 1004.03 para alterar.",
+  "modulo": 9,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-status/",
+  "imagens": ["1.png"]
+}

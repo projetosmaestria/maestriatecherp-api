@@ -1,0 +1,9 @@
+{
+  "titulo": "Ratear orçamentos e pedidos de compra",
+  "descricao": "Agora dá para dividir o valor de cada parcela do orçamento ou do pedido de compra entre planos financeiros, centros de custo e projetos, sem sair do SAX Web.\n• Digite o valor ou o percentual: um calcula o outro. \"Repetir em todas as parcelas\" copia os percentuais para as demais.\n• Se o valor ou as parcelas do orçamento mudarem, o rateio é recalculado com os mesmos percentuais e a tela avisa.\n• Depois de faturado, baixado, reprovado ou cancelado, o rateio fica só para consulta.\nA listagem ganhou a coluna e o filtro avançado \"Rateado\".\nOnde fica: Compra e Estoque > Compras > Orçamentos de compra ou Pedidos de compra, em \"Mais ações\" > \"Ratear\".\nPermissão: 115.21 (Ratear).",
+  "modulo": 2,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-orcamentos-de-compra/",
+  "imagens": ["1.png", "2.png"]
+}

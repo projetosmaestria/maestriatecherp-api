@@ -10,6 +10,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const filtrosOrcamento = require('./orcamento_compra_filtros');
 const retrabalhoVinculos = require('../../services/ppcp/retrabalho_vinculos');
 const regras = require('./orcamento_compra_regras');
+const rateioCompra = require('../../services/compras/orcamento_compra_rateio');
 const notificacao = require('../../utils/notificacao');
 const seloAvaliacao = require('../../services/compras/avaliacao_fornecedor/selo');
 
@@ -719,6 +720,7 @@ const LOG_CADASTRO = {
 		numero_pedido_fornecedor: 'Nº do pedido no fornecedor', tipo_frete: 'Frete', valor_frete: 'Valor do frete',
 		outras_despesas: 'Outras despesas', forma_pagamento: 'Forma de pagamento', tipo_recebimento: 'Tipo de pagamento',
 		observacoes: 'Observações', itens: 'Produtos', servicos: 'Serviços', parcelas: 'Parcelas', total_geral: 'Total geral',
+		rateio: 'Rateio',
 	},
 };
 
@@ -1302,12 +1304,21 @@ module.exports.alterar = async function (req, res) {
 			await db_principal.query(`DELETE FROM ${P()}_principal.ser_comp WHERE ORDEM = :codigo`, { replacements: { codigo }, transaction });
 			await db_principal.query(`DELETE FROM ${P()}_principal.par_comp WHERE ORDEM = :codigo`, { replacements: { codigo }, transaction });
 			await gravarItensEParcelas(codigo, dados, transaction);
-			return { status: 200 };
+			// Rateio do orçamento (Mais ações > Ratear): valor ou parcelas mudaram, refaz pelos percentuais e avisa
+			return { status: 200, rateio: await rateioCompra.recalcular(transaction, codigo, req.userId) };
 		});
 		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
 
+		const refeito = resultado.rateio;
+		if (refeito) { antes.rateio = refeito.antes; log.rateio = refeito.depois; }
 		await auditoria.registrar(req, { ...LOG_CADASTRO, registroId: codigo, acao: 'A', antes, depois: log });
-		res.json({ message: `Orçamento de compra ${codigo} alterado.`, codigo });
+		let avisoRateio = '';
+		if (refeito) {
+			avisoRateio = refeito.removido
+				? 'O rateio foi removido, porque o orçamento ficou sem parcelas.'
+				: 'O valor ou as parcelas mudaram, e o rateio foi recalculado com os mesmos percentuais. Confira em Mais ações > Ratear.';
+		}
+		res.json({ message: `Orçamento de compra ${codigo} alterado.`, codigo, ...(avisoRateio ? { aviso_rateio: avisoRateio } : {}) });
 	} catch (erro) {
 		console.error('Erro ao alterar orçamento de compra:', erro);
 		res.status(500).json({ message: 'Erro ao alterar o orçamento de compra. Nada foi gravado.' });

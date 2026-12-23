@@ -259,6 +259,8 @@ module.exports.resumo = async function (req, res) {
 			notas = { lista: linhas.map((l) => ({ codigo: l.codigo, numero: String(l.numero ?? ''), data: l.data > '1900' ? l.data : null, valor: r2(l.valor), cancelada: l.cancelada === 'S' })) };
 		}
 
+		const [rateado] = await consultar(`SELECT COUNT(*) linhas FROM ${P()}_financeiro.ct_rateio
+			WHERE ORDEM_COMPRA_ID = :codigo AND PAGAR_ID = 0 AND RECEBER_ID = 0 AND FATURA_ID = 0`, { codigo });
 		const params = await regras.parametros(base.filial);
 		res.json({
 			codigo: base.codigo, situacao: base.situacao, situacao_nome: SITUACOES[base.situacao] || base.situacao, tipo: base.pedido ? 'pedido' : 'orcamento',
@@ -283,6 +285,7 @@ module.exports.resumo = async function (req, res) {
 				tipo_frete: FRETES[c.tipo_frete] || '',
 			},
 			forma_pagamento: c.forma_pagamento || '',
+			rateado: n(rateado.linhas) > 0,
 			itens: itens.map((i) => ({
 				sequencia: i.sequencia, produto: i.produto, descricao: i.descricao || `Produto ${i.produto}`, unidade: i.unidade || '',
 				quantidade: n(i.quantidade), unitario: Math.round(n(i.unitario) * 10000) / 10000, total: r2(n(i.quantidade) * n(i.unitario) - n(i.desconto)),
