@@ -1,0 +1,9 @@
+{
+  "titulo": "Transmitir o MDF-e pelo SAX Web",
+  "descricao": "Agora dá para transmitir o MDF-e para a SEFAZ, consultar a situação dele e imprimir o DAMDFE pelo SAX Web. Antes de enviar, a janela mostra o ambiente, os dados do manifesto e tudo o que falta acertar.\nO cadastro também passou a conferir o que a SEFAZ exige no transporte para terceiros: o CIOT e, quando há um só documento, o NCM do produto e os dados de pagamento do frete. Carga própria em veículo próprio não muda.\nOnde fica: Venda e Faturamento > Faturamento > MDF-e, no botão de mais ações de cada linha ou na tela do MDF-e.\nVale para o transporte rodoviário nas empresas que emitem MDF-e pelo SysNF (Empresas > Parâmetros da empresa). Encerrar, cancelar e recuperar o XML continuam no SAX desktop.\nPermissões: 033.20 para transmitir e consultar, e 033.02 para o DAMDFE.",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-consulta-de-mdfe/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
