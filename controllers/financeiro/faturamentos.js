@@ -43,7 +43,7 @@ const LOG_NF = {
     filial: "Empresa", serie: "Série", numero_nf: "Número", transacao: "Transação", cli_for: "Cliente/fornecedor",
     codigo_cli_for: "Código do cliente/fornecedor", dt_saida_entrada: "Data de entrada/saída", depart: "Centro de custo",
     centro_custo: "Plano financeiro", vendedor_id: "Vendedor/comprador", total_produtos: "Total dos produtos",
-    desc_prod: "Desconto", total_nf: "Total da nota", observacoes: "Observações", itens: "Itens", parcelas: "Parcelas",
+    desc_prod: "Desconto", total_nf: "Total da nota", observacoes: "Observações", itens: "Itens", servicos: "Serviços", parcelas: "Parcelas",
     origem: "Origem", chave_nfe: "Chave da NF-e", emissao: "Data de emissão",
     nota_origem: "Nota de origem", credito_cliente: "Crédito do cliente",
   },
@@ -697,7 +697,7 @@ module.exports.create = async function (req, res) {
         const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
         if (origemApp) req.origemAuditoria = 'APP';
 
-        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos, tributos, custos, chave, pedidos, importacao, receber, creditoCliente, cliente, rateios } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
+        const { nf, parcelas, itensGravados, servicosGravados, geraFinanceiro, bloqueados, avisos, tributos, custos, chave, pedidos, importacao, receber, creditoCliente, cliente, rateios } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
 
         // Auditoria: inclusão da nota e de cada título gerado
         const plano = nf.get({ plain: true });
@@ -705,7 +705,7 @@ module.exports.create = async function (req, res) {
             ...LOG_NF, registroId: nf.codigo, acao: 'I',
             depois: {
                 ...plano, observacoes: decodificarBlob(plano.observacoes),
-                itens: itensGravados ? `${itensGravados} item(ns)` : '', parcelas: parcelas.length + receber.length ? `${parcelas.length + receber.length} parcela(s)` : '',
+                itens: itensGravados ? `${itensGravados} item(ns)` : '', servicos: servicosGravados ? `${servicosGravados} serviço(s)` : '', parcelas: parcelas.length + receber.length ? `${parcelas.length + receber.length} parcela(s)` : '',
                 origem: origemApp ? 'Aplicativo' : importacao ? 'XML do fornecedor' : '', chave_nfe: chave, emissao: plano.data_emissao,
                 nota_origem: cliente && cliente.origem ? `${String(cliente.origem.SERIE_NOME || '').trim()}-${cliente.origem.NUMERO_NF}` : '',
                 credito_cliente: creditoCliente ? `${creditoCliente.tipo === 'C' ? 'Crédito' : 'Débito'} de R$ ${creditoCliente.valor.toFixed(2).replace('.', ',')}` : '',
@@ -764,6 +764,7 @@ module.exports.create = async function (req, res) {
             ...plano,
             numero_nf: String(nf.numero_nf),
             itens_gravados: itensGravados,
+            servicos_gravados: servicosGravados,
             financeiro_gerado: geraFinanceiro && parcelas.length + receber.length > 0,
             parcelas,
             // Nota de cliente: títulos a receber e o crédito (C) ou débito (D) lançado pela transação

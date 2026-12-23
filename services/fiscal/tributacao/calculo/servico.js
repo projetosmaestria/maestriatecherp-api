@@ -237,10 +237,15 @@ function calcularTotaisServicos(itens, opcoes = {}) {
 	const aplicaIrrf = tributa && texto(origem.regime) === 'N' && texto(destino.fisicaJuridica) === 'J';
 	const baseIrrf = aplicaIrrf ? t.liquido : 0;
 	t.irrf = { aplica: aplicaIrrf, base: baseIrrf, aliquota: aplicaIrrf ? num(opcoes.aliquotaIrrf) : 0, valor: aplicaIrrf ? imposto(baseIrrf, opcoes.aliquotaIrrf) : 0 };
+	// INSS e IRRF digitados na nota (campos do cabeçalho do desktop): valem no lugar da alíquota dos parâmetros
+	const digitado = opcoes.valores || {};
+	const informado = (v) => v !== undefined && v !== null;
+	if (informado(digitado.irrf)) t.irrf = { aplica: true, base: t.liquido, aliquota: 0, valor: arred(num(digitado.irrf)), digitado: true };
 
 	// INSS (TotalizaServ 19266-19272)
 	const baseInss = tributa ? soma((i) => i.inss.base) : 0;
 	t.inss = { base: baseInss, aliquota: tributa ? num(opcoes.aliquotaInss) : 0, valor: tributa ? imposto(baseInss, opcoes.aliquotaInss) : 0 };
+	if (informado(digitado.inss)) t.inss = { base: t.liquido, aliquota: 0, valor: arred(num(digitado.inss)), digitado: true };
 
 	// PIS/COFINS/CSLL retidos pela regra (RETER_VALOR = 'S') e valor mínimo de retenção
 	const retidas = lista.filter((i) => i.pisCofins.reterValor);

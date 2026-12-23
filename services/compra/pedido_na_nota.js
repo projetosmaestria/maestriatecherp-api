@@ -18,6 +18,8 @@ const precos = require('../precos');
  *   pro_comp             QTDE_MOV e QTDE_FATURADA somam; QTDE_SEPARADA (conferida no recebimento) baixa
  *   lotes_series_*       lotes conferidos que a nota levou (services/estoque/lotes.js)
  *   cad_comp             SITUACAO (FP ou FI, conforme a transação) e SIT_SEPAR
+ * Desde a entrega 6 (docs/nota_entrada/06_servicos.md) os serviços do pedido (ser_comp) também entram, em transação com
+ * SERVICOS = 'S': itens_ped_fatur com PROD_SERV 'S' e a mesma quantidade em QTDE_MOV e QTDE_FATURADA, como o desktop.
  * O pedido nunca é apagado pela web (transacoes.EXCLUIR_PEDIDO só vale no desktop).
  */
 
@@ -76,6 +78,7 @@ function compararPreco({ unitarioNota, fatorNota, unitarioPedido, fatorPedido, q
 
 /** Por que o item do pedido não pode vir para a nota pela web ('' = pode). */
 function motivoFora(item, transacao, { bloqueados = new Set(), acima = false } = {}) {
+	if (maiuscula(transacao.PRODUTOS) === 'N') return 'A transação não aceita produtos.';
 	if (num(item.GRADE) > 0) return 'Produto com grade: lance pelo MaestriaTech desktop.';
 	if (!item.DESCRICAO && !item.TEM_PRODUTO) return 'O produto não existe mais no cadastro.';
 	if (!aceitaTipo(transacao, item.TIPO)) return 'A transação não aceita este tipo de produto.';
@@ -85,6 +88,62 @@ function motivoFora(item, transacao, { bloqueados = new Set(), acima = false } =
 	return falta > 0 && exigeConferencia(transacao, movimentaTipo(transacao, item.TIPO))
 		? `Ainda não conferido no recebimento (faltam ${qtd(falta)}): confira em Compras > Pedidos > Conferência do recebimento.`
 		: 'Já recebido por inteiro.';
+}
+
+/** A transação aceita serviço? */
+const aceitaServico = (transacao) => maiuscula(transacao && transacao.SERVICOS) === 'S';
+/** Quantidade do serviço do pedido que ainda pode entrar em nota (mvto_servicos guarda 2 casas). */
+const disponivelServico = (linha) => Math.max(0, arred(num(linha.QUANTIDADE) - Math.max(num(linha.QTDE_MOV), num(linha.QTDE_FATURADA)), 2));
+/** Por que o serviço do pedido não pode vir para a nota ('' = pode). */
+function motivoServicoFora(linha, transacao) {
+	if (!aceitaServico(transacao)) return 'A transação não aceita serviços.';
+	if (!linha.TEM_SERVICO) return 'O serviço não existe mais no cadastro.';
+	return disponivelServico(linha) > 0 ? '' : 'Já recebido por inteiro.';
+}
+
+/** Por que o pedido não entra nesta nota ('' = entra). */
+function recusaDoPedido(pedido, codigo, { filial, fornecedor }) {
+	if (!pedido) return `o pedido de compra ${codigo} não foi encontrado.`;
+	if (num(pedido.FORNECEDOR) !== num(fornecedor)) return `o pedido de compra ${codigo} é de outro fornecedor.`;
+	if (num(pedido.FILIAL) && num(pedido.FILIAL) !== num(filial)) return `o pedido de compra ${codigo} é de outra empresa.`;
+	return SITUACOES_FATURAVEIS.includes(maiuscula(pedido.SITUACAO)) ? '' : `o pedido de compra ${codigo} não está aprovado ou já foi finalizado.`;
+}
+
+/**
+ * Confere os serviços da nota ligados a pedidos. Pura.
+ *   servicos  [{ numero, servico, quantidade, unitario, pedido: { codigo, item } }]; linhas = Map "pedido:item" → ser_comp
+ * Devolve { erros, avisos, baixas: [{ pedido, item, quantidade }] }.
+ */
+function conferirServicos({ servicos, pedidos, linhas, transacao, filial, fornecedor }) {
+	const erros = [];
+	const avisos = [];
+	const baixas = new Map();
+	const recusados = new Set();
+	for (const s of servicos) {
+		const { codigo, item } = s.pedido;
+		const rotulo = `Serviço ${s.numero}`;
+		if (recusados.has(codigo)) continue;
+		const recusa = recusaDoPedido(pedidos.get(codigo), codigo, { filial, fornecedor });
+		if (recusa) { erros.push(`${rotulo}: ${recusa}`); recusados.add(codigo); continue; }
+		const chave = `${codigo}:${item}`;
+		const linha = linhas.get(chave);
+		if (!linha || maiuscula(linha.APROVADO) !== 'A') { erros.push(`${rotulo}: o serviço ${item} não é um serviço aprovado do pedido de compra ${codigo}.`); continue; }
+		if (num(linha.SERVICO) !== num(s.servico)) { erros.push(`${rotulo}: o serviço da nota não é o do item ${item} do pedido de compra ${codigo}.`); continue; }
+		if (!aceitaServico(transacao) || !(s.quantidade > 0)) continue; // já recusado pela conferência do serviço
+		if (Math.abs(num(s.unitario) - num(linha.UNITARIO)) * num(s.quantidade) >= 0.01 - FOLGA) {
+			avisos.push(`${rotulo} (${texto(linha.DESCRICAO) || `serviço ${linha.SERVICO}`}): preço diferente do pedido ${codigo}. Nota ${reais(s.unitario)}, pedido ${reais(linha.UNITARIO)}.`);
+		}
+		const b = baixas.get(chave) || { pedido: codigo, item, quantidade: 0, linha, numeros: [] };
+		b.quantidade = arred(b.quantidade + num(s.quantidade), 2);
+		b.numeros.push(s.numero);
+		baixas.set(chave, b);
+	}
+	for (const b of baixas.values()) {
+		const maximo = disponivelServico(b.linha);
+		if (b.quantidade - maximo <= FOLGA) continue;
+		erros.push(`${b.numeros.length > 1 ? 'Serviços' : 'Serviço'} ${b.numeros.join(', ')}: a quantidade (${qtd(b.quantidade)}) passa do saldo do pedido de compra ${b.pedido} (${qtd(maximo)}). Lance a diferença em outra linha, sem o pedido.`);
+	}
+	return { erros, avisos, baixas: [...baixas.values()] };
 }
 
 /**
@@ -103,11 +162,7 @@ function conferirItens({ itens, pedidos, linhas, transacao, filial, fornecedor, 
 		const rotulo = `Item ${item.numero}`;
 		const pedido = pedidos.get(codigo);
 		if (recusados.has(codigo)) continue;
-		let recusa = '';
-		if (!pedido) recusa = `o pedido de compra ${codigo} não foi encontrado.`;
-		else if (num(pedido.FORNECEDOR) !== num(fornecedor)) recusa = `o pedido de compra ${codigo} é de outro fornecedor.`;
-		else if (num(pedido.FILIAL) && num(pedido.FILIAL) !== num(filial)) recusa = `o pedido de compra ${codigo} é de outra empresa.`;
-		else if (!SITUACOES_FATURAVEIS.includes(maiuscula(pedido.SITUACAO))) recusa = `o pedido de compra ${codigo} não está aprovado ou já foi finalizado.`;
+		const recusa = recusaDoPedido(pedido, codigo, { filial, fornecedor });
 		if (recusa) { erros.push(`${rotulo}: ${recusa}`); recusados.add(codigo); continue; }
 
 		const chave = `${codigo}:${sequencia}`;
@@ -146,7 +201,7 @@ function conferirItens({ itens, pedidos, linhas, transacao, filial, fornecedor, 
 
 /* ------------------------------------------------------------------ leitura */
 
-const COLUNAS_TRANSACAO = 'CODIGO, FILIAL, TIPO, ENT_SAI, INTEGRACAO, SITUACAO_PEDIDO, EXCLUIR_PEDIDO, VERIF_SEPAR_PROD, TIPOS_PROD, MOV_ESTOQUE';
+const COLUNAS_TRANSACAO = 'CODIGO, FILIAL, TIPO, ENT_SAI, INTEGRACAO, SITUACAO_PEDIDO, EXCLUIR_PEDIDO, VERIF_SEPAR_PROD, TIPOS_PROD, MOV_ESTOQUE, PRODUTOS, SERVICOS';
 async function lerTransacao(codigo, filial, transaction = null) {
 	const [t] = await consultar(`SELECT ${COLUNAS_TRANSACAO} FROM ${PRI()}.transacoes WHERE CODIGO = :codigo ORDER BY FILIAL = :filial DESC LIMIT 1`,
 		{ codigo: num(codigo), filial: num(filial) }, transaction);
@@ -170,6 +225,24 @@ const SQL_ITENS = () => `
 	       TRIM(p.REFERENCIA) REFERENCIA, UPPER(p.CONTR_LOTE_SERIE) CONTR_LOTE_SERIE
 	  FROM ${PRI()}.pro_comp pc
 	  LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = pc.PRODUTO`;
+
+const SQL_SERVICOS = () => `
+	SELECT sc.ORDEM, sc.SEQUENCIA, sc.SERVICO, sc.QUANTIDADE, sc.QTDE_MOV, sc.QTDE_FATURADA, sc.UNITARIO, sc.DESCONTO, sc.APROVADO,
+	       s.CODIGO TEM_SERVICO, TRIM(s.APLICACAO) DESCRICAO
+	  FROM ${PRI()}.ser_comp sc
+	  LEFT JOIN ${PUB()}.cad_serv s ON s.CODIGO = sc.SERVICO`;
+
+/** Serviços dos pedidos por "pedido:item"; na transação, as quantidades vêm da leitura que trava. */
+async function carregarServicos(codigos, transaction = null) {
+	const lista = [...new Set(codigos.map(num).filter(Boolean))].sort((a, b) => a - b);
+	if (!lista.length) return new Map();
+	const linhas = await consultar(`${SQL_SERVICOS()} WHERE sc.ORDEM IN (:lista) ORDER BY sc.ORDEM, sc.SEQUENCIA`, { lista }, transaction);
+	const mapa = new Map(linhas.map((l) => [`${num(l.ORDEM)}:${num(l.SEQUENCIA)}`, l]));
+	if (!transaction) return mapa;
+	const atuais = await consultar(`SELECT ORDEM, SEQUENCIA, SERVICO, APROVADO, QUANTIDADE, QTDE_MOV, QTDE_FATURADA FROM ${PRI()}.ser_comp
+		WHERE ORDEM IN (:lista) ORDER BY ORDEM, SEQUENCIA FOR UPDATE`, { lista }, transaction);
+	return new Map(atuais.map((a) => { const k = `${num(a.ORDEM)}:${num(a.SEQUENCIA)}`; return [k, { ...(mapa.get(k) || {}), ...a }]; }));
+}
 
 /** Pedidos (cad_comp) visíveis e os itens deles; na transação, travados até o fim em ordem fixa. */
 async function carregar(codigos, { req, transaction = null } = {}) {
@@ -211,13 +284,14 @@ function lerVinculo(bruto, rotulo) {
  * Confere os itens da nota contra os pedidos: antes de gravar (sem transação, para juntar com os outros problemas) e de
  * novo dentro da transação, com os pedidos travados (outra nota pode ter levado o saldo).
  */
-async function conferir({ itens, transacaoCodigo, filial, cliFor, fornecedor, origemApp = false }, { req, transaction = null } = {}) {
+async function conferir({ itens, servicos = [], transacaoCodigo, filial, cliFor, fornecedor, origemApp = false }, { req, transaction = null } = {}) {
 	const ligados = itens.filter((i) => i.pedido);
+	const servicosLigados = servicos.filter((s) => s.pedido);
 	const transacao = await lerTransacao(transacaoCodigo, filial, transaction);
-	const vazio = { erros: [], avisos: [], baixas: [], transacao, ligados };
+	const vazio = { erros: [], avisos: [], baixas: [], baixasServicos: [], transacao, ligados };
 	if (!transacao) return vazio;
-	if (!ligados.length) {
-		if (!itens.length || cliFor !== 'F' || !exigePedido(transacao)) return vazio;
+	if (!ligados.length && !servicosLigados.length) {
+		if (!(itens.length + servicos.length) || cliFor !== 'F' || !exigePedido(transacao)) return vazio;
 		// O aplicativo ainda não escolhe pedido: a nota entra e a pessoa é avisada
 		return origemApp
 			? { ...vazio, avisos: ['A transação pede um pedido de compra e a nota foi lançada sem ele: o pedido continua em aberto.'] }
@@ -225,9 +299,12 @@ async function conferir({ itens, transacaoCodigo, filial, cliFor, fornecedor, or
 	}
 	if (cliFor !== 'F') return { ...vazio, erros: ['Pedido de compra só entra em nota de fornecedor.'] };
 	if (!aceitaPedido(transacao)) return { ...vazio, erros: ['A transação não trabalha com pedido de compra.'] };
-	const { pedidos, linhas } = await carregar(ligados.map((i) => i.pedido.codigo), { req, transaction });
+	const { pedidos, linhas } = await carregar([...ligados, ...servicosLigados].map((i) => i.pedido.codigo), { req, transaction });
 	const r = conferirItens({ itens: ligados, pedidos, linhas, transacao, filial, fornecedor, permitirAcima: await permitirAcima(transaction) });
-	return { ...r, transacao, ligados, pedidos };
+	const s = servicosLigados.length
+		? conferirServicos({ servicos: servicosLigados, pedidos, linhas: await carregarServicos(servicosLigados.map((x) => x.pedido.codigo), transaction), transacao, filial, fornecedor })
+		: { erros: [], avisos: [], baixas: [] };
+	return { erros: [...r.erros, ...s.erros], avisos: [...r.avisos, ...s.avisos], baixas: r.baixas, baixasServicos: s.baixas, transacao, ligados, pedidos };
 }
 
 /* ------------------------------------------------------------------ baixa e devolução */
@@ -245,11 +322,11 @@ const situacoes = async (pedido, transaction) => {
  * Devolve { avisos, problemas, pedidos: [{ pedido, antes, depois }] }.
  */
 async function baixar({ nota, conferencia, lotes = new Map(), atualizarSituacao }, { transaction }) {
-	const { baixas, ligados, transacao, pedidos } = conferencia;
+	const { baixas, baixasServicos = [], ligados, transacao, pedidos } = conferencia;
 	const avisos = [];
 	const problemas = [];
 	const resultado = [];
-	for (const codigo of [...new Set(baixas.map((b) => b.pedido))].sort((a, b) => a - b)) {
+	for (const codigo of [...new Set([...baixas, ...baixasServicos].map((b) => b.pedido))].sort((a, b) => a - b)) {
 		await executar(`INSERT INTO ${PRI()}.pedidos_nf (NF, PEDIDO, COMP_VEND) VALUES (:nota, :codigo, 'C')`, { nota, codigo }, transaction);
 		for (const b of baixas.filter((x) => x.pedido === codigo)) {
 			const mov = b.movimenta ? b.quantidade : 0;
@@ -278,6 +355,13 @@ async function baixar({ nota, conferencia, lotes = new Map(), atualizarSituacao 
 			await executar(`UPDATE ${PRI()}.pro_comp SET QTDE_MOV = QTDE_MOV + :mov, QTDE_FATURADA = QTDE_FATURADA + :fat, QTDE_SEPARADA = GREATEST(0, QTDE_SEPARADA - :separada)
 				WHERE ORDEM = :codigo AND SEQUENCIA = :item`, valores, transaction);
 		}
+		for (const b of baixasServicos.filter((x) => x.pedido === codigo)) {
+			const valores = { nota, codigo, item: b.item, quantidade: b.quantidade };
+			await executar(`INSERT INTO ${PRI()}.itens_ped_fatur (PEDIDO, COMP_VEND, FATUR, SEQUENCIA, PROD_SERV, QTDE_MOV, QTDE_FATURADA)
+				VALUES (:codigo, 'C', :nota, :item, 'S', :quantidade, :quantidade)`, valores, transaction);
+			await executar(`UPDATE ${PRI()}.ser_comp SET QTDE_MOV = QTDE_MOV + :quantidade, QTDE_FATURADA = QTDE_FATURADA + :quantidade
+				WHERE ORDEM = :codigo AND SEQUENCIA = :item`, valores, transaction);
+		}
 		const s = await situacoes(codigo, transaction);
 		const antes = { situacao: maiuscula(pedidos.get(codigo).SITUACAO), separacao: maiuscula(pedidos.get(codigo).SIT_SEPAR) };
 		const depois = {
@@ -286,7 +370,7 @@ async function baixar({ nota, conferencia, lotes = new Map(), atualizarSituacao 
 		};
 		await executar(`UPDATE ${PRI()}.cad_comp SET SITUACAO = :situacao, SIT_SEPAR = :separacao WHERE CODIGO = :codigo`, { ...depois, codigo }, transaction);
 		if (s.servicos.some((x) => maiuscula(x.APROVADO) === 'A' && num(x.QTDE_FATURADA) < num(x.QUANTIDADE) - FOLGA)) {
-			avisos.push(`O pedido de compra ${codigo} tem serviços em aberto: a nota de entrada do MaestriaTech lança só os produtos.`);
+			avisos.push(`O pedido de compra ${codigo} continua com serviços em aberto.`);
 		}
 		resultado.push({ pedido: codigo, antes, depois });
 	}
@@ -377,10 +461,15 @@ async function transacaoDaTela(q) {
 /** GET /faturamentos/entrada/pedidos — pedidos do fornecedor com algo a receber, os mais recentes primeiro. */
 async function listar(req) {
 	const q = req.query || {};
-	const { filial, fornecedor } = await transacaoDaTela(q);
+	const { filial, fornecedor, transacao } = await transacaoDaTela(q);
+	const comServicos = aceitaServico(transacao);
+	const comProdutos = maiuscula(transacao.PRODUTOS) !== 'N';
 	const valores = { filial, fornecedor, offset: Math.max(parseInt(q.offset, 10) || 0, 0), limit: Math.min(Math.max(parseInt(q.limit, 10) || 20, 1), 50) };
 	let onde = `c.FORNECEDOR = :fornecedor AND c.FILIAL IN (0, :filial) AND c.SITUACAO IN ('AI', 'AP', 'FP')
-		AND EXISTS (SELECT 1 FROM ${PRI()}.pro_comp x WHERE x.ORDEM = c.CODIGO AND x.APROVADO = 'A' AND (x.QTDE_MOV < x.QUANTIDADE OR x.QTDE_SEPARADA > 0))`;
+		AND (${comProdutos ? `EXISTS (SELECT 1 FROM ${PRI()}.pro_comp x WHERE x.ORDEM = c.CODIGO AND x.APROVADO = 'A' AND (x.QTDE_MOV < x.QUANTIDADE OR x.QTDE_SEPARADA > 0))` : '0'}
+		  OR ${comServicos ? `EXISTS (SELECT 1 FROM ${PRI()}.ser_comp y WHERE y.ORDEM = c.CODIGO AND y.APROVADO = 'A' AND GREATEST(y.QTDE_MOV, y.QTDE_FATURADA) < y.QUANTIDADE)` : '0'})`;
+	const dosProdutos = (expressao) => (comProdutos ? `(SELECT ${expressao} FROM ${PRI()}.pro_comp pc WHERE pc.ORDEM = c.CODIGO AND pc.APROVADO = 'A')` : '0');
+	const dosServicos = (expressao) => (comServicos ? `(SELECT ${expressao} FROM ${PRI()}.ser_comp sc WHERE sc.ORDEM = c.CODIGO AND sc.APROVADO = 'A')` : '0');
 	const busca = texto(q.texto);
 	if (busca) {
 		valores.texto = `%${busca}%`;
@@ -394,18 +483,19 @@ async function listar(req) {
 		       TRIM(COALESCE(NULLIF(TRIM(f.NOME_FANTASIA), ''), f.RAZAO_SOCIAL)) fornecedor_nome,
 		       IF(c.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(c.DATA_PEDIDO, '%Y-%m-%d'), NULL) data_pedido,
 		       IF(c.DATA_RECEB > '1900-01-01', DATE_FORMAT(c.DATA_RECEB, '%Y-%m-%d'), NULL) previsao_entrega,
-		       SUM(pc.QTDE_MOV < pc.QUANTIDADE) itens_a_receber, SUM(pc.QTDE_SEPARADA > 0) itens_conferidos,
-		       ROUND(SUM(GREATEST(0, pc.QUANTIDADE - pc.QTDE_MOV) * (pc.UNITARIO - pc.DESCONTO / IF(pc.QUANTIDADE > 0, pc.QUANTIDADE, 1))), 2) valor_a_receber
+		       ${dosProdutos('SUM(pc.QTDE_MOV < pc.QUANTIDADE)')} itens_a_receber, ${dosProdutos('SUM(pc.QTDE_SEPARADA > 0)')} itens_conferidos,
+		       ${dosServicos('SUM(GREATEST(sc.QTDE_MOV, sc.QTDE_FATURADA) < sc.QUANTIDADE)')} servicos_a_receber,
+		       ROUND(IFNULL(${dosProdutos('SUM(GREATEST(0, pc.QUANTIDADE - pc.QTDE_MOV) * (pc.UNITARIO - pc.DESCONTO / IF(pc.QUANTIDADE > 0, pc.QUANTIDADE, 1)))')}, 0)
+		         + IFNULL(${dosServicos('SUM(GREATEST(0, sc.QUANTIDADE - GREATEST(sc.QTDE_MOV, sc.QTDE_FATURADA)) * (sc.UNITARIO - sc.DESCONTO / IF(sc.QUANTIDADE > 0, sc.QUANTIDADE, 1)))')}, 0), 2) valor_a_receber
 		  FROM ${PRI()}.cad_comp c
-		  JOIN ${PRI()}.pro_comp pc ON pc.ORDEM = c.CODIGO AND pc.APROVADO = 'A'
 		  LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = c.FORNECEDOR
 		 WHERE ${onde}
-		 GROUP BY c.CODIGO ORDER BY c.CODIGO DESC LIMIT :offset, :limit`, valores);
+		 ORDER BY c.CODIGO DESC LIMIT :offset, :limit`, valores);
 	return {
 		total: num(total),
 		data: data.map((p) => ({
 			...p, pedido: true, codigo: num(p.codigo), situacao_nome: SITUACOES[p.situacao] || p.situacao, conferencia_nome: CONFERENCIAS[p.conferencia] || '',
-			itens_a_receber: num(p.itens_a_receber), itens_conferidos: num(p.itens_conferidos), valor_a_receber: num(p.valor_a_receber),
+			itens_a_receber: num(p.itens_a_receber), itens_conferidos: num(p.itens_conferidos), servicos_a_receber: num(p.servicos_a_receber), valor_a_receber: num(p.valor_a_receber),
 		})),
 	};
 }
@@ -484,11 +574,21 @@ async function itensParaNota(req) {
 		};
 	});
 
+	const servicos = [...(await carregarServicos(codigos)).values()].filter((l) => maiuscula(l.APROVADO) === 'A').map((l) => {
+		const motivo = motivoServicoFora(l, transacao);
+		const quantidade = motivo ? 0 : disponivelServico(l);
+		return {
+			pedido: num(l.ORDEM), item: num(l.SEQUENCIA), servico: num(l.SERVICO), descricao: texto(l.DESCRICAO),
+			quantidade_pedido: num(l.QUANTIDADE), recebido: Math.max(num(l.QTDE_MOV), num(l.QTDE_FATURADA)), disponivel: quantidade,
+			unitario: num(l.UNITARIO), desconto: descontoProporcional(l, quantidade), motivo,
+		};
+	});
+
 	const recente = cabecalhos[cabecalhos.length - 1];
 	const primeiro = cabecalhos.find((p) => num(p.FORMA_PAGAMENTO)) || cabecalhos[0];
 	const vencimentos = await consultar(`SELECT PARCELA parcela, VALOR valor, DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') vencimento, TIPO_RECEB tipo_recebimento
 		FROM ${PRI()}.par_comp WHERE ORDEM = :pedido AND VENCIMENTO > '1900-01-01' ORDER BY PARCELA`, { pedido: num(primeiro.CODIGO) });
-	const avisos = cabecalhos.filter((p) => num(p.SERVICOS)).map((p) => `O pedido ${p.CODIGO} tem serviços em aberto: a nota de entrada do MaestriaTech lança só os produtos.`);
+	const avisos = aceitaServico(transacao) ? [] : cabecalhos.filter((p) => num(p.SERVICOS)).map((p) => `O pedido ${p.CODIGO} tem serviços em aberto, e esta transação não aceita serviços.`);
 	const formas = new Set(cabecalhos.map((p) => num(p.FORMA_PAGAMENTO)).filter(Boolean));
 	if (formas.size > 1) avisos.push(`Os pedidos têm formas de pagamento diferentes: foi usada a do pedido ${primeiro.CODIGO}.`);
 	return {
@@ -499,12 +599,12 @@ async function itensParaNota(req) {
 			frete: maiuscula(recente.FRETE), observacoes: texto(recente.OBSERVACOES), forma_pagamento: comNome(primeiro.FORMA_PAGAMENTO, primeiro.FORMA_NOME),
 			vencimentos: vencimentos.map((v) => ({ parcela: num(v.parcela), valor: num(v.valor), vencimento: v.vencimento, tipo_recebimento: num(v.tipo_recebimento) })),
 		},
-		itens, avisos, perguntar_situacao: maiuscula(transacao.SITUACAO_PEDIDO) === 'P' && maiuscula(transacao.EXCLUIR_PEDIDO) !== 'S',
+		itens, servicos, avisos, perguntar_situacao: maiuscula(transacao.SITUACAO_PEDIDO) === 'P' && maiuscula(transacao.EXCLUIR_PEDIDO) !== 'S',
 	};
 }
 
 module.exports = {
 	listar, itensParaNota, lerVinculo, conferir, baixar, devolver, auditorias, aceitaPedido, exigePedido, ErroPedido,
 	// regras puras (testes)
-	disponivel, descontoProporcional, naUnidadeDoPedido, compararPreco, motivoFora, conferirItens, movimentaTipo,
+	disponivel, descontoProporcional, naUnidadeDoPedido, compararPreco, motivoFora, conferirItens, movimentaTipo, disponivelServico, motivoServicoFora, conferirServicos,
 };

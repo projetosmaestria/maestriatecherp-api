@@ -24,6 +24,7 @@ const composicaoDespesa = require('../vendas/composicao_despesa');
 const balanco = require('../estoque/balanco');
 const clienteNaNota = require('./nota_entrada_cliente');
 const rateio = require('./rateio');
+const servicosNaNota = require('./nota_entrada_servicos');
 const nucleoSaida = require('../vendas/nota_saida_nucleo');
 const { chaveValida, dadosDaChave } = require('../../utils/leitura_comprovante');
 
@@ -50,6 +51,7 @@ const { chaveValida, dadosDaChave } = require('../../utils/leitura_comprovante')
  * como lançado; cancelado, denegado, desconhecido ou não realizado não entra (services/compra/documento_recebido/vinculo.js).
  * Entrega 5 (docs/nota_entrada/05_cliente_e_lote.md): cli_for 'C' com transação de cliente (devolução de venda e retornos),
  * com nota_devolvida, crédito e contas a receber (nota_entrada_cliente.js); itens[].ordem_compra e contas_pagar[].rateio.
+ * Entrega 6 (docs/nota_entrada/06_servicos.md): servicos[] e retencoes, em transação com SERVICOS = 'S' (nota_entrada_servicos.js).
  */
 
 class ErroValidacao extends Error {
@@ -187,8 +189,15 @@ async function preparar(corpo, { req, origemApp, xml = null } = {}) {
     // Itens
     const itensCorpo = Array.isArray(corpo.itens) ? corpo.itens : null;
     const itens = [];
+    // Serviços: com produtos ou sozinhos, conforme a transação
+    const servicos = await servicosNaNota.conferir(corpo, { transacao, cliFor });
+    erros.push(...servicos.erros);
+    const aceitaServicos = Boolean(transacao) && String(transacao.servicos || '').toUpperCase() === 'S';
+    if (Array.isArray(corpo.servicos) && aceitaServicos && transacao.produtos !== 'S' && !corpo.servicos.length && !(itensCorpo && itensCorpo.length)) erros.push('Adicione pelo menos um serviço.');
     if (itensCorpo) {
-        if (transacao && transacao.produtos === 'S' && itensCorpo.length === 0) erros.push('Adicione pelo menos um produto.');
+        if (transacao && transacao.produtos === 'S' && itensCorpo.length === 0 && !servicos.servicos.length) {
+            erros.push(aceitaServicos && Array.isArray(corpo.servicos) ? 'Adicione pelo menos um produto ou serviço.' : 'Adicione pelo menos um produto.');
+        }
         const ids = [...new Set(itensCorpo.map((i) => inteiro(i && i.produto_id)).filter(Boolean))];
         const produtos = ids.length ? await Produto.findAll({ where: { codigo: { [Op.in]: ids } } }) : [];
         const mapa = new Map(produtos.map((p) => [Number(p.codigo), p]));
@@ -278,8 +287,8 @@ async function preparar(corpo, { req, origemApp, xml = null } = {}) {
     }
 
     // Pedido de compra: situação, saldo e produto de cada item ligado (conferidos de novo na transação, com o pedido travado)
-    if (transacao && itens.length) {
-        const r = await pedidoNaNota.conferir({ itens, transacaoCodigo: transacao.codigo, filial, cliFor, fornecedor: codigoCliFor, origemApp }, { req });
+    if (transacao && (itens.length || servicos.servicos.length)) {
+        const r = await pedidoNaNota.conferir({ itens, servicos: servicos.servicos, transacaoCodigo: transacao.codigo, filial, cliFor, fornecedor: codigoCliFor, origemApp }, { req });
         erros.push(...r.erros);
     }
 
@@ -351,7 +360,7 @@ async function preparar(corpo, { req, origemApp, xml = null } = {}) {
     }
 
     if (erros.length) throw new ErroValidacao(erros);
-    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice, outrasDespesas, documento, cliente };
+    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice, outrasDespesas, documento, cliente, servicos };
 }
 
 async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) {
@@ -413,7 +422,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     const dados = await preparar(corpo, { req, origemApp, xml });
     const hoje = hojeLocal();
     // Impostos digitados: transação de impostos digitados (TRANSF_IMPOSTOS = 'S') ou permissão 033.19, como o desktop
-    if (dados.itens.some((i) => i.tributosDigitados && !i.tributosXml) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
+    if ((dados.itens.some((i) => i.tributosDigitados && !i.tributosXml) || dados.servicos.servicos.some((s) => s.tributosDigitados)) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
         && !(await helper.verificarPermissao(PERMISSAO_TRIBUTOS_DIGITADOS.codigo, usuarioId))) {
         throw new ErroPermissao('digitar os tributos dos itens do faturamento', PERMISSAO_TRIBUTOS_DIGITADOS);
     }
@@ -461,7 +470,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     // Campos do cabeçalho (o model ignora o que não for coluna de cad_nf)
     const cabecalho = { ...corpo };
     const numeroInformado = corpo.numero_nf;
-    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas', 'chave_nfe', 'atualizar_custo_medio', 'atualizar_situacao_pedido', 'importacao_xml', 'nota_devolvida'].forEach((c) => delete cabecalho[c]);
+    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas', 'chave_nfe', 'atualizar_custo_medio', 'atualizar_situacao_pedido', 'importacao_xml', 'nota_devolvida', 'servicos', 'retencoes'].forEach((c) => delete cabecalho[c]);
     Object.assign(cabecalho, {
         filial: dados.filial, serie: dados.serie, transacao: dados.transacao.codigo, cli_for: dados.cliFor,
         codigo_cli_for: dados.codigoCliFor, data_cadastro: hoje.data, data_emissao: dados.documento.dataEmissao,
@@ -477,6 +486,10 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         if (corpo.tributos.indicador_presenca !== undefined && corpo.tributos.indicador_presenca !== '') {
             cabecalho.indicador_presenca = Number(corpo.tributos.indicador_presenca) || 0;
         }
+    }
+    if (dados.servicos.servicos.length) {
+        const s = servicosNaNota.cabecalho(dados.servicos);
+        Object.assign(cabecalho, { total_servicos: s.TOTAL_SERVICOS, desc_serv: s.DESC_SERV });
     }
     if (dados.itens.length) {
         // Totais pelos itens quando não vierem
@@ -516,7 +529,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
 
         // Pedidos de compra travados e conferidos de novo: outra nota pode ter levado o saldo enquanto esta era digitada
         const compra = await pedidoNaNota.conferir({
-            itens: dados.itens, transacaoCodigo: dados.transacao.codigo, filial: dados.filial, cliFor: dados.cliFor, fornecedor: dados.codigoCliFor, origemApp,
+            itens: dados.itens, servicos: dados.servicos.servicos, transacaoCodigo: dados.transacao.codigo, filial: dados.filial, cliFor: dados.cliFor, fornecedor: dados.codigoCliFor, origemApp,
         }, { req, transaction });
         if (compra.erros.length) throw new ErroValidacao(compra.erros);
 
@@ -582,8 +595,10 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             lotesGravados.set(dados.itens[i].numero, g.lotes);
         }
 
+        await servicosNaNota.gravar(nf.codigo, dados.servicos, { dataMvto: cabecalho.dt_saida_entrada, transaction });
+
         // Baixa nos pedidos de compra: quantidades, lotes conferidos e situação
-        const baixa = compra.baixas.length
+        const baixa = compra.baixas.length || compra.baixasServicos.length
             ? await pedidoNaNota.baixar({ nota: nf.codigo, conferencia: compra, lotes: lotesGravados, atualizarSituacao: corpo.atualizar_situacao_pedido }, { transaction })
             : { avisos: [], problemas: [], pedidos: [] };
         if (baixa.problemas.length) throw new ErroValidacao(baixa.problemas);
@@ -593,9 +608,9 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         // de cad_nf, com o TOTAL_NF do cálculo (decisões 1 e 5 da etapa 0; os impostos do corpo não são gravados)
         // Só com os itens no corpo: no fluxo antigo (itens gravados depois por POST /prod_notas) a nota ainda está sem itens
         let tributos = null;
-        if (dados.itens.length) {
+        if (dados.itens.length || dados.servicos.servicos.length) {
             try {
-                tributos = await tributacaoNota.gravarTributos(nf.codigo, { transaction, ...(importacao ? { importados: xmlNaNota.importados(importacao) } : {}) });
+                tributos = await tributacaoNota.gravarTributos(nf.codigo, { transaction, ...servicosNaNota.paraTributos(dados.servicos), ...(importacao ? { importados: xmlNaNota.importados(importacao) } : {}) });
             } catch (e) {
                 if (!(e instanceof ErroCalculo)) throw e;
                 throw new ErroValidacao((e.detalhes && e.detalhes.length ? e.detalhes : [e.message]).map((d) => `Impostos: ${d}`));
@@ -607,8 +622,12 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         }
         if (tributos && dados.geraFinanceiro && dados.parcelas.length) {
             const somaParcelas = arred(dados.parcelas.reduce((s, p) => s + p.valor, 0));
-            if (Math.abs(somaParcelas - arred(tributos.total)) >= 0.01) {
-                avisos.push(`A soma das parcelas (R$ ${somaParcelas.toFixed(2).replace('.', ',')}) é diferente do total da nota calculado com os impostos (R$ ${arred(tributos.total).toFixed(2).replace('.', ',')}).`);
+            const servicosLiquido = dados.servicos.liquido;
+            const esperado = servicosLiquido
+                ? servicosNaNota.totalParcelas(tributos.total, { transacao: dados.transacao, servicosLiquido, produtosLiquido: arred(dados.itens.reduce((s, i) => s + (i.liquido || 0), 0)) })
+                : arred(tributos.total);
+            if (Math.abs(somaParcelas - esperado) >= 0.01) {
+                avisos.push(`A soma das parcelas (R$ ${somaParcelas.toFixed(2).replace('.', ',')}) é diferente do total da nota calculado com os impostos (R$ ${esperado.toFixed(2).replace('.', ',')}).`);
             }
         }
 
@@ -674,7 +693,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
                 throw new ErroValidacao([`Rateio da parcela ${i + 1}: ${e.message}`]);
             }
         }
-        return { receber, creditoCliente, comissoes, rateios, cliente, nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave, pedidos: baixa.pedidos, importacao };
+        return { receber, creditoCliente, comissoes, rateios, cliente, nf, parcelas, itensGravados: dados.itens.length, servicosGravados: dados.servicos.servicos.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave, pedidos: baixa.pedidos, importacao };
     });
     await nucleoSaida.registrarLogsComissoes(req, gravada.comissoes);
     return gravada;

@@ -103,6 +103,7 @@ async function buscarRegras(ctx, servico, { transaction = null, municipioInciden
  * @param {number} [opcoes.municipioIncidenciaIss] IBGE do município de incidência do ISS (D10: só ISS e percentual)
  * @param {'P'|'T'} [opcoes.responsavelRetencaoIss] PRESTADOR / TOMADOR (prevalece sobre a regra, D9)
  * @param {object} [opcoes.subtrair] caixas `{ iss, inss, irrf, csll }` (decisão 8: só decidem o que sai do total)
+ * @param {object} [opcoes.valores] `{ inss, irrf }` retidos digitados na nota (R$), no lugar das alíquotas dos parâmetros
  * @param {boolean} [opcoes.tributos] false = caixa "Tributos" desmarcada (sem ISS, PIS/COFINS/CSLL e retenções; o IBS/CBS
  *   continua pela regra — ponto 14 do fiscal)
  * @param {number} [opcoes.itemListaServico] item da lista do cabeçalho (vale para o serviço sem item no cadastro)
@@ -222,7 +223,7 @@ async function calcularServicos(ctx, itens, opcoes = {}) {
 	for (const r of resultados) for (const a of r.ibscbs.avisos) avisar(`Serviço ${r.item}: ${a}`);
 
 	const totais = servicoCalc.calcularTotaisServicos(resultados, {
-		ctx, calculaTributos, aliquotaIrrf: parametros.aliquotaIrrf, aliquotaInss: parametros.aliquotaInss, subtrair: opcoes.subtrair,
+		ctx, calculaTributos, aliquotaIrrf: parametros.aliquotaIrrf, aliquotaInss: parametros.aliquotaInss, subtrair: opcoes.subtrair, valores: opcoes.valores,
 	});
 	for (const a of totais.avisos) avisar(a);
 	// Cabeçalho do ISS (um por nota, da 1ª linha considerada, como o desktop): NFS-e

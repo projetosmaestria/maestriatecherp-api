@@ -27,7 +27,7 @@ router.post('/', verificarjwt, (req, res) => {
 			cabecalho: { desconto: 0, frete: 25, seguro: 0, outras: 0 },
 			produtos: [{ sequencia: 1, produto: 123, quantidade: 2, valor_unitario: 50, desconto: 0 }],
 			servicos: [{ sequencia: 1, servico: 39, quantidade: 1, valor_unitario: 1000 }],
-			servico: { municipio_incidencia_iss: 0, responsavel_retencao_iss: 'P', subtrair: { iss: true, inss: false, irrf: false, csll: false } },
+			servico: { municipio_incidencia_iss: 0, responsavel_retencao_iss: 'P', subtrair: { iss: true, inss: false, irrf: false, csll: false }, valores: { inss: 0, irrf: 0 } },
 			devolucao: { nota_origem: 0 },
 			opcoes: { somar_outras_despesas_base_icms: false }
 		}
