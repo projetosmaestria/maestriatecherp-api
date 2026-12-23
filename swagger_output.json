@@ -109607,6 +109607,88 @@
         ]
       }
     },
+    "/ordens_producao/planilha_diaria": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "summary": "Planilha diária de controle das ordens de produção",
+        "description": "Ordens do período com cliente, marca, pedido, produto, quantidade e célula de trabalho: uma linha por pedido ligado à ordem. Os totais contam cada ordem uma vez, por unidade. Respeita as empresas liberadas e, sem a permissão 400.12, só as ordens do próprio usuário. Exige a permissão 424.04.",
+        "parameters": [
+          {
+            "name": "tipo_data",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "previsao",
+              "inicio",
+              "termino"
+            ],
+            "description": "Data usada no período (padrão: previsao)"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "AAAA-MM-DD"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "AAAA-MM-DD"
+          },
+          {
+            "name": "celula",
+            "in": "query",
+            "type": "integer",
+            "description": "Código da célula de trabalho: só as ordens com operação nela"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Busca por ordem, produto, referência, pedido ou cliente"
+          },
+          {
+            "name": "filial",
+            "in": "query"
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado da listagem (JSON)"
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 devolve só a quantidade de linhas"
+          },
+          {
+            "name": "texto,",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/ordens_producao/filtros": {
       "get": {
         "description": "",

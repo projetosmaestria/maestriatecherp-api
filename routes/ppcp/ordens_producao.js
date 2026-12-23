@@ -4,6 +4,7 @@ const verificarjwt = require("../../middlewares/verificarjwt");
 const { exigir } = require('../../middlewares/permissao_ppcp');
 const ordensProducao = require("../../controllers/ppcp/ordens_producao");
 const consulta = require("../../controllers/ppcp/ordens_producao_consulta");
+const planilha = require("../../controllers/ppcp/ordens_producao_planilha");
 const acoes = require("../../controllers/ppcp/ordens_producao_acoes");
 const tagOp = require("../../controllers/ppcp/ordens_producao_tag");
 const filtros = require("../../controllers/ppcp/ordens_producao_filtros");
@@ -17,6 +18,8 @@ router.get('/', verificarjwt, (req, res) => {
 // Tela PPCP > Ordens de produção: listagem com filtros, filtro avançado e colunas escolhidas (424.01)
 // Também com 1038.01: a busca de OP do Ajuste de empenho usa esta lista (consulta de modal de busca não é bloqueada)
 router.get('/lista', verificarjwt, exigir(['424.01', '1038.01']), consulta.lista);
+// Exportar > Planilha diária de controle (relatorioPlanilhaDiariaPCP do desktop)
+router.get('/planilha_diaria', verificarjwt, exigir('424.04'), planilha.planilhaDiaria);
 router.get('/filtros', verificarjwt, exigir('424.01'), filtros.catalogo);
 
 // Formulário da OP (criar, editar, duplicar), pelo serviço único services/ppcp/ordem_producao.js (rotas fixas antes de /:id)
