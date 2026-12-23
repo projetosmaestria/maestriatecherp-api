@@ -661,7 +661,7 @@ Atualize a coluna ao aplicar em um cliente.
 | 4.4.8.1 | ressarcimento_st_sped, em `versao_sax/script_ressarcimento_st_sped.sql` (código do ajuste do E111; Rodney; 22/12/2026, id 3509) |
 | 4.4.8.2 | adrc_st, em `versao_sax/script_adrc_st.sql` (ADRC-ST do PR; Rodney; 22/12/2026, id 3510) |
 | 4.4.9.0 | link_pagamento_gerar_permissao, em `versao_sax/script_link_pagamento_gerar_permissao.sql` (função 1027.07 - Gerar link; Rodney; 23/12/2026, id 3518) |
-| 4.4.9.4 | bbpay, em `versao_sax/script_bbpay.sql` (BB Pay: certificado cifrado e dados da cobrança no link; Rodney; 23/12/2026) |
+| 4.4.9.4 | bbpay, em `versao_sax/script_bbpay.sql` (BB Pay: certificado cifrado e dados da cobrança no link; Rodney; 23/12/2026, id 3522) |
 
 Já estavam na tabela (versões de 4.2.4.6 a 4.2.8.0): separacao_caixa_parametros, log_alteracao, vinculos_fornecedor,
 contas_movimento_open_finance, faturamento_app_whatsapp, filtro_salvo, integracao_conciliadora_unica,
