@@ -8,6 +8,7 @@ const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const listagem = require('../../utils/listagem_cadastro');
 const integracoes = require('../../services/geral/cadastro_integracoes');
 const filtrosGrupo = require('./grupo_filtros');
+const { lerDias } = require('../../services/compras/tempo_compra');
 
 // Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 011 - Grupos
 const PERMISSAO_NOVO = '011.02';
@@ -49,7 +50,7 @@ const LOG = {
 	entidade: 'Grupo de produtos',
 	rotulos: {
 		nome: 'Nome', nome_reduzido: 'Nome reduzido', categoria_produto_id: 'Categoria', ativo: 'Situação', no_site: 'Site (integrações)',
-		gerar_loteproducao: 'Gera lote de produção', plug4market_id: 'Código no Xkey Marketplace',
+		gerar_loteproducao: 'Gera lote de produção', tempo_compra_dias: 'Tempo de compra (dias)', plug4market_id: 'Código no Xkey Marketplace',
 	},
 	ignorar: ['qtd_produtos', 'qtd_subgrupos', 'data_cadastro', 'categoria_nome'],
 };
@@ -100,6 +101,12 @@ async function montarDados(body, codigoAtual = null) {
 	if (body.categoria_produto_id !== undefined) dados.categoria_produto_id = categoria;
 	if (body.no_site !== undefined) dados.no_site = body.no_site === 'S' ? 'S' : 'N';
 	if (body.gerar_loteproducao !== undefined) dados.gerar_loteproducao = body.gerar_loteproducao === 'S' ? 'S' : 'N';
+	// Tempo de compra (dias): vazio grava nulo (vale o parâmetro da empresa); 0 = no mesmo dia
+	if (body.tempo_compra_dias !== undefined) {
+		const tempo = lerDias(body.tempo_compra_dias);
+		if (tempo.erro) problemas.push(tempo.erro);
+		dados.tempo_compra_dias = tempo.valor;
+	}
 	// Código no Xkey Marketplace: só quando a tela o mostrou (integração ligada); sem ele, fica como está
 	if (body.plug4market_id !== undefined) {
 		const externo = String(body.plug4market_id ?? '').trim();

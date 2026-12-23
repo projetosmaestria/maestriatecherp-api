@@ -7,7 +7,10 @@ var integracaoProjuris = require("../../controllers/parametro/integracao_projuri
 var integracaoBalanca = require("../../controllers/parametro/integracao_balanca");
 var integracaoD4sign = require("../../controllers/parametro/integracao_d4sign");
 var integracaoDatafrete = require("../../controllers/parametro/integracao_datafrete");
+var integracaoQive = require("../../controllers/parametro/integracao_qive");
 var integracaoNextop = require("../../controllers/parametro/integracao_nextop");
+var integracaoXkeyPagamentos = require("../../controllers/parametro/integracao_xkey_pagamentos");
+var integracaoBbpay = require("../../controllers/parametro/integracao_bbpay");
 
 /* GET empresas (formato antigo: selects de empresa das telas, PDFs e aplicativo — não muda) */
 router.get('/', verificarjwt, (req, res) => {
@@ -175,6 +178,60 @@ router.post('/:id/integracao_datafrete/testar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Testa a Datafrete (1014.06 ou, na transição, 315.03) simulando o frete de uma caixa de 1 kg da empresa para o próprio CEP. Não grava nada. Campos do corpo (url, token, ordem) substituem os gravados no teste. Responde { ok, opcoes, transportadoras } ou { ok: false, motivo }.' */
 	integracaoDatafrete.testar(req, res);
+});
+
+/* Integração com o XKEY Pagamentos (Parâmetros e Configurações > Integrações > XKEY Pagamentos) */
+router.get('/:id/integracao_xkey_pagamentos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração do XKEY Pagamentos (links de pagamento) da empresa: tabela integracao_increazy do SAX desktop. Token e hash nunca são devolvidos: vêm só token_configurado e hash_configurado. Traz também as cartas de cobrança de WhatsApp da empresa (com tem_link = o texto traz o link) e os tipos de recebimento marcados para o link. Permissão 1014.01 (ou 315.01).' */
+	integracaoXkeyPagamentos.obter(req, res);
+});
+router.put('/:id/integracao_xkey_pagamentos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = `Grava a integração com o XKEY Pagamentos (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url (https), token, hash, carta (modelo de WhatsApp da empresa) e, para o título gerado pelo pagamento de um orçamento, tipo (tipo de recebimento antecipado), plano, centro, projeto e atividade.<br>
+	   Token e hash vazios mantêm os atuais. Para ligar: URL, token e hash. Responde 422 com a lista dos campos a revisar.` */
+	integracaoXkeyPagamentos.salvar(req, res);
+});
+router.post('/:id/integracao_xkey_pagamentos/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa o XKEY Pagamentos (1014.06 ou, na transição, 315.03) consultando a lista de links com o hash; não cria nada. O token só é conferido ao gerar um link. url e hash do corpo substituem os gravados; com url diferente da gravada, o hash precisa vir no corpo. Responde { ok, links } ou { ok: false, motivo }.' */
+	integracaoXkeyPagamentos.testar(req, res);
+});
+
+/* Integração com o BB Pay (Parâmetros e Configurações > Integrações > BB Pay) */
+router.get('/:id/integracao_bbpay', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração do BB Pay (link de pagamento do Banco do Brasil) da empresa: tabela integracao_bbpay do SAX desktop. As credenciais e o certificado nunca são devolvidos: vêm só app_key_configurada, client_id_configurado, segredo_configurado e o titular, o CNPJ e a validade do certificado. Traz também as cartas de cobrança de WhatsApp da empresa, os tipos de recebimento marcados para o BB Pay e os escopos disponíveis. Permissão 1014.01 (ou 315.01).' */
+	integracaoBbpay.obter(req, res);
+});
+router.put('/:id/integracao_bbpay', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = `Grava a integração com o BB Pay (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url_token e url (https), app_key, client_id, client_secret, escopos (lista), carta (modelo de WhatsApp da empresa) e certificado_crt com certificado_key (os dois arquivos juntos, em base64 ou texto PEM; ficam cifrados).<br>
+	   Credencial vazia e certificado não enviado mantêm os atuais. Para ligar: as duas URLs, as três credenciais, os escopos de solicitações e o certificado. Responde 422 com a lista dos campos a revisar.` */
+	integracaoBbpay.salvar(req, res);
+});
+router.post('/:id/integracao_bbpay/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa o BB Pay (1014.06 ou, na transição, 315.03) pedindo um token ao banco; não cria nada. A App Key, o convênio e o certificado só são conferidos ao gerar um link. url_token, client_id, client_secret e escopos do corpo substituem os gravados; com url_token diferente da gravada, as credenciais precisam vir no corpo. Responde { ok } ou { ok: false, motivo }.' */
+	integracaoBbpay.testar(req, res);
+});
+
+/* Integração com a Qive (Parâmetros e Configurações > Integrações > Qive) */
+router.get('/:id/integracao_qive', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração da Qive (captura de notas fiscais) da empresa: tabela integracao_qive do SAX desktop (1014.01 ou 315.01). O API ID e a API KEY nunca são devolvidos: vêm só api_id_configurado e chave_configurada.' */
+	integracaoQive.obter(req, res);
+});
+router.put('/:id/integracao_qive', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = `Grava a integração com a Qive (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), homologacao (S/N), api_id e api_key.<br>
+	   API ID ou API KEY vazios mantêm os atuais. Para ligar, os dois são obrigatórios. Responde 422 com a lista dos campos a revisar e 409 quando a busca de documentos recebidos na SEFAZ da empresa é feita pelo SAX Web (duas buscas no mesmo CNPJ causam o bloqueio 656).` */
+	integracaoQive.salvar(req, res);
+});
+router.post('/:id/integracao_qive/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa a Qive (1014.06 ou, na transição, 315.03) com uma consulta de uma nota recebida hoje. Não grava nada. Campos do corpo (homologacao, api_id, api_key) substituem os gravados no teste. Responde { ok, ambiente } ou { ok: false, motivo }.' */
+	integracaoQive.testar(req, res);
 });
 
 /* Integração com a Nextop (Parâmetros e Configurações > Integrações > Nextop) */

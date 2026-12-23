@@ -200,7 +200,7 @@ async function etapasDoRoteiro(operacaoId, opcoes = {}) {
                 ${tipo} ferramenta_tipo,
                 i.TIPO_LINHA tipo_linha, i.LINHA_PRODUCAO linha_producao, i.SOBREPOSICAO sobreposicao, i.TEMPO_SOBRE tempo_sobre,
                 i.MODELO_LOTE modelo_lote,
-                c.NOME celula, c.TIPO celula_tipo, r.NOME recurso, r.COD_TIPO cod_maquina,
+                c.NOME celula, c.TIPO celula_tipo, r.NOME recurso, IF(r.TIPO = 'M', NULLIF(r.COD_TIPO, 0), NULL) cod_maquina,
                 IF(${tipo} = 'C', (SELECT TRIM(cj.DESCRICAO) FROM conjunto cj WHERE cj.CODIGO = i.FERRAMENTA),
                    (SELECT TRIM(p.DESCRICAO) FROM ${PUBLICO}.cad_prod p WHERE p.CODIGO = f.PRODUTO)) ferramenta_nome,
                 IF(${tipo} = 'C', (SELECT TRIM(cj.REF_CONJUNTO) FROM conjunto cj WHERE cj.CODIGO = i.FERRAMENTA), f.REFERENCIA) ferramenta_referencia
@@ -224,6 +224,27 @@ function codigoBarrasOperacao(producaoId, etapaId) {
     return op.padEnd(6, '0') + etapa.padStart(7, '0');
 }
 
+/**
+ * Código de barras para gravar na operação. Na fórmula do desktop, as OPs 27, 270 e 2700 têm o mesmo código na mesma
+ * etapa, e o apontamento de uma cairia na outra. Se o código já é de outra OP, o número da OP leva os zeros à
+ * esquerda ("0002700007006"): nunca repete, porque o da fórmula do desktop não começa com zero.
+ * atual = código já gravado na operação: continua o mesmo enquanto for da OP e da etapa e não estiver em outra OP.
+ */
+async function codigoBarrasLivre(producaoId, etapaId, { transaction, atual } = {}) {
+    const doDesktop = codigoBarrasOperacao(producaoId, etapaId);
+    const alternativo = String(Number(producaoId) || 0).padStart(6, '0') + String(Number(etapaId) || 0).padStart(7, '0');
+    if (alternativo === doDesktop) return doDesktop;
+    const gravado = String(atual || '').trim();
+    if (gravado === alternativo) return alternativo;
+    // OP excluída no desktop deixa a operação sem OP (PRODUCAO nula): o código dela também conta como usado
+    const [uso] = await consultar(
+        `SELECT EXISTS (SELECT 1 FROM apontamento WHERE COD_BARRAS = :cb AND NOT (PRODUCAO <=> :producao))
+             OR EXISTS (SELECT 1 FROM apontamento_detalhe d WHERE d.LIG_ID_OPERACAO = :cb
+                         AND NOT EXISTS (SELECT 1 FROM apontamento a WHERE a.COD_BARRAS = :cb AND a.PRODUCAO = :producao)) usado`,
+        { cb: doDesktop, producao: Number(producaoId) || 0 }, transaction ? { transaction } : {});
+    return Number(uso && uso.usado) ? alternativo : doDesktop;
+}
+
 /** Tempo "hhh:mm:ss" (ou "hh:mm") em segundos; vazio ou inválido = 0. */
 function segundos(tempo) {
     const partes = String(tempo || '').trim().split(':');
@@ -244,5 +265,5 @@ const segundosSql = (coluna) => `(CAST(SUBSTRING_INDEX(${coluna}, ':', 1) AS UNS
 
 module.exports = {
     temColuna, temTipoFerramenta, tipoFerramentaSql, soAtivos, roteiroDoProduto, roteiroProprio, roteirosAplicaveis, produtosComRoteiro, escolherRoteiro, ErroRoteiro,
-    temRoteiroGrupo, grupoNaBase, etapasDoRoteiro, codigoBarrasOperacao, segundos, hhmmss, segundosSql,
+    temRoteiroGrupo, grupoNaBase, etapasDoRoteiro, codigoBarrasOperacao, codigoBarrasLivre, segundos, hhmmss, segundosSql,
 };

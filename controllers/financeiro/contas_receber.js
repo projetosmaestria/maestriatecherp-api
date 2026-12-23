@@ -7,12 +7,14 @@ const auditoria = require("../../utils/auditoria");
 const bancoEmpresa = require("../../utils/banco_empresa");
 const db_financeiro = require("../../databases/sq_financeiro");
 const rateioServico = require("../../services/financeiro/rateio");
+const contabilReceber = require("../../services/financeiro/baixa/receber_contabil");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
 const colunasGrid = require("../../utils/colunas_grid");
 const filtrosReceber = require("./contas_receber_filtros");
 const acrescimosListagem = require("../../services/financeiro/acrescimos_listagem");
 const exclusaoBoleto = require("../../services/financeiro/cobranca_bancaria/exclusao");
 const { sqlEmProtesto } = require("../../services/financeiro/titulo_situacoes");
+const tarefasTitulo = require("../crm/oportunidade_tarefas");
 
 /*
  * Financeiro > Contas a receber (ct_receb), refeita no SAX Web com as regras do SAX desktop
@@ -363,6 +365,11 @@ async function montarFiltros(req, q, acesso) {
   }
 
   const inteiro = (v) => (v !== undefined && v !== "" && /^\d+$/.test(String(helper.verificarDecodificarPk(v))) ? Number(helper.verificarDecodificarPk(v)) : null);
+  // Só estes títulos (os marcados na tela): lista de códigos separados por vírgula
+  if (q.codigos !== undefined && q.codigos !== "") {
+    const codigos = String(q.codigos).split(",").map((c) => Number(helper.verificarDecodificarPk(c.trim()))).filter((c) => Number.isInteger(c) && c > 0);
+    condicoes.push({ codigo: { [Op.in]: codigos.length ? codigos : [-1] } });
+  }
   if (inteiro(q.cliente) !== null) condicoes.push({ cliente: inteiro(q.cliente) });
   if (inteiro(q.tipo_recebimento) !== null) condicoes.push({ tipo_recebimento: inteiro(q.tipo_recebimento) });
   if (inteiro(q.plano_financeiro) !== null) condicoes.push({ plano_financeiro: inteiro(q.plano_financeiro) });
@@ -418,6 +425,12 @@ async function montarFiltros(req, q, acesso) {
   return { where, aviso };
 }
 
+/** Ordenação pelos campos fixos da listagem (sem as colunas escolhidas), com o código como desempate. */
+function ordemFixa(campo, direcao) {
+  const coluna = campo === "cliente" ? `(SELECT c.NOME FROM ${PUB()}.cad_clie c WHERE c.CODIGO = ct_receb.CLIENTE)` : `ct_receb.${ORDEM_FIXA[campo] || "VENCIMENTO"}`;
+  return [[Sequelize.literal(coluna), direcao], [Sequelize.literal("ct_receb.CODIGO"), direcao]];
+}
+
 module.exports.index = async function (req, res) {
   try {
     const acesso = await acessoRecebimentos(req);
@@ -445,11 +458,7 @@ module.exports.index = async function (req, res) {
     const catalogoColunas = filtrosReceber.colunas();
     const extras = q.colunas ? colunasGrid.colunasValidas(catalogoColunas, q.colunas).filter((c) => catalogoColunas[c].sql) : [];
     const direcao = String(ordem).toLowerCase() === "desc" ? "DESC" : "ASC";
-    let ordenacao;
-    if (campo === "cliente") ordenacao = [[Sequelize.literal(`(SELECT c.NOME FROM ${PUB()}.cad_clie c WHERE c.CODIGO = ct_receb.CLIENTE)`), direcao]];
-    else if (extras.includes(campo)) ordenacao = [[Sequelize.literal(`\`col_${campo}\``), direcao]];
-    else ordenacao = [[Sequelize.literal(`ct_receb.${ORDEM_FIXA[campo] || "VENCIMENTO"}`), direcao]];
-    ordenacao.push([Sequelize.literal("ct_receb.CODIGO"), direcao]);
+    const ordenacao = extras.includes(campo) ? [[Sequelize.literal(`\`col_${campo}\``), direcao], [Sequelize.literal("ct_receb.CODIGO"), direcao]] : ordemFixa(campo, direcao);
 
     const opcoes = {
       where, order: ordenacao, raw: true,
@@ -976,6 +985,13 @@ async function bloqueiosExclusao(req, titulos) {
     if (transacao.has(Number(t.codigo))) m.push("foi gerado pelo saldo de uma transação de contas a receber com contas a pagar");
     if (cartao.has(Number(t.codigo))) m.push("é de venda no cartão");
     if (comissaoPaga.has(Number(t.codigo))) m.push("tem comissão já paga");
+    // Lote contábil ligado ao título: encerrado (ou de competência encerrada) impede; o aberto é excluído junto
+    try {
+      await contabilReceber.conferirNoEstorno(null, "", [], [t.codigo]);
+    } catch (erro) {
+      if (erro.status !== 409) throw erro;
+      m.push("tem lote contábil encerrado ou de competência encerrada");
+    }
     if (m.length) bloqueados.push({ codigo: t.codigo, documento: t.documento, motivo: m.join("; ") });
   }
   return bloqueados;
@@ -1012,6 +1028,10 @@ module.exports.delete = async function (req, res) {
       });
     }
 
+    // Tarefas ligadas aos títulos: a tela confirma antes (?tarefas=1) e elas saem junto
+    const comTarefas = await tarefasTitulo.confirmacaoDaExclusao(req, "R", lista);
+    if (comTarefas) return res.status(409).json(comTarefas);
+
     let baixadosNoBanco = new Set();
     let emRemessa = [];
     if (boletos.registrados.length) {
@@ -1047,17 +1067,24 @@ module.exports.delete = async function (req, res) {
     }
 
     const antes = new Map();
+    let lotesExcluidos = [];
     for (const c of lista) antes.set(c, await lerParaLog(c));
+    let tarefas = null;
     await db_financeiro.transaction(async (transaction) => {
+      tarefas = await tarefasTitulo.excluir(req, lista, transaction, "R");
       await db_financeiro.query(`DELETE FROM ${FIN()}.ct_rateio WHERE RECEBER_ID IN (:l) AND PAGAR_ID = 0`, { replacements: { l: lista }, transaction });
       const excluidos = await ContasReceber.destroy({ where: { codigo: { [Op.in]: lista } }, transaction });
       if (excluidos !== lista.length) throw new Error("A quantidade excluída não confere; nada foi excluído.");
+      const lotes = await contabilReceber.conferirNoEstorno(transaction, "Um dos títulos", [], lista);
+      lotesExcluidos = await contabilReceber.excluirNoEstorno(transaction, lotes);
     });
+    for (const l of lotesExcluidos) await auditoria.logDesktop(req, "3", `LOTE CONTÁBIL ${l.id} EXCLUÍDO - VIA EXCLUSÃO DE RECEBIMENTO - Cód.: ${lista.join(", ")}`);
     for (const c of lista) {
       const r = antes.get(c);
       const boleto = baixadosNoBanco.has(c) ? " (baixa do boleto pedida ao banco)" : "";
       await auditoria.registrar(req, { ...LOG, registroId: c, acao: "E", antes: r, descricao: `doc. ${(r && r.documento) || ""}${boleto}`.trim() });
     }
+    await tarefas.concluir();
     // Cobrança por arquivo de remessa: a varredura põe a baixa na próxima remessa (sem esperar a rotina agendada)
     if (emRemessa.length) exclusaoBoleto.baixarDoMotor(emRemessa).catch((e) => console.error("[Cobrança registrada] Baixa após exclusão:", e.message));
     res.json({ message: lista.length === 1 ? `Título ${lista[0]} excluído.` : `${lista.length} títulos excluídos.`, excluidos: lista });
@@ -1096,6 +1123,7 @@ module.exports.dataOuVazio = dataOuVazio;
 module.exports.parametroSistema = parametroSistema;
 // Filtros da listagem, rótulos do log e leitura para o log (reaproveitados pela alteração dinâmica)
 module.exports.montarFiltros = montarFiltros;
+module.exports.ordemFixa = ordemFixa;
 module.exports.LOG = LOG;
 module.exports.PERMISSAO_FATURAMENTO = PERMISSAO_FATURAMENTO;
 module.exports.parametroEmpresa = parametroEmpresa;

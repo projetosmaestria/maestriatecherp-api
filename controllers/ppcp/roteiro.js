@@ -607,8 +607,9 @@ module.exports.delete = async function (req, res) {
 
 		const avisos = await avisosDaExclusao(registros);
 		// Padrão do grupo que deixa de existir: limpa cad_pgru.ROTEIRO_PADRAO (o grupo passa a usar o de menor número).
-		// O padrão do produto não é limpo, como no desktop.
+		// O mesmo no produto (cad_prod.ROTEIRO_PADRAO): com um número que não existe, o lote de produção do desktop não acha o roteiro.
 		const padroes = registros.filter((x) => x.r.tipo === 'G' && x.r.grupo_padrao !== null && Number(x.r.roteiro) === Number(x.r.grupo_padrao));
+		const padroesProduto = registros.filter((x) => x.r.tipo === 'P' && Number(x.r.roteiro_padrao) > 0 && Number(x.r.roteiro) === Number(x.r.roteiro_padrao));
 		await dbProducao.transaction(async (transaction) => {
 			const lista = registros.map((x) => x.codigo);
 			await executar('DELETE FROM itemoperacao WHERE OPERACAO IN (:lista)', { lista }, { transaction });
@@ -616,6 +617,10 @@ module.exports.delete = async function (req, res) {
 			for (const x of padroes) {
 				await executar(`UPDATE ${P()}_publico.cad_pgru SET ROTEIRO_PADRAO = NULL WHERE CODIGO = :grupo AND ROTEIRO_PADRAO = :roteiro`,
 					{ grupo: Number(x.r.grupo_id), roteiro: Number(x.r.roteiro) }, { transaction });
+			}
+			for (const x of padroesProduto) {
+				await executar(`UPDATE ${P()}_publico.cad_prod SET ROTEIRO_PADRAO = NULL WHERE CODIGO = :produto AND ROTEIRO_PADRAO = :roteiro`,
+					{ produto: Number(x.r.produto_id), roteiro: Number(x.r.roteiro) }, { transaction });
 			}
 		});
 		for (const x of registros) {
@@ -627,6 +632,13 @@ module.exports.delete = async function (req, res) {
 				tabela: 'cad_pgru', entidade: 'Grupo de produtos', registroId: x.r.grupo_id, acao: 'A',
 				antes: { roteiro_padrao: String(x.r.roteiro) }, depois: { roteiro_padrao: '' }, rotulos: { roteiro_padrao: 'Roteiro padrão' },
 				descricao: `${x.r.grupo_nome || ''} (roteiro ${x.r.roteiro} excluído)`,
+			});
+		}
+		for (const x of padroesProduto) {
+			await auditoria.registrar(req, {
+				tabela: 'cad_prod', entidade: 'Produto', registroId: x.r.produto_id, acao: 'A',
+				antes: { roteiro_padrao: String(x.r.roteiro) }, depois: { roteiro_padrao: '' }, rotulos: { roteiro_padrao: 'Roteiro padrão' },
+				descricao: `${x.r.produto || ''} (roteiro ${x.r.roteiro} excluído)`,
 			});
 		}
 		res.json({ message: `${registros.length === 1 ? 'Roteiro excluído' : `${registros.length} roteiros excluídos`}.${avisos.length ? ` ${avisos.join('; ')}.` : ''}`, avisos });
@@ -814,53 +826,40 @@ module.exports.buscas = async function (req, res) {
 };
 
 /*
- * Roteiro gravado pelo importador de estrutura (controllers/auxiliares/import_estrutura.js): substitui as etapas do
+ * Roteiro gravado pelo importador de estrutura (services/ppcp/importacao_estrutura.js): substitui as etapas do
  * roteiro PRÓPRIO do produto (padrão do produto ou o de menor número); sem roteiro próprio, cria o roteiro 1 do produto
  * no setor do produto acabado do PPCP (parâmetros do sistema), senão no primeiro setor ativo — mesmo que o grupo do
- * produto tenha roteiro: o roteiro do grupo nunca é alterado a partir de um produto. Fica no log como alteração/inclusão.
- * etapas: [{ name: "12 - Corte", cod_celula_ter }] ou ["12 - Corte"] (o número antes do hífen é a célula).
+ * produto tenha roteiro: o roteiro do grupo nunca é alterado a partir de um produto.
+ * etapas já conferidas: [{ codigo (0 = nova), descricao, celula, recurso, tempo: 'hh:mm:ss' }]. Grava na transação do
+ * importador e devolve o registro da auditoria, para ser gravado depois do commit.
  */
-async function salvarRoteiroEItens(produtoId, etapas, req = null) {
-	if (!Array.isArray(etapas) || !etapas.length) return;
-	const lista = [];
-	for (const etapa of etapas) {
-		if (!etapa) continue;
-		let descricao = typeof etapa === 'object' ? texto(etapa.name) : texto(etapa);
-		let celula = typeof etapa === 'object' ? (parseInt(etapa.cod_celula_ter, 10) || 1) : 1;
-		const m = /^([0-9]+)\s*-\s*(.*)$/.exec(descricao);
-		if (m) { celula = parseInt(m[1], 10) || celula; descricao = m[2].trim(); }
-		if (descricao) lista.push({ descricao: descricao.slice(0, 100), celula });
-	}
-	if (!lista.length) return;
-
+async function salvarRoteiroImportado(produtoId, etapas, transaction) {
+	if (!etapas.length) return null;
 	const produto = Number(produtoId);
-	const atual = await servico.roteiroProprio(produto);
+	const atual = await servico.roteiroProprio(produto, { transaction });
 	let codigo = atual ? Number(atual.codigo) : 0;
-	const cabAntes = codigo ? await cabecalho(codigo) : null;
-	const etapasAntes = codigo ? await servico.etapasDoRoteiro(codigo) : [];
-	const [recurso] = await consultar('SELECT MIN(CODIGO) codigo FROM recursos');
-	await dbProducao.transaction(async (transaction) => {
-		if (!codigo) {
-			const [par] = await consultar(`SELECT SETOR_PRODUTO_ACABADO_PCP_ID s FROM ${P()}_principal.parametros LIMIT 1`, {}, { transaction });
-			const [primeiro] = await consultar(`SELECT MIN(CODIGO) s FROM ${P()}_principal.setores WHERE ATIVO = 'S'`, {}, { transaction });
-			const setor = Number(par && par.s) || Number(primeiro && primeiro.s) || 1;
-			const [id] = await executar('INSERT INTO operacoes (COD_PRODUTO, ROTEIRO, SETOR) VALUES (:produto, 1, :setor)', { produto, setor }, { transaction });
-			codigo = Number(id);
-		}
-		await executar('DELETE FROM itemoperacao WHERE OPERACAO = :codigo', { codigo }, { transaction });
-		await gravarEtapas(codigo, lista.map((e, i) => ({
-			sequencia: i + 1, descricao: e.descricao, cod_celula_ter: e.celula, cod_recurso: Number(recurso && recurso.codigo) || 1,
-			ferramenta: 0, tempo_prev: '00:01:00', setup: '00:00:00', lote_padrao: 0,
-		})), transaction);
-	});
-	if (req) {
-		const r = await cabecalho(codigo);
-		const depois = paraLog(r, await servico.etapasDoRoteiro(codigo));
-		const antes = cabAntes ? paraLog(cabAntes, etapasAntes) : null;
-		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: antes ? 'A' : 'I', antes, depois, rotulos: rotulos(antes, depois), descricao: `${nomeRoteiro(r)} (importador de estrutura)` });
+	const antes = codigo ? paraLog(await cabecalho(codigo, { transaction }), await servico.etapasDoRoteiro(codigo, { transaction })) : null;
+	if (!codigo) {
+		const [par] = await consultar(`SELECT SETOR_PRODUTO_ACABADO_PCP_ID s FROM ${P()}_principal.parametros LIMIT 1`, {}, { transaction });
+		const [primeiro] = await consultar(`SELECT MIN(CODIGO) s FROM ${P()}_principal.setores WHERE ATIVO = 'S'`, {}, { transaction });
+		const setor = Number(par && par.s) || Number(primeiro && primeiro.s) || 1;
+		const [id] = await executar('INSERT INTO operacoes (COD_PRODUTO, ROTEIRO, SETOR) VALUES (:produto, 1, :setor)', { produto, setor }, { transaction });
+		codigo = Number(id);
 	}
+	const gravadas = new Map((await servico.etapasDoRoteiro(codigo, { transaction })).map((e) => [Number(e.codigo), e]));
+	await gravarEtapas(codigo, etapas.map((e, i) => {
+		// A etapa que continua mantém o que a planilha não traz: ferramenta, setup e lote padrão
+		const g = gravadas.get(Number(e.codigo)) || {};
+		return {
+			codigo: Number(e.codigo) || 0, sequencia: i + 1, descricao: e.descricao, cod_celula_ter: e.celula, cod_recurso: e.recurso,
+			ferramenta: g.ferramenta || 0, ferramenta_tipo: g.ferramenta_tipo, tempo_prev: e.tempo, setup: g.setup || '00:00:00', lote_padrao: g.lote_padrao || 0,
+		};
+	}), transaction);
+	const r = await cabecalho(codigo, { transaction });
+	const depois = paraLog(r, await servico.etapasDoRoteiro(codigo, { transaction }));
+	return { ...LOG, registroId: codigo, acao: antes ? 'A' : 'I', antes, depois, rotulos: rotulos(antes, depois), descricao: `${nomeRoteiro(r)} (importador de estrutura)` };
 }
-module.exports.salvarRoteiroEItens = salvarRoteiroEItens;
+module.exports.salvarRoteiroImportado = salvarRoteiroImportado;
 
 /*
  * Etapa avulsa (rotas /itemoperacao, mantidas para integrações): grava pelo mesmo caminho do formulário, com as

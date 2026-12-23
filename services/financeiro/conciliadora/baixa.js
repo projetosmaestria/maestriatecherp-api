@@ -269,4 +269,16 @@ async function itensDeAjustes(lote) {
     return c ? ajustes.itensDoLote(c.json) : null;
 }
 
-module.exports = { ErroBaixa, conciliar, estornar, lotes, itensDoLote, itensDeAjustes, HISTORICO };
+/** Lotes da empresa em que o pagamento entrou, inclusive os estornados (como item conciliado ou ajuste lançado). */
+async function lotesDoPagamento(empresa, registro) {
+    const itens = await consultar(`SELECT DISTINCT c.ID AS id FROM ${PRI()}.item_conciliacao_conciliadora i
+          JOIN ${PRI()}.conciliacao_conciliadora c ON c.ID = i.CONCILIACAO_CONCILIADORA_ID
+         WHERE i.REGISTRO_CONCILIADORA_ID = :registro AND c.EMPRESA_ID = :empresa`, { registro, empresa });
+    const deAjustes = await consultar(`SELECT ID AS id, CONTEUDO_JSON AS json FROM ${PRI()}.conciliacao_conciliadora
+         WHERE EMPRESA_ID = :empresa AND CONTEUDO_JSON LIKE :prefixo`, { empresa, prefixo: `${ajustes.PREFIXO_JSON}%` });
+    const alvo = ajustes.chaveId(registro);
+    const comAjuste = deAjustes.filter((l) => ((ajustes.lerLote(l.json) || {}).itens || []).some((x) => ajustes.chaveId(x.id) === alvo));
+    return [...new Set([...itens, ...comAjuste].map((l) => Number(l.id)))];
+}
+
+module.exports = { ErroBaixa, conciliar, estornar, lotes, lotesDoPagamento, itensDoLote, itensDeAjustes, HISTORICO };

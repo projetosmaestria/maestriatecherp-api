@@ -108,6 +108,7 @@ const COLUNAS = {
 };
 
 let negadas;
+let custoCadastro;
 let parametro;
 let itens;
 let parcelas;
@@ -118,6 +119,7 @@ beforeEach(() => {
 	banco.regras = [];
 	banco.gravacoes = [];
 	negadas = ['017.14'];
+	custoCadastro = 60;
 	// Desconto máximo do vendedor desligado (os testes que precisam ligam: 3%)
 	parametro = [{ a: 'N', m: '0' }];
 	// Item gravado: 2 × 95 (o preço do cliente), sem desconto = total 190
@@ -139,6 +141,8 @@ beforeEach(() => {
 	quando(/FROM teste_principal\.empresas e WHERE/, [{ v: 2, u: 2 }]);
 	quando(/FROM teste_publico\.cad_prod p WHERE p\.CODIGO IN/, [{ c: 4, i: 'N', u: 'N' }]);
 	quando(/FROM teste_publico\.unid_prod WHERE PRODUTO IN/, [{ p: 4, item: 1, sigla: 'UN', fv: 1, ps: 'S' }]);
+	// Custo do cadastro: sem ele, finalizar pediria a confirmação de custo zerado (travas do orçamento)
+	quando(/CUSTO_MEDIO cm, ULT_CUSTO/, () => [{ c: 4, cm: custoCadastro, uc: custoCadastro, ix: 'N' }]);
 	quando(/FROM teste_publico\.prod_tabprecos t WHERE/, [{ p: 4, tab: 1, preco: 100, promo: 0, pm: 'N', vp: null, pmin: 0, pminp: 0 }]);
 	quando(/FROM teste_publico\.tab_precos WHERE CODIGO IN/, [{ c: 1, d: 'Varejo' }]);
 	quando(/AS faturado/, () => [registro]);
@@ -176,6 +180,17 @@ describe('Finalizar (converter em pedido) pela grid: POST /pedidos_venda/:id/apr
 	test('sem a 017.06 (Alterar) mas com a 017.11: finaliza, como a consulta do desktop', async () => {
 		negadas.push('017.06');
 		const res = await pedir(pedidos.aprovar);
+		expect(res.statusCode).toBe(200);
+		expect(finalizados()).toHaveLength(1);
+	});
+
+	test('produto de custo zero: pede a confirmação antes de finalizar; confirmado, finaliza', async () => {
+		custoCadastro = 0;
+		let res = await pedir(pedidos.aprovar);
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.confirmacoes.map((c) => c.chave)).toEqual(['custo']);
+		expect(finalizados()).toHaveLength(0);
+		res = await pedir(pedidos.aprovar, { body: { confirmacoes: ['custo'] } });
 		expect(res.statusCode).toBe(200);
 		expect(finalizados()).toHaveLength(1);
 	});

@@ -26,6 +26,8 @@ const { ErroEstoque } = require('./erro');
  *   await apagarLotesMovint(codigo, opcoes)
  *   await apagarReservaLotesOrca({ orcamento | producao }, opcoes)   separação de lotes do pedido/OP (lotes_series_orca)
  *   await reservarLotesOrca({ orcamento, setor, itens }, opcoes)   lotes da separação do pedido de venda (lotes_series_orca)
+ *   await reservarLotesProducao({ producao, itens }, opcoes)   separação de estoque da OP aberta (lotes_series_orca com
+ *                                           LIG_ID_PRODUCAO; reserva os lotes, não mexe em saldo)
  *   await lotesPedidoCompra({ ordem, acao }, opcoes)   lotes do pedido de compra ao baixar/alterar/reabrir
  *   await concluirLotesMontagem({ lote, componentes, acabados }, opcoes)   lotes do lote de montagem finalizado
  *   await apagarLotesMontagem({ lote, item? }, opcoes)   lotes/séries do lote de montagem excluído (sem produção)
@@ -157,7 +159,7 @@ function ambiente(opcoes = {}) {
 	const prefixo = bancoEmpresa.prefixo();
 	const amb = {
 		transaction, seq, prefixo,
-		PRI: `${prefixo}_principal`, PUB: `${prefixo}_publico`, XLOG: `${prefixo}_xlog`,
+		PRI: `${prefixo}_principal`, PUB: `${prefixo}_publico`, XLOG: `${prefixo}_xlog`, PROD: `${prefixo}_producao`,
 		q: (sql, replacements = {}) => seq.query(sql, { replacements, type: QueryTypes.SELECT, transaction }),
 		exec: (sql, replacements = {}) => seq.query(sql, { replacements, transaction }),
 		inserir: async (sql, replacements = {}) => {
@@ -283,7 +285,7 @@ async function aplicarNoSetor(amb, linha, diferenca) {
 	linha.estoque = arred(linha.estoque + diferenca);
 }
 
-async function aplicarLotes(amb, { produto, setor, linha, lotes, fatorMovimento, sinal, chave, item, tipo, entSai, gravarMovimento, idUnidade }) {
+async function aplicarLotes(amb, { produto, setor, linha, lotes, fatorMovimento, sinal, chave, item, tipo, entSai, gravarMovimento, idUnidade, parcial = 0 }) {
 	const resumo = [];
 	for (const l of lotes || []) {
 		const loteSerie = numero(l.loteSerie || l.lote_serie);
@@ -298,9 +300,9 @@ async function aplicarLotes(amb, { produto, setor, linha, lotes, fatorMovimento,
 				VALUES (:setor, :produto, :lote, :unid, :diferenca, :producao)`, { setor, produto, lote: loteSerie, unid: numero(idUnidade), diferenca, producao: numero(l.producaoId) || null });
 		}
 		if (gravarMovimento) {
-			await amb.exec(`INSERT INTO ${amb.PRI}.mvto_lotes_series (CHAVE_MVTO, ITEM, TIPO, LOTE_SERIE, QUANTIDADE, SETOR, ENT_SAI, PRODUCAO_ID)
-				VALUES (:chave, :item, :tipo, :lote, :quantidade, :setor, :entSai, :producao)`,
-			{ chave, item, tipo, lote: loteSerie, quantidade: arred(l.quantidade), setor, entSai, producao: numero(l.producaoId) || null });
+			await amb.exec(`INSERT INTO ${amb.PRI}.mvto_lotes_series (CHAVE_MVTO, ITEM, TIPO, LOTE_SERIE, QUANTIDADE, SETOR, ENT_SAI, PRODUCAO_ID${parcial ? ', ENCERRAMENTO_PARCIAL_ID' : ''})
+				VALUES (:chave, :item, :tipo, :lote, :quantidade, :setor, :entSai, :producao${parcial ? ', :parcial' : ''})`,
+			{ chave, item, tipo, lote: loteSerie, quantidade: arred(l.quantidade), setor, entSai, producao: numero(l.producaoId) || null, ...(parcial ? { parcial } : {}) });
 		}
 		resumo.push({ lote_serie: loteSerie, quantidade: arred(l.quantidade), quantidade_setor: diferenca, ...(l.lote || l.serie ? { lote: l.lote || '', serie: l.serie || '' } : {}) });
 	}
@@ -424,7 +426,7 @@ async function movimentarNaTransacao(amb, mov, opcoes, operacao = 'GRAVAR') {
 	if (linha) {
 		await aplicarNoSetor(amb, linha, diferenca);
 		const idUnidade = (await amb.q(`SELECT ID_UNID_PROD FROM ${amb.PRI}.prod_setor WHERE CODIGO = :c`, { c: linha.codigo }))[0].ID_UNID_PROD;
-		lotes = await aplicarLotes(amb, { produto, setor, linha, lotes: preparoLotes ? preparoLotes.lotes : [], fatorMovimento: fatorQtde, sinal: entSai === 'E' ? 1 : -1, chave: numero(mov.chave), item: numero(mov.item), tipo: mov.tipo, entSai, gravarMovimento: !mov.semMovimento, idUnidade });
+		lotes = await aplicarLotes(amb, { produto, setor, linha, lotes: preparoLotes ? preparoLotes.lotes : [], fatorMovimento: fatorQtde, sinal: entSai === 'E' ? 1 : -1, chave: numero(mov.chave), item: numero(mov.item), tipo: mov.tipo, entSai, gravarMovimento: !mov.semMovimento, idUnidade, parcial: numero(mov.colunas && mov.colunas.ENCERRAMENTO_PARCIAL_ID) });
 		agendarAviso(amb, produto, setor, linha.codigo);
 	}
 	await registrarLog(amb, opcoes, {
@@ -462,7 +464,7 @@ async function movimentarVarios(lista, opcoes = {}) {
 /* ------------------------------------------------------------------ estornar */
 
 async function lerMovimento(amb, codigo) {
-	const [m] = await amb.q(`SELECT CODIGO, CHAVE_MVTO, ITEM, TIPO, ENT_SAI, PRODUTO, SETOR, QUANTIDADE, FATOR_QTDE, CANCELADA
+	const [m] = await amb.q(`SELECT CODIGO, CHAVE_MVTO, ITEM, TIPO, ENT_SAI, PRODUTO, SETOR, QUANTIDADE, FATOR_QTDE, CANCELADA, ENCERRAMENTO_PARCIAL_ID
 		FROM ${amb.PRI}.mvto_produtos WHERE CODIGO = :codigo FOR UPDATE`, { codigo });
 	return m || null;
 }
@@ -482,6 +484,12 @@ function quantidadeDoEstorno({ quantidadeBase, fatorMovimento, entSaiOriginal, l
 /** Linhas de mvto_lotes_series da mesma ponta do movimento (setor e E/S); as antigas, sem SETOR, valem para as duas. */
 const FILTRO_PONTA = '(SETOR IS NULL OR SETOR = 0 OR (SETOR = :setor AND (ENT_SAI IS NULL OR ENT_SAI = :entSai)))';
 
+/**
+ * As entradas de uma OP (tipo P: encerramentos parciais e o final) têm a mesma CHAVE/ITEM/TIPO: o que separa os lotes de
+ * cada uma é o apontamento do encerramento parcial (ENCERRAMENTO_PARCIAL_ID; vazio ou 0 = encerramento final).
+ */
+const filtroParcial = (m) => (m.TIPO === 'P' ? ` AND IFNULL(ENCERRAMENTO_PARCIAL_ID, 0) = ${numero(m.ENCERRAMENTO_PARCIAL_ID)}` : '');
+
 /** O que o movimento aplicou no setor e nos lotes, para devolver. */
 async function diferencaDoEstorno(amb, m, linha) {
 	const quantidade = numero(m.QUANTIDADE);
@@ -498,7 +506,7 @@ async function diferencaDoEstorno(amb, m, linha) {
 		return { diferenca: -numero(log.QUANTIDADE_SETOR), lotes: lotes.map((l) => ({ loteSerie: l.lote_serie, quantidade: l.quantidade, quantidadeSetor: -numero(l.quantidade_setor) })), regra: 'log' };
 	}
 
-	const lotesMvto = await amb.q(`SELECT LOTE_SERIE, QUANTIDADE FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo AND ${FILTRO_PONTA}`,
+	const lotesMvto = await amb.q(`SELECT LOTE_SERIE, QUANTIDADE FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo AND ${FILTRO_PONTA}${filtroParcial(m)}`,
 		{ chave: m.CHAVE_MVTO, item: m.ITEM, tipo: m.TIPO, setor: numero(m.SETOR), entSai: m.ENT_SAI });
 	// Balanço do desktop grava QUANTIDADE com sinal: o sentido vem do movimento
 	const lotes = lotesMvto.map((l) => ({ loteSerie: l.LOTE_SERIE, quantidade: Math.abs(numero(l.QUANTIDADE)), quantidadeSetor: sinal * quantidadeLoteNoSetor({ quantidade: Math.abs(numero(l.QUANTIDADE)), fatorMovimento: fm, linha: linha.calc }) }));
@@ -546,7 +554,7 @@ async function estornarNaTransacao(amb, codigo, opcoes) {
 	}
 	// Só os lotes desta ponta (setor e E/S): a transferência T tem as duas pontas com a mesma CHAVE/ITEM/TIPO.
 	// Linhas antigas sem SETOR (gravadas antes do campo) continuam saindo pela chave, como antes.
-	await amb.exec(`DELETE FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo AND ${FILTRO_PONTA}`,
+	await amb.exec(`DELETE FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo AND ${FILTRO_PONTA}${filtroParcial(m)}`,
 		{ chave: m.CHAVE_MVTO, item: m.ITEM, tipo: m.TIPO, setor: numero(m.SETOR), entSai: m.ENT_SAI });
 	// Cancelamento do faturamento (services/financeiro/faturamento_cancelamento.js / manterItem ou manterCancelado): o estoque volta, mas o item fica na
 	// nota cancelada, marcado como cancelado, como o CancelarFatur do desktop (FuncoesVendas.pas l. 12301-12306)
@@ -666,6 +674,14 @@ async function apagarReservaLotesOrca(dados, opcoes = {}) {
  */
 async function reservarLotesOrca(dados, opcoes = {}) {
 	return lotesServico.reservarOrca(ambiente(opcoes), { ...dados, opcoes });
+}
+
+/**
+ * Separação de estoque da ordem de produção (424.05; lotes_series_orca com LIG_ID_PRODUCAO; não mexe em saldo):
+ * { producao, itens: [{ item, produto, setor, lotes }] }, a separação completa da ordem. Ver lotes.reservarProducao.
+ */
+async function reservarLotesProducao(dados, opcoes = {}) {
+	return lotesServico.reservarProducao(ambiente(opcoes), dados);
 }
 
 /** Lotes do pedido de compra ao baixar, alterar ou reabrir ({ ordem, acao: 'baixar' | 'alterar' | 'reabrir' }). */
@@ -1117,7 +1133,7 @@ module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
 	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento, expedirSeparadoFaturamentos, devolverExpedidoItemFaturamento, expedirItemFaturamento, estornarExpedicaoItem, alterarCustoItemFaturamento, alterarDataFaturamento, atualizarFiscalItemFaturamento,
 	gravarDiferencasInventario, apagarDiferencasInventario, gravarCorrecaoInventario, apagarCorrecoesInventario, gravarMovimentoCorretor, corrigirSaldoCorretor,
-	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
+	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, reservarLotesProducao, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };
 
 /* ------------------------------------------------------------------ corretor de lotes/séries */

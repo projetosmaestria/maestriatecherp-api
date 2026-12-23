@@ -341,6 +341,14 @@ const TELAS = {
 		const f = require('../contabil/correcao_inventario_filtros');
 		return { nome: 'Correção inventário SPED', campos: f.campos(), permitido: f.permitido };
 	},
+	contabil_estoque_sped: () => {
+		const f = require('../contabil/estoque_sped_filtros');
+		return { nome: 'Estoque do bloco K', campos: f.campos(), permitido: f.permitido };
+	},
+	contabil_icms_rs: () => {
+		const f = require('../contabil/icms_rs_filtros');
+		return { nome: 'Importação e antecipação (RS)', campos: f.campos(), permitido: f.permitido };
+	},
 	contabil_ressarcimento_st: () => {
 		const f = require('../contabil/ressarcimento_st_filtros');
 		return { nome: 'Ressarcimento de ST', campos: f.campos(), permitido: f.permitido };

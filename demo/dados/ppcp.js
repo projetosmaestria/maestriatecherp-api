@@ -189,6 +189,13 @@ async function gerar(ctx) {
   const T = u.T;
   await limpar();
   const produto = await garantirProdutos();
+  // Marca (fictícia) nos produtos fabricados, para a coluna "Marca" da Planilha diária de controle
+  for (const [marca, chaves] of [['Serra Norte Esquadrias', ['PA_BASCULANTE', 'PA_GRADE', 'PA_SOCIAL', 'SA_QUADRO']], ['Lumina Instalações', ['PA_QUADRO_ELETRICO', 'PA_CAVALETE', 'PA_ILUMINACAO']]]) {
+    const buscar = () => idDoBanco(`SELECT CODIGO id FROM ${T('publico', 'cad_marc')} WHERE DESCRICAO = ? LIMIT 1`, [marca]);
+    let id = await buscar();
+    if (!id) { await u.inserir('publico', 'cad_marc', [{ DESCRICAO: marca }]); id = await buscar(); }
+    await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET MARCA = ? WHERE CODIGO IN (?) AND IFNULL(MARCA, 0) = 0`, [id, chaves.map((c) => produto[c])]);
+  }
   const comp = (c) => (typeof c === 'number' ? c : produto[c]);
   const [empresa] = await u.sql(`SELECT MIN(FILIAL) filial FROM ${T('principal', 'empresas')}`);
   const filial = Number(empresa.filial);
@@ -412,6 +419,12 @@ async function gerar(ctx) {
 
   const lotes = async (tabela, linhas) => { for (let i = 0; i < linhas.length; i += 500) await u.inserir('producao', tabela, linhas.slice(i, i + 500)); };
   await lotes('producoes', producoes);
+  // Uma OP com dois pedidos de vendedores diferentes: no relatório por período sai numa linha só, com os dois juntos
+  const comPedido = pedProd[pedProd.length - 1];
+  if (comPedido) {
+    const [outro] = await u.sql(`SELECT o.CODIGO FROM ${T('principal', 'cad_orca')} o JOIN ${T('principal', 'cad_orca')} x ON x.CODIGO = ? WHERE o.CODIGO IN (?) AND o.VENDEDOR <> x.VENDEDOR AND o.CLIENTE <> x.CLIENTE ORDER BY o.CODIGO LIMIT 1`, [comPedido.PEDIDO, pedidos]);
+    if (outro) pedProd.push({ ...comPedido, PEDIDO: outro.CODIGO });
+  }
   await lotes('ped_prod', pedProd);
   await lotes('operacao_producao', opProd);
   await lotes('apontamento', apont);

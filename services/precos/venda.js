@@ -294,9 +294,9 @@ async function carregar(d, { transaction = null } = {}) {
 		for (const p of await q(`SELECT CODIGO c, ${col(cProd, 'p', 'INDEXADO', "'N'")} i, ${col(cProd, 'p', 'USAR_DESC', "'N'")} u FROM ${PUB}.cad_prod p WHERE p.CODIGO IN (:codigos)`, { codigos })) {
 			produtos.set(Number(p.c), { indexado: sim(p.i), usarDesc: sim(p.u) });
 		}
-		for (const u of await q(`SELECT PRODUTO p, ITEM item, TRIM(SIGLA) sigla, FATOR_VAL fv, PADR_SAI ps FROM ${PUB}.unid_prod WHERE PRODUTO IN (:codigos) ORDER BY PRODUTO, ITEM`, { codigos })) {
+		for (const u of await q(`SELECT PRODUTO p, ITEM item, TRIM(SIGLA) sigla, FATOR_VAL fv, FATOR_QTDE fq, FRACIONAVEL fr, PADR_SAI ps FROM ${PUB}.unid_prod WHERE PRODUTO IN (:codigos) ORDER BY PRODUTO, ITEM`, { codigos })) {
 			const l = unidades.get(Number(u.p)) || [];
-			l.push({ item: Number(u.item), sigla: u.sigla || '', fatorVal: num(u.fv) || 1, padrao: sim(u.ps) });
+			l.push({ item: Number(u.item), sigla: u.sigla || '', fatorVal: num(u.fv) || 1, fatorQtde: num(u.fq) || 1, fracionavel: String(u.fr || '').trim().toUpperCase() !== 'N', padrao: sim(u.ps) });
 			unidades.set(Number(u.p), l);
 		}
 		if (tabelas.length) {
@@ -338,6 +338,8 @@ async function carregar(d, { transaction = null } = {}) {
 		indice: par ? num(par.indice) : 0,
 		cliente: cli ? { percDesc: num(cli.pd), percAcresc: num(cli.pa), valFator: num(cli.vf) } : {},
 		forma: fp ? { codigo: Number(fp.codigo), descricao: fp.descricao || '', desconto: num(fp.d), acrescimo: num(fp.a), descMaximo: num(fp.m) } : null,
+		/** Unidades do produto para escolher na tela: [{ item, sigla, fator_val, fator_qtde, fracionavel, padrao }]. */
+		unidadesDo: (produto) => (unidades.get(Number(produto)) || []).map((u) => ({ item: u.item, sigla: u.sigla, fator_val: u.fatorVal, fator_qtde: u.fatorQtde, fracionavel: u.fracionavel, padrao: u.padrao })),
 		/** Unidade do item: a informada (ITEM de unid_prod), senão a padrão de saída, senão a primeira. */
 		unidade(produto, itemUnid, fatorVal) {
 			const l = unidades.get(Number(produto)) || [];

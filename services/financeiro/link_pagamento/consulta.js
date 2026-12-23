@@ -2,7 +2,7 @@ const b = require('../baixa/banco');
 const { compilar, sqlComValores, ErroFiltro } = require('../../../utils/filtro_avancado');
 const colunasGrid = require('../../../utils/colunas_grid');
 const catalogo = require('../../../controllers/financeiro/link_pagamento_filtros');
-const { ErroLink, SITUACOES, METODOS, T, texto, n, ehPix, textoDoLink, lerLink, JANELA_SERVICO_DIAS } = require('./comum');
+const { ErroLink, SITUACOES, METODOS, T, texto, n, BB_SQL, servicoDoLink, slugDoLink, NOMES_SERVICO, textoDoLink, lerLink, JANELA_SERVICO_DIAS } = require('./comum');
 
 /*
  * Consulta dos links de pagamento (TConsultaLinkPagamentoUtils do desktop): listagem com período, situação, busca,
@@ -20,13 +20,14 @@ const CAMPOS = () => `L.ID AS id, TRIM(L.SLUG) AS slug, TRIM(L.APP) AS app, L.ST
 	L.CT_RECEB_ID AS ct_receb_id, IFNULL(L.ORCAMENTO_ID, 0) AS orcamento_id, TRIM(L.NOME_LINK) AS nome_link, TRIM(L.URL) AS url,
 	DATE_FORMAT(L.CREATED_AT, '%Y-%m-%d %H:%i:%s') AS criado_em, L.METODO AS metodo, TRIM(L.METODO_TP_RECE) AS metodo_tp_rece, IFNULL(L.PARCELAS, 0) AS parcelas,
 	L.VALOR_LINK AS valor_link, L.VALOR_COBRADO AS valor_cobrado, L.TEXTO_QRCODE AS texto_qrcode, IFNULL(L.PIX_ID, 0) AS pix_id,
+	L.TIPO AS tipo_link, IFNULL(L.SOLICITACAO_ID, 0) AS solicitacao_id,
 	TRIM(R.DOCUMENTO) AS titulo_documento, R.VALOR AS titulo_valor, O.CODIGO AS orcamento_codigo, O.TOTAL_GERAL AS orcamento_valor,
 	TRIM(COALESCE(CR.NOME, CO.NOME)) AS cliente_nome, COALESCE(R.CLIENTE, O.CLIENTE, 0) AS cliente, COALESCE(R.FILIAL, O.FILIAL, 0) AS empresa_id,
 	${catalogo.LIQUIDACAO} AS liquidacao`;
 
 // Ordenação: campo da tela -> expressão (expressaoOrdenacao do desktop)
 const ORDENACOES = {
-	criado_em: 'L.CREATED_AT', status: 'L.STATUS', tipo: 'L.APP', origem: 'L.ORIGEM', cliente: 'cliente_nome', nome_link: 'L.NOME_LINK',
+	criado_em: 'L.CREATED_AT', status: 'L.STATUS', tipo: `FIELD(${catalogo.TIPO}, 'gateway', 'bbpay', 'pix')`, origem: 'L.ORIGEM', cliente: 'cliente_nome', nome_link: 'L.NOME_LINK',
 	titulo: 'L.CT_RECEB_ID', documento: 'R.DOCUMENTO', orcamento: 'O.CODIGO', valor_link: 'L.VALOR_LINK', valor_cobrado: 'L.VALOR_COBRADO',
 	titulo_valor: 'R.VALOR', orcamento_valor: 'O.TOTAL_GERAL', metodo: 'L.METODO', parcelas: 'L.PARCELAS', liquidacao: 'liquidacao', codigo: 'L.ID',
 };
@@ -34,11 +35,12 @@ const ORDENACOES = {
 function formatar(l) {
 	const status = String(l.status || '').toUpperCase();
 	const metodo = String(l.metodo || 'NENHUM').toUpperCase();
-	const base = { ...l, slug: texto(l.slug), app: texto(l.app), url: texto(l.url), texto_qrcode: texto(l.texto_qrcode), nome_link: texto(l.nome_link) };
-	const pix = ehPix(base);
+	const base = { ...l, slug: slugDoLink(l), app: texto(l.app), url: texto(l.url), texto_qrcode: texto(l.texto_qrcode), nome_link: texto(l.nome_link) };
+	const servico = servicoDoLink(base);
+	const pix = servico === 'pix';
 	return {
 		id: n(l.id), slug: base.slug, status, situacao: SITUACOES[status] || status, origem: l.origem, agrupamento: l.agrupamento === 'S',
-		tipo: pix ? 'PIX Sicredi' : 'Link de pagamento', pix, nome_link: base.nome_link, criado_em: l.criado_em,
+		tipo: NOMES_SERVICO[servico], servico, pix, bbpay: servico === 'bbpay', nome_link: base.nome_link, criado_em: l.criado_em,
 		metodo, metodo_descricao: METODOS[metodo] || metodo, parcelas: n(l.parcelas), metodo_tp_rece: texto(l.metodo_tp_rece),
 		valor_link: l.valor_link === null ? null : b.r2(l.valor_link), valor_cobrado: l.valor_cobrado === null ? null : b.r2(l.valor_cobrado),
 		ct_receb_id: n(l.ct_receb_id), titulo_documento: texto(l.titulo_documento), titulo_valor: l.titulo_valor === null ? null : b.r2(l.titulo_valor),
@@ -75,7 +77,8 @@ async function condicoes(q, { escopo = '', permitido }) {
 	if (busca) where.push(busca);
 	if (['RECEBER', 'ORCAMENTO'].includes(String(q.origem || '').toUpperCase())) { where.push('L.ORIGEM = :origem'); repl.origem = String(q.origem).toUpperCase(); }
 	if (String(q.tipo || '') === 'pix') where.push("(L.APP = 'SICREDI' OR IFNULL(L.PIX_ID, 0) > 0)");
-	if (String(q.tipo || '') === 'gateway') where.push("(L.APP <> 'SICREDI' AND IFNULL(L.PIX_ID, 0) = 0)");
+	if (String(q.tipo || '') === 'gateway') where.push(`(L.APP <> 'SICREDI' AND IFNULL(L.PIX_ID, 0) = 0 AND NOT ${BB_SQL})`);
+	if (String(q.tipo || '') === 'bbpay') where.push(BB_SQL);
 	if (catalogo.LIQUIDACOES[q.liquidacao]) { where.push(`${catalogo.LIQUIDACAO} = :liquidacao`); repl.liquidacao = q.liquidacao; }
 	if (q.avancado) {
 		try {
@@ -101,7 +104,7 @@ function ordenacao(ordemPedida, extras) {
 }
 
 /**
- * Listagem: data_inicial/data_final (data de criação), situacao (WAITING|SUCCESS|CANCELED), texto, origem, tipo (pix|gateway),
+ * Listagem: data_inicial/data_final (data de criação), situacao (WAITING|SUCCESS|CANCELED), texto, origem, tipo (pix|gateway|bbpay),
  * liquidacao, avancado, colunas, ordem, offset/limit e somente_total. Devolve também `contagem` por situação (com os mesmos
  * filtros, sem a situação), para os botões de atalho.
  */
@@ -236,7 +239,7 @@ async function detalhe(id, { escopo = '' } = {}) {
 		...resumo,
 		valor_juros: link.valor_juros, valor_desconto: link.valor_desconto, parcelas_pagas: link.parcelas_pagas, nsu: link.nsu, bandeira: link.bandeira,
 		status_agrupamento: link.status_agrupamento, agrup_destino: link.agrup_destino, data_efetivacao: link.data_efetivacao, mensagem_erro: link.mensagem_erro,
-		url: link.url, texto_qrcode: link.texto_qrcode, cartao_conta_id: link.cartao_conta_id, cartao_item: link.cartao_item,
+		url: link.url, texto_qrcode: link.texto_qrcode, linha_digitavel: link.linha_digitavel, solicitacao_id: link.bbpay ? link.solicitacao_id : 0, cartao_conta_id: link.cartao_conta_id, cartao_item: link.cartao_item,
 		titulo: tit, orcamento: orc, composicao: comp, agrupamento_titulo: agrup, cobranca_pix: pix, cliente_celular: celular,
 		fora_janela_servico: diasDesde(link.criado_em) > JANELA_SERVICO_DIAS,
 		pode: {

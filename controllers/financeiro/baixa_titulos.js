@@ -4,6 +4,7 @@ const auditoria = require('../../utils/auditoria');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const baixa = require('../../services/financeiro/baixa');
 const contasAcesso = require('../../services/financeiro/contas_acesso');
+const faturarRecebimento = require('../../services/vendas/faturar_recebimento');
 const { acessoRecebimentos, tituloLiberado } = require('./contas_receber');
 
 /*
@@ -84,9 +85,9 @@ async function liberacaoSupervisor(dados) {
 async function lotesContabeisDoTitulo(codigo) {
 	const v = [...(await baixa.titulo.vinculosCaixa(null, 'P', codigo)), ...(await baixa.titulo.vinculosConta(null, 'P', codigo))];
 	const cods = [...new Set(v.map((x) => Number(x.cod_baixa)).filter((c) => c > 0))];
-	const lotes = [];
-	for (const c of cods) lotes.push(...(await baixa.pagarContabil._internos.lotesDaBaixa(null, c).catch(() => [])));
-	return lotes.map((l) => ({ id: l.id, total: baixa.banco.r2(l.total), encerrado: l.status === 'E' || l.competencia_status === 'E' }));
+	const lotes = new Map();
+	for (const c of cods.length ? cods : [0]) for (const l of await baixa.pagarContabil._internos.lotesDaBaixa(null, c, [codigo]).catch(() => [])) lotes.set(Number(l.id), l);
+	return [...lotes.values()].map((l) => ({ id: l.id, total: baixa.banco.r2(l.total), encerrado: l.status === 'E' || l.competencia_status === 'E' }));
 }
 
 function responderErro(res, erro, acao) {
@@ -232,7 +233,7 @@ module.exports.baixar = async function (req, res) {
 			cheques_emitidos: r.cheques_emitidos || [], cheques_recebidos: r.cheques_recebidos || [],
 			liberado_por: liberadoPor ? { codigo: liberadoPor.codigo, nome: liberadoPor.nome } : null,
 			// Integração contábil ativa: a tela pergunta "Deseja fazer o lançamento na contabilidade neste momento?"
-			contabil: await baixa.pagarContabil.sugestao(r.cod_baixa).catch(() => ({ integrar: false })),
+			contabil: codificarContabil(await baixa.pagarContabil.sugestao(r.cod_baixa).catch(() => ({ integrar: false }))),
 			titulos: r.titulos.map((f) => ({
 				codigo: helper.verificarCodificarPk(f.codigo), documento: f.documento, valor_pago: f.valor_pago, lancamento_caixa: f.lancamento_caixa || null, lancamento_conta: f.lancamento_conta || null,
 				lancamentos_separados: f.lancamentos_separados || [],
@@ -663,6 +664,9 @@ async function baixarRecebimento(req, res, d) {
 			originadores: f.agrupamento ? f.agrupamento.originadores.map((o) => ({ codigo: cod(o.codigo), documento: o.documento, valor_pago: o.depois.valor_pago, restante: o.restante ? { codigo: cod(o.restante.codigo), valor: o.restante.valor } : null })) : [],
 		})),
 		cheques: r.cheques, recebiveis: r.recebiveis,
+		// A tela pergunta, como nos pagamentos, se o lote contábil é feito agora; e oferece a nota da parcela recebida
+		contabil: codificarContabil(await baixa.receberContabil.sugestao({ codBaixa: r.cod_baixa, titulo: r.titulos[0].codigo }).catch(() => ({ integrar: false }))),
+		faturar: r.titulos.length === 1 ? await faturarRecebimento.oferta(r.titulos[0].codigo).then((o) => (o ? { ...o, titulo: cod(o.titulo) } : null)).catch(() => null) : null,
 		// Antecipação com a nota de débito exigida: pendência criada { id, prazo } (Vendas > Notas de débito de antecipações)
 		nota_debito: ((r.creditos || []).find((c) => c.nota_debito) || {}).nota_debito || null,
 		boletos_banco: { pedidos: [...boletoPedido].map(cod), em_aberto: [...boletoAberto.values()].map((x) => ({ ...x, codigo: cod(x.codigo) })) },
@@ -697,59 +701,107 @@ async function estornarRecebimento(req, res, d) {
 			await auditoria.logDesktop(req, '5', `ESTORNO DE RECEBIMENTO - Cód.: ${o.codigo} - VIA ESTORNO DE RECEBIMENTO - Cód.: ${f.codigo}; Documento: ${f.documento || f.codigo}`);
 		}
 	}
+	for (const l of r.lotes_contabeis || []) await auditoria.logDesktop(req, '5', `LOTE CONTÁBIL ${l.id} EXCLUÍDO - VIA ESTORNO DE RECEBIMENTO - Cód.: ${codigo}; Valor: ${baixa.banco.moeda(l.total)}`);
+	const lotes = (r.lotes_contabeis || []).map((l) => l.id).join(', ');
 	res.json({
-		message: r.titulos.length > 1 ? `Baixa estornada: os ${r.titulos.length} títulos baixados juntos voltaram a ficar em aberto.` : 'Baixa estornada: o título voltou a ficar em aberto.',
+		message: `${r.titulos.length > 1 ? `Baixa estornada: os ${r.titulos.length} títulos baixados juntos voltaram a ficar em aberto` : 'Baixa estornada: o título voltou a ficar em aberto'}${lotes ? `; o lote contábil ${lotes} foi excluído` : ''}.`,
 		titulos: r.titulos.map((t) => cod(t.codigo)), originadores: (r.originadores || []).map((o) => cod(o.codigo)), sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos, cheques: r.cheques, cartoes: r.cartoes, creditos: r.creditos,
 	});
 }
 
 // ------------------------------------------------------------------------------------- lote contábil da baixa
 
-/** GET /baixa_titulos/pagar/contabil?cod_baixa= — sugestão do lote contábil da baixa (integração, competência, crédito). */
-module.exports.contabilPagar = async function (req, res) {
+const CONTABIL = { P: () => baixa.pagarContabil, R: () => baixa.receberContabil };
+
+/** Sugestão do lote com os códigos dos títulos como a tela usa. */
+function codificarContabil(s) {
+	return s.integrar ? { ...s, titulo: s.titulo ? cod(s.titulo) : null, titulos: s.titulos.map((x) => ({ ...x, codigo: cod(x.codigo) })) } : s;
+}
+
+/** Baixa (cod_baixa) ou título baixado (titulo) do pedido. */
+const refContabil = (d) => ({ codBaixa: Number(d.cod_baixa) || 0, titulo: decod(d.titulo) });
+
+/** Sugestão da baixa pedida, já conferindo a permissão de baixar e o acesso a cada título dela. Null = resposta enviada. */
+async function sugestaoComAcesso(req, res, tipo, ref) {
+	const p = PERMISSOES[tipo];
+	if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) { semPermissao(res, p.baixar, `contabilizar baixas de ${tipo === 'R' ? 'recebimentos' : 'pagamentos'}`); return null; }
+	if (!ref.codBaixa && !ref.titulo) { res.status(422).json({ message: 'Informe o código da baixa ou o título baixado.' }); return null; }
+	const s = await CONTABIL[tipo]().sugestao(ref);
+	const codigos = [...new Set([ref.titulo, ...(s.titulos || []).map((x) => Number(x.codigo))].filter((c) => c > 0))];
+	const acesso = tipo === 'R' ? await acessoRecebimentos(req) : {};
+	if (tipo === 'R' && !acesso.permitido) { res.status(403).json({ message: 'Acesso negado aos recebimentos.' }); return null; }
+	for (const c of codigos) {
+		const t = await baixa.titulo.ler(null, tipo, c);
+		const bloqueio = t ? await bloqueioDoTitulo(req, tipo, t, acesso) : { status: 404, message: `Título ${cod(c)} não encontrado.` };
+		if (bloqueio) { res.status(bloqueio.status).json({ message: bloqueio.message }); return null; }
+	}
+	return s;
+}
+
+/** GET /baixa_titulos/(pagar|receber)/contabil?cod_baixa=|titulo= — sugestão do lote contábil da baixa. */
+const contabil = (tipo) => async function (req, res) {
 	try {
-		const p = PERMISSOES.P;
-		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
-		const codBaixa = Number(req.query.cod_baixa) || 0;
-		if (!codBaixa) return res.status(422).json({ message: 'Informe o código da baixa.' });
-		const s = await baixa.pagarContabil.sugestao(codBaixa);
-		res.json(s.integrar ? { ...s, titulos: s.titulos.map((x) => ({ ...x, codigo: helper.verificarCodificarPk(x.codigo) })) } : s);
+		const s = await sugestaoComAcesso(req, res, tipo, refContabil(req.query));
+		if (s) res.json(codificarContabil(s));
 	} catch (erro) {
 		return responderErro(res, erro, 'ler a contabilização da baixa');
 	}
 };
+module.exports.contabilPagar = contabil('P');
+module.exports.contabilReceber = contabil('R');
 
-/** GET /baixa_titulos/pagar/contabil/contas?busca=&limit=&offset= — contas analíticas ativas do plano contábil. */
-module.exports.contasContabeis = async function (req, res) {
+/** GET /baixa_titulos/(pagar|receber)/contabil/contas?busca=&limit=&offset= — contas analíticas ativas do plano contábil. */
+const contasDoPlano = (tipo) => async function (req, res) {
 	try {
-		const p = PERMISSOES.P;
-		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
-		res.json(await baixa.pagarContabil.contas({ busca: req.query.texto || req.query.busca || '', limit: req.query.limit, offset: req.query.offset }));
+		const p = PERMISSOES[tipo];
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, tipo === 'R' ? 'baixar recebimentos' : 'baixar pagamentos');
+		res.json(await CONTABIL[tipo]().contas({ busca: req.query.texto || req.query.busca || '', limit: req.query.limit, offset: req.query.offset }));
 	} catch (erro) {
 		return responderErro(res, erro, 'listar as contas contábeis');
 	}
 };
+module.exports.contasContabeis = contasDoPlano('P');
+module.exports.contasContabeisReceber = contasDoPlano('R');
 
 /**
- * POST /baixa_titulos/pagar/contabil — { cod_baixa, historico, lancamentos: [{ debito, credito, valor, historico }] }
- * grava o lote; { cod_baixa, recusar: true } registra no log que o usuário não quis contabilizar agora (como o desktop).
+ * POST /baixa_titulos/(pagar|receber)/contabil — { cod_baixa | titulo, historico, lancamentos: [{ debito, credito, valor,
+ * historico }] } grava o lote; com { recusar: true } registra no log que o usuário não quis contabilizar agora (como o desktop).
  */
-module.exports.gravarContabilPagar = async function (req, res) {
+const gravarContabil = (tipo) => async function (req, res) {
 	try {
-		const p = PERMISSOES.P;
-		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
 		const d = req.body || {};
-		const codBaixa = Number(d.cod_baixa) || 0;
-		if (!codBaixa) return res.status(422).json({ message: 'Informe o código da baixa.' });
+		const ref = refContabil(d);
+		const s = await sugestaoComAcesso(req, res, tipo, ref);
+		if (!s) return;
 		if (d.recusar === true || d.recusar === 'S') {
-			const s = await baixa.pagarContabil.sugestao(codBaixa);
-			await auditoria.logDesktop(req, '5', `NÃO GEROU ${s.historico || `O LOTE CONTÁBIL DA BAIXA ${codBaixa}`} POR OPÇÃO DO USUÁRIO`);
-			return res.json({ message: 'Baixa sem lote contábil: o lançamento pode ser feito depois no SAX desktop (Pagamentos > Gerar contabilidade).' });
+			await auditoria.logDesktop(req, '5', `NÃO GEROU ${s.historico || `O LOTE CONTÁBIL DA BAIXA ${ref.codBaixa || ref.titulo}`} POR OPÇÃO DO USUÁRIO`);
+			return res.json({ message: `Baixa sem lote contábil: o lançamento pode ser feito depois em ${tipo === 'R' ? 'Recebimentos' : 'Pagamentos'} > Mais ações > Gerar contabilidade.` });
 		}
-		const r = await baixa.pagarContabil.gravar(codBaixa, d);
-		await auditoria.logDesktop(req, '5', `BAIXA PAGAR/INTEGRAÇÃO CONTABILIDADE - Lote: ${r.id}; Documento: ${r.titulos.length > 1 ? 'BAIXA MÚLTIPLA' : (r.titulos[0].documento || r.titulos[0].codigo)}; Valor Pago: ${baixa.banco.moeda(r.total)}; Código Baixa: ${codBaixa}`);
+		const r = await CONTABIL[tipo]().gravar(ref, d);
+		await auditoria.logDesktop(req, '5', `BAIXA ${tipo === 'R' ? 'RECEBER' : 'PAGAR'}/INTEGRAÇÃO CONTABILIDADE - Lote: ${r.id}; Documento: ${r.titulos.length > 1 ? 'BAIXA MÚLTIPLA' : (r.titulos[0].documento || r.titulos[0].codigo)}; Valor Pago: ${baixa.banco.moeda(r.total)}; Código Baixa: ${r.cod_baixa}`);
 		res.status(201).json({ message: `Lote contábil ${r.id} gravado (${r.lancamentos} lançamento(s), ${baixa.banco.moeda(r.total)}).`, id: r.id, total: r.total });
 	} catch (erro) {
 		return responderErro(res, erro, 'gravar o lote contábil');
+	}
+};
+module.exports.gravarContabilPagar = gravarContabil('P');
+module.exports.gravarContabilReceber = gravarContabil('R');
+
+/** GET /baixa_titulos/recursos — o que as telas de Recebimentos e Pagamentos mostram conforme a empresa (menu Mais ações). */
+module.exports.recursos = async function (req, res) {
+	try {
+		const [contabilContratado, empresas] = await Promise.all([
+			baixa.pagarContabil.contratado(),
+			baixa.banco.consultar(`SELECT FILIAL AS filial, FATURAR_AO_RECEBER_PARCELA AS faturar, SISTEMA AS sistema FROM ${baixa.banco.PRI()}.empresas`),
+		]);
+		const liberadas = await filiais.permitidas(req);
+		const minhas = empresas.filter((e) => liberadas === null || liberadas.map(Number).includes(Number(e.filial)));
+		res.json({
+			contabil: contabilContratado,
+			faturar_parcela: minhas.some((e) => String(e.faturar || '').toUpperCase() === 'S'),
+			escola: minhas.some((e) => String(e.sistema || '').toUpperCase() === 'E'),
+		});
+	} catch (erro) {
+		return responderErro(res, erro, 'consultar os recursos da empresa');
 	}
 };

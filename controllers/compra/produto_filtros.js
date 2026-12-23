@@ -20,6 +20,7 @@ const consultar = (sql, replacements) => publico.query(sql, { replacements, type
 
 const PERMISSAO_CUSTOS = '009.11';
 const { ORIGENS } = require('../../utils/produto_origens');
+const { TIPOS_SPED } = require('../../services/sped_fiscal/tipo_item');
 
 const ESTOQUE_TOTAL = () => `(SELECT COALESCE(SUM(e.ESTOQUE), 0) FROM ${PRINCIPAL}.prod_setor e WHERE e.PRODUTO = p.CODIGO)`;
 /*
@@ -194,6 +195,7 @@ const CAMPOS = {
 	classificacao_produto: { rotulo: 'Classificação do produto', grupo: 'Classificação', tipo: 'texto', ajuda: 'Código e nome da classificação (ex.: "começa com 01.02" pega a classificação e as de baixo).', sql: CLASSIFICACAO },
 	estoque_max: { rotulo: 'Estoque máximo', grupo: 'Estoque', tipo: 'numero', sql: 'p.ESTOQUE_MAX' },
 	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'numero', sql: 'p.LOTE_ECONOMICO' },
+	tempo_compra_dias: { rotulo: 'Tempo de compra', grupo: 'Estoque', tipo: 'numero', unidade: 'dias', ajuda: 'Dias informados no próprio produto; vazio usa o do grupo ou o padrão da empresa.', sql: 'p.TEMPO_COMPRA_DIAS' },
 	mov_saldo: { rotulo: 'Movimenta M.P.T. (mercadoria em poder de terceiros)', grupo: 'Estoque', tipo: 'sn', sql: 'p.MOV_SALDO' },
 	contr_lote_serie: { rotulo: 'Controla lote/série', grupo: 'Estoque', tipo: 'sn', sql: 'p.CONTR_LOTE_SERIE' },
 	prazo_dias_lote_mont: { rotulo: 'Prazo de validade do lote', grupo: 'Estoque', tipo: 'numero', unidade: 'dias', sql: 'p.PRAZO_DIAS_LOTE_MONT' },
@@ -225,6 +227,7 @@ const CAMPOS = {
 	},
 	cest: { rotulo: 'CEST', grupo: 'Fiscal', tipo: 'texto', sql: 'p.CEST', semValor: "(p.CEST IS NULL OR TRIM(p.CEST) IN ('', '0'))" },
 	origem: { rotulo: 'Origem da mercadoria', grupo: 'Fiscal', tipo: 'lista', valorTexto: true, sql: 'p.ORIGEM', semValor: "(p.ORIGEM IS NULL OR TRIM(p.ORIGEM) = '')" },
+	tipo_item_sped: { rotulo: 'Tipo no SPED', grupo: 'Fiscal', tipo: 'lista', valorTexto: true, sql: 'p.TIPO_ITEM_SPED', semValor: '(p.TIPO_ITEM_SPED IS NULL)', ajuda: 'Só os produtos com o tipo informado; sem ele, o SPED Fiscal usa o tipo do produto.' },
 	produto_sem_gtin: { rotulo: 'Sem GTIN na NF-e', grupo: 'Fiscal', tipo: 'sn', sql: 'p.PRODUTO_SEM_GTIN' },
 	cbenef: { rotulo: 'Código de benefício fiscal (cBenef)', grupo: 'Fiscal', tipo: 'texto', sql: CODIGOS_BENEFICIO, ajuda: 'Os códigos da seção Benefício fiscal do produto, de qualquer empresa e CST.' },
 
@@ -302,6 +305,7 @@ const COLUNAS = {
 	classificacao_produto: { rotulo: 'Classificação do produto', grupo: 'Classificação', tipo: 'texto', sql: CLASSIFICACAO },
 	estoque_max: { rotulo: 'Estoque máximo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MAX' },
 	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.LOTE_ECONOMICO' },
+	tempo_compra_dias: { rotulo: 'Tempo de compra (dias)', grupo: 'Estoque', tipo: 'numero', sql: 'p.TEMPO_COMPRA_DIAS' },
 	mov_saldo: { rotulo: 'Movimenta M.P.T.', grupo: 'Estoque', tipo: 'sn', sql: 'p.MOV_SALDO' },
 	contr_lote_serie: { rotulo: 'Controla lote/série', grupo: 'Estoque', tipo: 'sn', sql: 'p.CONTR_LOTE_SERIE' },
 	prazo_dias_lote_mont: { rotulo: 'Prazo de validade do lote (dias)', grupo: 'Estoque', tipo: 'numero', sql: 'p.PRAZO_DIAS_LOTE_MONT' },
@@ -322,6 +326,7 @@ const COLUNAS = {
 	ncm: { rotulo: 'NCM', grupo: 'Fiscal', tipo: 'texto', sql: CAMPOS.ncm.sql },
 	cest: { rotulo: 'CEST', grupo: 'Fiscal', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(p.CEST), ''), '0')" },
 	origem: { rotulo: 'Origem', grupo: 'Fiscal', tipo: 'texto', sql: 'p.ORIGEM' },
+	tipo_item_sped: { rotulo: 'Tipo no SPED', grupo: 'Fiscal', tipo: 'texto', sql: `CASE p.TIPO_ITEM_SPED ${Object.entries(TIPOS_SPED).map(([v, t]) => `WHEN '${v}' THEN '${t.nome}'`).join(' ')} ELSE '' END` },
 	produto_sem_gtin: { rotulo: 'Sem GTIN na NF-e', grupo: 'Fiscal', tipo: 'sn', sql: 'p.PRODUTO_SEM_GTIN' },
 	cbenef: { rotulo: 'Benefício fiscal (cBenef)', grupo: 'Fiscal', tipo: 'texto', sql: CODIGOS_BENEFICIO },
 	tem_estrutura: { rotulo: 'Tem estrutura', grupo: 'Estrutura', tipo: 'sn', sql: CAMPOS.tem_estrutura.sql },
@@ -505,6 +510,7 @@ async function opcoes() {
 		grupo: grupos, subgrupo: subgrupos, marca: marcas, categoria: categorias, unidade: unidades, unidade_medida: cadastroUnidades,
 		tipo: Object.entries(TIPOS).map(([valor, texto]) => ({ valor: Number(valor), texto })),
 		nivel: niveis,
+		tipo_item_sped: Object.entries(TIPOS_SPED).map(([valor, t]) => ({ valor, texto: t.nome })),
 		origem: Object.entries(ORIGENS).map(([valor, texto]) => ({ valor, texto })),
 		estoque_setor: setores,
 		especialidade_produto: especialidades,

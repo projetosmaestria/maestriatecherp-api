@@ -17,6 +17,10 @@ const filiaisLiberada = (req, filial) => require('../../utils/filiais_usuario').
  * (middlewares/permissao_ppcp.js); toda gravação é registrada na auditoria (tabela producoes).
  *
  *   POST   /ordens_producao/:id/estornar        424.07  reabre a OP encerrada e desfaz o movimento de estoque do encerramento
+ *   GET    /ordens_producao/:id/encerramento_parcial          424.08  o que o encerramento parcial vai dar entrada
+ *   POST   /ordens_producao/:id/encerramento_parcial          424.08  encerra parcialmente
+ *   GET    /ordens_producao/:id/encerramento_parcial/estorno  424.09  o último encerramento parcial
+ *   POST   /ordens_producao/:id/encerramento_parcial/estorno  424.09  estorna o último encerramento parcial
  *   DELETE /ordens_producao/:ids?motivo=        424.11  exclui OPs sem uso (tudo ou nada; 409 com os motivos)
  *   GET    /ordens_producao/:id/etiquetas       400.08  quantidade da OP e etiquetas já impressas
  *   POST   /ordens_producao/:id/etiquetas       400.08  registra a impressão (acima da quantidade da OP exige 703.01)
@@ -62,12 +66,35 @@ module.exports.estornar = async function (req, res) {
 	}
 };
 
+// Encerramento parcial e o estorno dele: regras em services/ppcp/encerramento_parcial.js; aqui só HTTP e visibilidade
+const parcial = require('../../services/ppcp/encerramento_parcial');
+const rotaParcial = (acao, executarAcao) => async function (req, res) {
+	try {
+		const id = await idVisivel(req, res);
+		if (id === null) return;
+		const { mensagem: message, ...dados } = await executarAcao(id, req);
+		res.json(message ? { success: true, message, ...dados } : dados);
+	} catch (erro) {
+		if (erro instanceof parcial.ErroParcial) return res.status(erro.status).json({ message: erro.message, ...erro.extra });
+		if (estoqueMovimento.responderErro(res, erro)) return;
+		console.error(`Erro ao ${acao}:`, erro);
+		res.status(500).json({ message: `Não foi possível ${acao} agora. Nada foi alterado.` });
+	}
+};
+module.exports.parcialPrevia = rotaParcial('carregar o encerramento parcial', (id, req) => parcial.prever(id, { req }));
+module.exports.parcialEncerrar = rotaParcial('fazer o encerramento parcial', (id, req) => {
+	const c = req.body || {};
+	return parcial.encerrarParcial(id, { req, setorAcabado: c.setor_acabado, apontamentos: c.apontamentos, lotes: c.lotes });
+});
+module.exports.parcialEstornoPrevia = rotaParcial('carregar o encerramento parcial', (id) => parcial.preverEstorno(id));
+module.exports.parcialEstornar = rotaParcial('estornar o encerramento parcial', (id, req) => parcial.estornarParcial(id, { req, apontamento: (req.body || {}).apontamento }));
+
 /**
  * DELETE /ordens_producao/:ids?motivo= — Excluir (424.11), como btnExcluirClick do desktop: OP encerrada, com
  * apontamentos, entradas, pausas, movimento de estoque, separação ou lote/série não é excluída (409 com os motivos,
  * e nenhuma é excluída). O motivo (mínimo de 20 caracteres) é obrigatório, como no desktop, e vai para o log.
  * Sem uso, apaga a OP e os dependentes numa transação: operações (apontamento, operacao_producao), componentes
- * (ajuste_empenho, apon_perda), pedidos de origem (ped_prod), características (carac_prod) e etiquetas_producoes.
+ * (ajuste_empenho, apon_perda), pedidos de origem (ped_prod), características (carac_prod), imagens (fotos_producao) e etiquetas_producoes.
  * O pedido de venda não muda (só o vínculo com a produção é removido), como no desktop.
  */
 module.exports.excluir = async function (req, res) {
@@ -151,7 +178,7 @@ module.exports.etiquetasRegistrar = async function (req, res) {
 
 /**
  * GET /ordens_producao/:id/relatorio — dados do relatório da OP (relatorioModeloOrdemDeProducao.fr3 do desktop):
- * cabeçalho, componentes, roteiro de operações e pedidos. Como o desktop (ImprimeRelatorioLOG), cada emissão fica
+ * cabeçalho, componentes, características, roteiro de operações, pedidos e imagens (JPG em base64). Como o desktop (ImprimeRelatorioLOG), cada emissão fica
  * em impressao_relatorios e a reimpressão exige 424.10 (Reimprimir relatórios).
  */
 module.exports.relatorio = async function (req, res) {
@@ -161,23 +188,17 @@ module.exports.relatorio = async function (req, res) {
 		const op = await consulta.lerOrdem(id);
 		if (!op) return consulta.interno.naoEncontrada(res, req.params.id);
 
-		const DESCRICAO = 'SAX Web - Ordem de produção';
-		const [anterior] = await consultar(dbPrincipal, `SELECT COUNT(*) qtd FROM impressao_relatorios
-			WHERE MODULO = 'PCP' AND REGISTRO_ID = :registro AND FILTRO_ID = 'codigo' AND (DESCRICAO_RELATORIO = :descricao OR DESCRICAO_RELATORIO LIKE '%rdem de Produ%')`,
-		{ registro: String(id), descricao: DESCRICAO }).catch(() => [{ qtd: 0 }]);
-		const reimpressao = numero(anterior.qtd) > 0;
-		if (reimpressao && !(await helper.verificarPermissao('424.10', req.userId))) {
-			return res.status(403).json({ message: `O relatório desta ordem de produção já foi emitido.<br><br>${mensagem('424.10')}` });
-		}
-		await executar(dbPrincipal, `INSERT INTO impressao_relatorios (USUARIO_ID, MODULO, DESCRICAO_RELATORIO, FR3_ID, DATA_IMPRESSAO, COMPUTADOR, REGISTRO_ID, FILTRO_ID)
-			VALUES (:usuario, 'PCP', :descricao, 0, NOW(), 'SAX Web', :registro, 'codigo')`, { usuario: Number(req.userId) || 0, descricao: DESCRICAO, registro: String(id) })
-			.catch((e) => console.error('Relatório da OP: não foi possível registrar a emissão', e.message));
+		const emissao = require('../../services/ppcp/emissao_ordem');
+		const { reimpressao, negado } = await emissao.conferir(req, id);
+		if (negado) return res.status(403).json({ message: negado });
+		await emissao.registrar(req, id);
 
-		const [operacoes, componentes, pedidos, [empresa]] = await Promise.all([
+		const [operacoes, componentes, pedidos, [empresa], caracteristicas, imagens] = await Promise.all([
 			consulta.interno.lerOperacoes(id), consulta.interno.lerComponentes(id), consulta.interno.lerPedidos(id),
 			consultar(dbPrincipal, `SELECT TRIM(RAZAO_SOCIAL) razao_social, COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ) nome FROM empresas WHERE FILIAL = :filial`, { filial: op.filial }),
+			require('../../services/ppcp/caracteristicas_producao').daOrdem(id), require('../../services/ppcp/imagens_producao').paraRelatorio(id),
 		]);
-		res.json({ ...op, empresa_dados: empresa || null, operacoes, componentes, pedidos, reimpressao });
+		res.json({ ...op, empresa_dados: empresa || null, operacoes, componentes, pedidos, caracteristicas, imagens, reimpressao });
 	} catch (erro) {
 		console.error('Erro ao montar o relatório da ordem de produção:', erro);
 		res.status(500).json({ message: 'Não foi possível montar o relatório da ordem de produção agora.' });
@@ -208,12 +229,14 @@ module.exports.criarSaldo = async function (req, res) {
 		if (existe) return res.status(409).json({ message: `A ordem ${existe.CODIGO} já foi criada com o saldo desta ordem.` });
 
 		// Mesmo serviço da tela e do Gerador de OPs (services/ppcp/ordem_producao.js): roteiro, componentes e operações do
-		// produto pela regra de sempre, na empresa da OP de origem (se liberada; senão, a do login), com a auditoria de inclusão
+		// produto pela regra de sempre, com as características da OP de origem, na empresa dela (se liberada; senão, a do
+		// login), com a auditoria de inclusão
 		const servico = require('../../services/ppcp/ordem_producao');
 		let nova;
 		try {
 			nova = await servico.criarOrdem({
 				produto: op.PRODUTO, quantidade: restante, filial: (await filiaisLiberada(req, op.FILIAL)) ? op.FILIAL : undefined,
+				caracteristicas: await require('../../services/ppcp/caracteristicas_producao').daOrdem(id),
 				inicio: servico.formatarDataHora(new Date()), observacoes: `${marca} (${qtd(restante)} de ${qtd(op.QUANTIDADE)}).`,
 			}, { req, origem: 'saldo', descricao: `saldo da OP ${id}`, extra: { origem: `OP ${id}` } });
 		} catch (erroServico) {

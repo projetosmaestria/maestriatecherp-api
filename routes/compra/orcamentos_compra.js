@@ -54,7 +54,7 @@ router.post('/', verificarjwt, (req, res) => {
 router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Altera um orçamento em aberto (mesmo corpo da inclusão; itens e parcelas são regravados; sem <code>retrabalho_id</code> no corpo, o vínculo gravado é mantido). Exige 027.03 (Alterar). 409 se não estiver mais em aberto; 422 com a lista de problemas.` */
+    /* #swagger.description = `Altera um orçamento em aberto (mesmo corpo da inclusão; itens e parcelas são regravados; sem <code>retrabalho_id</code> no corpo, o vínculo gravado é mantido). Num orçamento rateado, se o valor ou as parcelas mudarem, o rateio é refeito com os mesmos percentuais e a resposta traz <code>aviso_rateio</code>. Exige 027.03 (Alterar). 409 se não estiver mais em aberto; 422 com a lista de problemas.` */
     orcamentos.alterar(req, res);
 });
 
@@ -83,6 +83,20 @@ router.post('/:id/reprovar', verificarjwt, (req, res) => {
 const acoes = require('../../controllers/compra/orcamento_compra_acoes');
 router.get('/:id/tipo', verificarjwt, (req, res) => acoes.tipo(req, res));
 router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
+/* Rateio por parcela (controllers/compra/orcamento_compra_rateio.js) */
+const rateioCompra = require('../../controllers/compra/orcamento_compra_rateio');
+router.get('/:id/rateios', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Rateio do orçamento/pedido de compra por plano financeiro, centro de custo, projeto e atividade: <code>parcelas</code> com valor e <code>linhas</code>, a <code>sugestao</code> do cadastro, o <code>bloqueio</code> (cancelado, reprovado, baixado ou faturado: só leitura) e <code>pode_alterar</code>. Exige 027.01 (orçamento) ou 028.01 (pedido).` */
+    rateioCompra.consultar(req, res);
+});
+router.put('/:id/rateios', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Grava o rateio de todas as parcelas: corpo <code>{ "parcelas": [{ "parcela": 1, "linhas": [{ "plano": 12, "centro": 3, "projeto": 0, "atividade": 0, "valor": 100.5, "percentual": 60 }] }] }</code>. O plano é obrigatório e a soma de cada parcela tem de fechar com o valor dela; todas as listas vazias removem o rateio. Exige 115.21 (Ratear). 409 se o registro estiver cancelado, reprovado, baixado ou faturado; 422 com a lista em <code>erros</code>.` */
+    rateioCompra.salvar(req, res);
+});
 router.get('/:id/observacoes', verificarjwt, (req, res) => acoes.observacoes(req, res));
 router.post('/:id/observacoes', verificarjwt, (req, res) => acoes.incluirObservacao(req, res));
 router.delete('/:id/observacoes/:obs', verificarjwt, (req, res) => acoes.excluirObservacao(req, res));
@@ -96,5 +110,44 @@ router.post('/:id/reabrir', verificarjwt, (req, res) => acoes.reabrir(req, res))
 router.put('/:id/status', verificarjwt, (req, res) => acoes.alterarStatus(req, res));
 router.post('/:id/destacar', verificarjwt, (req, res) => acoes.destacar(req, res));
 router.get('/:id/custos', verificarjwt, (req, res) => acoes.custos(req, res));
+
+/* Anexos e envio por e-mail ao fornecedor (controllers/compra/orcamento_compra_anexos.js) */
+const arquivos = require('../../controllers/compra/orcamento_compra_anexos');
+router.get('/:id/anexos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Anexos do orçamento/pedido de compra (tabelas anexo e anexo_pedido_compra do desktop), sem o conteúdo, com os limites e se o usuário pode alterar. Exige 027.01 (orçamento) ou 028.01 (pedido).` */
+    arquivos.listar(req, res);
+});
+router.post('/:id/anexos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Inclui anexos: corpo <code>{ "arquivos": [{ "nome": "proposta.pdf", "descricao": "Proposta", "conteudo": "base64" }] }</code> (PDF, JPG, PNG, Word, Excel ou texto; até 5 por vez, 10 MB cada e 20 por registro). Exige 027.03 (orçamento) ou 028.14 (pedido). 409 no registro cancelado.` */
+    arquivos.incluir(req, res);
+});
+router.get('/:id/anexos/:anexo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Conteúdo do anexo (<code>?baixar=1</code> para download). Exige 027.01 (orçamento) ou 028.01 (pedido).` */
+    arquivos.abrir(req, res);
+});
+router.delete('/:id/anexos/:anexo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Remove o anexo do orçamento/pedido de compra. Exige 027.03 (orçamento) ou 028.14 (pedido).` */
+    arquivos.remover(req, res);
+});
+router.get('/:id/email', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados para enviar o orçamento/pedido ao fornecedor: destinatário sugerido (o e-mail do cadastro ou, na compra automática, o próprio dela), assunto, mensagem, conta que envia, para quem vão as respostas (comprador), avisos e anexos. <code>sem_conta</code> traz o caminho da configuração quando a empresa não tem conta de e-mail. Exige 027.06 (orçamento) ou 028.04 (pedido).` */
+    arquivos.dadosEmail(req, res);
+});
+router.post('/:id/email', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Envia o orçamento/pedido ao fornecedor: corpo <code>{ "para": "a@b.com", "cc": "", "mensagem": "...", "pdf": { "nome": "pedido-de-compra-10", "conteudo": "base64" }, "anexos": [1, 2] }</code> (até 5 destinatários e 5 em cópia; anexos = códigos dos anexos do registro; 18 MB no total). Sai pela conta de orçamentos da empresa ou, sem ela, pela de notas, com resposta para o comprador, e fica nas observações e no histórico. Exige 027.06 (orçamento) ou 028.04 (pedido). 422 sem conta configurada; 502 se o servidor de e-mail recusar.` */
+    arquivos.enviarEmail(req, res);
+});
 
 module.exports = router;

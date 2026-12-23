@@ -47,6 +47,24 @@ router.get('/filtros', verificarjwt, (req, res) => {
     contas_receber.filtros(req, res);
 });
 
+/* Planilha com rateios e layout RGBsys (controllers/financeiro/titulos_planilhas.js; desktop: RECEBER.pas, menu Exportação) */
+var planilhas = require("../../controllers/financeiro/titulos_planilhas");
+router.get('/planilha/rateios', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Planilha com rateios: uma linha por parte do rateio (plano, centro de custo, projeto, atividade, valor, percentual e conta da baixa); título sem rateio sai em uma linha.<br>
+            Aceita os filtros e a <code>ordem</code> de <code>GET /contas_receber</code>, até 50.000 títulos (mais: 422). Exige 102.01 e 102.05.` */
+    planilhas.receberRateios(req, res);
+});
+router.post('/exportar_rgbsys', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Exporta títulos no layout RGBsys (arquivo DP&lt;ddmmaa&gt;.txt, Windows-1252, duas linhas por título). Corpo: <code>{ codigos: [..], conferir }</code>, até 500 títulos.<br>
+            Com <code>conferir: true</code> não gera: devolve <code>{ nome, quantidade, valor, ja_exportados }</code>. Sem ele, devolve o arquivo e registra a exportação no histórico de cada título.
+            Título fora da visibilidade do usuário: 404. Exige 102.01 e 102.27.` */
+    planilhas.exportarRgbsys(req, res);
+});
+
 /* Alteração dinâmica dos recebimentos (controllers/financeiro/contas_receber_alteracao.js; desktop: AlteraTipoRecPag.pas, 153) */
 router.post('/alteracao_dinamica/previa', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
@@ -122,6 +140,13 @@ router.get('/:id/juros', verificarjwt, (req, res) => {
 		Devolve <code>dias_atraso</code>, <code>juros</code>, <code>multa</code>, <code>total</code> e a <code>regra</code>. Não grava nada (102.01).` */
 	correcao.juros(req, res);
 });
+router.get('/:id/demonstrativo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Demonstrativo da atualização do título: valor original, índice mês a mês, juros, multa, acréscimo, honorários, desconto e total. Título em aberto: calculado até hoje, sem gravar (102.29);
+            recebido: o que foi gravado na baixa (102.30). Atualização por índice desligada ou título sem índice: 409.` */
+    correcao.demonstrativo(req, res);
+});
 router.get('/:id/indice/simulacao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -152,6 +177,22 @@ router.post('/:id/atualizacao_monetaria', verificarjwt, (req, res) => {
 });
 
 /* Prévia e "Mais ações" da listagem (controllers/financeiro/contas_receber_acoes.js) */
+const faturarTitulo = require('../../controllers/financeiro/contas_receber_faturar');
+router.get('/:id/origem', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Pedido ou contrato que originou o título: { pedido, contrato, parcela, escola, mensagem, faturar: { pode, motivo } }. Sem origem, pedido vem nulo com a mensagem.' */
+	faturarTitulo.origem(req, res);
+});
+router.get('/:id/faturar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Prévia da nota de um título recebido (empresa com FATURAR_AO_RECEBER_PARCELA): ?transacao=&destinatario=CLIENTE|RESPONSAVEL. Devolve título, destinatários, transações, séries com o número, itens da parcela no valor recebido e pendencia (o que impede). 409 quando o título não pode ser faturado. Permissão 019.16.' */
+	faturarTitulo.previa(req, res);
+});
+router.post('/:id/faturar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Gera a nota do título recebido: { transacao, serie, numero_nf, plano, destinatario: CLIENTE|RESPONSAVEL, observacoes, liberar_credito }. Nota no valor recebido, sem movimentar o estoque, sem gerar outro título e sem mudar a situação do pedido; o título fica ligado à nota. 422 com erros, 409 com codigo credito (liberação 017.21). Permissão 019.16.' */
+	faturarTitulo.faturar(req, res);
+});
 router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
 router.get('/:id/baixa', verificarjwt, (req, res) => acoes.baixa(req, res));
 router.get('/:id/agrupamento', verificarjwt, (req, res) => acoes.agrupamento(req, res));
@@ -161,6 +202,32 @@ router.get('/:id/historico_cobranca', verificarjwt, (req, res) => acoes.historic
 router.post('/:id/historico_cobranca', verificarjwt, (req, res) => acoes.incluirHistoricoCobranca(req, res));
 router.delete('/:id/historico_cobranca/:hist', verificarjwt, (req, res) => acoes.excluirHistoricoCobranca(req, res));
 router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));
+
+/* Link de pagamento do título (controllers/financeiro/link_pagamento_gerar.js) */
+const linkPagamento = require('../../controllers/financeiro/link_pagamento_gerar');
+router.get('/:id/link_pagamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = `Dados para gerar o link de pagamento do título: cliente, valor, <code>gateway</code> (XKEY Pagamentos: disponivel, motivo, formas, parcelas e validade do tipo de recebimento), <code>pix</code> (PIX Sicredi), <code>bbpay</code> (BB Pay: disponivel, motivo, formas e validade), <code>bloqueio</code> (motivo de o título não aceitar link) e <code>link</code> (o que já está aguardando, com o QR Code em data URL). Exige 1027.07 (Gerar link) e a consulta do título.` */
+	linkPagamento.contextoTitulo(req, res);
+});
+router.get('/:id/link_pagamento/titulos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Títulos em aberto do mesmo cliente e empresa que podem entrar no mesmo link; bloqueio traz o motivo dos que já estão em outro link. Exige 1027.07.' */
+	linkPagamento.titulos(req, res);
+});
+router.post('/:id/link_pagamento/simular', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = `Calcula o link de vários títulos, sem gravar. <code>modo</code> = <code>baixa_direta</code> (cobra todos os títulos: valor_cobrado, juros, desconto) ou <code>desmembrar</code> (cobra valor_link e parcela o restante: parcelas, dias, intervalo, juros, desconto e vencimentos). Devolve os valores e as parcelas; 422 com o motivo. Exige 1027.07.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { modo: 'desmembrar', titulos: [101, 102], valor_link: 100, parcelas: 2, dias: 30, intervalo: 30, juros: 0, desconto: 0 } } */
+	linkPagamento.simular(req, res);
+});
+router.post('/:id/link_pagamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = `Gera o link de pagamento do título: <code>forma</code> = <code>gateway</code> (XKEY Pagamentos), <code>pix</code> (PIX Sicredi) ou <code>bbpay</code> (BB Pay, com <code>metodos</code> PIX e BOLETO). Com <code>agrupamento</code> (mesmo corpo do simular), cobra vários títulos do cliente no mesmo link (não vale para o BB Pay). Se o valor cobrado não bate com títulos + juros - desconto, responde 409 com <code>confirmar: 'diferenca'</code>; repita com <code>confirmar_diferenca: true</code>. 409 também quando um título já está em outro link; 422 com <code>campos</code>; 502 quando o serviço recusa. Exige 1027.07.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { forma: 'gateway', cliente: { nome: 'Cliente', documento: '000.000.000-00', email: 'cliente@exemplo.com.br', celular: '(47) 99999-0000', nascimento: '1990-01-31' }, metodos: ['PIX', 'CREDITO'], parcelas_cartao: 3, juros: 0, desconto: 0, valor: 150.00, agrupamento: { modo: 'baixa_direta', titulos: [101, 102] } } } */
+	linkPagamento.gerarTitulo(req, res);
+});
+
 router.get('/:id/recibo', verificarjwt, (req, res) => acoes.recibo(req, res));
 router.get('/:id/comprovante', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro']
@@ -246,6 +313,7 @@ router.delete('/:id', verificarjwt, async (req, res) => {
             agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.<br><br>
             <b>Boleto registrado no banco</b> (registro pela API do banco ainda não baixado): exige também 102.34 (Baixar boleto manualmente no sistema do banco). Sem <code>baixar_boleto=S</code>, responde 409 com <code>confirmar_boleto: true</code> e a lista <code>boletos</code> para a tela confirmar. Com ele, a baixa do boleto, registrado pelo SAX desktop ou pelo SAX Web, é pedida ao banco antes da exclusão; se o banco recusar ou não responder, 409 com o motivo e nada é excluído. Só o boleto do SAX Web cobrado por arquivo de remessa é baixado depois, na próxima remessa. Boleto de um tipo sem a cobrança pelo SAX Web, por arquivo de remessa ou sem a identificação do banco impede a exclusão (409).` */
         /* #swagger.parameters['baixar_boleto'] = { in: 'query', description: 'S = confirma a baixa no banco dos boletos registrados dos títulos', type: 'string' } */
+        /* #swagger.parameters['tarefas'] = { in: 'query', description: '1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)', type: 'string' } */
     contas_receber.delete(req, res);
 });
 

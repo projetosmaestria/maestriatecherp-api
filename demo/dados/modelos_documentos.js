@@ -11,6 +11,7 @@
 //   - na OS 49 do demo: produto do cliente (prod_clie), dois check-lists marcados (check_os), horas e garantia;
 //   - num pedido aprovado do demo: transportadora, IPI e ICMS-ST nos itens e um segundo contato do cliente, para o modelo do desktop mostrar
 //     »Q1, »Í7, »V3, a transportadora (»F8) e os contatos (»»[CONT]).
+//   - ordem de produção: ficha completa (padrão), ficha de apontamento e um modelo HTML do desktop (TIPO_DOC PR) para importar.
 // Sozinho: node demo/dados/modelos_documentos.js [--limpar]   (com a API demo no ar: demo/subir.sh)
 const u = require('./util');
 const blocos = require('../../services/documentos/catalogo').blocos;
@@ -18,6 +19,7 @@ const blocos = require('../../services/documentos/catalogo').blocos;
 const PREFIXO = 'Exemplo -';
 const DESKTOP = 'EXEMPLO - PEDIDO DE VENDA (HTML)';
 const DESKTOP_OS = 'EXEMPLO - ORDEM DE SERVICO (HTML)';
+const DESKTOP_PR = 'EXEMPLO - ORDEM DE PRODUCAO (HTML)';
 const bloco = (tipo, chave) => (blocos(tipo).find((b) => b.chave === chave) || {}).html || '';
 
 const HTML_DESKTOP = [
@@ -106,6 +108,35 @@ const HTML_DESKTOP_OS = [
   '</BODY></HTML>',
 ].join('\r\n');
 
+const OP_COMPLETA = `${bloco('ordem_producao', 'cabecalho_empresa')}
+${bloco('ordem_producao', 'op_completa')}`;
+
+const OP_APONTAMENTO = `<table class="doc-sem-borda" style="width:100%"><tbody><tr><td style="width:65%"><h2>Ficha de apontamento - OP {{ordem.codigo}}</h2><p>{{produto.descricao}}<br>{{ordem.quantidade}} {{produto.unidade}} · previsão {{ordem.previsao}}</p></td>
+<td style="width:35%;text-align:right"><img src="{{ordem.barras}}" alt="Código de barras da ordem" style="height:40px"></td></tr></tbody></table>
+${bloco('ordem_producao', 'op_operacoes')}${bloco('ordem_producao', 'op_apontamentos')}`;
+
+const HTML_DESKTOP_PR = [
+  '<HTML><BODY>',
+  '<P><B>ORDEM DE PRODUÇÃO »A0[000]</B> - Lote »A1[000] - Início »A2[000] - Previsão »A3[000] - Custo »B3[000]</P>',
+  '<TABLE BORDER=1 WIDTH=100%>',
+  '»»[PROD]',
+  '<TR><TD>»F1[000]</TD><TD>»F5[000]</TD><TD>»A7[000] »G5[000]</TD></TR>',
+  '</TABLE>',
+  '<P>Componentes:</P>',
+  '<TABLE BORDER=1 WIDTH=100%>',
+  '»»[COMP]',
+  '<TR><TD>»J0[000]</TD><TD>»J3[000]</TD><TD ALIGN=RIGHT>»J9[010]</TD></TR>',
+  '</TABLE>',
+  '<P>Operações:</P>',
+  '<TABLE BORDER=1 WIDTH=100%>',
+  '»»[OPER]',
+  '<TR><TD>»N6[000]</TD><TD>»N1[000]</TD><TD>»N2[000]</TD></TR>',
+  '</TABLE>',
+  '<P>Observações: »E0[000]</P>',
+  '<P>Impresso por »R1[000]</P>',
+  '</BODY></HTML>',
+].join('\r\n');
+
 /** OS 49 do demo com produto do cliente, check-lists marcados, horas e garantia (fictícios). */
 async function prepararOs() {
   const [os] = await u.sql(`SELECT CODIGO, CLIENTE FROM ${u.T('principal', 'cad_orca')} WHERE TIPO = '3' ORDER BY CODIGO LIMIT 1`);
@@ -150,7 +181,23 @@ async function prepararPedido() {
 
 async function limpar() {
   await u.sql(`DELETE FROM ${u.T('principal', 'documento_modelo')} WHERE DESCRICAO LIKE ?`, [`${PREFIXO}%`]).catch(() => {});
-  await u.sql(`DELETE FROM ${u.T('publico', 'config_impressao')} WHERE DESCRICAO IN (?, ?)`, [DESKTOP, DESKTOP_OS]);
+  await u.sql(`DELETE FROM ${u.T('publico', 'config_impressao')} WHERE DESCRICAO IN (?, ?, ?)`, [DESKTOP, DESKTOP_OS, DESKTOP_PR]);
+}
+
+/** Modelos da ordem de produção: a ficha completa (padrão), a de apontamento e um HTML do desktop para importar. */
+async function gerarOrdemProducao(criar, pagina) {
+  const completa = await criar({ descricao: `${PREFIXO} ficha completa da ordem de produção`, tipo: 'ordem_producao', filial: 0, todos: 'S', conteudo: OP_COMPLETA, rodape: RODAPE, pagina });
+  await criar({ descricao: `${PREFIXO} ficha de apontamento`, tipo: 'ordem_producao', filial: 0, todos: 'S', conteudo: OP_APONTAMENTO, rodape: RODAPE, pagina });
+  if (completa && completa.id) await u.api('POST', `/documento_modelo/${completa.id}/padrao`, {}, { tolerar: true });
+  await u.sql(`INSERT INTO ${u.T('publico', 'config_impressao')} (DESCRICAO, TIPO_DOC, FORMATO, FILIAL, PADRAO, CONFIGURACAO) VALUES (?, 'PR', 'H', 0, '', ?)`, [DESKTOP_PR, HTML_DESKTOP_PR]);
+}
+
+/** Só os modelos da ordem de produção: node demo/dados/modelos_documentos.js --ordem-producao */
+async function soOrdemProducao() {
+  await u.prepararApi();
+  await u.sql(`DELETE FROM ${u.T('principal', 'documento_modelo')} WHERE TIPO = 'ordem_producao' AND DESCRICAO LIKE ?`, [`${PREFIXO}%`]);
+  await u.sql(`DELETE FROM ${u.T('publico', 'config_impressao')} WHERE DESCRICAO = ?`, [DESKTOP_PR]);
+  await gerarOrdemProducao((corpo) => u.api('POST', '/documento_modelo/', corpo, { tolerar: true }), { altura_rodape: 10 });
 }
 
 async function gerar(ctx) {
@@ -174,6 +221,7 @@ async function gerar(ctx) {
   await criar({ descricao: `${PREFIXO} ordem de serviço com check-lists`, tipo: 'ordem_servico', filial: 0, todos: 'S', conteudo: OS, rodape: RODAPE, pagina });
   await criar({ descricao: `${PREFIXO} termo de devolução`, tipo: 'devolucao_venda', filial: 0, todos: 'S', conteudo: DEVOLUCAO, rodape: RODAPE, pagina });
   await u.sql(`INSERT INTO ${u.T('publico', 'config_impressao')} (DESCRICAO, TIPO_DOC, FORMATO, FILIAL, PADRAO, CONFIGURACAO) VALUES (?, 'OS', 'H', 0, '', ?)`, [DESKTOP_OS, HTML_DESKTOP_OS]);
+  await gerarOrdemProducao(criar, pagina);
 
   // Modelo HTML do desktop para a importação (TIPO_DOC PV usa a lista LIST_OS)
   await u.sql(`INSERT INTO ${u.T('publico', 'config_impressao')} (DESCRICAO, TIPO_DOC, FORMATO, FILIAL, PADRAO, CONFIGURACAO) VALUES (?, 'PV', 'H', 0, '', ?)`, [DESKTOP, HTML_DESKTOP]);
@@ -184,7 +232,7 @@ async function gerar(ctx) {
   }
 
   const [r] = await u.sql(`SELECT COUNT(*) total FROM ${u.T('principal', 'documento_modelo')}`);
-  const resumo = `${r.total} modelos de documentos e 2 modelos HTML do desktop para importar (pedido e OS)${osDemo ? `; OS ${osDemo} com produto do cliente e check-lists` : ''}${pedidoDemo ? `; pedido ${pedidoDemo} com IPI, ST, transportadora e contatos` : ''}`;
+  const resumo = `${r.total} modelos de documentos e 3 modelos HTML do desktop para importar (pedido, OS e ordem de produção)${osDemo ? `; OS ${osDemo} com produto do cliente e check-lists` : ''}${pedidoDemo ? `; pedido ${pedidoDemo} com IPI, ST, transportadora e contatos` : ''}`;
   if (ctx && ctx.contagem) ctx.contagem['Modelos de documentos'] = resumo; else console.log('Modelos de documentos:', resumo);
   return Number(r.total) || 0;
 }
@@ -195,7 +243,7 @@ if (require.main === module) {
   (async () => {
     try {
       if (process.argv.includes('--limpar')) { await limpar(); console.log('Modelos de documentos: dados do demo apagados'); }
-      await gerar(null);
+      if (process.argv.includes('--ordem-producao')) { await soOrdemProducao(); console.log('Modelos da ordem de produção criados'); } else await gerar(null);
       if (u.falhas.length) console.log('Avisos:\n  ' + u.falhas.join('\n  '));
     } catch (e) { console.error(e); process.exitCode = 1; } finally { await u.fechar(); }
   })();

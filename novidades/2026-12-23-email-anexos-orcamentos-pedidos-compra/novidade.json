@@ -1,0 +1,9 @@
+{
+  "titulo": "Enviar por e-mail e anexar arquivos nos orçamentos e pedidos de compra",
+  "descricao": "Agora dá para enviar o orçamento ou o pedido de compra ao fornecedor por e-mail, sem sair do SAX Web. O PDF vai junto, com ou sem preços, e você confere o destinatário, a cópia e a mensagem antes de enviar. A resposta do fornecedor chega no e-mail do comprador, e cada envio fica registrado nas observações e no histórico.\nTambém dá para guardar arquivos no registro, como a proposta do fornecedor, e escolher quais vão no e-mail. A listagem ganhou a coluna \"Anexos\" e o filtro avançado \"Com anexo\".\nOnde fica: Compra e Estoque > Compras > Orçamentos de compra ou Pedidos de compra, em \"Mais ações\".\nPermissões: 027.06 (orçamentos) e 028.04 (pedidos) para enviar; 027.03 e 028.14 para incluir e remover anexos.",
+  "modulo": 2,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-orcamentos-de-compra/",
+  "imagens": ["1.png", "2.png"]
+}

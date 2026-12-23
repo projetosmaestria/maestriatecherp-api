@@ -11,6 +11,7 @@ const iuguLocalizacao = require('../../services/financeiro/iugu/localizacao');
 const crypto = require('crypto');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const logAlteracao = require('../geral/log_alteracao');
 
 /*
  * Financeiro > Movimentação > Conciliação de cartões (Conciliadora) — fase 2: prévia, somente leitura.
@@ -28,6 +29,8 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  *   POST   /conciliacao_cartao/conciliar { empresa, data_inicial, data_final, ids }     baixa os pagamentos (fase 4)
  *   GET    /conciliacao_cartao/conciliacoes?empresa=                                  lotes de conciliação (histórico)
  *   GET    /conciliacao_cartao/conciliacoes/:id                                        itens do lote
+ *   GET    /conciliacao_cartao/historico?empresa=&id=                                  histórico do pagamento (vínculo e lotes)
+ *   GET    /conciliacao_cartao/conciliacoes/:id/historico                              histórico do lote
  *   POST   /conciliacao_cartao/conciliacoes/:id/estornar                               estorna o lote (433.88 e 158.03)
  *   GET    /conciliacao_cartao/avisos      pagamentos prontos para conciliar por empresa (aviso no menu, fase 5)
  *   GET    /conciliacao_cartao/ajustes/contas?empresa=[&data_inicial=&data_final=]     contas de cartão para os ajustes
@@ -557,6 +560,41 @@ module.exports.itensConciliacao = async function (req, res) {
     } catch (erro) {
         console.error('Erro em conciliacao_cartao.itensConciliacao:', erro);
         res.status(500).json({ message: 'Erro ao listar os itens da conciliação.' });
+    }
+};
+
+/** Histórico de um pagamento da prévia: vínculo manual e lotes em que foi conciliado ou lançado. Exige também a 065.01. */
+module.exports.historico = async function (req, res) {
+    try {
+        if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res);
+        const empresa = Number(req.query.empresa) || 0;
+        const id = texto(req.query.id);
+        if (!id) return res.status(422).json({ message: 'Informe o pagamento.' });
+        if (!(await empresasDaTela(req)).some((e) => Number(e.codigo) === empresa)) return res.status(403).json({ message: SEM_EMPRESA });
+        // O vínculo manual não guarda a empresa: o pagamento precisa estar numa prévia dela ou num lote dela
+        const daPrevia = previasComPagamento(empresa, id).length > 0;
+        const lotes = await baixa.lotesDoPagamento(empresa, id);
+        if (!daPrevia && !lotes.length) return res.status(409).json({ message: 'A prévia não está mais guardada. Clique em "Consultar de novo" e tente outra vez.' });
+        await logAlteracao.historicoAgrupado(req, res, [
+            { tabela: LOG_VINCULO.tabela, parte: 'Vínculo manual', resumos: [`(pagamento ${id})`] },
+            { tabela: LOG_LOTE.tabela, parte: 'Lote', comCodigo: true, ids: lotes },
+        ]);
+    } catch (erro) {
+        console.error('Erro em conciliacao_cartao.historico:', erro);
+        res.status(500).json({ message: 'Erro ao consultar o histórico do pagamento.' });
+    }
+};
+
+/** Histórico do lote (gravação e estorno). Exige também a 065.01. */
+module.exports.historicoConciliacao = async function (req, res) {
+    try {
+        if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res);
+        const lote = await loteDaEmpresa(req, res, req.params.id);
+        if (!lote) return;
+        await logAlteracao.historicoAgrupado(req, res, [{ tabela: LOG_LOTE.tabela, parte: 'Lote', comCodigo: true, ids: [lote.id] }]);
+    } catch (erro) {
+        console.error('Erro em conciliacao_cartao.historicoConciliacao:', erro);
+        res.status(500).json({ message: 'Erro ao consultar o histórico da conciliação.' });
     }
 };
 

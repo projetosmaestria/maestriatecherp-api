@@ -24,6 +24,9 @@ const mockLinhas = (sql, repl) => {
 		return [{ consumido: e.componentes.reduce((s, c) => s + c.custo * (c.utilizado + c.perdido), 0) }];
 	}
 	if (/FROM producao\.ajuste_empenho a LEFT JOIN publico\.cad_prod p/.test(sql)) return e.componentes.map((c) => ({ ...c }));
+	// Perdas do ajuste de empenho e os produtos destino (services/ppcp/perda_destino.js)
+	if (/FROM producao\.apon_perda ap LEFT JOIN/.test(sql)) return (e.perdas || []).map((p) => ({ lote: '', mvto: null, operacao: null, ...p }));
+	if (/p\.CODIGO IN \(:destinos\)/.test(sql)) return (e.destinos || []).filter((d) => repl.destinos.includes(d.codigo));
 	if (/SELECT CUSTO_MEDIO, ULT_CUSTO FROM publico\.cad_prod WHERE CODIGO = :(codigo|produto) FOR UPDATE/.test(sql)) return [{ CUSTO_MEDIO: e.custoMedio, ULT_CUSTO: e.ultCusto }];
 	if (/SELECT MARCA, GRUPO FROM publico\.cad_prod/.test(sql)) return [{ MARCA: 1, GRUPO: 3 }];
 	if (/FROM publico\.cad_prod p LEFT JOIN publico\.unid_prod u/.test(sql)) return [{ CODIGO: 900, DESCRICAO: 'Base fictícia', CUSTO_MEDIO: e.custoMedio, ULT_CUSTO: e.ultCusto, CONTR_LOTE_SERIE: 'N', MARCA: 1, GRUPO: 3, SIGLA: 'KG', ITEM_UNID: 1, FATOR_VAL: 1, FATOR_QTDE: 1 }];
@@ -218,6 +221,13 @@ describe('encerrar: custo pela quantidade que entra', () => {
 		expect(mockEstado.historicos[0]).toMatchObject({ QUANTIDADE: 3.2, VALOR_UNITARIO: 25.86538 });
 	});
 
+	test('parcial + produzido menor que a OP: entra só o produzido que falta, não a quantidade da OP (decisão 7 de 22/12/2026)', async () => {
+		cenario({ produzido: 4.8, parcial: 2 });
+		const r = await encerrar();
+		expect(entradaAcabado()).toMatchObject({ quantidade: 2.8 });
+		expect(r.custoAcabado).toEqual({ consumido: 134.5, quantidade: 4.8, unitario: 28.02083 });
+	});
+
 	test('parciais já cobriram a OP: sem entrada, sem custo e sem divisão por zero', async () => {
 		cenario({ produzido: 5.2, parcial: 5.2 });
 		const r = await encerrar();
@@ -292,4 +302,66 @@ test('o fonte não divide mais o custo pela quantidade da OP', () => {
 	const fonte = fs.readFileSync(path.join(__dirname, '..', '..', 'controllers', 'ppcp', 'ordens_producao_encerramento.js'), 'utf8');
 	expect(fonte).not.toMatch(/NULLIF\(o\.QUANTIDADE/);
 	expect(fonte).toMatch(/custoUnitarioAcabado\(custo && custo\.consumido, entrada\)/);
+});
+
+describe('perda com produto destino (services/ppcp/perda_destino.js, 23/12/2026)', () => {
+	const sucata = { codigo: 500, descricao: 'Sucata fictícia', lote_serie: 'N', marca: 1, grupo: 9, sigla: 'KG', item_unid: 2, fator_val: 1, fator_qtde: 1 };
+	const retalho = { ...sucata, codigo: 501, descricao: 'Retalho fictício' };
+	const perda = (extra) => ({ item: 1, produto: 77, descricao: 'Insumo fictício A', destino: 500, destino_descricao: 'Sucata fictícia', quantidade: 0.35, motivo: 1, ...extra });
+	const entradas = () => mockEstado.movimentos.filter((m) => m.tipo === 'PED');
+
+	test('todas as perdas entram, sem arredondar, no setor do acabado e sem valor', async () => {
+		cenario({ destinos: [sucata, retalho], perdas: [perda(), perda({ item: 2, produto: 78, destino: 501, quantidade: 1.255 }), perda({ item: 3, quantidade: 0.1 })] });
+		const r = await encerrar();
+		expect(r.sucesso).toBe(true);
+		expect(entradas().map((m) => [m.item, m.produto, m.quantidade, m.setor, m.entSai, m.valor, m.chave])).toEqual([[1, 500, 0.35, 6, 'E', 0, 50], [2, 501, 1.255, 6, 'E', 0, 50], [3, 500, 0.1, 6, 'E', 0, 50]]);
+	});
+
+	test('o custo do acabado é o mesmo com e sem a perda', async () => {
+		cenario();
+		await encerrar();
+		const semPerda = [entradaAcabado().valor, mockEstado.custoMedio];
+		cenario({ destinos: [sucata], perdas: [perda()] });
+		await encerrar();
+		expect([entradaAcabado().valor, mockEstado.custoMedio]).toEqual(semPerda);
+	});
+
+	test('perda no próprio componente ou apontada na operação não dá entrada', async () => {
+		cenario({ destinos: [sucata], perdas: [perda({ destino: 77 }), perda({ item: 2, mvto: 10 }), perda({ item: 3, operacao: 4 })] });
+		expect((await encerrar()).sucesso).toBe(true);
+		expect(entradas()).toEqual([]);
+	});
+
+	test('destino com lote usa o lote da perda; sem lote, nada é gravado', async () => {
+		cenario({ destinos: [{ ...sucata, lote_serie: 'S' }], perdas: [perda({ lote: 'SUC-01' })] });
+		expect((await encerrar()).sucesso).toBe(true);
+		const comLote = mockEstado.movimentos.find((m) => m.produto === 500);
+		expect([comLote.tipo, comLote.item]).toEqual(['P', 1]); // mvto_lotes_series.TIPO não aceita PED
+		expect(comLote.lotes).toEqual([{ lote: 'SUC-01', quantidade: 0.35, producaoId: 50 }]);
+		cenario({ destinos: [{ ...sucata, lote_serie: 'S' }], perdas: [perda()] });
+		const r = await encerrar();
+		expect([r.sucesso, r.status]).toEqual([false, 422]);
+		expect(r.mensagem).toMatch(/controla lote\/série/);
+		expect(mockEstado.movimentos).toEqual([]);
+		expect(mockEstado.op.SITUACAO).toBe('A');
+	});
+
+	test('destino que não existe mais no cadastro impede o encerramento', async () => {
+		cenario({ destinos: [], perdas: [perda()] });
+		const r = await encerrar();
+		expect([r.status, /não está cadastrado/.test(r.mensagem)]).toEqual([422, true]);
+	});
+
+	test('a prévia mostra as entradas e o estorno desfaz tudo', async () => {
+		cenario({ destinos: [sucata], perdas: [perda()] });
+		const p = await encerramento.prever(REQ, 50);
+		expect(p.perdas_destino).toEqual([expect.objectContaining({ item: 1, produto: 500, quantidade: 0.35, unidade: 'KG' })]);
+		expect(p.perdas_problemas).toEqual([]);
+		await encerrar();
+		const total = mockEstado.movimentos.length;
+		const e = await estornar();
+		expect(e.status).toBe(200);
+		expect(estoque.estornarVarios.mock.calls.at(-1)[0]).toHaveLength(total);
+		expect(mockEstado.movimentos).toEqual([]);
+	});
 });

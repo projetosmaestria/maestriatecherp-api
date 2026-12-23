@@ -89,6 +89,7 @@ describe('excluirOrdens', () => {
 		const r = await reversao.excluirOrdens([50], { req: REQ, motivo: 'Pré-preparo cancelado no teste' });
 		expect(r.mensagem).toMatch(/excluída/);
 		expect(mockEstado.gravacoes.some((s) => /DELETE FROM producoes WHERE CODIGO IN/.test(s))).toBe(true);
+		expect(mockEstado.gravacoes.some((s) => /DELETE FROM .*fotos_producao WHERE PRODUCAO IN/.test(s))).toBe(true); // imagens não ficam órfãs
 		expect(auditoria.registrar).toHaveBeenCalledWith(REQ, expect.objectContaining({ acao: 'E', registroId: 50 }));
 	});
 });

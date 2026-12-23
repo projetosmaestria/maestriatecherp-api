@@ -52,6 +52,13 @@ router.get('/:id', verificarjwt, (req, res) => {
 	cheque.read(req, res);
 });
 
+router.get('/:id/impressao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro - Cheques emitidos']
+	   #swagger.description = `Cheque pronto para imprimir: linhas na posição do texto configurado na conta movimento, espaçamento (6 ou 8 linhas por polegada), condensado e negrito, com avisos
+	   do que não coube. Conta sem configuração: 409 com <code>sem_configuracao</code>. Exige 117.08.` */
+	cheque.impressao(req, res);
+});
+
 router.get('/:id/destino', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro - Cheques emitidos']
 	   #swagger.description = 'Títulos a pagar e a receber baixados com o cheque. Exige 117.09.' */

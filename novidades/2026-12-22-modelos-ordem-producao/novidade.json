@@ -1,0 +1,13 @@
+{
+  "titulo": "Ordem de produção impressa com o seu modelo",
+  "descricao": "Agora você monta o documento da ordem de produção do jeito da sua fábrica. O editor tem os dados da ordem e do produto, componentes, operações com código de barras, apontamentos, pedidos, características e imagens. Comece pelo bloco pronto \"Ordem de produção completa\" ou importe o modelo HTML que já usa no SAX desktop.\n\nPara imprimir, clique em Mais ações na ordem e em Imprimir com modelo. Se houver mais de um modelo, o sistema pergunta qual usar. O relatório da ordem que já existia continua no mesmo menu.\n\nOnde fica: os modelos, em Parâmetros > Modelos de documentos; a impressão, em PPCP > Ordens de produção.\n\nPermissões: 424.04 (Relatórios) para imprimir e 424.10 (Reimprimir Relatórios) para imprimir de novo; 1034 para criar e alterar os modelos.",
+  "modulo": 9,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-modelos-de-documentos/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

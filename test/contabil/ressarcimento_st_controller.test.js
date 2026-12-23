@@ -6,7 +6,7 @@ jest.mock('../../services/contabil/ressarcimento_st', () => {
 	class ErroRessarcimento extends Error { constructor(tipo, m) { super(m); this.tipo = tipo; } }
 	return { ErroRessarcimento, apurar: jest.fn(), informar: jest.fn(), guia: jest.fn(), fechar: jest.fn(), reabrir: jest.fn(), avisosDaApuracao: jest.fn() };
 });
-jest.mock('../../services/contabil/ressarcimento_st/consulta', () => ({ listar: jest.fn(), ler: jest.fn(), avisos: jest.fn(), itens: jest.fn(), compras: jest.fn(), opcoes: jest.fn() }));
+jest.mock('../../services/contabil/ressarcimento_st/consulta', () => ({ listar: jest.fn(), ler: jest.fn(), avisos: jest.fn(), itens: jest.fn(), compras: jest.fn(), contaGrafica: jest.fn(), opcoes: jest.fn() }));
 jest.mock('../../services/contabil/ressarcimento_st/adrc', () => ({ listar: jest.fn(), conferir: jest.fn(), gerar: jest.fn(), informar: jest.fn(), ler: jest.fn() }));
 
 const helper = require('../../utils/helper.util');
@@ -24,7 +24,7 @@ const chamar = async (acao, req = {}) => {
 beforeEach(() => { jest.clearAllMocks(); helper.verificarPermissao.mockResolvedValue(true); });
 
 test.each([
-	['index', '1066.01'], ['filtros', '1066.01'], ['opcoes', '1066.01'], ['read', '1066.01'], ['avisos', '1066.01'], ['itens', '1066.01'], ['compras', '1066.01'],
+	['index', '1066.01'], ['filtros', '1066.01'], ['opcoes', '1066.01'], ['read', '1066.01'], ['avisos', '1066.01'], ['itens', '1066.01'], ['compras', '1066.01'], ['contaGrafica', '1066.01'],
 	['apurar', '1066.02'], ['informar', '1066.02'], ['fechar', '1066.03'], ['reabrir', '1066.03'],
 	['arquivos', '1066.01'], ['baixarArquivo', '1066.01'], ['guia', '1066.02'], ['informarArquivo', '1066.03'], ['conferirArquivo', '1066.02'], ['gerarArquivo', '1066.02'],
 ])('%s exige %s', async (acao, codigo) => {

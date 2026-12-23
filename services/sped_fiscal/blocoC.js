@@ -1,5 +1,7 @@
 const { arredondar, algarismos } = require('./formatar');
 const ressarcimentoSt = require('./ressarcimentoSt');
+const regrasUf = require('./regrasUf');
+const icmsRs = require('./icmsRs');
 const moedaBr = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const { motivoExclusao, temItens, serieFiscal, MODELOS_C100, MODELOS_C500, MODELOS_D100, MODELOS_D500 } = require('./referencias');
 
@@ -7,8 +9,8 @@ const { motivoExclusao, temItens, serieFiscal, MODELOS_C100, MODELOS_C500, MODEL
  * SPED Fiscal: bloco C (parte 2b da etapa 2, docs/sped_fiscal/motor.md), a partir do espelho fiscal lido por
  * espelho.ler(). Só memória: as regras de crédito (sped_fiscal_creditos) são aplicadas aqui, sem gravar nada.
  *
- * Registros: C100, C101, C110/C113 (documentos referenciados), C120 (importação), C170, C176 (básico), C190, C195/C197
- * (crédito presumido do item), C500, C590 e C591. Cada código citado (participante, item, unidade, natureza,
+ * Registros: C100, C101, C110/C112 (guia da importação no RS), C110/C113 (documentos referenciados), C120 (importação), C170, C176 (básico), C190, C191 (FCP),
+ * C195/C197 (crédito presumido do item), C500, C590 e C591. Cada código citado (participante, item, unidade, natureza,
  * informação complementar e observação) vai para o coletor de referências, que monta o bloco 0 depois.
  *
  * Regras do Guia Prático 3.2.4 aplicadas (com as diferenças do desktop listadas no motor.md, parte 2b):
@@ -25,7 +27,12 @@ const { motivoExclusao, temItens, serieFiscal, MODELOS_C100, MODELOS_C500, MODEL
  *     o 0220 gerado pelo bloco 0 quando ela difere da unidade do 0200;
  *   - VL_OPR (C190) = mercadorias + frete + seguro + outras despesas + ST + FCP-ST + IPI − desconto, sem IBS/CBS/IS;
  *     VL_DOC = soma dos VL_OPR (e, a partir de 2027, + IBS + CBS da nota); VL_RED_BC = parte da base não tributada pela
- *     redução (CST x20/x70), 0 nos demais.
+ *     redução (CST x20/x70), 0 nos demais;
+ *   - FCP (documentos 55, 65, 01, 1B e 04): o próprio soma no VL_ICMS e o de ST no VL_ICMS_ST do C190 e, para os totais
+ *     fecharem, do C170 e do C100. O C191 repete os dois separados, só como informação (não conta no bloco E), nos CST que
+ *     o Guia aceita. ALIQ_ICMS segue sem o percentual do FCP [suposição: o Guia não diz]. Nos C500/C590 e no bloco D o
+ *     texto do Guia não manda somar o FCP, e ele fica só no C591. Nas notas próprias, VALOR_FCP nem sempre é o FCP
+ *     próprio: ver fcpProprio().
  */
 
 const n = (v) => Number(v) || 0;
@@ -47,12 +54,43 @@ const OPCOES_PADRAO = {
 	informarPisCofins: true, // PIS/COFINS no C100/C170 (dispensado para quem entrega a EFD-Contribuições)
 	apuracaoIpi: false,
 	gerarCiap: true, // bloco G e o crédito no E111 (sem bens com crédito no CIAP, nada sai)
+	gerarBlocoK: true, // bloco K com o estoque fechado do mês (nada sai com o parâmetro sped_bloco_k em NAO_GERA)
 };
 
 const REGRA_PADRAO = { CREDITAR_ICMS: 'S', CREDITAR_ICMSST: 'S', CREDITAR_IPI: 'S', CREDITAR_ICMSST_OUTRAS_DESPESAS: 'N', CREDITAR_IPI_OUTRAS_DESPESAS: 'N' };
 
 // CSOSN (Simples Nacional) -> CST da tabela B [suposição: conversão usual; o Guia manda informar o CST nas entradas]
 const CSOSN_PARA_CST = { 101: '90', 102: '90', 103: '90', 300: '90', 400: '90', 900: '90', 201: '60', 202: '60', 203: '60', 500: '60' };
+
+// CST (tabela B) em que o Guia aceita o FCP próprio e o de ST no C191, e no C591 (NF3e)
+const CST_FCP_PROPRIO = new Set(['00', '10', '20', '51', '70', '90']);
+const CST_FCP_ST = new Set(['10', '30', '70', '90']);
+const CST_FCP_PROPRIO_C591 = new Set(['00', '20']);
+const CST_FCP_ST_C591 = new Set(['10']);
+
+// UF em que o SAX não informa o FCP no XML da nota própria (NFe.pas e services/fiscal/sysnf/nfe_payload.js)
+const UF_SEM_FCP = new Set(['SC', 'AC', 'AP', 'CE', 'PA']);
+
+/**
+ * FCP próprio (vFCP) do item ou do cabeçalho. Na nota de terceiros VALOR_FCP vem do vFCP do XML. Na própria, o SAX desktop
+ * grava na mesma coluna o FCP que a regra calculou e só separa ao montar o XML (NFe.pas); aqui valem as mesmas regras:
+ *   - interestadual para consumidor final não contribuinte: é o FCP do destino (vFCPUFDest), que vai no C101 e no E300;
+ *   - com ST (CST x10, x30, x70 ou x90 com ST): não sai como vFCP; na interestadual ele é o FCP de ST. Fica fora, com aviso;
+ *   - CSOSN, menos o 900, e as UF sem FCP no XML: não sai.
+ * x = { valor, c2, csosn, temSt, cfop }; avisar(mensagem) é chamado quando o valor fica fora e precisa de conferência.
+ */
+function fcpProprio(nota, x, empresa, avisar) {
+	if (!(x.valor > 0) || !CST_FCP_PROPRIO.has(x.c2)) return 0;
+	if (nota.ORIGEM !== 'P') return x.valor;
+	if (UF_SEM_FCP.has(texto((empresa || {}).ESTADO).toUpperCase())) return 0;
+	const naoContribuinte = texto(nota.CONSUMIDOR_FINAL).toUpperCase() === 'S' && texto(nota.CONTRIB).toUpperCase() !== 'S';
+	if (['2', '6'].includes(x.cfop[0]) && naoContribuinte) return 0;
+	if (['10', '70'].includes(x.c2) || (x.c2 === '90' && x.temSt)) {
+		avisar(`há FCP de R$ ${moedaBr(x.valor)} num item com ST, gravado como FCP próprio: ele não foi somado ao ICMS nem à ST, confira a nota`);
+		return 0;
+	}
+	return x.csosn && !/900$/.test(x.csosn) ? 0 : x.valor;
+}
 
 /** CST do ICMS com 3 algarismos (origem + tributação). O espelho guarda 3 ou 4 caracteres (4 = origem + CSOSN). */
 function normalizarCst(valor) {
@@ -116,7 +154,7 @@ function calcularItem(nota, it, cfg) {
 	const v = {
 		item: it, cst: cstFinal, cfop,
 		vlItem: n(it.TOTAL), desc: n(it.VALOR_DESCONTO), frete: n(it.FRETE), seguro: n(it.SEGURO), outras: n(it.OUTRAS_DESP), extra: 0,
-		bc: n(it.BASE_ICMS), aliq: n(it.ALIQ_ICMS), icms: n(it.VALOR_ICMS),
+		bc: n(it.BASE_ICMS), aliq: n(it.ALIQ_ICMS), icms: n(it.VALOR_ICMS), fcp: n(it.VALOR_FCP),
 		bcSt: n(it.BASE_SUBST), aliqSt: n(it.ALIQ_SUBST), st: n(it.VALOR_SUBST), fcpSt: n(it.VALOR_FCPST),
 		bcIpi: n(it.BASE_IPI), aliqIpi: n(it.ALIQ_VAL_IPI), ipi: n(it.VALOR_IPI),
 		bcPis: n(it.BASE_PIS), aliqPis: n(it.ALIQ_PIS), pis: n(it.VALOR_PIS), bcCofins: n(it.BASE_COFINS), aliqCofins: n(it.ALIQ_COFINS), cofins: n(it.VALOR_COFINS),
@@ -128,13 +166,13 @@ function calcularItem(nota, it, cfg) {
 	const baseCheia = v.vlItem + v.frete + v.seguro + v.outras - v.desc;
 	v.redBc = ['20', '70'].includes(c2) && v.bc > 0 ? Math.max(0, baseCheia - v.bc) : 0;
 
-	const zerarIcms = () => { v.bc = 0; v.aliq = 0; v.icms = 0; };
+	const zerarIcms = () => { v.bc = 0; v.aliq = 0; v.icms = 0; v.fcp = 0; };
 	const zerarSt = () => { v.bcSt = 0; v.aliqSt = 0; v.st = 0; v.fcpSt = 0; };
 	const zerarIpi = () => { v.bcIpi = 0; v.aliqIpi = 0; v.ipi = 0; };
 
 	if (!entrada) {
 		if (['30', '40', '41', '50', '60'].includes(c2)) zerarIcms();
-		if (!['10', '30', '70'].includes(c2)) { v.bcSt = 0; v.aliqSt = 0; v.st = 0; }
+		if (!['10', '30', '70'].includes(c2)) zerarSt();
 	} else {
 		// monofásico de combustíveis (como o desktop): x02, x15, x53 e x61
 		const cfgMono = ['55', '66'].includes(modelo);
@@ -160,7 +198,7 @@ function calcularItem(nota, it, cfg) {
 		const credSt = sim(it.CREDITAR_ICMSST) && sim(regra.CREDITAR_ICMSST) && !stParaOutras;
 		const cfopSemIpi = nota.ORIGEM === 'T' && modelo === '55' && ['1933', '2933', '1353', '2353'].includes(cfop);
 		const credIpi = sim(it.CREDITAR_IPI) && sim(regra.CREDITAR_IPI) && !ipiParaOutras && !!opcoes.apuracaoIpi && !cfopSemIpi;
-		if (opcoes.regimeST && ['1403', '2403'].includes(cfop)) { v.bc = 0; v.icms = 0; }
+		if (opcoes.regimeST && ['1403', '2403'].includes(cfop)) { v.bc = 0; v.icms = 0; v.fcp = 0; }
 		if (!credIcms) zerarIcms();
 		const stTotal = v.st + v.fcpSt;
 		if (stTotal && !credSt) {
@@ -180,6 +218,8 @@ function calcularItem(nota, it, cfg) {
 		if (!v.bc) v.aliq = 0;
 	}
 	if (!v.bc && !v.icms) v.aliq = 0;
+	v.fcp = fcpProprio(nota, { valor: v.fcp, c2, csosn: csosn ? algarismos(it.CST) : '', temSt: n(it.VALOR_SUBST) > 0, cfop }, empresa,
+		(mensagem) => cfg.avisos.push({ reg: 'C190', chave: `nota ${nota.NUMERO_NF} item ${it.ITEM}`, mensagem }));
 	return v;
 }
 
@@ -202,18 +242,25 @@ function analitico(calculados) {
 		if (!grupos.has(chave)) grupos.set(chave, { cst: v.cst, cfop: v.cfop, aliq, vlOpr: 0, bc: 0, icms: 0, bcSt: 0, st: 0, redBc: 0, ipi: 0, fcp: 0, fcpSt: 0 });
 		const g = grupos.get(chave);
 		g.vlOpr += v.vlOpr; g.bc += v.bc; g.icms += v.icms; g.bcSt += v.bcSt || 0; g.st += v.st || 0; g.redBc += v.redBc || 0; g.ipi += v.ipi || 0;
-		g.fcp += n(v.item && v.item.VALOR_FCP); g.fcpSt += v.fcpSt || 0;
+		g.fcp += v.fcp || 0; g.fcpSt += v.fcpSt || 0;
 	}
 	return [...grupos.values()].sort((a, b) => a.cst.localeCompare(b.cst) || a.cfop.localeCompare(b.cfop) || a.aliq - b.aliq);
 }
 
+/** Soma o FCP ao ICMS e à ST do analítico (C190 e C100). */
+const comFcp = (g) => ({ ...g, icms: r2(g.icms + g.fcp), st: r2(g.st + g.fcpSt) });
+
 /** C190 único com os valores do cabeçalho (nota sem itens no espelho ou complemento sem itens). */
-function analiticoCabecalho(nota) {
-	const { cst } = normalizarCst(nota.TRAT_TRIBUT);
+function analiticoCabecalho(nota, empresa = {}, avisos = []) {
+	const { cst, csosn } = normalizarCst(nota.TRAT_TRIBUT);
+	const cfop = cfop4(cfops(nota.CFOP)[0]);
 	const bc = n(nota.BASE_ICMS);
 	return [{
-		cst: cst || '090', cfop: cfop4(cfops(nota.CFOP)[0]), aliq: bc > 0 ? r2((n(nota.VALOR_ICMS) * 100) / bc) : 0,
-		vlOpr: n(nota.TOTAL_NF), bc, icms: n(nota.VALOR_ICMS), bcSt: n(nota.BASE_ICMS_SUB), st: n(nota.VALOR_ICMS_SUB), redBc: 0, ipi: n(nota.VALOR_IPI), fcp: 0, fcpSt: 0,
+		cst: cst || '090', cfop, aliq: bc > 0 ? r2((n(nota.VALOR_ICMS) * 100) / bc) : 0,
+		vlOpr: n(nota.TOTAL_NF), bc, icms: n(nota.VALOR_ICMS), bcSt: n(nota.BASE_ICMS_SUB), st: n(nota.VALOR_ICMS_SUB), redBc: 0, ipi: n(nota.VALOR_IPI),
+		fcp: fcpProprio(nota, { valor: n(nota.VALOR_FCP), c2: (cst || '090').slice(1), csosn: csosn ? algarismos(nota.TRAT_TRIBUT) : '', temSt: n(nota.VALOR_ICMS_SUB) > 0, cfop },
+			empresa, (mensagem) => avisos.push({ reg: 'C190', chave: `nota ${nota.NUMERO_NF}`, mensagem })),
+		fcpSt: n(nota.VALOR_FCPST),
 	}];
 }
 
@@ -284,14 +331,18 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 	const cfg = { empresa: dados.empresa || {}, opcoes, creditos: dados.creditos || new Map(), avisos };
 	const calculados = (nota.itens || []).filter((it) => Number(it.PRODUTO) > 0).map((it) => calcularItem(nota, it, cfg));
 	const servicos = (nota.servicos || []).filter((s) => Number(s.SERVICO) > 0).map((s) => calcularServico(nota, s));
+	// RS: o ICMS da importação vai só no E111; no C170 e no C190 ele seria somado de novo no E110
+	const importacaoRs = icmsRs.importacaoDaNota(nota, dados);
+	if (importacaoRs) icmsRs.zerarIcms(calculados);
 	let analiticos;
 	let servicosNoAnalitico = false;
 	if (calculados.length) analiticos = analitico(calculados);
 	else if (servicos.length && modelo === '01') { analiticos = analitico(servicos); servicosNoAnalitico = true; }
 	else {
-		analiticos = analiticoCabecalho(nota);
+		analiticos = analiticoCabecalho(nota, cfg.empresa, avisos);
 		avisos.push({ reg: 'C190', chave: `nota ${nota.NUMERO_NF}`, mensagem: 'nota sem itens no espelho: o resumo da nota usa os valores do cabeçalho' });
 	}
+	analiticos = analiticos.map(comFcp);
 	const t = (campo) => r2(somar(calculados, campo));
 	const vlOprTotal = analiticos.reduce((s, g) => s + r2(g.vlOpr), 0);
 	const servicoLiquido = servicosNoAnalitico ? 0 : servicos.reduce((s, x) => s + x.vlOpr, 0);
@@ -331,7 +382,9 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 	}
 
 	// C110/C113: documentos referenciados
-	if (opcoes.documentosReferenciados && (nota.referenciadas || []).length) {
+	const daUf = regrasUf.ajustesDaNota({ nota, calculados, analiticos, uf: c100._uf, codSit: nota.sit.codSit, codVer }, ctx, dados, ref,
+		(item) => ref.item(`P${item.PRODUTO}`, unidadeDoc(item).unid) || '', avisos);
+	if ((opcoes.documentosReferenciados || daUf.devolucao) && (nota.referenciadas || []).length) {
 		const codInf = 'DOCREF';
 		ref.informacaoComplementar(codInf, 'Documento fiscal referenciado');
 		saida.push({ REG: 'C110', COD_INF: codInf, TXT_COMPL: '' });
@@ -347,6 +400,8 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 			});
 		}
 	}
+
+	saida.push(...icmsRs.guiaDaNota(importacaoRs, ref));
 
 	// C120: importação (entrada com CFOP 3.xxx), um por DI/DUIMP
 	if (opcoes.gerarC120 && entrada && calculados.some((v) => v.cfop.startsWith('3')) && (nota.dis || []).length) {
@@ -388,11 +443,25 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 			REG: 'C190', CST_ICMS: g.cst, CFOP: g.cfop, ALIQ_ICMS: r2(g.aliq), VL_OPR: r2(g.vlOpr), VL_BC_ICMS: r2(g.bc), VL_ICMS: r2(g.icms),
 			VL_BC_ICMS_ST: r2(g.bcSt), VL_ICMS_ST: r2(g.st), VL_RED_BC: r2(g.redBc), VL_IPI: r2(g.ipi), COD_OBS: '',
 		});
+		// C191: o FCP que já está no C190, separado (só NF-e e NFC-e). O FCP retido antes (VL_FCP_RET) não está no banco
+		if (eletronica) {
+			const c2 = g.cst.slice(1);
+			const fcpOp = CST_FCP_PROPRIO.has(c2) ? r2(g.fcp) : 0;
+			const fcpSt = CST_FCP_ST.has(c2) ? r2(g.fcpSt) : 0;
+			if (fcpOp > 0 || fcpSt > 0) saida.push({ REG: 'C191', VL_FCP_OP: fcpOp || '', VL_FCP_ST: fcpSt || '', VL_FCP_RET: '' });
+		}
 	}
+
+	// C195/C197 pelas regras do estado; o item tratado por elas não repete o crédito gravado nele
+	saida.push(...daUf.registros);
+	saida.push(...icmsRs.ajustesDaNota(importacaoRs, codVer, dados, ref, (produto) => {
+		const v = calculados.find((x) => Number(x.item.PRODUTO) === produto);
+		return ref.item(`P${produto}`, v ? unidadeDoc(v.item).unid : '') || '';
+	}));
 
 	// C195/C197: crédito presumido gravado nos itens
 	if (opcoes.creditoPresumido) {
-		const comCredito = calculados.filter((v) => n(v.item.VALOR_CREDITO_PRESUMIDO) > 0 && texto(v.item.CODIGO_CREDITO_PRESUMIDO));
+		const comCredito = calculados.filter((v) => !daUf.itens.has(v.item) && n(v.item.VALOR_CREDITO_PRESUMIDO) > 0 && texto(v.item.CODIGO_CREDITO_PRESUMIDO));
 		const ajustes = [];
 		for (const v of comCredito) {
 			const codAj = texto(v.item.CODIGO_CREDITO_PRESUMIDO).toUpperCase();
@@ -433,8 +502,8 @@ function montarC170(nota, v, opcoes, ref, avisos) {
 	const cstIpi = () => cstIpiItem(nota, it);
 	return {
 		REG: 'C170', NUM_ITEM: Number(it.ITEM), COD_ITEM: codItem || '', DESCR_COMPL: '', QTD: arredondar(qtd, 5), UNID: unid, VL_ITEM: r2(v.vlItem), VL_DESC: r2(v.desc),
-		IND_MOV: '0', CST_ICMS: v.cst, CFOP: v.cfop, COD_NAT: String(nota.TRANSACAO || ''), VL_BC_ICMS: r2(v.bc), ALIQ_ICMS: r2(v.aliq), VL_ICMS: r2(v.icms),
-		VL_BC_ICMS_ST: r2(v.bcSt), ALIQ_ST: r2(v.aliqSt), VL_ICMS_ST: r2(v.st), IND_APUR: ipi && v.ipi ? '0' : '', CST_IPI: ipi ? cstIpi() : '', COD_ENQ: '',
+		IND_MOV: '0', CST_ICMS: v.cst, CFOP: v.cfop, COD_NAT: String(nota.TRANSACAO || ''), VL_BC_ICMS: r2(v.bc), ALIQ_ICMS: r2(v.aliq), VL_ICMS: r2(v.icms + v.fcp),
+		VL_BC_ICMS_ST: r2(v.bcSt), ALIQ_ST: r2(v.aliqSt), VL_ICMS_ST: r2(v.st + v.fcpSt), IND_APUR: ipi && v.ipi ? '0' : '', CST_IPI: ipi ? cstIpi() : '', COD_ENQ: '',
 		VL_BC_IPI: ipi ? r2(v.bcIpi) : '', ALIQ_IPI: ipi ? r2(v.aliqIpi) : '', VL_IPI: ipi ? r2(v.ipi) : '',
 		CST_PIS: pc ? cstPisCofins(it.CST_PIS) : '', VL_BC_PIS: pc && cstPisCofins(it.CST_PIS) ? r2(v.bcPis) : '', ALIQ_PIS_PERC: pc && cstPisCofins(it.CST_PIS) ? arredondar(v.aliqPis, 4) : '',
 		QUANT_BC_PIS: '', ALIQ_PIS_QUANT: '', VL_PIS: pc && cstPisCofins(it.CST_PIS) ? r2(v.pis) : '',
@@ -485,9 +554,13 @@ function montarC176(nota, v, r, ref) {
 	};
 }
 
+// Classe de consumo e tipo de ligação da conta (parâmetros da empresa): só no modelo em papel; o Guia proíbe no 66 e no 76
+const CLASSES_ENERGIA = { COMERCIAL: '01', CONSUMO_PROPRIO: '02', ILUMINACAO_PUBLICA: '03', INDUSTRIAL: '04', PODER_PUBLICO: '05', RESIDENCIAL: '06', RURAL: '07', SERVICO_PUBLICO: '08' };
+const LIGACOES_ENERGIA = { MONOFASICO: '1', BIFASICO: '2', TRIFASICO: '3' };
+
 /** Registros C500 (e filhos) de uma nota de energia, gás, água (06, 28, 29, 66, 76). Só entradas (saídas ficam fora). */
 function montarC500(nota, ctx, dados, ref, avisos, saida) {
-	const { opcoes, dtIni } = ctx;
+	const { opcoes, dtIni, parametros = {} } = ctx;
 	const modelo = nota.MODELO;
 	const eletronico = ['66', '76'].includes(modelo);
 	const chave = algarismos(nota.CHAVE_NFE);
@@ -515,19 +588,22 @@ function montarC500(nota, ctx, dados, ref, avisos, saida) {
 			return v;
 		}));
 	} else {
-		analiticos = analiticoCabecalho(nota);
+		analiticos = analiticoCabecalho(nota, cfg.empresa, avisos);
 	}
 	const vlOpr = r2(analiticos.reduce((s, g) => s + r2(g.vlOpr), 0));
 	const ibsCbs = somar(calculados, 'ibsCbs') + somar(nota.servicos || [], 'IBS_CBS');
 	const vlDoc = r2(vlOpr + (dtIni >= '2027-01-01' ? ibsCbs : 0));
 	const desc = r2(somar(calculados, 'desc') + somar(nota.servicos || [], 'VALOR_DESCONTO'));
 	const pc = opcoes.informarPisCofins !== false;
+	const finalidade = !eletronico ? '' : (['1', '2', '3'].includes(texto(nota.FIN_DOCE)) ? texto(nota.FIN_DOCE) : '1');
+	if (finalidade === '2') avisos.push({ reg: 'C500', chave: `nota ${nota.NUMERO_NF}`, mensagem: 'conta de energia de substituição: complete no validador da Receita os dados da conta substituída' });
 	Object.assign(c500, {
+		COD_CONS: (['06', '28'].includes(modelo) && CLASSES_ENERGIA[parametros.energiaClasse]) || '',
 		VL_DOC: vlDoc, VL_DESC: desc, VL_FORN: r2(vlDoc + desc), VL_SERV_NT: 0, VL_TERC: 0, VL_DA: 0,
 		VL_BC_ICMS: r2(analiticos.reduce((s, g) => s + r2(g.bc), 0)), VL_ICMS: r2(analiticos.reduce((s, g) => s + r2(g.icms), 0)),
 		VL_BC_ICMS_ST: r2(analiticos.reduce((s, g) => s + r2(g.bcSt), 0)), VL_ICMS_ST: r2(analiticos.reduce((s, g) => s + r2(g.st), 0)), COD_INF: '',
-		VL_PIS: pc ? r2(n(nota.PIS_DEST)) : '', VL_COFINS: pc ? r2(n(nota.COFINS_DEST)) : '', TP_LIGACAO: '', COD_GRUPO_TENSAO: '',
-		CHV_DOCE: eletronico && chave.length === 44 ? chave : '', FIN_DOCE: eletronico ? '1' : '', CHV_DOCE_REF: '', IND_DEST: '', COD_MUN_DEST: '', COD_CTA: '',
+		VL_PIS: pc ? r2(n(nota.PIS_DEST)) : '', VL_COFINS: pc ? r2(n(nota.COFINS_DEST)) : '', TP_LIGACAO: (modelo === '06' && LIGACOES_ENERGIA[parametros.energiaLigacao]) || '', COD_GRUPO_TENSAO: '',
+		CHV_DOCE: eletronico && chave.length === 44 ? chave : '', FIN_DOCE: finalidade, CHV_DOCE_REF: '', IND_DEST: '', COD_MUN_DEST: '', COD_CTA: '',
 		COD_MOD_DOC_REF: '', HASH_DOC_REF: '', SER_DOC_REF: '', NUM_DOC_REF: '', MES_DOC_REF: '', ENER_INJET: '', OUTRAS_DED: '',
 	});
 	if (eletronico && chave.length !== 44) avisos.push({ reg: 'C500', chave: `nota ${nota.NUMERO_NF}`, mensagem: `modelo ${modelo} sem a chave de acesso` });
@@ -536,7 +612,10 @@ function montarC500(nota, ctx, dados, ref, avisos, saida) {
 		saida.push({ REG: 'C590', CST_ICMS: g.cst, CFOP: g.cfop, ALIQ_ICMS: r2(g.aliq), VL_OPR: r2(g.vlOpr), VL_BC_ICMS: r2(g.bc), VL_ICMS: r2(g.icms),
 			VL_BC_ICMS_ST: r2(g.bcSt), VL_ICMS_ST: r2(g.st), VL_RED_BC: r2(g.redBc), COD_OBS: '' });
 		// C591: FCP da NF3e (modelo 66), próprio e de ST separados (o desktop repetia o FCP da UF de destino nos dois)
-		if (modelo === '66' && (r2(g.fcp) > 0 || r2(g.fcpSt) > 0)) saida.push({ REG: 'C591', VL_FCP_OP: r2(g.fcp), VL_FCP_ST: r2(g.fcpSt) });
+		const c2 = g.cst.slice(1);
+		const fcpOp = CST_FCP_PROPRIO_C591.has(c2) ? r2(g.fcp) : 0;
+		const fcpSt = CST_FCP_ST_C591.has(c2) ? r2(g.fcpSt) : 0;
+		if (modelo === '66' && (fcpOp > 0 || fcpSt > 0)) saida.push({ REG: 'C591', VL_FCP_OP: fcpOp || '', VL_FCP_ST: fcpSt || '' });
 	}
 }
 
@@ -562,6 +641,7 @@ function montar(ctx, dados, ref) {
 	const registros = [];
 	for (const nota of grupos.C100) montarC100(nota, c, d, ref, avisos, registros);
 	for (const nota of grupos.C500) montarC500(nota, c, d, ref, avisos, registros);
+	avisos.push(...regrasUf.conferir(c, dados, registros));
 	return { registros, avisos, resumo, grupos };
 }
 

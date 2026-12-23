@@ -14,6 +14,7 @@ const { mensagem } = require('../../middlewares/permissao_ppcp');
  * (Visualiza todas as produções), só as ordens do próprio usuário. OP fora disso responde 404.
  *
  *   GET /ordens_producao/lista              listagem (filtros rápidos, avancado, colunas, somente_total)
+ *   GET /ordens_producao/planilha_diaria    Planilha diária de controle (ordens_producao_planilha.js)             424.04
  *   GET /ordens_producao/:id/resumo         prévia e visualização
  *   GET /ordens_producao/:id/operacoes      operações (apontamento + operacao_producao)       400.01
  *   GET /ordens_producao/:id/componentes    componentes / empenho (ajuste_empenho)
@@ -87,6 +88,7 @@ function filtrosRapidos(q) {
 	if (/^\d{4}-\d{2}-\d{2}$/.test(String(q.data_final || ''))) { where.push('p.INICIO <= :df'); repl.df = `${q.data_final} 23:59:59`; }
 	return { where, repl };
 }
+module.exports.filtrosRapidos = filtrosRapidos;
 
 /** GET /ordens_producao/lista */
 module.exports.lista = async function (req, res) {
@@ -190,14 +192,15 @@ const SQL_COMPONENTES = () => `
 		ae.QUANTIDADE previsto, ae.UTILIZADO utilizado, ae.PERDIDO perdido, ae.SUBST substituido, ae.PROD_SUBST produto_substituto,
 		(SELECT TRIM(x.DESCRICAO) FROM ${PUB()}.cad_prod x WHERE x.CODIGO = ae.PROD_SUBST AND ae.PROD_SUBST > 0) substituto_descricao,
 		ae.SETOR setor, (SELECT TRIM(s.NOME) FROM ${PRI()}.setores s WHERE s.CODIGO = ae.SETOR) setor_nome,
-		NULLIF(NULLIF(TRIM(ae.LOTE_PRODUTO), '0'), '') lote
+		NULLIF(NULLIF(TRIM(ae.LOTE_PRODUTO), '0'), '') lote, IF(pr.CONTR_LOTE_SERIE = 'S', 1, 0) lote_serie,
+		(SELECT COALESCE(SUM(o.QTDE_SEPARADA), 0) FROM ${PRI()}.lotes_series_orca o WHERE o.LIG_ID_PRODUCAO = ae.PRODUCAO AND o.SEQUENCIA = ae.ITEM) separado
 	FROM ajuste_empenho ae
 	LEFT JOIN ${PUB()}.cad_prod pr ON pr.CODIGO = ae.PRODUTO
 	WHERE ae.PRODUCAO = :id ORDER BY ae.ITEM, ae.PRODUTO`;
 
 async function lerComponentes(id) {
 	const lista = await consultar(SQL_COMPONENTES(), { id });
-	lista.forEach((c) => ['previsto', 'utilizado', 'perdido', 'substituido'].forEach((k) => { c[k] = numero(c[k]); }));
+	lista.forEach((c) => ['previsto', 'utilizado', 'perdido', 'substituido', 'separado', 'lote_serie'].forEach((k) => { c[k] = numero(c[k]); }));
 	return lista;
 }
 

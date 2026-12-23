@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const financeiro = require('../../databases/sq_financeiro');
 const helper = require('../../utils/helper.util');
+const { textoBanco } = require('../../utils/texto_banco');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const receber = require('./contas_receber');
@@ -12,6 +13,7 @@ const modelos = require('../../services/documentos/modelos');
 const motor = require('../../services/documentos/motor');
 const recebimentoDoc = require('../../services/documentos/provedores/recebimento');
 const indiceTitulo = require('../../services/financeiro/indice_titulo');
+const extenso = require('../../utils/extenso');
 
 /*
  * Prévia e "Mais ações" da listagem de Financeiro > Contas a receber (as do menu da consulta de recebimentos do SAX
@@ -46,7 +48,7 @@ const dataIso = (v) => {
 	const t = v instanceof Date ? (Number.isNaN(v.getTime()) ? '' : v.toISOString()) : String(v);
 	return t.slice(0, 10) > '1900-01-01' ? t.slice(0, 10) : null;
 };
-const texto = (v) => (Buffer.isBuffer(v) ? v.toString('latin1') : String(v ?? '')).trim();
+const texto = (v) => textoBanco(v).trim();
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const agora = () => new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
@@ -334,38 +336,6 @@ module.exports.duplicar = async function (req, res) {
 		res.status(500).json({ message: 'Não foi possível duplicar o título agora.' });
 	}
 };
-
-// Valor por extenso (reais e centavos) para o recibo
-function extenso(valor) {
-	const u = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
-	const d = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
-	const c = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
-	const ate999 = (x) => {
-		if (x === 100) return 'cem';
-		const partes = [];
-		if (x >= 100) partes.push(c[Math.floor(x / 100)]);
-		const r = x % 100;
-		if (r >= 20) { partes.push(d[Math.floor(r / 10)]); if (r % 10) partes.push(u[r % 10]); } else if (r) partes.push(u[r]);
-		return partes.join(' e ');
-	};
-	const inteiro = Math.floor(valor);
-	const centavos = Math.round((valor - inteiro) * 100);
-	const grupos = [[1e9, 'bilhão', 'bilhões'], [1e6, 'milhão', 'milhões'], [1e3, 'mil', 'mil'], [1, '', '']];
-	let resto = inteiro;
-	const partes = [];
-	for (const [div, s, p] of grupos) {
-		const q = Math.floor(resto / div);
-		resto %= div;
-		if (!q) continue;
-		partes.push({ q, texto: div === 1e3 && q === 1 ? 'mil' : `${ate999(q)}${s ? ` ${q === 1 ? s : p}` : ''}` });
-	}
-	// "e" antes do último grupo quando ele é menor que cem ou centena redonda (mil e duzentos; mil duzentos e trinta)
-	const juntos = partes.map((x, i) => (i === 0 ? x.texto : `${x.q < 100 || x.q % 100 === 0 ? ' e ' : ' '}${x.texto}`)).join('');
-	const milhao = inteiro >= 1e6 && inteiro % 1e6 === 0 ? ' de' : '';
-	let t = partes.length ? `${juntos}${milhao} ${inteiro === 1 ? 'real' : 'reais'}` : '';
-	if (centavos) t += `${t ? ' e ' : ''}${ate999(centavos)} centavo${centavos === 1 ? '' : 's'}`;
-	return t || 'zero real';
-}
 
 /** GET /contas_receber/:id/recibo — dados do recibo (Recibo1Click): empresa, cliente, valor, extenso e referência. */
 module.exports.recibo = async function (req, res) {

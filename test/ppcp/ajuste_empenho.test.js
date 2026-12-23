@@ -226,7 +226,7 @@ describe('lotes do componente (decisões 8, 9 e B)', () => {
 		lotesConsultas.saldosNoSetor.mockImplementation(async () => SALDOS);
 		const r = await pedir(controller.gravar, { body: { componentes: [{ item: 2, produto: 88, utilizado: 4, perdido: 1, lotes: [{ lote_serie_id: 31, quantidade: 3 }, { lote_serie_id: 32, quantidade: 2, tipo: 'P' }] }] } });
 		expect(r.status).toBe(200);
-		expect(lotesConsultas.saldosNoSetor).toHaveBeenCalledWith(88, 5, expect.anything());
+		expect(lotesConsultas.saldosNoSetor).toHaveBeenCalledWith(88, 5, expect.anything(), { producao: 50, item: 2 });
 		// Pela rotina única de estoque (lotes_series_empenho só é gravada em services/estoque/lotes.js)
 		expect(estoque.gravarLotesEmpenho).toHaveBeenCalledWith({ producao: 50, item: 2, lotes: [{ lote_serie: 31, quantidade: 3, tipo: 'U' }, { lote_serie: 32, quantidade: 2, tipo: 'P' }] },
 			{ transaction: expect.anything() });

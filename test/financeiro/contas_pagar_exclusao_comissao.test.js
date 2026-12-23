@@ -17,7 +17,7 @@ jest.mock('../../utils/helper.util', () => ({
 	verificarDecodificarPk: (v) => v,
 	verificarCodificarPk: (v) => v,
 }));
-jest.mock('../../utils/banco_empresa', () => ({ ...jest.requireActual('../../utils/banco_empresa'), banco: (n) => n, prefixo: () => 'teste' }));
+jest.mock('../../utils/banco_empresa', () => ({ ...jest.requireActual('../../utils/banco_empresa'), banco: (n) => n, prefixo: () => 'teste', porEmpresa: (criar) => { const o = criar(); return () => o; } }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
 jest.mock('../../utils/filiais_usuario', () => ({
 	permitidas: jest.fn(async () => [1]), liberada: jest.fn(async (req, filial) => Number(filial) === 1), condicao: jest.fn(async () => ''),

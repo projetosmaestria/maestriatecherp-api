@@ -8,6 +8,7 @@ const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const regras = require('./orcamento_compra_regras');
 const estoque = require('../../services/estoque/movimento');
+const correio = require('../../services/compras/orcamento_compra_email');
 
 /*
  * Prévia e "Mais ações" da listagem de Compras > Orçamentos (as do menu de contexto da consulta de orçamentos e
@@ -150,6 +151,13 @@ async function avaliacaoDoResumo(req, base) {
 	}
 }
 
+/** E-mail ao comprador (parâmetros da empresa), sem segurar a resposta: a ação já foi gravada. */
+function avisarCompradorPorEmail(req, codigo, evento, dados = {}) {
+	consultar(`SELECT COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) nome FROM ${PUB()}.cad_vend WHERE CODIGO = :u`, { u: Number(req.userId) || 0 })
+		.then(([u]) => correio.avisarComprador(codigo, evento, { quem: (u && u.nome) || '', ...dados }))
+		.catch((e) => console.error(`[Compra ${codigo}] e-mail ao comprador:`, e.message));
+}
+
 /** Erros esperados das ações: { status, message } devolvidos ao front. */
 class ErroAcao extends Error {
 	constructor(status, message, extra = null) { super(message); this.status = status; this.extra = extra; }
@@ -214,7 +222,7 @@ module.exports.resumo = async function (req, res) {
 			  LEFT JOIN ${PUB()}.cad_status st ON st.CODIGO = c.status
 			 WHERE c.CODIGO = :codigo`, { codigo });
 
-		const [itens, [contagem], parcelas] = await Promise.all([
+		const [itens, [contagem], parcelas, [anexados]] = await Promise.all([
 			consultar(`
 				SELECT p.SEQUENCIA sequencia, p.PRODUTO produto, TRIM(d.DESCRICAO) descricao, TRIM(p.UNIDADE) unidade, p.QUANTIDADE quantidade,
 				       p.UNITARIO unitario, p.DESCONTO desconto, p.QTDE_FATURADA faturada, p.APROVADO aprovado
@@ -222,6 +230,7 @@ module.exports.resumo = async function (req, res) {
 				 WHERE p.ORDEM = :codigo ORDER BY (p.QUANTIDADE * p.UNITARIO - p.DESCONTO) DESC, p.SEQUENCIA LIMIT 5`, { codigo }),
 			consultar(`SELECT (SELECT COUNT(*) FROM ${PRI()}.pro_comp WHERE ORDEM = :codigo) produtos, (SELECT COUNT(*) FROM ${PRI()}.ser_comp WHERE ORDEM = :codigo) servicos`, { codigo }),
 			consultar(`SELECT PARCELA parcela, DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') vencimento, VALOR valor FROM ${PRI()}.par_comp WHERE ORDEM = :codigo ORDER BY PARCELA LIMIT 24`, { codigo }),
+			consultar(`SELECT COUNT(*) total FROM ${PRI()}.anexo_pedido_compra WHERE PEDIDO_ID = :codigo`, { codigo }),
 		]);
 
 		const permObs = base.pedido ? PERMISSOES.pedObsConsultar : PERMISSOES.obsConsultar;
@@ -250,6 +259,8 @@ module.exports.resumo = async function (req, res) {
 			notas = { lista: linhas.map((l) => ({ codigo: l.codigo, numero: String(l.numero ?? ''), data: l.data > '1900' ? l.data : null, valor: r2(l.valor), cancelada: l.cancelada === 'S' })) };
 		}
 
+		const [rateado] = await consultar(`SELECT COUNT(*) linhas FROM ${P()}_financeiro.ct_rateio
+			WHERE ORDEM_COMPRA_ID = :codigo AND PAGAR_ID = 0 AND RECEBER_ID = 0 AND FATURA_ID = 0`, { codigo });
 		const params = await regras.parametros(base.filial);
 		res.json({
 			codigo: base.codigo, situacao: base.situacao, situacao_nome: SITUACOES[base.situacao] || base.situacao, tipo: base.pedido ? 'pedido' : 'orcamento',
@@ -274,6 +285,7 @@ module.exports.resumo = async function (req, res) {
 				tipo_frete: FRETES[c.tipo_frete] || '',
 			},
 			forma_pagamento: c.forma_pagamento || '',
+			rateado: n(rateado.linhas) > 0,
 			itens: itens.map((i) => ({
 				sequencia: i.sequencia, produto: i.produto, descricao: i.descricao || `Produto ${i.produto}`, unidade: i.unidade || '',
 				quantidade: n(i.quantidade), unitario: Math.round(n(i.unitario) * 10000) / 10000, total: r2(n(i.quantidade) * n(i.unitario) - n(i.desconto)),
@@ -281,7 +293,7 @@ module.exports.resumo = async function (req, res) {
 			})),
 			total_itens: n(contagem.produtos), total_servicos: n(contagem.servicos),
 			parcelas: parcelas.map((x) => ({ parcela: x.parcela, vencimento: x.vencimento, valor: r2(x.valor) })),
-			observacoes, notas,
+			observacoes, notas, anexos: n(anexados && anexados.total),
 			observacoes_texto: base.observacoes.slice(0, 600),
 			regras: { data_parcelas: params.data_parcelas },
 			avaliacao_fornecedor: await avaliacaoDoResumo(req, base),
@@ -538,6 +550,7 @@ module.exports.finalizar = async function (req, res) {
 			descricao: `nº ${codigo} finalizado (orçamento virou pedido)`,
 		});
 		if (notaAtendimento) notasAvaliacao.recalcularDepois(antes.fornecedor, null);
+		avisarCompradorPorEmail(req, codigo, 'finalizado');
 		res.json({ message: `Orçamento ${codigo} finalizado: agora é um pedido (${SITUACOES[depois.situacao].toLowerCase()}).`, situacao: depois.situacao });
 	} catch (erro) {
 		responder(res, erro, 'Finalizar o orçamento');
@@ -653,6 +666,7 @@ module.exports.cancelar = async function (req, res) {
 			depois: { situacao: SITUACOES.CA, data_cancelamento: dataBr(quando.data), motivo },
 			descricao: `nº ${codigo} cancelado: ${motivo}`.slice(0, 200),
 		});
+		avisarCompradorPorEmail(req, codigo, 'cancelado', { motivo, pedido: antes.pedido });
 		if (devolvidas.length) {
 			await require('./solicitacao_compra_vinculo').depoisDeDevolver(req, devolvidas, { orcamento: codigo, pedido: antes.pedido, motivo: 'cancelado' })
 				.catch((e) => console.error(`[Orçamento de compra ${codigo}] solicitações devolvidas:`, e.message));
@@ -795,3 +809,5 @@ module.exports.custos = async function (req, res) {
 };
 
 module.exports.PERMISSOES = PERMISSOES;
+// Usados pelos anexos e pelo envio por e-mail (orcamento_compra_anexos.js)
+module.exports.interno = { PERMISSOES, LOG, SITUACOES, aviso, exigir, pode, carregar, codigoDaRota, naoEncontrado, nomeTipo, inserirObservacao, agora };

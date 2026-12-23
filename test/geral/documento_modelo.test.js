@@ -16,6 +16,7 @@
 jest.mock('../../databases/sq_principal', () => ({
 	query: jest.fn(), escape: (v) => `'${v}'`, transaction: jest.fn(async (fn) => fn('tx')),
 }));
+jest.mock('../../databases/sq_producao', () => ({ query: jest.fn(async () => []) }));
 jest.mock('../../utils/banco_empresa', () => ({ prefixo: () => 'dp', banco: (s) => `dp_${s}`, porEmpresa: (criar) => () => criar() }));
 jest.mock('../../utils/helper.util', () => ({
 	verificarPermissao: jest.fn(async () => true),

@@ -15,6 +15,11 @@ router.get('/preparar', verificarjwt, (req, res) => {
 	/* #swagger.description = 'Dados da janela de baixa de recebimentos: ?codigos=1,2&data=AAAA-MM-DD. Títulos com juros e multa sugeridos, destino (caixa aberto), parâmetros, permissões (102.17, 102.22, 102.24, 102.25, 102.37, com o aviso), boleto registrado no banco (boleto_banco: { pelo_saxweb, motivo }), crédito do cliente, contas, contas Pix, cartões e empresas. Permissão 102.08.' */
 	baixa.preparar(req, res);
 });
+router.get('/recursos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'O que Recebimentos e Pagamentos mostram em Mais ações conforme a empresa: { contabil (módulo Contábil contratado), faturar_parcela (alguma empresa liberada fatura ao receber a parcela), escola (alguma empresa liberada é do sistema de ensino) }.' */
+	baixa.recursos(req, res);
+});
 router.get('/credito', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.description = 'Crédito disponível de um cliente para a baixa: ?cliente=&filial= (empresa do título, para o bloqueio de crédito). Permissão 102.08.' */
@@ -37,7 +42,7 @@ router.get('/pagar/credito', verificarjwt, (req, res) => {
 });
 router.get('/pagar/contabil', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Lote contábil de uma baixa de pagamentos: ?cod_baixa=. Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.' */
+	/* #swagger.description = 'Lote contábil de uma baixa de pagamentos: ?cod_baixa= ou ?titulo= (título já pago). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.' */
 	baixa.contabilPagar(req, res);
 });
 router.get('/pagar/contabil/contas', verificarjwt, (req, res) => {
@@ -47,8 +52,23 @@ router.get('/pagar/contabil/contas', verificarjwt, (req, res) => {
 });
 router.post('/pagar/contabil', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Grava o lote contábil da baixa: { cod_baixa, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.' */
+	/* #swagger.description = 'Grava o lote contábil da baixa: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.' */
 	baixa.gravarContabilPagar(req, res);
+});
+router.get('/receber/contabil', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Lote contábil de uma baixa de recebimentos: ?cod_baixa= ou ?titulo= (título já recebido). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_RECEBER e CONTAB_BAIXA_RECEBER) ou em título de locação com a integração imobiliária; senão a sugestão: competência, total, histórico, débito (conta contábil da conta movimento), títulos da baixa e os lotes já gravados. Permissão 102.08.' */
+	baixa.contabilReceber(req, res);
+});
+router.get('/receber/contabil/contas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Contas analíticas ativas do plano contábil para o lote da baixa de recebimentos: ?texto=&limit=&offset=. Permissão 102.08.' */
+	baixa.contasContabeisReceber(req, res);
+});
+router.post('/receber/contabil', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Grava o lote contábil da baixa de recebimentos: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa, mesmo com vários títulos). Com { recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 102.08.' */
+	baixa.gravarContabilReceber(req, res);
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
@@ -57,7 +77,7 @@ router.post('/', verificarjwt, (req, res) => {
 });
 router.post('/estorno', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos); recebimento antecipado com a nota de débito emitida responde 409 (estorne/cancele a nota antes) e a pendência não emitida é cancelada. A pagar: desfaz o título (e os originais do agrupamento), o crédito do fornecedor, os cheques emitidos/recebidos que nenhum outro título da baixa usa e o lote contábil aberto da baixa (lote encerrado bloqueia). Com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).' */
+	/* #swagger.description = 'Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos); recebimento antecipado com a nota de débito emitida responde 409 (estorne/cancele a nota antes) e a pendência não emitida é cancelada. A pagar: desfaz o título (e os originais do agrupamento), o crédito do fornecedor, os cheques emitidos/recebidos que nenhum outro título da baixa usa. Nos dois, o lote contábil aberto da baixa é excluído junto e o encerrado bloqueia (409). Com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).' */
 	baixa.estornar(req, res);
 });
 

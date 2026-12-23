@@ -5,6 +5,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
 const cheques = require('../../services/financeiro/cheque_emitido');
+const impressao = require('../../services/financeiro/cheque_impressao');
 
 /*
  * Financeiro > Pagamentos > Cheques emitidos (TForm_ChequesEmitidos do desktop): só a parte HTTP (permissão, leitura
@@ -17,6 +18,7 @@ const cheques = require('../../services/financeiro/cheque_emitido');
  *   GET    /cheque_emitido/relatorio           linhas do relatório (?detalhado=1 com os destinos) (117.05)
  *   GET    /cheque_emitido/:id                 cheque com o lançamento, o que pode ser feito e o destino (117.01)
  *   GET    /cheque_emitido/:id/destino         títulos pagos/recebidos com o cheque (117.09)
+ *   GET    /cheque_emitido/:id/impressao       linhas do cheque prontas para imprimir, pela configuração da conta (117.08)
  *   POST   /cheque_emitido                     novo: preenche uma folha em branco (117.02)
  *   PUT    /cheque_emitido/:id                 alterar (117.03)
  *   DELETE /cheque_emitido/:ids                excluir, tudo ou nada (117.04)
@@ -34,6 +36,7 @@ const PERMISSOES = {
 	relatorios: ['117.05', 'Relatórios', 'emitir relatórios e exportar os cheques emitidos'],
 	descontar: ['117.06', 'Descontar cheque', 'descontar cheques'],
 	cancelar: ['117.07', 'Cancelar cheque', 'cancelar cheques'],
+	imprimir: ['117.08', 'Imprimir cheque', 'imprimir cheques'],
 	destino: ['117.09', 'Destino', 'consultar o destino dos cheques'],
 	devolucao: ['117.10', 'Devolução de cheque', 'registrar devolução e reapresentação de cheques'],
 };
@@ -138,6 +141,29 @@ module.exports.read = async function (req, res) {
 		res.json({ ...c, historico_id: helper.verificarCodificarPk(c.codigo) });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar o cheque emitido');
+	}
+};
+
+/** Cheque pronto para imprimir. Conta sem a configuração: 409 com `sem_configuracao` (a tela leva a Contas movimento). */
+module.exports.impressao = async function (req, res) {
+	if (!await permitido(req, res, 'imprimir')) return;
+	try {
+		const c = await cheques.ler(codigoDe(req.params.id), await acessoDe(req));
+		if (!c) return res.status(404).json({ message: 'Cheque emitido não encontrado.' });
+		if (!c.acoes.imprimir.pode) return res.status(409).json({ message: c.acoes.imprimir.motivo });
+		const config = await impressao.ler(c.conta);
+		if (!config || !config.configuracao.trim()) {
+			return res.status(409).json({ message: `A conta ${c.conta_nome || c.conta} ainda não tem a impressão de cheques configurada.`, sem_configuracao: true, conta: helper.verificarCodificarPk(c.conta) });
+		}
+		const { linhas, avisos } = impressao.montar(config.configuracao, {
+			valor: c.valor, favorecido: c.favorecido, cidade: await impressao.cidadeDaConta(c.conta), emissao: c.emissao, vencimento: c.vencimento,
+		});
+		return res.json({
+			cheque: { codigo: c.codigo, numero: c.numero, valor: c.valor, favorecido: c.favorecido || '', situacao: c.situacao_texto }, conta: { codigo: helper.verificarCodificarPk(c.conta), nome: c.conta_nome || '' },
+			linhas, avisos, espacamento: config.espacamento, condensado: config.condensado, negrito: config.negrito,
+		});
+	} catch (erro) {
+		return responderErro(res, erro, 'montar a impressão do cheque');
 	}
 };
 

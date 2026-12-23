@@ -933,22 +933,6 @@
         ]
       }
     },
-    "/prod_engenharia/importacoes": {
-      "get": {
-        "description": "",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "tags": [
-          "Auxiliares"
-        ]
-      }
-    },
     "/prod_engenharia/arvore/{id}": {
       "get": {
         "description": "",
@@ -1152,29 +1136,12 @@
         ]
       }
     },
-    "/prod_engenharia/importar": {
+    "/prod_engenharia/importar/analisar": {
       "post": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "pedido_id": {
-                  "example": "any"
-                },
-                "produto_pai_id": {
-                  "example": "any"
-                },
-                "itens": {
-                  "example": "any"
-                }
-              }
-            }
-          }
+        "tags": [
+          "PPCP - Importador de estruturas"
         ],
+        "description": "Confere a planilha da engenharia com o cadastro, sem gravar. Corpo: { pedido_id, produto_pai_id, itens: [{ code (posição 1, 1.1...), name, codigo, material, unit (UN, MM ou M2), qty, operacoes: [{ name, tempo, recurso }] }] }. Responde pode_gravar, problemas, avisos, permissoes (as que faltam ao usuário), linhas, novos (produtos a criar, com tipo e nível conforme os parâmetros), rotulos (nomes das identificações e unidade do peso), estruturas e roteiros (situacao igual, criar ou substituir, com antes e depois). Permissão 424.02.",
         "responses": {
           "200": {
             "description": "OK"
@@ -1185,10 +1152,26 @@
           "500": {
             "description": "Internal Server Error"
           }
-        },
+        }
+      }
+    },
+    "/prod_engenharia/importar": {
+      "post": {
         "tags": [
-          "Auxiliares"
-        ]
+          "PPCP - Importador de estruturas"
+        ],
+        "description": "Grava os produtos novos, as estruturas e os roteiros da planilha, tudo ou nada. Mesmo corpo de /prod_engenharia/importar/analisar. A linha 1 é sempre o produto do pedido e o custo médio não muda. Responde produto, produtos_criados, estruturas e roteiros (quantidades) e avisos. Erros: 403 (sem 009.02 para criar produtos ou 009.03 para mudar os cadastrados), 422 (erros da planilha). Permissão 424.02.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
       }
     },
     "/prod_engenharia/gerar_op": {
@@ -1238,7 +1221,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
+        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>\r  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>\r  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
         "parameters": [
           {
             "name": "ano",
@@ -1309,7 +1292,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>  Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>  Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
+        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>   Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>   Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
         "parameters": [
           {
             "name": "mes",
@@ -4205,6 +4188,118 @@
         },
         "tags": [
           "Geral"
+        ]
+      }
+    },
+    "/cliente/{id}/promessas": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Promessas de pagamento do cliente, da data prometida maior para a menor: <code>{ cliente, promessa_atual, data: [{ id, promessa, descricao, data, usuario, vencida }], titulos: { bloqueado, mensagem, data: [{ id, codigo, documento, promessa, historico, data, usuario, vencida, em_aberto }] }, pode_incluir, aviso_incluir, pode_excluir, aviso_excluir }</code>.<br><br>   A promessa atual é a de data maior. <code>titulos</code> traz as promessas dos históricos de cobrança dos títulos do cliente (até 100, só leitura): exige 102.06 e segue as empresas liberadas e a visibilidade do contas a receber.<br><br>Exige 001.30 (403); cliente de outro vendedor: 001.22.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Inclui uma promessa de pagamento do cliente: <code>{ promessa: 'AAAA-MM-DD', descricao }</code>, as duas obrigatórias; a data não pode ser passada (422). Exige 001.30 e 001.31 (403). Registrado no histórico do cliente.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "promessa": {
+                  "example": "any"
+                },
+                "descricao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/promessas/{promessa}": {
+      "delete": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Exclui uma promessa de pagamento do cliente. Exige 001.30 e 001.32 (403); 404 se a promessa não é do cliente. Registrado no histórico do cliente.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "promessa",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
         ]
       }
     },
@@ -7997,29 +8092,6 @@
         "description": "Lista as tarefas, subtarefas e marcos dos projetos — Projetos > Tarefas e Minhas tarefas.<br><br>  Sem a permissão 1045.07 (Ver todos os projetos), só aparecem os projetos de que o usuário participa (responsável do projeto, interessado do projeto, ou responsável, auxiliar, interessado ou criador de alguma tarefa).<br><br>  Cada linha traz a tarefa com <code>nome_projeto</code>, <code>nome_atividade</code>, <code>nome_responsavel</code>, <code>auxiliares</code> (nomes), <code>nivel</code> (1 a 3), <code>qtd_subtarefas</code>, <code>aguardando</code> (S/N), <code>atrasada</code> (S/N), <code>dias_atraso</code>, <code>pode_alterar</code> e <code>pode_concluir</code>.<br><br>  Tarefas do CRM (oportunidade; lead na etapa 4): com a 190.01 aparecem as das oportunidades de empresas liberadas ao usuário; o participante (responsável, auxiliar, interessado ou quem criou) sempre vê as dele. Exige 1045.01 ou 190.01. Cada linha traz também <code>origem</code> (P projeto, O oportunidade, L lead), <code>origem_texto</code>, <code>crm_tipo</code>, <code>crm_id</code>, <code>nome_crm</code> e <code>crm_link</code>.<br><br>  <b>Exemplo</b> — minhas tarefas abertas: <code>GET /projeto_tarefa?minhas=1&situacao=abertas</code>; tarefas de uma oportunidade: <code>GET /projeto_tarefa?crm_tipo=O&crm_id=15</code> (403 sem 190.01, 404 se a oportunidade não existe ou é de empresa não liberada)",
         "parameters": [
           {
-            "name": "lead",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "oportunidade,",
-            "in": "query"
-          },
-          {
-            "name": "lead,",
-            "in": "query"
-          },
-          {
-            "name": "crm_tipo,",
-            "in": "query"
-          },
-          {
-            "name": "crm_id",
-            "in": "query",
-            "type": "integer",
-            "description": "Código do registro do CRM (com crm_tipo)."
-          },
-          {
             "name": "projeto_id",
             "in": "query",
             "type": "integer"
@@ -8068,13 +8140,31 @@
             "name": "crm_tipo",
             "in": "query",
             "type": "string",
-            "description": "O oportunidade (L lead, etapa 4): só as tarefas desse registro do CRM, com crm_id."
+            "description": "O oportunidade, L lead, R recebimento ou G pagamento: só as tarefas desse registro do CRM, com crm_id."
+          },
+          {
+            "name": "crm_id",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do registro do CRM (com crm_tipo)."
           },
           {
             "name": "oportunidade",
             "in": "query",
             "type": "integer",
             "description": "Atalho para crm_tipo=O&crm_id=N."
+          },
+          {
+            "name": "recebimento",
+            "in": "query",
+            "type": "integer",
+            "description": "Tarefas de um título a receber (crm_tipo=R): exige 102.01 e o título visível."
+          },
+          {
+            "name": "pagamento",
+            "in": "query",
+            "type": "integer",
+            "description": "Tarefas de um título a pagar (crm_tipo=G): exige 115.01 e o título visível."
           },
           {
             "name": "atividade_id",
@@ -8193,7 +8283,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Cria uma tarefa, subtarefa ou marco.<br><br>  <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id <b>ou</b> oportunidade (ou crm_tipo + crm_id), atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>  Tarefa de projeto: exige 1045.02 (403) e participar do projeto (ou 1045.07). Tarefa da oportunidade: exige 190.03 (403) e a oportunidade de empresa liberada (404); só o básico (título, descrição, responsável, auxiliares e interessados, prazo, prioridade, situação, subtarefas): atividade, marco, predecessoras, horas e portal do cliente respondem 422, assim como projeto e oportunidade juntos ou nenhum dos dois. Subtarefa herda o dono da tarefa-mãe. 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.",
+        "description": "Cria uma tarefa, subtarefa ou marco.<br><br>  <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id <b>ou</b> oportunidade, lead, recebimento ou pagamento (ou crm_tipo + crm_id), atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>  Tarefa de projeto: exige 1045.02 (403) e participar do projeto (ou 1045.07). Tarefa da oportunidade: exige 190.03 (403) e a oportunidade de empresa liberada (404); só o básico (título, descrição, responsável, auxiliares e interessados, prazo, prioridade, situação, subtarefas): atividade, marco, predecessoras, horas e portal do cliente respondem 422, assim como projeto e oportunidade juntos ou nenhum dos dois. Tarefa de título segue as mesmas regras, com 102.28 (recebimento) ou 115.19 (pagamento). Subtarefa herda o dono da tarefa-mãe. 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.",
         "responses": {
           "200": {
             "description": "OK"
@@ -8276,7 +8366,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Tarefas de uma oportunidade (tipo O; lead na etapa 4) para a prévia e o card da tela: <code>{ registro: { tipo, id, descricao, empresa, rotulo, link }, total, tarefas_abertas, tarefas_atrasadas, proxima_tarefa: { codigo, titulo, prazo } | null, pode_criar, nova_tarefa }</code>. A próxima é a aberta de menor prazo (sem prazo por último), depois a de maior prioridade.<br><br>  Exige 190.01 (403); 404 se a oportunidade não existe ou é de empresa não liberada; 422 se a base ainda não tem as colunas do CRM.<br><br>  <b>Exemplo</b>: <code>GET /projeto_tarefa/crm/O/15/resumo</code>",
+        "description": "Tarefas de um registro (tipo O oportunidade, L lead, R título a receber ou G título a pagar) para a prévia e o card da tela: <code>{ registro: { tipo, id, descricao, empresa, rotulo, link }, total, tarefas_abertas, tarefas_atrasadas, proxima_tarefa: { codigo, titulo, prazo } | null, pode_criar, nova_tarefa }</code>. A próxima é a aberta de menor prazo (sem prazo por último), depois a de maior prioridade.<br><br>  Exige 190.01 na oportunidade, 191.01 no lead, 102.01 no recebimento e 115.01 no pagamento (403); 404 se o registro não existe ou o usuário não o vê; 422 se a base ainda não tem as colunas do CRM.<br><br>  <b>Exemplo</b>: <code>GET /projeto_tarefa/crm/O/15/resumo</code>",
         "parameters": [
           {
             "name": "tipo",
@@ -8634,12 +8724,69 @@
         ]
       }
     },
+    "/projeto_tarefa/titulos": {
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Cria uma tarefa para cada título a receber ou a pagar marcado (até 100), com o mesmo responsável, prazo e prioridade.<br><br>  <b>Corpo:</b> <code>{ tipo: 'R' (recebimento) ou 'G' (pagamento), titulos: [códigos], responsavel_id, inicio_previsto, fim_previsto, prioridade, titulo, descricao, historico }</code>. Sem titulo, usa \"Recebimento\" ou \"Pagamento\" e o documento; a descrição recebe o texto informado e o histórico do título (historico: false tira o histórico).<br><br>  Exige 102.01 e 102.28, ou 115.01 e 115.19 (403). Tudo ou nada: 404 com um título que o usuário não vê, 422 com dado inválido ou mais de 100 títulos. Resposta 201: <code>{ message, tarefas: [códigos] }</code>.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "example": "any"
+                },
+                "titulos": {
+                  "example": "any"
+                },
+                "titulo": {
+                  "example": "any"
+                },
+                "descricao": {
+                  "example": "any"
+                },
+                "historico": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/projeto_tarefa/{id}/situacao": {
       "put": {
         "tags": [
           "Geral"
         ],
-        "description": "Muda só a situação: <code>{ situacao, versao }</code>. Mesmas regras da alteração (concluir e cancelar não valem para o auxiliar; não conclui com subtarefa aberta).",
+        "description": "Muda só a situação: <code>{ situacao, versao }</code>. Mesmas regras da alteração (concluir e cancelar não valem para o auxiliar; não conclui com subtarefa aberta). Na tarefa de título, o responsável muda a situação mesmo sem a 102.28 ou a 115.19.",
         "parameters": [
           {
             "name": "id",
@@ -31186,7 +31333,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os links de pagamento (XKEY Pagamentos e PIX Sicredi) gerados pelo contas a receber ou por orçamento/pedido, dos mais recentes para os mais antigos, com <code>contagem</code> por situação (mesmos filtros, sem a situação). Só as empresas liberadas para o usuário. Exige a permissão 1027.01 (Links de pagamento > Consultar); sem ela responde 403 com o caminho.<br><br>  <b>Exemplo</b>: <code>GET /link_pagamento?data_inicial=2026-10-01&data_final=2026-10-31&situacao=WAITING</code>",
+        "description": "Lista os links de pagamento (XKEY Pagamentos, PIX Sicredi e BB Pay) gerados pelo contas a receber ou por orçamento/pedido, dos mais recentes para os mais antigos, com <code>contagem</code> por situação (mesmos filtros, sem a situação). Só as empresas liberadas para o usuário. Exige a permissão 1027.01 (Links de pagamento > Consultar); sem ela responde 403 com o caminho.<br><br>  <b>Exemplo</b>: <code>GET /link_pagamento?data_inicial=2026-10-01&data_final=2026-10-31&situacao=WAITING</code>",
         "parameters": [
           {
             "name": "data_inicial",
@@ -31216,7 +31363,7 @@
             "name": "tipo",
             "in": "query",
             "type": "string",
-            "description": "pix (PIX Sicredi) ou gateway (XKEY Pagamentos)."
+            "description": "pix (PIX Sicredi), gateway (XKEY Pagamentos) ou bbpay (BB Pay)."
           },
           {
             "name": "liquidacao",
@@ -31294,6 +31441,25 @@
         ]
       }
     },
+    "/link_pagamento/ativa": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Empresas liberadas ao usuário em que dá para gerar link de pagamento: <code>{ ativa, titulos: [empresas], vendas: [empresas] }</code> (XKEY Pagamentos ou BB Pay ligado, ou tipo de recebimento com PIX Sicredi; em <code>vendas</code>, só as que têm o tipo de recebimento do crédito de orçamento). As telas mostram o item \"Link de pagamento\" só nessas empresas.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/link_pagamento/{id}": {
       "get": {
         "tags": [
@@ -31351,7 +31517,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Consulta a situação do link no XKEY Pagamentos ou no PIX Sicredi e grava no link; link pago e ainda não liquidado é efetivado na hora (baixa do título, agrupamento/desmembramento ou título do orçamento), como o SAX desktop. A resposta traz <code>situacao</code>, <code>efetivacao</code> (com <code>pendencia</code> = <code>cartao</code> ou <code>dados_novos</code> quando falta uma escolha do usuário, ou <code>erro</code>) e o <code>link</code> atualizado. Exige 1027.02 (Atualizar situação e efetivar).",
+        "description": "Consulta a situação do link no XKEY Pagamentos, no PIX Sicredi ou no BB Pay e grava no link; link pago e ainda não liquidado é efetivado na hora (baixa do título, agrupamento/desmembramento ou título do orçamento), como o SAX desktop. A resposta traz <code>situacao</code>, <code>efetivacao</code> (com <code>pendencia</code> = <code>cartao</code> ou <code>dados_novos</code> quando falta uma escolha do usuário, ou <code>erro</code>) e o <code>link</code> atualizado. Exige 1027.02 (Atualizar situação e efetivar).",
         "parameters": [
           {
             "name": "id",
@@ -31456,13 +31622,26 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Envia o link (URL ou Pix Copia e Cola) ao celular do cliente pelo XKEYchat da empresa do link. Só link aguardando pagamento. Exige 1027.03 (Enviar ao cliente).",
+        "description": "Envia o link ao celular do cliente pelo XKEYchat da empresa do link: o texto da carta de cobrança escolhida na integração XKEY Pagamentos ou BB Pay (link de título) ou só a URL ou o Pix Copia e Cola. <code>telefone</code> no corpo vale no lugar do celular do cadastro. Grava o histórico de cobrança do título. Só link aguardando pagamento. Exige 1027.03 (Enviar ao cliente).",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "telefone": {
+                  "type": "string",
+                  "example": "(47) 99999-0000"
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -32044,7 +32223,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br> \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor), \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado), \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
+        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o\r \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br>\r \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor),\r \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado),\r \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
         "responses": {
           "default": {
             "description": ""
@@ -32055,7 +32234,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0), \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422. \t Registrado no log de auditoria.",
+        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0),\r \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422.\r \t Registrado no log de auditoria.",
         "responses": {
           "default": {
             "description": ""
@@ -32164,7 +32343,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento. \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
+        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de\r \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento.\r \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "id",
@@ -34083,6 +34262,85 @@
           "Financeiro"
         ],
         "description": "Remove um ou mais tipos de pagamento/recebimento (exige a permissão 101.04).<br><br>   <b>Exclusão em lote:</b> informe múltiplos códigos separados por vírgula, por exemplo <code>DELETE /tipo_recebimento/12,15</code>.<br><br>   Tipo usado em contas a pagar/receber, formas de pagamento, clientes, fornecedores, orçamentos e afins não é removido: a API responde 409 com os vínculos e o caminho é inativar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/tipo_recebimento/{id}/impressao": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Configuração de impressão de cobrança de um tipo de recebimento (exige a permissão 101.06): modelo (RECEBIMENTO, FATURAMENTO ou MATRICIAL), texto do recibo do pagador, ordem dos produtos, opções da matricial e a lista de variáveis de cada modelo. Em cada variável, web = false indica que só o SAX desktop a preenche. Responde 404 quando o tipo não existe ou é de uma empresa não liberada ao usuário.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Grava a configuração de impressão de cobrança (exige a permissão 101.06), usada pelo SAX Web e pelo SAX desktop.<br><br>\r  <b>Corpo da requisição:</b> modelo, texto, ordem_prod (I, C, B, R ou D), local_impressao (obrigatório na matricial), sexto_oitavo (S ou O), condensado e negrito (S ou N). Campo que não vem no corpo fica como está.<br><br>\r  Responde 422 com a lista dos campos inválidos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/tipo_recebimento/{id}/impressao/previa": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Mostra como o texto (modelo e texto no corpo) fica no recibo do pagador, com dados de exemplo e sem gravar (exige a permissão 101.06). Devolve as linhas em trechos (t = texto, b = negrito), a quantidade de linhas cortadas, o limite da área e as variáveis que só o SAX desktop preenche.",
         "parameters": [
           {
             "name": "id",
@@ -36514,6 +36772,44 @@
         ]
       }
     },
+    "/contas_receber/planilha/rateios": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Planilha com rateios: uma linha por parte do rateio (plano, centro de custo, projeto, atividade, valor, percentual e conta da baixa); título sem rateio sai em uma linha.<br>  Aceita os filtros e a <code>ordem</code> de <code>GET /contas_receber</code>, até 50.000 títulos (mais: 422). Exige 102.01 e 102.05.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/exportar_rgbsys": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Exporta títulos no layout RGBsys (arquivo DP&lt;ddmmaa&gt;.txt, Windows-1252, duas linhas por título). Corpo: <code>{ codigos: [..], conferir }</code>, até 500 títulos.<br>  Com <code>conferir: true</code> não gera: devolve <code>{ nome, quantidade, valor, ja_exportados }</code>. Sem ele, devolve o arquivo e registra a exportação no histórico de cada título.  Título fora da visibilidade do usuário: 404. Exige 102.01 e 102.27.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_receber/alteracao_dinamica/previa": {
       "post": {
         "tags": [
@@ -36779,6 +37075,33 @@
         ]
       }
     },
+    "/contas_receber/{id}/demonstrativo": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Demonstrativo da atualização do título: valor original, índice mês a mês, juros, multa, acréscimo, honorários, desconto e total. Título em aberto: calculado até hoje, sem gravar (102.29);  recebido: o que foi gravado na baixa (102.30). Atualização por índice desligada ou título sem índice: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_receber/{id}/indice/simulacao": {
       "get": {
         "tags": [
@@ -36883,6 +37206,80 @@
             "tokenApiSax": []
           }
         ]
+      }
+    },
+    "/contas_receber/{id}/origem": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Pedido ou contrato que originou o título: { pedido, contrato, parcela, escola, mensagem, faturar: { pode, motivo } }. Sem origem, pedido vem nulo com a mensagem.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contas_receber/{id}/faturar": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia da nota de um título recebido (empresa com FATURAR_AO_RECEBER_PARCELA): ?transacao=&destinatario=CLIENTE|RESPONSAVEL. Devolve título, destinatários, transações, séries com o número, itens da parcela no valor recebido e pendencia (o que impede). 409 quando o título não pode ser faturado. Permissão 019.16.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "destinatario",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
       }
     },
     "/contas_receber/{id}/resumo": {
@@ -37129,14 +37526,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "tags": [
@@ -37163,16 +37554,225 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "tags": [
           "Financeiro"
         ]
+      }
+    },
+    "/contas_receber/{id}/link_pagamento": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Dados para gerar o link de pagamento do título: cliente, valor, <code>gateway</code> (XKEY Pagamentos: disponivel, motivo, formas, parcelas e validade do tipo de recebimento), <code>pix</code> (PIX Sicredi), <code>bbpay</code> (BB Pay: disponivel, motivo, formas e validade), <code>bloqueio</code> (motivo de o título não aceitar link) e <code>link</code> (o que já está aguardando, com o QR Code em data URL). Exige 1027.07 (Gerar link) e a consulta do título.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Gera o link de pagamento do título: <code>forma</code> = <code>gateway</code> (XKEY Pagamentos), <code>pix</code> (PIX Sicredi) ou <code>bbpay</code> (BB Pay, com <code>metodos</code> PIX e BOLETO). Com <code>agrupamento</code> (mesmo corpo do simular), cobra vários títulos do cliente no mesmo link (não vale para o BB Pay). Se o valor cobrado não bate com títulos + juros - desconto, responde 409 com <code>confirmar: 'diferenca'</code>; repita com <code>confirmar_diferenca: true</code>. 409 também quando um título já está em outro link; 422 com <code>campos</code>; 502 quando o serviço recusa. Exige 1027.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "forma": {
+                  "type": "string",
+                  "example": "gateway"
+                },
+                "cliente": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "Cliente"
+                    },
+                    "documento": {
+                      "type": "string",
+                      "example": "000.000.000-00"
+                    },
+                    "email": {
+                      "type": "string",
+                      "example": "cliente@exemplo.com.br"
+                    },
+                    "celular": {
+                      "type": "string",
+                      "example": "(47) 99999-0000"
+                    },
+                    "nascimento": {
+                      "type": "string",
+                      "example": "1990-01-31"
+                    }
+                  }
+                },
+                "metodos": {
+                  "type": "array",
+                  "example": [
+                    "PIX",
+                    "CREDITO"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "parcelas_cartao": {
+                  "type": "number",
+                  "example": 3
+                },
+                "juros": {
+                  "type": "number",
+                  "example": 0
+                },
+                "desconto": {
+                  "type": "number",
+                  "example": 0
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 150
+                },
+                "agrupamento": {
+                  "type": "object",
+                  "properties": {
+                    "modo": {
+                      "type": "string",
+                      "example": "baixa_direta"
+                    },
+                    "titulos": {
+                      "type": "array",
+                      "example": [
+                        101,
+                        102
+                      ],
+                      "items": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_receber/{id}/link_pagamento/titulos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Títulos em aberto do mesmo cliente e empresa que podem entrar no mesmo link; bloqueio traz o motivo dos que já estão em outro link. Exige 1027.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_receber/{id}/link_pagamento/simular": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Calcula o link de vários títulos, sem gravar. <code>modo</code> = <code>baixa_direta</code> (cobra todos os títulos: valor_cobrado, juros, desconto) ou <code>desmembrar</code> (cobra valor_link e parcela o restante: parcelas, dias, intervalo, juros, desconto e vencimentos). Devolve os valores e as parcelas; 422 com o motivo. Exige 1027.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "modo": {
+                  "type": "string",
+                  "example": "desmembrar"
+                },
+                "titulos": {
+                  "type": "array",
+                  "example": [
+                    101,
+                    102
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "valor_link": {
+                  "type": "number",
+                  "example": 100
+                },
+                "parcelas": {
+                  "type": "number",
+                  "example": 2
+                },
+                "dias": {
+                  "type": "number",
+                  "example": 30
+                },
+                "intervalo": {
+                  "type": "number",
+                  "example": 30
+                },
+                "juros": {
+                  "type": "number",
+                  "example": 0
+                },
+                "desconto": {
+                  "type": "number",
+                  "example": 0
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/contas_receber/{id}/recibo": {
@@ -37440,6 +38040,12 @@
             "name": "baixar_boleto",
             "in": "query",
             "description": "S = confirma a baixa no banco dos boletos registrados dos títulos",
+            "type": "string"
+          },
+          {
+            "name": "tarefas",
+            "in": "query",
+            "description": "1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)",
             "type": "string"
           }
         ],
@@ -40695,7 +41301,7 @@
         "tags": [
           "Modelos de documentos"
         ],
-        "description": "Modelos ativos e liberados ao usuário para o registro (?registro=) ou para ?tipo=&filial=, o padrão primeiro. Usado na escolha do modelo ao imprimir (sem a 1034). Com previsão de viagem gravada no registro, <code>previsao_viagem</code> { modalidade CIF|FOB|OUTRO } (a tela oferece imprimir com o frete junto ou separado).",
+        "description": "Modelos ativos e liberados ao usuário para o registro (?registro=; na ordem de produção, também tipo=ordem_producao) ou para ?tipo=&filial=, o padrão primeiro. Usado na escolha do modelo ao imprimir (sem a 1034). Com previsão de viagem gravada no registro, <code>previsao_viagem</code> { modalidade CIF|FOB|OUTRO } (a tela oferece imprimir com o frete junto ou separado).",
         "responses": {
           "default": {
             "description": ""
@@ -40714,7 +41320,7 @@
         "tags": [
           "Modelos de documentos"
         ],
-        "description": "Documento pronto do registro (HTML completo para o Dompdf), com o modelo escolhido ou o padrão do tipo e da empresa. Permissão de imprimir do registro (017.09 orçamento/contrato em aberto, 019.08 pedido/contrato finalizado) e a visibilidade do GET /pedidos_venda/:id. 404 sem modelo liberado. <code>frete</code>=CIF|FOB (registro com previsão de viagem): CIF sai com o frete rateado no valor unitário dos produtos, FOB com o produto sem o frete e o frete no total; o total geral é o mesmo; sem ele, como gravado.",
+        "description": "Documento pronto do registro (HTML completo para o Dompdf), com o modelo escolhido ou o padrão do tipo e da empresa. Permissão de imprimir do registro (017.09 orçamento/contrato em aberto, 019.08 pedido/contrato finalizado) e a visibilidade do GET /pedidos_venda/:id. 404 sem modelo liberado. <code>frete</code>=CIF|FOB (registro com previsão de viagem): CIF sai com o frete rateado no valor unitário dos produtos, FOB com o produto sem o frete e o frete no total; o total geral é o mesmo; sem ele, como gravado. <b>Ordem de produção</b>: informe <code>tipo</code>=ordem_producao com o código da ordem; exige 424.04 (e 424.10 se ela já foi impressa), vale a visibilidade do PPCP e cada impressão fica no histórico da ordem.",
         "parameters": [
           {
             "name": "body",
@@ -41252,6 +41858,53 @@
         }
       }
     },
+    "/contas_pagar/planilha/rateios": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Planilha com rateios: uma linha por parte do rateio; título sem rateio sai em uma linha. Aceita os filtros e a ordem de GET /contas_pagar, até 50.000 títulos (mais: 422).  Exige 115.01 e 115.05.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_pagar/planilha/cheques": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Planilha de cheques: uma linha por cheque próprio ou de terceiros usado no pagamento, só dos títulos pagos com cheque. Aceita os filtros e a ordem de GET /contas_pagar.  Exige 115.01 e 115.05.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_pagar/{id}/cheques_csv": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Cheques de terceiros usados no pagamento, no CSV do SAX desktop (CHEQUES_SAX_ddmmaa.csv, Windows-1252). Pagamento sem cheques de terceiros: 409. Exige 115.01 e 115.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contas_pagar/alteracao_dinamica/previa": {
       "post": {
         "tags": [
@@ -41386,6 +42039,53 @@
             "tokenApiSax": []
           }
         ]
+      }
+    },
+    "/contas_pagar/rateios/divergentes": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Títulos a pagar em que a soma do rateio não bate com o valor (diferença maior que 0,01, para mais ou para menos), pagos ou em aberto; os agrupados em outro título ficam fora. { total, limite: 300, data: [{ codigo, documento, fornecedor, valor, soma, diferenca, linhas, pago, motivo }] }; com motivo, o título não pode ser recalculado. Só os que o usuário vê. Permissão 115.21.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_pagar/rateios/recalcular": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Recalcula o rateio dos títulos escolhidos: { codigos: [..] } (até 300, tudo ou nada). O valor de cada linha volta a ser o percentual sobre o valor do título, com os centavos na última; o rateio da baixa não muda. 409 com impedem quando algum não pode ser recalculado. Permissão 115.21.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_pagar/{id}/rateios/recalculo": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Antes e depois do rateio do título pelo valor dele, sem gravar: { titulo, linhas: [{ valor, valor_novo, percentual }], soma, diferenca, muda, motivo }. Vale também para título pago. Permissão 115.21.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/contas_pagar/{id}/resumo": {
@@ -41806,6 +42506,12 @@
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "tarefas",
+            "in": "query",
+            "description": "1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)",
+            "type": "string"
           }
         ],
         "responses": {
@@ -41922,7 +42628,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>  <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>  <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>  <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
+        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>   <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>   <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>   <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
         "parameters": [
           {
             "name": "data_pgto",
@@ -42107,7 +42813,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
+        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>\r  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
         "parameters": [
           {
             "name": "id",
@@ -42429,6 +43135,27 @@
           "Financeiro - Cheques emitidos"
         ],
         "description": "Exclui os cheques (códigos separados por vírgula, tudo ou nada) e o lançamento de conta deles. Exige 117.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/cheque_emitido/{id}/impressao": {
+      "get": {
+        "tags": [
+          "Financeiro - Cheques emitidos"
+        ],
+        "description": "Cheque pronto para imprimir: linhas na posição do texto configurado na conta movimento, espaçamento (6 ou 8 linhas por polegada), condensado e negrito, com avisos  do que não coube. Conta sem configuração: 409 com <code>sem_configuracao</code>. Exige 117.08.",
         "parameters": [
           {
             "name": "id",
@@ -44997,6 +45724,27 @@
         }
       }
     },
+    "/cartoes_recebidos/{codigo}/historico": {
+      "get": {
+        "tags": [
+          "Financeiro - Cartões recebidos"
+        ],
+        "description": "Histórico do lançamento: alterações, conciliações e estornos, vínculos manuais e lotes da XKEY Conciliação, paginado por offset e limit. 404 fora das contas liberadas. Exige 158.01 ou 159.01 e 065.01.",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/cartoes_recebidos/{codigo}": {
       "get": {
         "tags": [
@@ -45522,7 +46270,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null1",
+        "description": "Remove uma ou mais contas de movimento. Aceita múltiplos códigos separados por vírgula no parâmetro id (ex.: 12,15,20).",
         "parameters": [
           {
             "name": "id",
@@ -45553,12 +46301,136 @@
         ]
       }
     },
+    "/contas_movimento/cheque/previa": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia do texto do cheque com dados de exemplo, sem gravar. Corpo: <code>{ configuracao }</code>. Devolve <code>{ linhas, avisos, erros }</code>.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "configuracao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_movimento/{id}/cheque": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Configuração da impressão de cheques da conta: texto com as marcas, linhas por polegada (6 ou 8), condensado, negrito, campos disponíveis e prévia. Conta não liberada: 404.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Grava a configuração da impressão de cheques: <code>{ configuracao, espacamento: \"6\"|\"8\", condensado, negrito }</code>. Texto inválido: 422 com a lista. O SAX desktop usa a mesma configuração. Exige 122.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "configuracao": {
+                  "example": "any"
+                },
+                "espacamento": {
+                  "example": "any"
+                },
+                "condensado": {
+                  "example": "any"
+                },
+                "negrito": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_movimento/{id}/cartoes": {
       "get": {
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os cartões da conta (ct_cartao) com integrar_conciliadora, produto_conciliadora_id e meio_captura_conciliadora_id.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -46286,12 +47158,83 @@
         ]
       }
     },
+    "/conciliacao_cartao/conciliacoes/{id}/historico": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/conciliacao_cartao/historico": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Histórico de um pagamento: vínculo manual (gravado, trocado, removido) e os lotes em que foi conciliado ou lançado como despesa, paginado por offset e limit. 409 quando o pagamento não está numa prévia guardada nem num lote da empresa. Permissões 433.87 e 065.01.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "example": 1
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "example": "91400342.00"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/conciliacao_cartao/conciliacoes/{id}/estornar": {
       "post": {
         "tags": [
           "Financeiro"
         ],
-        "description": "null0",
+        "description": "Estorna a conciliação como o SAX desktop: apaga os lançamentos do bruto e da taxa (acertando os saldos pelo valor lançado), as contas a pagar da taxa e da antecipação, desfaz a baixa dos cartões e marca o lote como ESTORNADO. Permissões 433.88 e 158.03.",
         "parameters": [
           {
             "name": "id",
@@ -46827,7 +47770,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Vendas (movimentos agrupados pelo pedido do Mercado Livre) liberadas no período, com a situação (Conciliável, Diferença de valor, Sem pedido no SAX, Devolvida, Devolução parcial, Já baixada, Verificar no SAX, Outros créditos/débitos, Conciliada, Ignorada), o pedido, os títulos, as despesas e as ações possíveis; totais por situação e conferência dos arquivos. Permissão 465.01.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -46866,7 +47809,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null1",
+        "description": "Baixa as vendas conciliáveis num lote (tudo ou nada): título pelo bruto + desconto na data de liberação, na conta do Mercado Pago; tarifa, frete, parcelamento e impostos como títulos a pagar já baixados. Venda em outra situação ou parâmetros faltando: 409 com a lista. Corpo: vendas [chaves]. Permissão 465.02.",
         "parameters": [
           {
             "name": "id",
@@ -47110,6 +48053,72 @@
         ]
       }
     },
+    "/conciliacao_marketplace/contas/{id}/lotes/{lote}/historico": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Histórico do lote (gravação e estornos), paginado por offset e limit. 404 para lote de outra conta. Permissões 465.01 e 065.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "lote",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/conciliacao_marketplace/contas/{id}/vendas/{venda}/historico": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Histórico da venda (chave devolvida em /contas/:id/vendas): decisões (vínculo, diferença aceita, ignorar) e lotes em que entrou, paginado por offset e limit. Permissões 465.01 e 065.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "venda",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/conciliacao_marketplace/contas/{id}/lotes/{lote}/estornar": {
       "post": {
         "tags": [
@@ -47212,7 +48221,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>  <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>  <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
+        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>   <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>   <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
         "parameters": [
           {
             "name": "offset",
@@ -47278,7 +48287,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo lançamento de movimento de contas.<br><br>  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
+        "description": "Cria um novo lançamento de movimento de contas.<br><br>\r  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
         "parameters": [
           {
             "name": "body",
@@ -47342,7 +48351,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>  Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
+        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>   Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
         "parameters": [
           {
             "name": "id",
@@ -47589,8 +48598,8 @@
         ],
         "description": "Campos, operadores e filtros prontos do filtro avançado de Variáveis de DRE.",
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -47811,7 +48820,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo modelo de DRE e seus respectivos blocos, contas e fórmulas no banco _financeiro.<br><br>  <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variavel_id, formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).",
+        "description": "Cria um novo modelo de DRE e seus respectivos blocos, contas e fórmulas no banco _financeiro.<br><br>  <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variaveis: [{ variavel_id, operador (+ soma, - subtrai) }] (uma ou mais, sem repetir; variavel_id sozinho continua aceito), formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).",
         "responses": {
           "default": {
             "description": ""
@@ -48124,7 +49133,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza um modelo de DRE e sincroniza seus blocos, contas e fórmulas.<br><br>  <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).",
+        "description": "Atualiza um modelo de DRE e sincroniza seus blocos, contas e fórmulas.<br><br>  <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array, como no cadastro; no bloco de variável, variaveis: [{ variavel_id, operador }]), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).",
         "parameters": [
           {
             "name": "id",
@@ -48638,6 +49647,19 @@
         }
       }
     },
+    "/baixa_titulos/recursos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "O que Recebimentos e Pagamentos mostram em Mais ações conforme a empresa: { contabil (módulo Contábil contratado), faturar_parcela (alguma empresa liberada fatura ao receber a parcela), escola (alguma empresa liberada é do sistema de ensino) }.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/baixa_titulos/credito": {
       "get": {
         "tags": [
@@ -48695,7 +49717,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lote contábil de uma baixa de pagamentos: ?cod_baixa=. Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.",
+        "description": "Lote contábil de uma baixa de pagamentos: ?cod_baixa= ou ?titulo= (título já pago). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.",
         "responses": {
           "default": {
             "description": ""
@@ -48706,33 +49728,10 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Grava o lote contábil da baixa: { cod_baixa, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "coreq": {
-                  "example": "any"
-                },
-                "recusar": {
-                  "example": "any"
-                }
-              }
-            }
-          }
-        ],
+        "description": "Grava o lote contábil da baixa: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.",
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "201": {
-            "description": "Created"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
+          "default": {
+            "description": ""
           }
         }
       }
@@ -48743,31 +49742,46 @@
           "Financeiro"
         ],
         "description": "Contas analíticas ativas do plano contábil para o lote da baixa: ?texto=&limit=&offset= (nome, código contábil ou reduzido). Permissão 115.07.",
-        "parameters": [
-          {
-            "name": "texto",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "busca",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "type": "string"
-          }
-        ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/baixa_titulos/receber/contabil": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Lote contábil de uma baixa de recebimentos: ?cod_baixa= ou ?titulo= (título já recebido). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_RECEBER e CONTAB_BAIXA_RECEBER) ou em título de locação com a integração imobiliária; senão a sugestão: competência, total, histórico, débito (conta contábil da conta movimento), títulos da baixa e os lotes já gravados. Permissão 102.08.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Grava o lote contábil da baixa de recebimentos: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa, mesmo com vários títulos). Com { recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 102.08.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/baixa_titulos/receber/contabil/contas": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Contas analíticas ativas do plano contábil para o lote da baixa de recebimentos: ?texto=&limit=&offset=. Permissão 102.08.",
+        "responses": {
+          "default": {
+            "description": ""
           }
         }
       }
@@ -48855,7 +49869,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos); recebimento antecipado com a nota de débito emitida responde 409 (estorne/cancele a nota antes) e a pendência não emitida é cancelada. A pagar: desfaz o título (e os originais do agrupamento), o crédito do fornecedor, os cheques emitidos/recebidos que nenhum outro título da baixa usa e o lote contábil aberto da baixa (lote encerrado bloqueia). Com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).",
+        "description": "Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos); recebimento antecipado com a nota de débito emitida responde 409 (estorne/cancele a nota antes) e a pendência não emitida é cancelada. A pagar: desfaz o título (e os originais do agrupamento), o crédito do fornecedor, os cheques emitidos/recebidos que nenhum outro título da baixa usa. Nos dois, o lote contábil aberto da baixa é excluído junto e o encerrado bloqueia (409). Com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).",
         "parameters": [
           {
             "name": "body",
@@ -48897,7 +49911,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS), \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa). \t Exige 135.01 (R) ou 136.01 (P) (403).",
+        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS),\r \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa).\r \t Exige 135.01 (R) ou 136.01 (P) (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -48918,7 +49932,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não  descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje  pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.  Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
+        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não   descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje   pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.   Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
         "parameters": [
           {
             "name": "tipo",
@@ -48939,7 +49953,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias; \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
+        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias;\r \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
         "parameters": [
           {
             "name": "tipo",
@@ -48960,7 +49974,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e \t atividade, com o percentual sobre o total.",
+        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma\r \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e\r \t atividade, com o percentual sobre o total.",
         "parameters": [
           {
             "name": "tipo",
@@ -48981,7 +49995,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto, \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa − \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou. \t Registrado no log de auditoria de cada título.",
+        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto,\r \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa −\r \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio\r \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em\r \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou.\r \t Registrado no log de auditoria de cada título.",
         "parameters": [
           {
             "name": "tipo",
@@ -49002,7 +50016,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
+        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto\r \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem\r \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "tipo",
@@ -49029,7 +50043,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code> \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente\r \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e\r \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code>\r \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -49048,7 +50062,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria. \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria.\r \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -50722,6 +51736,225 @@
         }
       }
     },
+    "/empresa/{id}/integracao_xkey_pagamentos": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração do XKEY Pagamentos (links de pagamento) da empresa: tabela integracao_increazy do SAX desktop. Token e hash nunca são devolvidos: vêm só token_configurado e hash_configurado. Traz também as cartas de cobrança de WhatsApp da empresa (com tem_link = o texto traz o link) e os tipos de recebimento marcados para o link. Permissão 1014.01 (ou 315.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com o XKEY Pagamentos (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url (https), token, hash, carta (modelo de WhatsApp da empresa) e, para o título gerado pelo pagamento de um orçamento, tipo (tipo de recebimento antecipado), plano, centro, projeto e atividade.<br> \t Token e hash vazios mantêm os atuais. Para ligar: URL, token e hash. Responde 422 com a lista dos campos a revisar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_xkey_pagamentos/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa o XKEY Pagamentos (1014.06 ou, na transição, 315.03) consultando a lista de links com o hash; não cria nada. O token só é conferido ao gerar um link. url e hash do corpo substituem os gravados; com url diferente da gravada, o hash precisa vir no corpo. Responde { ok, links } ou { ok: false, motivo }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_bbpay": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração do BB Pay (link de pagamento do Banco do Brasil) da empresa: tabela integracao_bbpay do SAX desktop. As credenciais e o certificado nunca são devolvidos: vêm só app_key_configurada, client_id_configurado, segredo_configurado e o titular, o CNPJ e a validade do certificado. Traz também as cartas de cobrança de WhatsApp da empresa, os tipos de recebimento marcados para o BB Pay e os escopos disponíveis. Permissão 1014.01 (ou 315.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com o BB Pay (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url_token e url (https), app_key, client_id, client_secret, escopos (lista), carta (modelo de WhatsApp da empresa) e certificado_crt com certificado_key (os dois arquivos juntos, em base64 ou texto PEM; ficam cifrados).<br> \t Credencial vazia e certificado não enviado mantêm os atuais. Para ligar: as duas URLs, as três credenciais, os escopos de solicitações e o certificado. Responde 422 com a lista dos campos a revisar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_bbpay/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa o BB Pay (1014.06 ou, na transição, 315.03) pedindo um token ao banco; não cria nada. A App Key, o convênio e o certificado só são conferidos ao gerar um link. url_token, client_id, client_secret e escopos do corpo substituem os gravados; com url_token diferente da gravada, as credenciais precisam vir no corpo. Responde { ok } ou { ok: false, motivo }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_qive": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração da Qive (captura de notas fiscais) da empresa: tabela integracao_qive do SAX desktop (1014.01 ou 315.01). O API ID e a API KEY nunca são devolvidos: vêm só api_id_configurado e chave_configurada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com a Qive (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), homologacao (S/N), api_id e api_key.<br> \t API ID ou API KEY vazios mantêm os atuais. Para ligar, os dois são obrigatórios. Responde 422 com a lista dos campos a revisar e 409 quando a busca de documentos recebidos na SEFAZ da empresa é feita pelo SAX Web (duas buscas no mesmo CNPJ causam o bloqueio 656).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_qive/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa a Qive (1014.06 ou, na transição, 315.03) com uma consulta de uma nota recebida hoje. Não grava nada. Campos do corpo (homologacao, api_id, api_key) substituem os gravados no teste. Responde { ok, ambiente } ou { ok: false, motivo }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "homologacao": {
+                  "example": "any"
+                },
+                "api_id": {
+                  "example": "any"
+                },
+                "api_key": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/empresa/{id}/integracao_nextop": {
       "get": {
         "tags": [
@@ -51444,6 +52677,32 @@
           "Integrações"
         ],
         "description": "Se alguma empresa liberada ao usuário tem a Nextop ligada: { ativa }. Os cadastros mostram os campos da integração (ex.: &quot;Espécie na Nextop&quot; no tipo de recebimento) só quando ativa.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/xkey_pagamentos/ativa": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Se alguma empresa liberada ao usuário tem o XKEY Pagamentos ligado: { ativa }. O tipo de recebimento mostra o cartão &quot;Link de pagamento&quot; só quando ativa.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/bbpay/ativa": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Se alguma empresa liberada ao usuário tem o BB Pay ligado: { ativa }. O tipo de recebimento mostra o cartão &quot;BB Pay&quot; só quando ativa.",
         "responses": {
           "200": {
             "description": "OK"
@@ -54110,7 +55369,7 @@
         "tags": [
           "Lotes e séries"
         ],
-        "description": "produto (obrigatório), setor (saldo do setor; sem ele, de todos), com_saldo=1 (só lotes com saldo). Ordem FEFO: validade mais próxima primeiro, sem validade no fim. Devolve vencido e dias_para_vencer.",
+        "description": "produto (obrigatório), setor (saldo do setor; sem ele, de todos), com_saldo=1 (só lotes com saldo). Ordem FEFO: validade mais próxima primeiro, sem validade no fim. Devolve vencido e dias_para_vencer. Com o setor e orcamento (pedido) ou producao (ordem de produção, com o item do empenho em item), saldo é o disponível para ele: desconta o separado em outros pedidos e em outras ordens abertas (saldo_setor e reservado_outros trazem as partes; na ordem, os pedidos só entram com separacao=1, e separado é o que ela já separou para o item).",
         "parameters": [
           {
             "name": "produto",
@@ -54129,6 +55388,21 @@
           },
           {
             "name": "orcamento",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "producao",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "item",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "separacao",
             "in": "query",
             "type": "string"
           }
@@ -58372,7 +59646,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Altera um orçamento em aberto (mesmo corpo da inclusão; itens e parcelas são regravados; sem <code>retrabalho_id</code> no corpo, o vínculo gravado é mantido). Exige 027.03 (Alterar). 409 se não estiver mais em aberto; 422 com a lista de problemas.",
+        "description": "Altera um orçamento em aberto (mesmo corpo da inclusão; itens e parcelas são regravados; sem <code>retrabalho_id</code> no corpo, o vínculo gravado é mantido). Num orçamento rateado, se o valor ou as parcelas mudarem, o rateio é refeito com os mesmos percentuais e a resposta traz <code>aviso_rateio</code>. Exige 027.03 (Alterar). 409 se não estiver mais em aberto; 422 com a lista de problemas.",
         "parameters": [
           {
             "name": "id",
@@ -58532,6 +59806,67 @@
         },
         "tags": [
           "Compra"
+        ]
+      }
+    },
+    "/orcamentos_compra/{id}/rateios": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Rateio do orçamento/pedido de compra por plano financeiro, centro de custo, projeto e atividade: <code>parcelas</code> com valor e <code>linhas</code>, a <code>sugestao</code> do cadastro, o <code>bloqueio</code> (cancelado, reprovado, baixado ou faturado: só leitura) e <code>pode_alterar</code>. Exige 027.01 (orçamento) ou 028.01 (pedido).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Grava o rateio de todas as parcelas: corpo <code>{ \"parcelas\": [{ \"parcela\": 1, \"linhas\": [{ \"plano\": 12, \"centro\": 3, \"projeto\": 0, \"atividade\": 0, \"valor\": 100.5, \"percentual\": 60 }] }] }</code>. O plano é obrigatório e a soma de cada parcela tem de fechar com o valor dela; todas as listas vazias removem o rateio. Exige 115.21 (Ratear). 409 se o registro estiver cancelado, reprovado, baixado ou faturado; 422 com a lista em <code>erros</code>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
         ]
       }
     },
@@ -58915,6 +60250,174 @@
         },
         "tags": [
           "Compra"
+        ]
+      }
+    },
+    "/orcamentos_compra/{id}/anexos": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Anexos do orçamento/pedido de compra (tabelas anexo e anexo_pedido_compra do desktop), sem o conteúdo, com os limites e se o usuário pode alterar. Exige 027.01 (orçamento) ou 028.01 (pedido).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Inclui anexos: corpo <code>{ \"arquivos\": [{ \"nome\": \"proposta.pdf\", \"descricao\": \"Proposta\", \"conteudo\": \"base64\" }] }</code> (PDF, JPG, PNG, Word, Excel ou texto; até 5 por vez, 10 MB cada e 20 por registro). Exige 027.03 (orçamento) ou 028.14 (pedido). 409 no registro cancelado.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/orcamentos_compra/{id}/anexos/{anexo}": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Conteúdo do anexo (<code>?baixar=1</code> para download). Exige 027.01 (orçamento) ou 028.01 (pedido).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Remove o anexo do orçamento/pedido de compra. Exige 027.03 (orçamento) ou 028.14 (pedido).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/orcamentos_compra/{id}/email": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Dados para enviar o orçamento/pedido ao fornecedor: destinatário sugerido (o e-mail do cadastro ou, na compra automática, o próprio dela), assunto, mensagem, conta que envia, para quem vão as respostas (comprador), avisos e anexos. <code>sem_conta</code> traz o caminho da configuração quando a empresa não tem conta de e-mail. Exige 027.06 (orçamento) ou 028.04 (pedido).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Envia o orçamento/pedido ao fornecedor: corpo <code>{ \"para\": \"a@b.com\", \"cc\": \"\", \"mensagem\": \"...\", \"pdf\": { \"nome\": \"pedido-de-compra-10\", \"conteudo\": \"base64\" }, \"anexos\": [1, 2] }</code> (até 5 destinatários e 5 em cópia; anexos = códigos dos anexos do registro; 18 MB no total). Sai pela conta de orçamentos da empresa ou, sem ela, pela de notas, com resposta para o comprador, e fica nas observações e no histórico. Exige 027.06 (orçamento) ou 028.04 (pedido). 422 sem conta configurada; 502 se o servidor de e-mail recusar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
         ]
       }
     },
@@ -61047,7 +62550,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Lista as solicitações de compra. Produtos e serviços juntos (cada linha com <code>tipo</code> P|S e <code>chave</code> P-1|S-1). Filtros: <code>tipo</code> (P, S ou todos), <code>servico</code>, <code>situacao</code> calculada (W aguardando, C em compra, A atendida, R rejeitada; lista, <code>pendentes</code> = W,C ou <code>todas</code>; padrão pendentes), <code>filial</code>, <code>solicitante</code>, <code>produto</code>, <code>em_cotacao</code> (S|N), <code>data_inicio</code>/<code>data_fim</code> (data da solicitação), <code>texto</code> (número, produto, referência, solicitante, observação, cotação), <code>avancado</code>, <code>colunas</code>, <code>somente_total=1</code>, <code>ordem</code>, <code>offset</code>, <code>limit</code> (até 100; -1 = todas). Visão por grupo: <code>agrupar=grupo</code> devolve os grupos (do produto ou do serviço) com as contagens por situação e <code>grupo</code> (ex.: <code>P:12</code>, <code>P:0</code> sem grupo, <code>S:3</code>) filtra as solicitações de um grupo. Cada linha traz <code>situacao_calculada</code>, <code>compra</code> (orçamento/pedido: número, tipo, situação, fornecedor, previsão de entrega, recebido X de Y), <code>atendimento</code> (nota e data) e os textos <code>linha_situacao</code>/<code>aviso_compra</code>. Só empresas liberadas ao usuário. Exige 343.01.",
+        "description": "Lista as solicitações de compra. Produtos e serviços juntos (cada linha com <code>tipo</code> P|S e <code>chave</code> P-1|S-1). Filtros: <code>tipo</code> (P, S ou todos), <code>servico</code>, <code>situacao</code> calculada (W aguardando, C em compra, A atendida, R rejeitada; lista, <code>pendentes</code> = W,C ou <code>todas</code>; padrão pendentes), <code>filial</code>, <code>solicitante</code>, <code>produto</code>, <code>em_cotacao</code> (S|N), <code>urgente=S</code> (data esperada anterior à prevista), <code>data_inicio</code>/<code>data_fim</code> (data da solicitação), <code>texto</code> (número, produto, referência, solicitante, observação, cotação), <code>avancado</code>, <code>colunas</code>, <code>somente_total=1</code>, <code>ordem</code>, <code>offset</code>, <code>limit</code> (até 100; -1 = todas). Visão por grupo: <code>agrupar=grupo</code> devolve os grupos (do produto ou do serviço) com as contagens por situação e <code>grupo</code> (ex.: <code>P:12</code>, <code>P:0</code> sem grupo, <code>S:3</code>) filtra as solicitações de um grupo. Cada linha traz <code>situacao_calculada</code>, <code>compra</code> (orçamento/pedido: número, tipo, situação, fornecedor, previsão de entrega, recebido X de Y), <code>atendimento</code> (nota e data) e os textos <code>linha_situacao</code>/<code>aviso_compra</code>, além de <code>data_prevista</code>, <code>urgente</code> e <code>justificativa_urgencia</code>. Só empresas liberadas ao usuário. Exige 343.01.",
         "responses": {
           "500": {
             "description": "Internal Server Error"
@@ -61064,7 +62567,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Inclui solicitações aguardando: <code>{ filial, solicitante, itens: [{ tipo: 'P', produto, quantidade, data_expec_receb, observacao } | { tipo: 'S', servico (ou descricao_livre), quantidade, unidade, escopo, local_execucao, setor, centro_custo, data_desejada, observacao, anexos_novos: [{ nome, conteudo (base64), enviar_fornecedor }] }] }</code> — cada item vira uma solicitação (serviço com escopo de no mínimo 20 caracteres; anexos até 5 de 5 MB). Observação obrigatória; solicitante diferente do usuário exige 343.07. <code>retrabalho_id</code> (opcional) liga todas as solicitações da inclusão a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Exige 343.02. 422 com a lista de problemas.",
+        "description": "Inclui solicitações aguardando: <code>{ filial, solicitante, itens: [{ tipo: 'P', produto, quantidade, data_expec_receb, justificativa_urgencia, observacao } | { tipo: 'S', servico (ou descricao_livre), quantidade, unidade, escopo, local_execucao, setor, centro_custo, data_desejada, observacao, anexos_novos: [{ nome, conteudo (base64), enviar_fornecedor }] }] }</code> — cada item vira uma solicitação (serviço com escopo de no mínimo 20 caracteres; anexos até 5 de 5 MB). Observação obrigatória. Data esperada anterior à prevista (<code>GET /solicitacoes_compra/previsao</code>) é urgência: <code>justificativa_urgencia</code> obrigatória (até 500 caracteres; 422 se vier vazia; se o campo não vier, a solicitação é aceita como urgente sem justificativa). Solicitante diferente do usuário exige 343.07. <code>retrabalho_id</code> (opcional) liga todas as solicitações da inclusão a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Exige 343.02. 422 com a lista de problemas.",
         "parameters": [
           {
             "name": "body",
@@ -61304,6 +62807,39 @@
         }
       }
     },
+    "/solicitacoes_compra/previsao": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Data prevista da compra a partir de hoje, pelos dias (corridos) do produto, do grupo do produto ou do parâmetro da empresa, nesta ordem: <code>filial</code>, <code>produtos</code> (1,2,3) e <code>grupos</code> (0,5; para produto sem cadastro, 0 = sem grupo). Devolve <code>{ hoje, produtos: { 1: { dias, origem: produto|grupo|parametro, texto, data } }, grupos }</code>; sem nenhum prazo, <code>data</code> nula. Data esperada anterior à prevista é urgência e exige <code>justificativa_urgencia</code>. Exige 343.01 ou 343.02.",
+        "parameters": [
+          {
+            "name": "produtos",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "grupos",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/solicitacoes_compra/aguardando": {
       "get": {
         "tags": [
@@ -61347,7 +62883,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "null0",
+        "description": "null1",
         "parameters": [
           {
             "name": "body",
@@ -61691,7 +63227,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Altera a solicitação de produto sem cadastro: <code>{ filial, solicitante, sem_cadastro: { descricao, unidade, grupo, especificacao, link_referencia }, quantidade, data_expec_receb, observacao, anexos_novos, anexos_remover: [ids], anexos_enviar: { id: 'S'|'N' } }</code>. Só aguardando, fora de cotação e sem produto (409). Exige 343.03.",
+        "description": "Altera a solicitação de produto sem cadastro: <code>{ filial, solicitante, sem_cadastro: { descricao, unidade, grupo, especificacao, link_referencia }, quantidade, data_expec_receb, justificativa_urgencia, observacao, anexos_novos, anexos_remover: [ids], anexos_enviar: { id: 'S'|'N' } }</code>. Só aguardando, fora de cotação e sem produto (409). A data prevista é a da inclusão; trocar o grupo a recalcula. Exige 343.03.",
         "parameters": [
           {
             "name": "id",
@@ -61705,6 +63241,9 @@
             "schema": {
               "type": "object",
               "properties": {
+                "justificativa_urgencia": {
+                  "example": "any"
+                },
                 "anexos_remover": {
                   "example": "any"
                 },
@@ -61896,7 +63435,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Altera <code>{ filial, solicitante, produto, quantidade, data_expec_receb, observacao }</code>. Só aguardando e sem cotação (409). Exige 343.03.",
+        "description": "Altera <code>{ filial, solicitante, produto, quantidade, data_expec_receb, justificativa_urgencia, observacao }</code>. Só aguardando e sem cotação (409). A data prevista é a da inclusão; trocar o produto a recalcula. Data esperada anterior a ela exige a justificativa (422). Exige 343.03.",
         "parameters": [
           {
             "name": "id",
@@ -61911,6 +63450,9 @@
               "type": "object",
               "properties": {
                 "produto": {
+                  "example": "any"
+                },
+                "justificativa_urgencia": {
                   "example": "any"
                 }
               }
@@ -62111,7 +63653,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Gera uma solicitação de compra aguardando por item: <code>{ filial, data_expec_receb, observacao, itens: [{ produto, quantidade (unidade de compra) }] }</code>. Exige 060.01 e 343.02.",
+        "description": "Gera uma solicitação de compra aguardando por item: <code>{ filial, data_expec_receb, justificativa_urgencia, observacao, itens: [{ produto, quantidade (unidade de compra) }] }</code>. Sem data esperada, cada produto fica com a prevista dele (dias para compra); data anterior à prevista de algum produto exige a justificativa (422). Exige 060.01 e 343.02.",
         "parameters": [
           {
             "name": "body",
@@ -62126,6 +63668,9 @@
                   "example": "any"
                 },
                 "data_expec_receb": {
+                  "example": "any"
+                },
+                "justificativa_urgencia": {
                   "example": "any"
                 }
               }
@@ -63338,6 +64883,127 @@
         "tags": [
           "Compra"
         ]
+      }
+    },
+    "/produto/{id}/compondo_lotes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Lotes de montagem abertos, sem pedido, em que o produto é componente, com o que falta montar. Exige 009.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/produto/{id}/compondo_pedidos": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Pedidos de venda a faturar em que o produto é componente, com a quantidade pendente. Exige 009.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/produto/{id}/estoque_inventariado": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Estoque fiscal (inventário + notas), custo médio fiscal e total do produto por empresa liberada. Exige 009.14; os custos, 009.11.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/produto/{id}/volumes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Volumes do produto (produtos_volumes): medidas em cm, peso em kg e empilhamento máximo. Exige 009.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Grava a lista de volumes { volumes: [{ id, altura, largura, profundidade, peso, empilhamento }] }. Volume com endereço no armazém não pode sair (409). Exige 009.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
       }
     },
     "/produto/{id}/anexos": {
@@ -64638,7 +66304,7 @@
         "tags": [
           "Vendas - Padronizados"
         ],
-        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código), \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
+        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código),\r \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
         "parameters": [
           {
             "name": "tipo",
@@ -84182,6 +85848,796 @@
         }
       }
     },
+    "/contabil_estoque_sped/": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Lista as apurações do estoque do bloco K (uma por empresa e mês) das empresas liberadas, com a quantidade de saldos que vão no arquivo, de saldos negativos e de diferenças em meses já transmitidos. Situações: ABERTA e FECHADA (só a fechada entra no SPED Fiscal). Exige 1067.01 (403).<br><br><b>Exemplo</b>: <code>GET /contabil_estoque_sped?filial=1&situacao=ABERTA</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Código ou descrição de um produto com saldo no mês."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (só as liberadas ao usuário)."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "ABERTA ou FECHADA."
+          },
+          {
+            "name": "mes_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "A partir do mês (AAAA-MM)."
+          },
+          {
+            "name": "mes_final",
+            "in": "query",
+            "type": "string",
+            "description": "Até o mês (AAAA-MM)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /contabil_estoque_sped/filtros."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas escolhidas na grid (catálogo de GET /grid_preferencia/contabil_estoque_sped)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 = devolve só o total."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/filtros": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Campos, operadores, opções das listas e filtros prontos do filtro avançado do estoque do bloco K. Exige 1067.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Empresas liberadas ao usuário, com o leiaute do bloco K dos parâmetros, o sugerido pelo CNAE e os inventários encerrados em fim de mês. Exige 1067.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Apuração com o resumo por tipo de estoque e por tipo do item, os pontos a conferir e se o arquivo dela já foi transmitido. Exige 1067.01; 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/saldos": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Saldo de cada produto no fim do mês (registro K200), na unidade base, próprio, com terceiros ou de terceiros. Saldo negativo não vai no arquivo. Exige 1067.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Código ou descrição do produto."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "ARQUIVO (vão no arquivo) ou NEGATIVO (vazio = todos)."
+          },
+          {
+            "name": "tipo_estoque",
+            "in": "query",
+            "type": "string",
+            "description": "PROPRIO, PROPRIO_COM_TERCEIROS ou DE_TERCEIROS."
+          },
+          {
+            "name": "tipo_item",
+            "in": "query",
+            "type": "string",
+            "description": "Tipo do item no SPED (00 a 06 ou 10)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/correcoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Diferenças entre o saldo já transmitido de meses anteriores e o calculado agora na mesma data (registro K280). Só vão no arquivo as marcadas com <code>incluir</code> S. Exige 1067.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Código ou descrição do produto."
+          },
+          {
+            "name": "incluir",
+            "in": "query",
+            "type": "string",
+            "description": "S (vão no arquivo) ou N (vazio = todas)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "incluir": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "correcoes": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/producao": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Ordens de produção e produtos de lotes de montagem com movimento no mês (registro K230), cada um com os componentes consumidos por dia (K235). Só há dados na apuração com o leiaute SIMPLIFICADO ou COMPLETO. <code>no_arquivo</code> false traz o motivo: TIPO_DO_PRODUTO, SEM_ENTRADA ou SEM_CONSUMO. Exige 1067.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Número da ordem (LM + número no lote de montagem), código ou descrição do produto."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "ARQUIVO (vão no arquivo) ou FORA (vazio = todas)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/reclassificacoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Reclassificações de um produto em outro código informadas no mês (registro K220). Exige 1067.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Informa a reclassificação de um produto em outro código, com as quantidades na unidade base de cada um. Não movimenta o estoque. Exige 1067.02; 409 com o mês fechado ou repetida na mesma data; 422 fora do mês, com produto de tipo não aceito ou em apuração só com os saldos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "string",
+                  "example": "2026-11-18"
+                },
+                "produto_origem": {
+                  "type": "number",
+                  "example": 10
+                },
+                "produto_destino": {
+                  "type": "number",
+                  "example": 11
+                },
+                "quantidade_origem": {
+                  "type": "number",
+                  "example": 5
+                },
+                "quantidade_destino": {
+                  "type": "number",
+                  "example": 5
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/apurar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Apura (ou refaz) o estoque de um mês já terminado: MOVIMENTOS usa o estoque da empresa no último dia do mês; INVENTARIO, o inventário encerrado com essa data final. Com o parâmetro da empresa no leiaute SIMPLIFICADO ou COMPLETO, apura também a produção do mês. Exige 1067.02; 409 com o mês fechado; 422 em empresa do Simples Nacional ou sem o inventário.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ano": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "mes": {
+                  "type": "number",
+                  "example": 11
+                },
+                "origem": {
+                  "type": "string",
+                  "example": "MOVIMENTOS"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/reclassificacoes/{linha}": {
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui uma reclassificação do mês. Exige 1067.02; 409 com o mês fechado.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "linha",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/fechar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Fecha o mês: o SPED Fiscal só usa o estoque fechado. Exige 1067.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/reabrir": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Reabre o mês. Exige 1067.03; 409 se o SPED Fiscal com este estoque já foi transmitido.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_icms_rs/": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Lista as notas de entrada lançadas como antecipação ou importação do ICMS nas empresas do RS, com o mês e o valor do débito e do crédito que vão no SPED Fiscal. Situação PENDENTE = falta a guia do imposto pago no desembaraço ou a autorização da compensação. Exige 1068.01 (403).<br><br><b>Exemplo</b>: <code>GET /contabil_icms_rs?tipo=IMPORTACAO&mes_inicial=2026-11</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Número ou chave da nota, fornecedor ou número da guia."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (só as liberadas ao usuário)."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "ANTECIPACAO ou IMPORTACAO."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "PENDENTE ou COMPLETO."
+          },
+          {
+            "name": "mes_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "Débito ou crédito a partir do mês (AAAA-MM)."
+          },
+          {
+            "name": "mes_final",
+            "in": "query",
+            "type": "string",
+            "description": "Débito ou crédito até o mês (AAAA-MM)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /contabil_icms_rs/filtros."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas escolhidas na grid (catálogo de GET /grid_preferencia/contabil_icms_rs)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 = devolve só o total."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Inclui as notas escolhidas (até 200, todas ou nenhuma), com os valores sugeridos. Na importação, a forma de pagamento é obrigatória e a data do desembaraço vem da DI da nota quando não informada. Exige 1068.02; 409 se alguma nota já foi lançada.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "example": "IMPORTACAO"
+                },
+                "forma_pagamento": {
+                  "type": "string",
+                  "example": "PAGAMENTO_FATO_GERADOR"
+                },
+                "notas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "nota": {
+                        "type": "number",
+                        "example": 123
+                      },
+                      "data_desembaraco": {
+                        "type": "string",
+                        "example": "2026-11-05"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui os lançamentos escolhidos, todos ou nenhum. Exige 1068.04.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_icms_rs/filtros": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Campos, operadores, opções das listas e filtros prontos do filtro avançado da importação e antecipação do RS. Exige 1068.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_icms_rs/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Empresas do RS liberadas ao usuário, formas de pagamento da importação, tipos de guia e a alíquota interna usada como sugestão. Exige 1068.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contabil_icms_rs/notas": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Notas de entrada do mês que podem ser lançadas e ainda não foram, com o débito sugerido. Antecipação: compras de outro estado para revenda ou industrialização, sem ST, com mais de 6 pontos entre a alíquota interna e a da nota. Importação: itens com CFOP 3 e ICMS. Exige 1068.02; 422 se a empresa não é do RS.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Empresa."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "ANTECIPACAO ou IMPORTACAO."
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Mês da entrada (AAAA-MM)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_icms_rs/{id}": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Lançamento com os itens, o mês sugerido para o crédito e os meses dele que já foram transmitidos. Exige 1068.01; 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Grava os valores de cada item, o mês do crédito e, na importação, o desembaraço, a forma de pagamento (PAGAMENTO_FATO_GERADOR, SISTEMA_ESPECIAL ou COMPENSACAO_SALDO), a guia e a autorização da compensação. Valor de débito vazio volta para o sugerido. Exige 1068.03; 422 com os campos a corrigir.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "mes_credito": {
+                  "type": "string",
+                  "example": "2026-11"
+                },
+                "data_desembaraco": {
+                  "type": "string",
+                  "example": "2026-11-05"
+                },
+                "forma_pagamento": {
+                  "type": "string",
+                  "example": "PAGAMENTO_FATO_GERADOR"
+                },
+                "guia": {
+                  "type": "object",
+                  "properties": {
+                    "tipo": {
+                      "type": "string",
+                      "example": "DOCUMENTO_ESTADUAL"
+                    },
+                    "numero": {
+                      "type": "string",
+                      "example": "0000000000"
+                    },
+                    "valor": {
+                      "type": "number",
+                      "example": 1700
+                    },
+                    "vencimento": {
+                      "type": "string",
+                      "example": "2026-11-05"
+                    },
+                    "pagamento": {
+                      "type": "string",
+                      "example": "2026-11-05"
+                    }
+                  }
+                },
+                "autorizacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "itens": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "aliquota_interna": {
+                        "type": "number",
+                        "example": 17
+                      },
+                      "valor_debito": {
+                        "type": "number",
+                        "example": 1700
+                      },
+                      "valor_credito": {
+                        "type": "number",
+                        "example": 1700
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui o lançamento. Exige 1068.04; 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_ressarcimento_st/": {
       "get": {
         "tags": [
@@ -84509,6 +86965,27 @@
         "responses": {
           "default": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ressarcimento_st/{id}/conta_grafica": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Linhas da planilha da conta gráfica: itens vendidos no mês com CFOP 6.403 e CST 10, com a nota, o destinatário, o ICMS da operação própria e o ICMS da compra a recuperar. Exige 1066.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -85369,7 +87846,7 @@
         "tags": [
           "Contábil"
         ],
-        "description": "Opções da geração do SPED Fiscal: empresas liberadas, período sugerido (mês anterior), versão do leiaute pela data inicial do período, contador da empresa, parâmetros do SPED da empresa (códigos de receita, dias de vencimento, conta do inventário), inventários encerrados, finalidades possíveis (substituto só com original concluída; original bloqueada depois de transmitida), as gerações do período, o catálogo das opções da geração com os valores padrão (opcoes_geracao, padroes), a sincronização do espelho fiscal no período (espelho), os últimos 24 meses com a situação do arquivo (periodos) e se o usuário pode marcar como transmitida (pode_transmitir, 383.03). Permissão 383.01.",
+        "description": "Opções da geração do SPED Fiscal: empresas liberadas, período sugerido (mês anterior), versão do leiaute pela data inicial do período, contador da empresa, parâmetros do SPED da empresa (códigos de receita, dias de vencimento, conta do inventário), inventários encerrados, finalidades possíveis (substituto só com original concluída; original bloqueada depois de transmitida), as gerações do período, o catálogo das opções da geração com os valores padrão (opcoes_geracao, padroes; as exportações e os valores por município voltam com o que foi informado no último arquivo do período), a sincronização do espelho fiscal no período (espelho), as notas de exportação (CFOP 7) dos últimos 12 meses para ligar à DU-E, com o país do cadastro no código do SISCOMEX (notas_exportacao), a UF da empresa (uf), os últimos 24 meses com a situação do arquivo (periodos) e se o usuário pode marcar como transmitida (pode_transmitir, 383.03). Permissão 383.01.",
         "parameters": [
           {
             "name": "filial",
@@ -85465,6 +87942,83 @@
                           "valor": {
                             "type": "number",
                             "example": 10.5
+                          }
+                        }
+                      }
+                    },
+                    "exportacoes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "documento": {
+                            "type": "string",
+                            "example": "2"
+                          },
+                          "numero": {
+                            "type": "string",
+                            "example": "26BR0001234567"
+                          },
+                          "data": {
+                            "type": "string",
+                            "example": "2026-11-06"
+                          },
+                          "natureza": {
+                            "type": "string",
+                            "example": "0"
+                          },
+                          "conhecimento": {
+                            "type": "string",
+                            "example": "BL-9"
+                          },
+                          "dataConhecimento": {
+                            "type": "string",
+                            "example": "2026-11-08"
+                          },
+                          "dataAverbacao": {
+                            "type": "string",
+                            "example": "2026-11-18"
+                          },
+                          "tipoConhecimento": {
+                            "type": "string",
+                            "example": "10"
+                          },
+                          "pais": {
+                            "type": "string",
+                            "example": "249"
+                          },
+                          "notas": {
+                            "type": "array",
+                            "example": [
+                              99393
+                            ],
+                            "items": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "valoresAgregados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "origem": {
+                            "type": "string",
+                            "example": "TABELA"
+                          },
+                          "item": {
+                            "type": "string",
+                            "example": "PRIPM01"
+                          },
+                          "municipio": {
+                            "type": "string",
+                            "example": "4115200"
+                          },
+                          "valor": {
+                            "type": "number",
+                            "example": 1500.5
                           }
                         }
                       }
@@ -88952,6 +91506,87 @@
         ]
       }
     },
+    "/tabela_preco_cadastro/{id}/copiar": {
+      "post": {
+        "tags": [
+          "Compra"
+        ],
+        "description": "Copia a tabela para outras (024.03): regras de ajuste, tabela base, níveis e os preços de todos os produtos. Os preços atuais das  tabelas de destino são trocados. Descrição, situação, site, código externo, padrão e consultas de cada destino não mudam.<br>  <b>Corpo:</b> tabelas (códigos de destino, até 30), descontos (S copia também os descontos máximos). Tudo ou nada: 422 se algum destino não puder receber a cópia.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/tabela_preco_cadastro/{id}/atualizar_base": {
+      "post": {
+        "tags": [
+          "Compra"
+        ],
+        "description": "Refaz os preços da tabela a partir da tabela base e do reajuste cadastrado (024.03). Com muitos produtos responde 202 e termina em \t\tsegundo plano; o aviso chega pelo sino.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/tabela_preco_cadastro/{id}/atualizar_dependentes": {
+      "post": {
+        "tags": [
+          "Compra"
+        ],
+        "description": "Refaz os preços de todas as tabelas que usam esta como base (024.03). Com muitos produtos responde 202 e termina em segundo plano; \t\to aviso chega pelo sino.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/tabela_preco_cadastro/{id}": {
       "get": {
         "tags": [
@@ -90223,7 +92858,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>  Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>  Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>  <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>  <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
+        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>   Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>   Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>   <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>   <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
         "parameters": [
           {
             "name": "offset",
@@ -90602,6 +93237,11 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "type": "string"
+          },
+          {
+            "name": "tela",
+            "in": "query",
             "type": "string"
           }
         ],
@@ -92855,7 +95495,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). Endereço de entrega copiado do cliente. <b>Preço de cada produto pelo serviço de preços</b> (POST /pedidos_venda/precos): <code>unitario</code> ausente = o preço do cliente; diferente dele exige 017.61; <code>tabela</code> do item diferente da do orçamento exige 017.36; líquido abaixo do mínimo (desconto máximo do produto/tabela/unidade ou da forma, promoção) exige 017.14 ou <code>liberacao</code> do supervisor (POST /pedidos_venda/liberacao_preco) — 422 com o que passou do limite. <b>Desconto máximo do vendedor</b> (parâmetro da empresa, vale também no PUT): acima dele, <code>finalizar</code> exige <code>autorizacao_desconto</code> (POST /pedidos_venda/autorizacao_desconto) — sem ela, 422 com <code>codigo</code>=autorizacao_desconto e os itens; salvar sem finalizar passa, com o <code>aviso</code>. <b>Impostos calculados pela API</b> (serviço de tributação, na mesma transação; os impostos do corpo são ignorados) e gravados em cad_orca, pro_orca, ser_orca e pro_orca_ibscbs/ser_orca_ibscbs; TOTAL_GERAL pela fórmula do desktop (com ICMS ST, FCP-ST, ICMS recolhido e retenções). Campos fiscais: <code>transacao</code> (código; com a transação padrão da empresa preenchida vale ela — GET /pedidos_venda/transacoes), <code>consumidor_final</code> (S/N; sem ele, o do cliente), <code>indicador_presenca</code> (código da NF-e 0–5 ou 9; gravado no índice do desktop), <code>tributos</code> (N = caixa \"Tributos\" desmarcada: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra), <code>subtr_irff</code>/<code>subtr_inss</code>/<code>subtr_issqn</code>/<code>subtr_csll</code>. Transação obrigatória para finalizar. A resposta traz <code>avisos_impostos</code>. <b>CRM</b>: <code>crm</code> (oportunidade), <code>evento</code>, <code>midia</code> e <code>campanha</code> (códigos conferidos, 422 se não existem; ausentes = 0 na inclusão e mantidos na alteração). <b>Unidade do produto</b>: <code>produtos[].unidade</code> (sigla) e/ou <code>produtos[].item_unid</code> precisam ser uma unidade do produto (422; unidade não fracionável só aceita quantidade inteira); o preço e pro_orca saem nessa unidade. Sem ela, a unidade de venda padrão (item novo) ou a gravada. Travas comerciais (não valem para contrato): cliente de outro vendedor exige 001.18; <code>data_validade</code> (orçamento) diferente da padrão ou da gravada exige 017.66; finalizar vencido exige 017.67; estoque insuficiente e bloqueio do cliente conforme os parâmetros (liberação 017.21). O que pode ser confirmado volta em 422 <code>codigo</code>=confirmar_travas com <code>confirmacoes</code> [{ chave, titulo, motivos, texto }]; mande de novo com <code>confirmacoes</code>: [\"credito\", \"vencido\", \"estoque\"].",
+        "description": "Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). <b>Preço de cada produto pelo serviço de preços</b> (POST /pedidos_venda/precos): <code>unitario</code> ausente = o preço do cliente; diferente dele exige 017.61; <code>tabela</code> do item diferente da do orçamento exige 017.36; líquido abaixo do mínimo (desconto máximo do produto/tabela/unidade ou da forma, promoção) exige 017.14 ou <code>liberacao</code> do supervisor (POST /pedidos_venda/liberacao_preco) — 422 com o que passou do limite. <b>Desconto máximo do vendedor</b> (parâmetro da empresa, vale também no PUT): acima dele, <code>finalizar</code> exige <code>autorizacao_desconto</code> (POST /pedidos_venda/autorizacao_desconto) — sem ela, 422 com <code>codigo</code>=autorizacao_desconto e os itens; salvar sem finalizar passa, com o <code>aviso</code>. <b>Impostos calculados pela API</b> (serviço de tributação, na mesma transação; os impostos do corpo são ignorados) e gravados em cad_orca, pro_orca, ser_orca e pro_orca_ibscbs/ser_orca_ibscbs; TOTAL_GERAL pela fórmula do desktop (com ICMS ST, FCP-ST, ICMS recolhido e retenções). Campos fiscais: <code>transacao</code> (código; com a transação padrão da empresa preenchida vale ela — GET /pedidos_venda/transacoes), <code>consumidor_final</code> (S/N; sem ele, o do cliente), <code>indicador_presenca</code> (código da NF-e 0–5 ou 9; gravado no índice do desktop), <code>tributos</code> (N = caixa \"Tributos\" desmarcada: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra), <code>subtr_irff</code>/<code>subtr_inss</code>/<code>subtr_issqn</code>/<code>subtr_csll</code>. Transação obrigatória para finalizar. A resposta traz <code>avisos_impostos</code>. <b>CRM</b>: <code>crm</code> (oportunidade), <code>evento</code>, <code>midia</code> e <code>campanha</code> (códigos conferidos, 422 se não existem; ausentes = 0 na inclusão e mantidos na alteração). <b>Unidade do produto</b>: <code>produtos[].unidade</code> (sigla) e/ou <code>produtos[].item_unid</code> precisam ser uma unidade do produto (422; unidade não fracionável só aceita quantidade inteira); o preço e pro_orca saem nessa unidade. Sem ela, a unidade de venda padrão (item novo) ou a gravada. Travas comerciais (não valem para contrato): cliente de outro vendedor exige 001.18; <code>data_validade</code> (orçamento) diferente da padrão ou da gravada exige 017.66; finalizar vencido exige 017.67; estoque insuficiente e bloqueio do cliente conforme os parâmetros (liberação 017.21). O que pode ser confirmado volta em 422 <code>codigo</code>=confirmar_travas com <code>confirmacoes</code> [{ chave, titulo, motivos, texto }]; mande de novo com <code>confirmacoes</code>: [\"credito\", \"vencido\", \"estoque\", \"custo\", \"margem\"]. Ao <b>finalizar</b> também: produto de custo médio zero (barra ou pede confirmação, conforme o parâmetro da empresa) e margem bruta abaixo do mínimo (017.38). Com o parâmetro ligado, cliente com orçamento em aberto vencido não recebe outro sem a 017.71. Unidade diferente da padrão de venda ou da gravada exige 017.65. <b>Endereço de entrega</b>: sem <code>entrega</code>, o de entrega do cadastro do cliente ou, sem ele, o principal; <code>entrega</code> { cep, endereco, numero, complemento, bairro, cidade, estado, codigo_ibge } diferente disso exige 017.32 (não vale para contrato).",
         "responses": {
           "default": {
             "description": ""
@@ -92901,7 +95541,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Altera um registro. Em aberto (EA, 017.06): cabeçalho, itens (por sequência, sem perder o separado/faturado), serviços e parcelas — lista ausente no corpo fica como está; <code>finalizar</code>=true aprova (017.11). Pedido aprovado (AI/AP, 019.05): só dados gerais (contato, previsão de entrega, observações, frete/transportadora, volumes e veículo), <b>sem recalcular os impostos</b> (trocar o frete devolve <code>aviso</code>). Demais situações: 409. Em aberto, os impostos são recalculados como no POST (a transação gravada é mantida; com a transação padrão da empresa vazia, <code>transacao</code> pode trocá-la). Travas comerciais (não valem para contrato): cliente de outro vendedor exige 001.18; <code>data_validade</code> (orçamento) diferente da padrão ou da gravada exige 017.66; finalizar vencido exige 017.67; estoque insuficiente e bloqueio do cliente conforme os parâmetros (liberação 017.21). O que pode ser confirmado volta em 422 <code>codigo</code>=confirmar_travas com <code>confirmacoes</code> [{ chave, titulo, motivos, texto }]; mande de novo com <code>confirmacoes</code>: [\"credito\", \"vencido\", \"estoque\"].",
+        "description": "Altera um registro. Em aberto (EA, 017.06): cabeçalho, itens (por sequência, sem perder o separado/faturado), serviços e parcelas — lista ausente no corpo fica como está; <code>finalizar</code>=true aprova (017.11). Pedido aprovado (AI/AP, 019.05): só dados gerais (contato, previsão de entrega, observações, frete/transportadora, volumes e veículo), <b>sem recalcular os impostos</b> (trocar o frete devolve <code>aviso</code>). Demais situações: 409. Em aberto, os impostos são recalculados como no POST (a transação gravada é mantida; com a transação padrão da empresa vazia, <code>transacao</code> pode trocá-la). Travas comerciais (não valem para contrato): cliente de outro vendedor exige 001.18; <code>data_validade</code> (orçamento) diferente da padrão ou da gravada exige 017.66; finalizar vencido exige 017.67; estoque insuficiente e bloqueio do cliente conforme os parâmetros (liberação 017.21). O que pode ser confirmado volta em 422 <code>codigo</code>=confirmar_travas com <code>confirmacoes</code> [{ chave, titulo, motivos, texto }]; mande de novo com <code>confirmacoes</code>: [\"credito\", \"vencido\", \"estoque\", \"custo\", \"margem\"]. Custo zerado e margem mínima (017.38) ao finalizar, orçamento vencido do cliente novo (017.71) e unidade do produto (017.65) como no POST. <b>Endereço de entrega</b>: ausente, fica o gravado (ou o padrão do cliente novo, quando ele muda); <code>entrega</code> diferente do gravado exige 017.32 em aberto e 019.29 no pedido aprovado (não vale para contrato).",
         "parameters": [
           {
             "name": "id",
@@ -92953,7 +95593,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Preço de venda de cada item para o cliente, como o desktop . Para cada produto: <code>unitario</code> (tabela ou promoção × índice do indexado × fator da unidade × fator do cliente + acréscimos do cliente e da forma − descontos embutidos), <code>desconto_perc</code> (descontos automáticos no campo de desconto do item), <code>preco_tabela</code>, <code>minimo_unitario</code>, <code>desconto_maximo_perc</code> e <code>desconto_maximo_fonte</code> (produto, forma, promocao, sem_forma, sem_preco), <code>origem</code> (linhas \"de onde veio o preço\"). Mais <code>permissoes</code> (alterar_unitario 017.61, abaixo_minimo 017.14, trocar_tabela 017.36), <code>liberacao_supervisor</code> (parâmetro DESCONTO_ACIMA_MAX_SUPERVISOR) e <code>casas</code>. Só consulta; exige 017.05 ou 017.06 (ou 031.01, da nota de saída manual).",
+        "description": "Preço de venda de cada item para o cliente, como o desktop . Para cada produto: <code>unitario</code> (tabela ou promoção × índice do indexado × fator da unidade × fator do cliente + acréscimos do cliente e da forma − descontos embutidos), <code>desconto_perc</code> (descontos automáticos no campo de desconto do item), <code>preco_tabela</code>, <code>minimo_unitario</code>, <code>desconto_maximo_perc</code> e <code>desconto_maximo_fonte</code> (produto, forma, promocao, sem_forma, sem_preco), <code>origem</code> (linhas \"de onde veio o preço\") e <code>unidades</code> do produto ({ item, sigla, fator_val, fator_qtde, fracionavel, padrao }). Mais <code>permissoes</code> (alterar_unidade 017.65, alterar_unitario 017.61, abaixo_minimo 017.14, trocar_tabela 017.36), <code>liberacao_supervisor</code> (parâmetro DESCONTO_ACIMA_MAX_SUPERVISOR) e <code>casas</code>. Só consulta; exige 017.05 ou 017.06 (ou 031.01, da nota de saída manual).",
         "responses": {
           "default": {
             "description": ""
@@ -93090,7 +95730,26 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Situação do cliente escolhido no orçamento ou na OS: ?cliente=&filial=. Resposta: <code>permitido</code> (false quando o cliente é da carteira de outro vendedor e o usuário não tem a 001.18, com o caminho em <code>message</code>) e <code>avisos</code> (motivos do bloqueio de venda, quando a etapa \"Início do orçamento\" está marcada nos parâmetros de bloqueio; só informa). Exige 017.05 ou 017.06.",
+        "description": "Situação do cliente escolhido no orçamento ou na OS: ?cliente=&filial=&tipo=&orcamento=. Resposta: <code>permitido</code> (false quando o cliente é da carteira de outro vendedor e o usuário não tem a 001.18 ou, no tipo 1, quando tem orçamento em aberto vencido, o parâmetro manda verificar e falta a 017.71; <code>titulo</code> e <code>message</code> explicam) e <code>avisos</code> (motivos do bloqueio de venda, quando a etapa \"Início do orçamento\" está marcada nos parâmetros de bloqueio; só informa). Exige 017.05 ou 017.06.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/enderecos_cliente": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Endereços do cliente para a entrega do orçamento: ?cliente=. Resposta: <code>padrao</code> (\"entrega\" quando o cadastro tem endereço de entrega, senão \"principal\"), <code>principal</code> e <code>entrega</code> (null sem ele), cada um com cep, endereco, numero, complemento, bairro, cidade, estado e codigo_ibge. Exige 017.05, 017.06 ou 019.05; cliente de outro vendedor exige 001.18.",
         "responses": {
           "default": {
             "description": ""
@@ -93773,7 +96432,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null1",
+        "description": "null2",
         "parameters": [
           {
             "name": "id",
@@ -93788,6 +96447,207 @@
           },
           "500": {
             "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/pedidos_venda/{id}/entrega": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Entrega gravada no pedido: { setor, data, hora, receptor }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Informa a entrega do pedido { data, hora (HH:MM), receptor }; receptor vazio desfaz a entrega. Exige 019.17.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/pedidos_venda/{id}/lotes_series": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Lotes/séries separados e movimentados dos produtos do orçamento, OS ou pedido (lotes_series_orca).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/pedidos_venda/{id}/reabrir": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Reabre o pedido faturado ou baixado (FI/FP/BM -> AI/AP), sem separação. Com nota fiscal válida, o faturado não reabre (409) e o baixado volta a faturado em parte (FP). Exige 019.14.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/pedidos_venda/{id}/link_pagamento": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Dados para gerar o link de pagamento do orçamento/pedido (XKEY Pagamentos ou PIX Sicredi), no mesmo formato de <code>GET /contas_receber/:id/link_pagamento</code>. Formas, parcelas e validade vêm do tipo de recebimento do crédito escolhido na integração. Exige 1027.07 (Links de pagamento > Gerar link) e a consulta do registro.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Gera o link de pagamento do orçamento/pedido. <code>valor</code> é o total cobrado (vazio = total do registro). O título nasce já baixado quando o pagamento é confirmado. Só orçamentos e pedidos não cancelados; 409 se já houver link aguardando. Exige 1027.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "forma": {
+                  "type": "string",
+                  "example": "gateway"
+                },
+                "cliente": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "Cliente"
+                    },
+                    "documento": {
+                      "type": "string",
+                      "example": "000.000.000-00"
+                    },
+                    "email": {
+                      "type": "string",
+                      "example": "cliente@exemplo.com.br"
+                    },
+                    "celular": {
+                      "type": "string",
+                      "example": "(47) 99999-0000"
+                    },
+                    "nascimento": {
+                      "type": "string",
+                      "example": "1990-01-31"
+                    }
+                  }
+                },
+                "metodos": {
+                  "type": "array",
+                  "example": [
+                    "PIX",
+                    "CREDITO"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "parcelas_cartao": {
+                  "type": "number",
+                  "example": 3
+                },
+                "juros": {
+                  "type": "number",
+                  "example": 0
+                },
+                "desconto": {
+                  "type": "number",
+                  "example": 0
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 150
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
           }
         }
       }
@@ -93861,7 +96721,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Registra o envio do link online <code>{ canal: C (copiado) | W (WhatsApp Web), para }</code>. Exige 017.09/019.08.",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -94394,7 +97254,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Inclui um adendo (o que copiar). 409 para adendo de adendo. Exige 017.12.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -94653,7 +97513,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null1",
+        "description": "Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada . Orçamentos e pedidos só mostram o item \"Assinatura eletrônica\" com ela ativa, como o desktop.",
         "responses": {
           "200": {
             "description": "OK"
@@ -94742,7 +97602,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "D4Sign: cofres da conta (GET /safes) e as pastas (GET /folders/{cofre}/find) do cofre pedido em ?cofre= ou, sem ele, do cofre padrão da empresa (Integrações > D4Sign) ou do primeiro. Resposta { cofres: [{ uuid, nome }], pastas: [{ uuid, nome }], cofre, pasta, cofre_padrao, pasta_padrao }. 409 sem a D4Sign ativa na empresa do registro. Exige 017.86.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -94933,7 +97793,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null2",
+        "description": "Estorna um pedido aprovado (AI/AP -> EA) que não tenha nada faturado. <code>motivo</code> obrigatório (\"Motivo do estorno : ...\" em obs_orc, como o desktop). Contrato com o módulo Pedagógico ativo: exclui os títulos em aberto dele, e responde 409 se algum estiver pago, em remessa, com boleto registrado ou agrupado. Exige 019.06 e, se já houve separação, 019.31.",
         "parameters": [
           {
             "name": "id",
@@ -94960,7 +97820,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Cancela um pedido aprovado (AI/AP -> CA) sem nada faturado nem separado; grava a data do cancelamento. <code>motivo</code> obrigatório. Exige 019.25.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -95196,7 +98056,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Descrição de uma foto do laudo { descricao } (até 50 caracteres). Exige 017.45.",
         "parameters": [
           {
             "name": "id",
@@ -110054,6 +112914,88 @@
         ]
       }
     },
+    "/ordens_producao/planilha_diaria": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "summary": "Planilha diária de controle das ordens de produção",
+        "description": "Ordens do período com cliente, marca, pedido, produto, quantidade e célula de trabalho: uma linha por pedido ligado à ordem. Os totais contam cada ordem uma vez, por unidade. Respeita as empresas liberadas e, sem a permissão 400.12, só as ordens do próprio usuário. Exige a permissão 424.04.",
+        "parameters": [
+          {
+            "name": "tipo_data",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "previsao",
+              "inicio",
+              "termino"
+            ],
+            "description": "Data usada no período (padrão: previsao)"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "AAAA-MM-DD"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "AAAA-MM-DD"
+          },
+          {
+            "name": "celula",
+            "in": "query",
+            "type": "integer",
+            "description": "Código da célula de trabalho: só as ordens com operação nela"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Busca por ordem, produto, referência, pedido ou cliente"
+          },
+          {
+            "name": "filial",
+            "in": "query"
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado da listagem (JSON)"
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 devolve só a quantidade de linhas"
+          },
+          {
+            "name": "texto,",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/ordens_producao/filtros": {
       "get": {
         "description": "",
@@ -110176,6 +113118,25 @@
         "tags": [
           "PPCP"
         ]
+      }
+    },
+    "/ordens_producao/busca_caracteristicas": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Características cadastradas, para incluir na ordem de produção (texto, limit, offset). Exige 424.02 ou 424.03.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
       }
     },
     "/ordens_producao/{id}/edicao": {
@@ -110416,6 +113377,201 @@
         ]
       }
     },
+    "/ordens_producao/{id}/caracteristicas": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Características da ordem de produção: caracteristica, descricao, unidade, tipo (NUMERO ou TEXTO) e valor. Exige 424.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/ordens_producao/{id}/imagens": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Relação das imagens da ordem de produção (codigo, seq, descricao, tipo JPG ou PDF, tamanho), sem o conteúdo. Exige 424.01.",
+        "produces": [
+          "nosniff"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Inclui uma imagem na ordem (campos foto e descricao): JPG, PNG (gravada como JPG) ou PDF, até 5 MB e 10 por ordem. 409 em ordem encerrada ou arquivo repetido. Exige 424.03; com 424.02, só na ordem que o próprio usuário criou na última hora.",
+        "consumes": [
+          "multipart/form-data"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/ordens_producao/{id}/imagens/{foto}": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Conteúdo de uma imagem da ordem (JPG ou PDF). <code>?largura=</code> devolve a miniatura da imagem. Exige 424.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Altera a descrição de uma imagem da ordem ({ descricao }, até 50 caracteres). Exige 424.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Remove uma imagem da ordem e renumera as demais. 409 em ordem encerrada. Exige 424.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/ordens_producao/{id}/ordem_servico": {
       "get": {
         "description": "",
@@ -110472,6 +113628,31 @@
     },
     "/ordens_producao/{id}/encerramento": {
       "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Prévia do encerramento da ordem de produção: entrada do produto acabado, custo previsto, componentes e as perdas do ajuste de empenho com produto destino (perdas_destino), que entram no estoque do destino, no setor do produto acabado e sem valor. perdas_problemas lista o que impede encerrar (destino sem cadastro, ou que controla lote e está sem lote). Permissão 424.06.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/ordens_producao/{id}/encerramento_parcial": {
+      "get": {
+        "summary": "Encerramento parcial da ordem de produção: apontamentos da última operação que vão entrar no estoque, setor e custo",
         "description": "",
         "parameters": [
           {
@@ -110484,6 +113665,156 @@
         "responses": {
           "403": {
             "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PPCP"
+        ]
+      },
+      "post": {
+        "summary": "Encerra parcialmente a ordem de produção: entrada do produto acabado já apontado, sem baixar os componentes",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "setor_acabado": {
+                  "type": "number",
+                  "example": 1
+                },
+                "apontamentos": {
+                  "type": "array",
+                  "example": [
+                    10
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "lotes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "apontamento": {
+                        "type": "number",
+                        "example": 10
+                      },
+                      "lotes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "lote": {
+                              "type": "string",
+                              "example": "L1"
+                            },
+                            "validade": {
+                              "type": "string",
+                              "example": "2027-12-31"
+                            },
+                            "quantidade": {
+                              "type": "number",
+                              "example": 5
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Ordem encerrada, sem produção a encerrar, já completa (encerrar_ordem) ou em balanço"
+          },
+          "422": {
+            "description": "Falta o setor ou os lotes (lotes_necessarios)"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PPCP"
+        ]
+      }
+    },
+    "/ordens_producao/{id}/encerramento_parcial/estorno": {
+      "get": {
+        "summary": "Último encerramento parcial da ordem de produção (o que o estorno desfaz)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PPCP"
+        ]
+      },
+      "post": {
+        "summary": "Estorna o último encerramento parcial da ordem de produção",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "apontamento": {
+                  "type": "number",
+                  "example": 10
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Ordem encerrada, sem encerramento parcial, com lotes gravados pelo SAX desktop ou em balanço"
+          },
+          "422": {
+            "description": "Estoque insuficiente no setor ou no lote"
           },
           "500": {
             "description": "Internal Server Error"
@@ -110795,6 +114126,118 @@
         ]
       }
     },
+    "/ordens_producao/{id}/separacao": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Componentes da ordem aberta que controlam lote/série, com o previsto, o setor do empenho (setor_liberado = o usuário tem acesso) e os lotes já separados. 409 se a ordem está encerrada. Permissão 424.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Grava a separação dos componentes enviados (lista de lotes vazia retira a do componente; os não enviados ficam como estão). Reserva os lotes: eles deixam de estar disponíveis para outras ordens e para a separação de pedidos; o estoque não muda. Tudo ou nada: 422 com os problemas (sem saldo disponível, acima do previsto, setor sem acesso) e 409 com a ordem encerrada. Permissão 424.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "componentes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "produto": {
+                        "type": "number",
+                        "example": 222
+                      },
+                      "lotes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "lote_serie_id": {
+                              "type": "number",
+                              "example": 2
+                            },
+                            "quantidade": {
+                              "type": "number",
+                              "example": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Retira toda a separação de estoque da ordem aberta (os lotes voltam a ficar disponíveis). 409 se a ordem está encerrada ou não tem separação. Permissão 424.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/ordens_producao/{id}/relatorio": {
       "get": {
         "description": "",
@@ -110807,6 +114250,9 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "403": {
             "description": "Forbidden"
           },
@@ -110850,11 +114296,29 @@
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "quantidade": {
+                  "example": "any"
+                }
+              }
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "403": {
             "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
           },
           "500": {
             "description": "Internal Server Error"
@@ -110975,6 +114439,9 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "403": {
             "description": "Forbidden"
           },
@@ -120493,6 +123960,9 @@
     },
     {
       "name": "PPCP"
+    },
+    {
+      "name": "PPCP - Importador de estruturas"
     },
     {
       "name": "Requisições"

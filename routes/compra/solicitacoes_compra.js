@@ -7,6 +7,7 @@ var filtros = require("../../controllers/compra/solicitacao_compra_filtros");
 var servicos = require("../../controllers/compra/solicitacao_servico");
 var vinculo = require("../../controllers/compra/solicitacao_compra_vinculo");
 var semCadastro = require("../../controllers/compra/solicitacao_sem_cadastro");
+var previsao = require("../../controllers/compra/solicitacao_previsao");
 
 /* Compras > Solicitações de compra (343): produtos na tabela principal.solic_compra do SAX desktop (VENDAS/SolicCompra.pas) e
    serviços na tabela só da web principal.solic_servico. Chaves tipadas nas ações em lote: "P-123" (produto) e "S-12" (serviço).
@@ -16,7 +17,7 @@ var semCadastro = require("../../controllers/compra/solicitacao_sem_cadastro");
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Lista as solicitações de compra. Produtos e serviços juntos (cada linha com <code>tipo</code> P|S e <code>chave</code> P-1|S-1). Filtros: <code>tipo</code> (P, S ou todos), <code>servico</code>, <code>situacao</code> calculada (W aguardando, C em compra, A atendida, R rejeitada; lista, <code>pendentes</code> = W,C ou <code>todas</code>; padrão pendentes), <code>filial</code>, <code>solicitante</code>, <code>produto</code>, <code>em_cotacao</code> (S|N), <code>data_inicio</code>/<code>data_fim</code> (data da solicitação), <code>texto</code> (número, produto, referência, solicitante, observação, cotação), <code>avancado</code>, <code>colunas</code>, <code>somente_total=1</code>, <code>ordem</code>, <code>offset</code>, <code>limit</code> (até 100; -1 = todas). Visão por grupo: <code>agrupar=grupo</code> devolve os grupos (do produto ou do serviço) com as contagens por situação e <code>grupo</code> (ex.: <code>P:12</code>, <code>P:0</code> sem grupo, <code>S:3</code>) filtra as solicitações de um grupo. Cada linha traz <code>situacao_calculada</code>, <code>compra</code> (orçamento/pedido: número, tipo, situação, fornecedor, previsão de entrega, recebido X de Y), <code>atendimento</code> (nota e data) e os textos <code>linha_situacao</code>/<code>aviso_compra</code>. Só empresas liberadas ao usuário. Exige 343.01.` */
+    /* #swagger.description = `Lista as solicitações de compra. Produtos e serviços juntos (cada linha com <code>tipo</code> P|S e <code>chave</code> P-1|S-1). Filtros: <code>tipo</code> (P, S ou todos), <code>servico</code>, <code>situacao</code> calculada (W aguardando, C em compra, A atendida, R rejeitada; lista, <code>pendentes</code> = W,C ou <code>todas</code>; padrão pendentes), <code>filial</code>, <code>solicitante</code>, <code>produto</code>, <code>em_cotacao</code> (S|N), <code>urgente=S</code> (data esperada anterior à prevista), <code>data_inicio</code>/<code>data_fim</code> (data da solicitação), <code>texto</code> (número, produto, referência, solicitante, observação, cotação), <code>avancado</code>, <code>colunas</code>, <code>somente_total=1</code>, <code>ordem</code>, <code>offset</code>, <code>limit</code> (até 100; -1 = todas). Visão por grupo: <code>agrupar=grupo</code> devolve os grupos (do produto ou do serviço) com as contagens por situação e <code>grupo</code> (ex.: <code>P:12</code>, <code>P:0</code> sem grupo, <code>S:3</code>) filtra as solicitações de um grupo. Cada linha traz <code>situacao_calculada</code>, <code>compra</code> (orçamento/pedido: número, tipo, situação, fornecedor, previsão de entrega, recebido X de Y), <code>atendimento</code> (nota e data) e os textos <code>linha_situacao</code>/<code>aviso_compra</code>, além de <code>data_prevista</code>, <code>urgente</code> e <code>justificativa_urgencia</code>. Só empresas liberadas ao usuário. Exige 343.01.` */
     solicitacoes.index(req, res);
 });
 // Aplicativo: as solicitações do próprio usuário (343.01 ou 343.02, decisão 11)
@@ -57,6 +58,12 @@ router.get('/padroes', verificarjwt, (req, res) => {
     /* #swagger.description = `Empresa do login, empresas liberadas (com as casas decimais da quantidade), o usuário como solicitante, a data de hoje e as permissões da tela (<code>novo</code>, <code>outro</code>...). Exige 343.01 ou 343.02 (quem só inclui também abre o formulário).` */
     solicitacoes.padroes(req, res);
 });
+// Data esperada automática (dias para compra: produto, grupo ou parâmetro da empresa)
+router.get('/previsao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Data prevista da compra a partir de hoje, pelos dias (corridos) do produto, do grupo do produto ou do parâmetro da empresa, nesta ordem: <code>filial</code>, <code>produtos</code> (1,2,3) e <code>grupos</code> (0,5; para produto sem cadastro, 0 = sem grupo). Devolve <code>{ hoje, produtos: { 1: { dias, origem: produto|grupo|parametro, texto, data } }, grupos }</code>; sem nenhum prazo, <code>data</code> nula. Data esperada anterior à prevista é urgência e exige <code>justificativa_urgencia</code>. Exige 343.01 ou 343.02.` */
+    previsao.previsao(req, res);
+});
 router.get('/aguardando', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.description = `Outras solicitações aguardando dos <code>produtos</code> (1,2,3), menos <code>excluir</code>, e dos <code>servicos</code>, menos <code>excluir_servico</code> (devolvidas em <code>servicos</code>) — aviso sem bloqueio no cadastro. Exige 343.01 ou 343.02.` */
@@ -79,7 +86,7 @@ router.post('/para_cotacao', verificarjwt, (req, res) => {
 });
 router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
-    /* #swagger.description = `Inclui solicitações aguardando: <code>{ filial, solicitante, itens: [{ tipo: 'P', produto, quantidade, data_expec_receb, observacao } | { tipo: 'S', servico (ou descricao_livre), quantidade, unidade, escopo, local_execucao, setor, centro_custo, data_desejada, observacao, anexos_novos: [{ nome, conteudo (base64), enviar_fornecedor }] }] }</code> — cada item vira uma solicitação (serviço com escopo de no mínimo 20 caracteres; anexos até 5 de 5 MB). Observação obrigatória; solicitante diferente do usuário exige 343.07. <code>retrabalho_id</code> (opcional) liga todas as solicitações da inclusão a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Exige 343.02. 422 com a lista de problemas.` */
+    /* #swagger.description = `Inclui solicitações aguardando: <code>{ filial, solicitante, itens: [{ tipo: 'P', produto, quantidade, data_expec_receb, justificativa_urgencia, observacao } | { tipo: 'S', servico (ou descricao_livre), quantidade, unidade, escopo, local_execucao, setor, centro_custo, data_desejada, observacao, anexos_novos: [{ nome, conteudo (base64), enviar_fornecedor }] }] }</code> — cada item vira uma solicitação (serviço com escopo de no mínimo 20 caracteres; anexos até 5 de 5 MB). Observação obrigatória. Data esperada anterior à prevista (<code>GET /solicitacoes_compra/previsao</code>) é urgência: <code>justificativa_urgencia</code> obrigatória (até 500 caracteres; 422 se vier vazia; se o campo não vier, a solicitação é aceita como urgente sem justificativa). Solicitante diferente do usuário exige 343.07. <code>retrabalho_id</code> (opcional) liga todas as solicitações da inclusão a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Exige 343.02. 422 com a lista de problemas.` */
     solicitacoes.criar(req, res);
 });
 // Serviços (solic_servico): antes de /:id
@@ -110,7 +117,7 @@ router.get('/sem_cadastro/:id', verificarjwt, (req, res) => {
 });
 router.put('/sem_cadastro/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
-    /* #swagger.description = `Altera a solicitação de produto sem cadastro: <code>{ filial, solicitante, sem_cadastro: { descricao, unidade, grupo, especificacao, link_referencia }, quantidade, data_expec_receb, observacao, anexos_novos, anexos_remover: [ids], anexos_enviar: { id: 'S'|'N' } }</code>. Só aguardando, fora de cotação e sem produto (409). Exige 343.03.` */
+    /* #swagger.description = `Altera a solicitação de produto sem cadastro: <code>{ filial, solicitante, sem_cadastro: { descricao, unidade, grupo, especificacao, link_referencia }, quantidade, data_expec_receb, justificativa_urgencia, observacao, anexos_novos, anexos_remover: [ids], anexos_enviar: { id: 'S'|'N' } }</code>. Só aguardando, fora de cotação e sem produto (409). A data prevista é a da inclusão; trocar o grupo a recalcula. Exige 343.03.` */
     semCadastro.alterar(req, res);
 });
 router.delete('/sem_cadastro/:id', verificarjwt, (req, res) => acoes.excluirSemCadastro(req, res));
@@ -125,7 +132,7 @@ router.post('/sem_cadastro/:id/associar', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => solicitacoes.read(req, res));
 router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
-    /* #swagger.description = `Altera <code>{ filial, solicitante, produto, quantidade, data_expec_receb, observacao }</code>. Só aguardando e sem cotação (409). Exige 343.03.` */
+    /* #swagger.description = `Altera <code>{ filial, solicitante, produto, quantidade, data_expec_receb, justificativa_urgencia, observacao }</code>. Só aguardando e sem cotação (409). A data prevista é a da inclusão; trocar o produto a recalcula. Data esperada anterior a ela exige a justificativa (422). Exige 343.03.` */
     solicitacoes.alterar(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => acoes.excluir(req, res));

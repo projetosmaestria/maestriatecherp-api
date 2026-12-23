@@ -69,6 +69,9 @@ async function devolverPedidos(nota, transaction) {
 		}
 		resultado.push({ pedido, situacao });
 	}
+	// O título recebido é desligado aqui, enquanto ainda se sabe que a nota é dele: sem os vínculos apagados acima, quem
+	// exclui ou cancela a nota não o reconheceria mais e o apagaria com os títulos gerados por ela
+	if (recebimento) await executar(`UPDATE ${b.FIN()}.ct_receb SET CHAVE_MVTO = 0 WHERE CHAVE_MVTO = :nota AND PARCELA_ID > 0`, { nota }, transaction);
 	await executar(`DELETE FROM ${b.PRI()}.pedidos_nf WHERE NF = :nota AND COMP_VEND = 'V'`, { nota }, transaction);
 
 	// Títulos do responsável financeiro gerados por esta nota (AGRUP_ORIGEM = grupo dos títulos da nota), em aberto
@@ -113,12 +116,27 @@ async function parcelasDoContratoNaNota(pedido, nota, transaction) {
 	return [...new Set([...doTitulo, ...daOrdem].map((l) => num(l.CODIGO)).filter(Boolean))];
 }
 
-/** A nota saiu de uma ordem de faturamento de recebimentos (ordens_fatur.ORDEM_FATURAMENTO_RECEBIMENTO = 'S')? */
+/**
+ * Condição SQL sobre ct_receb (`a` = apelido ou tabela, com o ponto): a nota do título foi gerada por ele, já recebido, sem
+ * consumir o pedido — tem vínculos com itens do pedido da parcela e nenhum com quantidade (núcleo em modo `recebimento`).
+ */
+function condicaoNotaDoTitulo(a) {
+	const vinculos = (extra) => `SELECT 1 FROM ${b.PRI()}.par_orca pt JOIN ${b.PRI()}.itens_ped_fatur ipf ON ipf.PEDIDO = pt.ORCAMENTO AND ipf.COMP_VEND = 'V'
+		WHERE pt.CODIGO = ${a}PARCELA_ID AND ipf.FATUR = ${a}CHAVE_MVTO ${extra}`; // o MySQL 5.6 não aceita coluna de fora no ON
+	return `(${a}CHAVE_MVTO > 0 AND ${a}PARCELA_ID > 0 AND EXISTS (${vinculos('')}) AND NOT EXISTS (${vinculos('AND (ipf.QTDE_MOV <> 0 OR ipf.QTDE_FATURADA <> 0)')}))`;
+}
+
+/**
+ * A nota é de um título recebido? Pela ordem de faturamento de recebimentos (ORDEM_FATURAMENTO_RECEBIMENTO = 'S') ou
+ * gerada direto do título (Recebimentos > Gerar faturamento, services/vendas/faturar_recebimento.js).
+ */
 async function notaDeRecebimento(nota, transaction) {
 	const r = await consultar(`SELECT 1 x FROM ${b.PRI()}.fatur_ordem fo
 		  JOIN ${b.PRI()}.ordens_fatur o ON o.CODIGO = fo.ORDEM
 		 WHERE fo.FATUR = :nota AND o.ORDEM_FATURAMENTO_RECEBIMENTO = 'S' LIMIT 1`, { nota }, transaction).catch(() => []);
-	return r.length > 0;
+	if (r.length) return true;
+	const d = await consultar(`SELECT 1 x FROM ${b.FIN()}.ct_receb cr WHERE cr.CHAVE_MVTO = :nota AND ${condicaoNotaDoTitulo('cr.')} LIMIT 1`, { nota }, transaction);
+	return d.length > 0;
 }
 
 /** Parcela do título recebido que a nota faturou (ct_receb.CHAVE_MVTO = nota → PARCELA_ID). */
@@ -137,4 +155,4 @@ async function titulosResponsavelBaixados(nota) {
 		   AND r.AGRUP_ORIGEM IN (SELECT AGRUP_DESTINO FROM ${b.FIN()}.ct_receb WHERE CHAVE_MVTO = :nota AND AGRUP_DESTINO > 0)`, { nota });
 }
 
-module.exports = { devolverPedidos, titulosResponsavelBaixados, parcelasDoContratoNaNota, notaDeRecebimento };
+module.exports = { devolverPedidos, titulosResponsavelBaixados, parcelasDoContratoNaNota, notaDeRecebimento, condicaoNotaDoTitulo };

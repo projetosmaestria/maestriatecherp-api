@@ -1,21 +1,27 @@
-const { QueryTypes } = require('sequelize');
+const { QueryTypes, Op } = require('sequelize');
 const financeiro = require('../../databases/sq_financeiro');
 const helper = require('../../utils/helper.util');
+const { textoBanco } = require('../../utils/texto_banco');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const rateioRecalculo = require('../../services/financeiro/rateio_recalculo');
 const filiais = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const rateioServico = require('../../services/financeiro/rateio');
+const detalhesPagamento = require('../../services/financeiro/baixa/detalhes_pagamento');
 
 /*
  * Prévia e "Mais ações" da listagem de Financeiro > Contas a pagar (as do menu da consulta de pagamentos do SAX
  * desktop, FINANCEIRO/PAGAR.pas), com as permissões do desktop (115 - Pagamentos - Lançamentos):
  *
  *   GET  /contas_pagar/:id/resumo        prévia: título, fornecedor, valores, situação, aprovação, origem, rateio e baixa
- *   GET  /contas_pagar/:id/baixa         120.08  detalhes da baixa: contas/caixa, cheques e créditos usados
+ *   GET  /contas_pagar/:id/baixa         120.08  detalhes da baixa: títulos pagos juntos, contas/caixa, cheques próprios e de terceiros e créditos
  *   GET  /contas_pagar/:id/agrupamento   115.06  títulos de origem e de destino de um agrupamento/desmembramento
  *   GET  /contas_pagar/:id/rateios       115.01  rateio do título (plano, centro, projeto, atividade); pode_alterar com 115.21
  *   PUT  /contas_pagar/:id/rateios       115.21  grava o rateio (services/financeiro/rateio.js)
+ *   GET  /contas_pagar/:id/rateios/recalculo  115.21  antes e depois do rateio pelo valor do título (services/financeiro/rateio_recalculo.js)
+ *   GET  /contas_pagar/rateios/divergentes    115.21  títulos em que a soma do rateio não bate com o valor
+ *   POST /contas_pagar/rateios/recalcular     115.21  recalcula os títulos escolhidos (até 300)
  *   GET  /contas_pagar/:id/historico     115.01  históricos do título (historico_pagar)
  *   POST /contas_pagar/:id/historico     115.03  inclui um histórico
  *   POST /contas_pagar/:id/duplicar      115.02  novo título com os dados deste (como o desktop: documento com '*', vencimento hoje)
@@ -37,7 +43,7 @@ const dataIso = (v) => {
 	const t = v instanceof Date ? v.toISOString() : String(v);
 	return t.slice(0, 10) > '1900-01-01' ? t.slice(0, 10) : null;
 };
-const texto = (v) => (Buffer.isBuffer(v) ? v.toString('latin1') : String(v ?? '')).trim();
+const texto = (v) => textoBanco(v).trim();
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas';
@@ -128,32 +134,24 @@ module.exports.resumo = async function (req, res) {
 	}
 };
 
-/** GET /contas_pagar/:id/baixa — como MostraRecebPaga.pas (modo pagamento). */
+/** O usuário vê este outro título? (empresa, lista de fornecedores do colaborador, origem e aprovação, como a listagem) */
+async function vejo(req, x) {
+	if (!(await filiais.liberada(req, x.FILIAL)) || !(await fornecedorColaborador.liberado(req, x.FORNECEDOR))) return false;
+	const origem = await require('./contas_pagar').origemVisivel(req);
+	const daNota = n(x.CHAVE_MVTO) > 0;
+	if (!(origem === 'todos' || (origem === 'faturamento' && daNota) || (origem === 'manuais' && !daNota))) return false;
+	return x.LIBERADO_PAGAMENTO === 'S' || !(await require('../../utils/aprovacao_pagar').exige(req, x.FILIAL));
+}
+
+/** GET /contas_pagar/:id/baixa — detalhes da baixa, para a janela e o PDF (services/financeiro/baixa/detalhes_pagamento.js). */
 module.exports.baixa = async function (req, res) {
 	try {
 		if (!(await exigir(req, res, PERMISSOES.baixa))) return;
 		const t = await tituloDaRota(req, res);
 		if (!t) return;
-		if (!(n(t.VALOR_PAGO) > 0)) return res.status(409).json({ message: 'Este título ainda não foi pago.' });
-		const r = { codigo: t.CODIGO };
-		const [contas, creditos, cheques] = await Promise.all([
-			consultar(`SELECT mv.DATA_MVTO data, mv.VALOR valor, mv.CREDITO_DEBITO tipo, TRIM(CONVERT(CAST(mv.HISTORICO AS CHAR CHARACTER SET latin1) USING utf8)) historico, TRIM(cm.NOME) conta,
-				mv.CONCILIADO conciliado FROM ${FIN()}.contas_mvtos x JOIN ${FIN()}.mv_conta mv ON mv.CODIGO = x.MVTO_CONTA LEFT JOIN ${FIN()}.ct_mvto cm ON cm.CODIGO = mv.CONTA
-				WHERE x.CT_PAGAR_RECEB = :codigo AND x.PAGAR_RECEB = 'P' ORDER BY mv.DATA_MVTO, mv.CODIGO`, r),
-			consultar(`SELECT cf.DATA data, cf.VALOR valor, TRIM(CONVERT(CAST(cf.HISTORICO AS CHAR CHARACTER SET latin1) USING utf8)) historico FROM ${FIN()}.contas_cred x
-				JOIN ${FIN()}.cred_forn cf ON cf.CODIGO = x.CREDITO WHERE x.CT_PAGAR_RECEB = :codigo AND x.PAGAR_RECEB = 'P'`, r).catch(() => []),
-			consultar(`SELECT ce.NUMERO numero, ce.VALOR valor, ce.VENCIMENTO vencimento, TRIM(cm.NOME) conta FROM ${FIN()}.contas_cheques x
-				JOIN ${FIN()}.che_emit ce ON ce.CODIGO = x.CHEQ_EMIT_RECEB LEFT JOIN ${FIN()}.ct_mvto cm ON cm.CODIGO = ce.CONTA
-				WHERE x.CT_PAGAR_RECEB = :codigo AND x.PAGAR_RECEB = 'P' AND x.EMIT_RECEB = 'E'`, r).catch(() => []),
-		]);
-		const multa = r2(n(t.VALOR) - n(t.DESCONTO) - n(t.VALOR_PAGO) - n(t.JUROS));
-		res.json({
-			data_pagamento: dataIso(t.DATA_PGTO), valor: r2(t.VALOR), valor_pago: r2(t.VALOR_PAGO), juros: r2(t.JUROS), desconto: r2(t.DESCONTO),
-			multa: multa < 0 ? -multa : 0, caixa: n(t.COD_CAIXA) > 0,
-			contas: contas.map((c) => ({ data: dataIso(c.data), valor: r2(c.valor), tipo: c.tipo, historico: c.historico || '', conta: c.conta || '', conciliado: c.conciliado === 'S' })),
-			creditos: creditos.map((c) => ({ data: dataIso(c.data), valor: r2(c.valor), historico: c.historico || '' })),
-			cheques: cheques.map((c) => ({ numero: c.numero, valor: r2(c.valor), vencimento: dataIso(c.vencimento), conta: c.conta || '' })),
-		});
+		if (!pago(t)) return res.status(409).json({ message: 'Este título ainda não foi pago.' });
+		const d = await detalhesPagamento.montar(t, { visivel: (x) => vejo(req, x) });
+		res.json({ ...d, titulos: d.titulos.map((x) => ({ ...x, codigo: helper.verificarCodificarPk(x.codigo) })) });
 	} catch (erro) {
 		console.error('Baixa do contas a pagar:', erro);
 		res.status(500).json({ message: 'Erro ao consultar a baixa do título.' });
@@ -216,6 +214,68 @@ module.exports.salvarRateios = async function (req, res) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message, ...(erro.detalhes || {}) });
 		console.error('Gravar rateio do contas a pagar:', erro);
 		res.status(500).json({ message: 'Não foi possível gravar o rateio agora.' });
+	}
+};
+
+/** Dos códigos, os que o usuário vê na listagem (empresa, fornecedor do colaborador, origem e aprovação). */
+async function visiveis(req, codigos) {
+	const pagar = require('./contas_pagar');
+	const f = await pagar.montarFiltros(req, { situacao: 'todos', agrupamento: 'todos' });
+	if (f.erro) throw Object.assign(new Error(f.erro.message), { status: f.erro.status });
+	const linhas = await require('../../models/financeiro/contas_pagar').findAll({ attributes: ['codigo'], where: { [Op.and]: [f.where, { codigo: { [Op.in]: codigos } }] }, raw: true });
+	return linhas.map((l) => n(l.codigo));
+}
+
+function erroRateio(res, erro, acao) {
+	if (erro && erro.status) return res.status(erro.status).json({ message: erro.message, ...(erro.detalhes || {}) });
+	console.error(`Rateio do contas a pagar (${acao}):`, erro);
+	return res.status(500).json({ message: `Não foi possível ${acao} agora. Tente novamente.` });
+}
+
+/** GET /contas_pagar/:id/rateios/recalculo — antes e depois do rateio, sem gravar (115.21). */
+module.exports.recalculoRateio = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSOES.rateios))) return;
+		const t = await tituloDaRota(req, res);
+		if (!t) return;
+		const r = await rateioRecalculo.previa(t.CODIGO);
+		res.json({ ...r, titulo: { ...r.titulo, codigo: helper.verificarCodificarPk(r.titulo.codigo) } });
+	} catch (erro) {
+		return erroRateio(res, erro, 'calcular o rateio');
+	}
+};
+
+/** GET /contas_pagar/rateios/divergentes — títulos em que a soma do rateio não bate com o valor (115.21). */
+module.exports.rateiosDivergentes = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSOES.rateios))) return;
+		const r = await rateioRecalculo.divergentes({ visiveis: (l) => visiveis(req, l) });
+		res.json({ ...r, data: r.data.map((l) => ({ ...l, codigo: helper.verificarCodificarPk(l.codigo) })) });
+	} catch (erro) {
+		return erroRateio(res, erro, 'listar os rateios divergentes');
+	}
+};
+
+/** POST /contas_pagar/rateios/recalcular { codigos } — tudo ou nada, até 300 títulos (115.21). */
+module.exports.recalcularRateios = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSOES.rateios))) return;
+		const recebidos = (req.body || {}).codigos;
+		const codigos = [...new Set((Array.isArray(recebidos) ? recebidos : []).map((c) => Number(helper.verificarDecodificarPk(c)) || 0).filter((c) => c > 0))];
+		if (codigos.length && codigos.length <= rateioRecalculo.LIMITE) {
+			const vistos = new Set(await visiveis(req, codigos));
+			const fora = codigos.filter((c) => !vistos.has(c));
+			if (fora.length) return res.status(404).json({ message: `Título(s) não encontrado(s): ${fora.map((c) => helper.verificarCodificarPk(c)).join(', ')}. Nenhum rateio foi recalculado.` });
+		}
+		const feitos = await rateioRecalculo.aplicar(codigos);
+		for (const f of feitos) await auditoria.registrar(req, f.log);
+		const qtd = feitos.length;
+		res.json({
+			message: !qtd ? 'Nada a recalcular: o rateio já está certo.' : qtd === 1 ? 'Rateio recalculado pelo valor do título.' : `Rateio de ${qtd} títulos recalculado.`,
+			recalculados: feitos.map((f) => helper.verificarCodificarPk(f.codigo)),
+		});
+	} catch (erro) {
+		return erroRateio(res, erro, 'recalcular o rateio');
 	}
 };
 
