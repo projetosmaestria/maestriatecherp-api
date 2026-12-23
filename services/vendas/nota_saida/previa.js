@@ -33,7 +33,7 @@ function entradaDoCalculo(c) {
 		entrada.cabecalho = { frete: arred(n.valorFrete), seguro: arred(n.valorSeguro), outras: o ? arred(o.outras) : 0 };
 	}
 	if (c.servicos.length) {
-		entrada.servicos = c.servicos.map((s, i) => ({ sequencia: i + 1, servico: s.servico, quantidade: s.quantidade, valor_unitario: s.unitario, desconto: s.desconto, status: 'A', ...(s.tributosDigitados ? { tributos: s.tributos } : {}) }));
+		entrada.servicos = c.servicos.map((s, i) => ({ sequencia: i + 1, servico: s.servico, quantidade: s.quantidade, valor_unitario: s.unitario, desconto: s.desconto, status: s.situacao, ...(s.tributosDigitados ? { tributos: s.tributos } : {}) }));
 		// Como a gravação (cad_nf.SUBTR_*): o ISS retido só sai do total quando pedido
 		entrada.servico = { subtrair: { iss: n.subtrairIss ? 'S' : 'N', inss: 'N', irrf: 'N', csll: 'N' } };
 	}
@@ -127,7 +127,7 @@ async function montar(corpo, { req } = {}) {
 			// Para as ações do item na tela (etapa 2b): CST do ICMS pela regra e o IBS/CBS calculado (só consulta)
 			cst: texto((it.regras && it.regras.icms && it.regras.icms.cst) || (it.icms && it.icms.cst) || ''),
 			ibscbs: ibsCbsDaTela(it.ibscbs),
-			tributos: tributosDoItem(it), difal: difalDaTela(it),
+			tributos: tributosDoItem(it), difal: difalDaTela(it), situacao: p.situacao, efeito_situacao: { ...p.regraSituacao, estoque: p.movimenta },
 		});
 	});
 	erros.push(...regras.conferirDrawback(c.produtos.map((p, i) => ({ numero: p.numero, drawback: p.drawback, cfop: itens[i] && itens[i].cfop }))));
@@ -167,11 +167,14 @@ async function montar(corpo, { req } = {}) {
 
 	// Bloqueio de venda do cliente (sem liberar na prévia)
 	let credito = null;
+	const aprovados = c.produtos.filter(regras.aprovado);
+	const servicosAprovados = c.servicos.filter(regras.aprovado);
+	// Como no desktop, o bloqueio de venda só confere os itens aprovados (cortesia, garantia e repasse direto não)
 	if (c.dest && c.dest.tipo === 'C' && c.tipo === 'V') {
 		try {
 			const cr = await nucleoSaida.conferirCredito({
 				entrada: { pedido: 0, cliente: c.dest.codigo, redeGrupo: num(c.dest.redeGrupo), centroCusto: n.depart, empresa: n.filial, formaPagamento: num(c.forma), vendedores: c.vendedores,
-					itens: c.produtos.map((p) => ({ produto: p.produto, tabela: p.tabela || c.tabela, permuta: 'N' })), total, descontoProdutosPct: 0, descontoServicosPct: 0, servicos: c.servicos.map((s) => s.servico) },
+					itens: aprovados.map((p) => ({ produto: p.produto, tabela: p.tabela || c.tabela, permuta: 'N' })), total, descontoProdutosPct: 0, descontoServicosPct: 0, servicos: servicosAprovados.map((s) => s.servico), soGrupo: !aprovados.length && !servicosAprovados.length },
 				req, permissao: regras.PERMISSOES.liberarVenda, liberar: false,
 			});
 			credito = cr ? { bloqueado: false, aviso: !!cr.aviso, motivos: cr.motivos || [] } : null;
@@ -193,7 +196,7 @@ async function montar(corpo, { req } = {}) {
 		itens,
 		servicos: c.servicos.map((s, i) => {
 			const t = tributosDoServico(itensS[i]);
-			return { numero: s.numero, servico: s.servico, quantidade: s.quantidade, unitario: s.unitario, desconto: s.desconto, total: arred(s.bruto - s.desconto), ...t, cfop: s.cfop || t.cfop || '' };
+			return { numero: s.numero, servico: s.servico, quantidade: s.quantidade, unitario: s.unitario, desconto: s.desconto, total: arred(s.bruto - s.desconto), ...t, cfop: s.cfop || t.cfop || '', situacao: s.situacao, efeito_situacao: { cobra: s.regraSituacao.cobra, comissao: s.regraSituacao.comissao } };
 		}),
 		totais, parcelas: parcelas.map((p) => ({ parcela: p.parcela, valor: p.valor, vencimento: p.vencimento, tipo: p.tipo, historico: regras.historicoDaParcela(n.historicos, p.parcela) })), credito,
 	};

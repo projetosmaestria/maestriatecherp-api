@@ -482,6 +482,7 @@ module.exports = function (app) {
     app.use('/integracao/magento2', require('./routes/integracao/magento2'));
     app.use('/integracao/lojaintegrada', require('./routes/integracao/lojaintegrada'));
     app.use('/integracao/sisecommerce', require('./routes/integracao/sisecommerce'));
+    app.use('/integracao/commerceplus', require('./routes/integracao/commerceplus'));
     app.use('/integracao/anymarket', require('./routes/integracao/anymarket'));
     app.use('/integracao/plug4market', require('./routes/integracao/plug4market'));
     app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));

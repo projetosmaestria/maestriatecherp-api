@@ -196,7 +196,8 @@ async function contextoExcecoes(dados, entrada, tr) {
  * Confere o bloqueio de venda ao faturar o pedido.
  * Entrada: { pedido, pedidos? (vários na mesma nota), cliente, redeGrupo, centroCusto, empresa (filial), formaPagamento, vendedores: [códigos],
  *            itens: [{ produto, tabela, permuta }], total, descontoProdutosPct, descontoServicosPct,
- *            servicos (opcional): [códigos dos serviços aprovados] }
+ *            servicos (opcional): [códigos dos serviços aprovados],
+ *            soGrupo (opcional): nota sem nenhum item aprovado (só cortesia, garantia ou repasse direto): confere só o grupo }
  * Devolve { bloqueado, motivos, aviso, excecao, permiteLiberacaoManual, recusado }:
  *   bloqueado: a venda fica barrada até alguém liberar (ou, com `recusado`, não pode ser faturada: item em permuta);
  *   aviso: só mostrar os motivos, sem barrar; excecao: código da exceção de bloqueio que liberou a venda.
@@ -231,7 +232,7 @@ async function conferirEtapa(entrada, { transaction, etapa } = {}) {
 	const quando = regras.momento(p, avaliacao.bloqueado, etapa);
 	let barra = false;
 	let avisa = false;
-	if (quando.exibe) {
+	if (quando.exibe && !e.soGrupo) {
 		const lista = await excecoesDaEtapa(tr, etapa);
 		const ctx = await contextoExcecoes(dados, e, tr);
 		const vendedores = [...new Set((e.vendedores || []).map(num).filter(Boolean))];

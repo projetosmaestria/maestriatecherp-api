@@ -347,6 +347,19 @@ async function extrasDoLote(lote) {
 const msgAutomatico = (lote) => `O lote de montagem ${lote.codigo} foi gerado automaticamente (${lote.automatico_origem || "rotina automática"}) e só a rotina que o criou movimenta esse lote: pela tela ele pode ser consultado e impresso, mas não alterado, finalizado, reaberto nem excluído.`;
 const recusarAutomatico = (lote) => { if (lote && lote.automatico) throw new ErroLote(409, msgAutomatico(lote), { automatico: lote.automatico, origem: lote.automatico_origem }); };
 
+/**
+ * "Criar Montagem" do desktop (NecProducao.pas; pro_lote.CRIAR_MONTAGEM = 'S'): ao finalizar, os itens do pedido são
+ * trocados pelo produto montado (CadLote.pas). O SAX Web ainda não faz essa troca, então recusa a finalização em vez de
+ * movimentar o estoque e deixar o pedido com os itens antigos.
+ */
+function recusarCriarMontagem(codigo, produtos) {
+  const itens = produtos.filter((p) => p.CRIAR_MONTAGEM === "S" && numero(p.PRODUZIDO) < numero(p.QTDE));
+  if (!itens.length) return;
+  const pedidos = [...new Set(itens.map((p) => numero(p.PEDIDO)).filter(Boolean))];
+  const doPedido = pedidos.length ? ` ${pedidos.length === 1 ? "do pedido" : "dos pedidos"} ${pedidos.join(", ")}` : " do pedido";
+  throw new ErroLote(422, `O lote de montagem ${codigo} foi aberto no SAX desktop com "Criar Montagem": ao finalizar, os itens${doPedido} são trocados pelo produto montado, e essa troca ainda não é feita pelo SAX Web. Finalize este lote no SAX desktop. Nada foi gravado.`, { criar_montagem: true, pedidos });
+}
+
 const naoEncontrado = (codigo) => new ErroLote(404, `Lote de montagem ${codigo} não encontrado ou de um setor de empresa não liberada para você.`);
 
 module.exports.detalhe = async function (req, res) {
@@ -765,8 +778,9 @@ module.exports.efetivar = async function (req, res) {
       if (lote.situacao !== "A") throw new ErroLote(409, `O lote de montagem ${codigo} já está finalizado: o estoque já foi movimentado.`);
       if (!lote.setor) throw new ErroLote(422, "O lote de montagem não tem setor de estoque: informe o setor antes de finalizar.");
 
-      const produtos = await q(`SELECT ITEM, PRODUTO, QTDE, PRODUZIDO FROM ${PRI_}.pro_lote WHERE LOTE = :codigo ORDER BY ITEM`, { codigo });
+      const produtos = await q(`SELECT ITEM, PRODUTO, QTDE, PRODUZIDO, PEDIDO, CRIAR_MONTAGEM FROM ${PRI_}.pro_lote WHERE LOTE = :codigo ORDER BY ITEM`, { codigo });
       if (!produtos.length) throw new ErroLote(422, "O lote de montagem não tem produtos.");
+      recusarCriarMontagem(codigo, produtos);
 
       // Composição informada na finalização: substitui a do item (só item sem produção)
       const porItem = new Map();

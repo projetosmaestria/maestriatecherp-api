@@ -35652,7 +35652,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Apoio da tela \"Nota de saída\" (só leitura; exige 031.01): empresas liberadas ao usuário (código, nome, UF, presença), as transações de saída que a nota manual faz na empresa (venda, outras saídas, devolução e complementar; liberadas ao vendedor; sem integração obrigatória) com destinatário, produtos/serviços, financeiro, crédito, setor, plano, centro de custo, projeto, transmissão automática e as séries de cada uma com a numeração (<code>num_auto</code>, <code>numero</code> sugerido, <code>numero_editavel</code>, <code>numero_obrigatorio</code>), e as moedas com \"Utiliza múltiplas moedas\". Sem <code>filial</code>, a primeira empresa liberada; empresa não liberada: 404.",
+        "description": "Apoio da tela \"Nota de saída\" (só leitura; exige 031.01): empresas liberadas ao usuário (código, nome, UF, presença), as transações de saída que a nota manual faz na empresa (venda, outras saídas, devolução e complementar; liberadas ao vendedor; sem integração obrigatória) com destinatário, produtos/serviços, financeiro, crédito, setor, plano, centro de custo, projeto, transmissão automática e as séries de cada uma com a numeração (<code>num_auto</code>, <code>numero</code> sugerido, <code>numero_editavel</code>, <code>numero_obrigatorio</code>) e o efeito da situação do item em cada uma (<code>situacoes: { produtos: { C, G, D }, servicos: { C, G, D } }</code>, cada letra com <code>{ cobra, estoque, comissao }</code>: C cortesia, G garantia, D repasse direto), e as moedas com \"Utiliza múltiplas moedas\". Sem <code>filial</code>, a primeira empresa liberada; empresa não liberada: 404.",
         "parameters": [
           {
             "name": "filial",
@@ -35712,7 +35712,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Prévia da nota de saída manual, sem gravar nada: número que a nota vai receber pela série, impostos e totais pelo serviço único de tributação, parcelas (as informadas ou as da forma de pagamento), bloqueio de venda do cliente, a lista completa dos problemas (os mesmos da gravação) e as permissões que faltam.<br><br> \t\tExige 031.01 (Saídas &gt; Acessar; 403 com o caminho). Empresa ou nota de origem/referenciada não liberada ao usuário: 404. Corpo igual ao de POST /faturamentos/saida.<br> \t\tResposta: <code>{ pode_gravar, erros: [], avisos: [], permissoes_faltando: [{ codigo, nome, acao }], numero: { numero, editavel, obrigatorio }, tipo, exportacao, transmitir_automatico, vendedores, itens: [{ numero, produto, cfop, quantidade, unitario, desconto, total, icms, st, ipi, tributos, difal }], servicos: [{ numero, servico, quantidade, unitario, desconto, total, cfop, iss: { aliquota, base, valor, reter, retido, percentual_base }, pis, cofins, csll, reter_pis_cofins, totaliza_em_csll, ibscbs }], totais: { produtos, desconto, servicos, frete, seguro, outras_despesas, icms, st, ipi, iss, iss_retido, retencoes, adicional_financeiro, total }, parcelas: [{ parcela, valor, vencimento, tipo, historico }], credito }</code>. Em cada item, <code>tributos</code> traz os impostos que estão valendo (origem, icms, ipi, pis_cofins), no formato de <code>tributos.grupos</code>, e <code>difal</code> a conta do DIFAL (null = o item não tem DIFAL): base do ICMS, base e tipo da base, alíquota interna e interestadual, valor e FCP do destino.",
+        "description": "Prévia da nota de saída manual, sem gravar nada: número que a nota vai receber pela série, impostos e totais pelo serviço único de tributação, parcelas (as informadas ou as da forma de pagamento), bloqueio de venda do cliente, a lista completa dos problemas (os mesmos da gravação) e as permissões que faltam.<br><br> \t\tExige 031.01 (Saídas &gt; Acessar; 403 com o caminho). Empresa ou nota de origem/referenciada não liberada ao usuário: 404. Corpo igual ao de POST /faturamentos/saida.<br> \t\tResposta: <code>{ pode_gravar, erros: [], avisos: [], permissoes_faltando: [{ codigo, nome, acao }], numero: { numero, editavel, obrigatorio }, tipo, exportacao, transmitir_automatico, vendedores, itens: [{ numero, produto, cfop, quantidade, unitario, desconto, total, icms, st, ipi, tributos, difal, situacao, efeito_situacao }], servicos: [{ numero, servico, quantidade, unitario, desconto, total, situacao, efeito_situacao, cfop, iss: { aliquota, base, valor, reter, retido, percentual_base }, pis, cofins, csll, reter_pis_cofins, totaliza_em_csll, ibscbs }], totais: { produtos, desconto, servicos, frete, seguro, outras_despesas, icms, st, ipi, iss, iss_retido, retencoes, adicional_financeiro, total }, parcelas: [{ parcela, valor, vencimento, tipo, historico }], credito }</code>. Em cada item, <code>tributos</code> traz os impostos que estão valendo (origem, icms, ipi, pis_cofins), no formato de <code>tributos.grupos</code>, e <code>difal</code> a conta do DIFAL (null = o item não tem DIFAL): base do ICMS, base e tipo da base, alíquota interna e interestadual, valor e FCP do destino. <code>efeito_situacao</code> é o que a situação do item faz nesta transação: <code>{ cobra, estoque, comissao }</code>.",
         "parameters": [
           {
             "name": "body",
@@ -35817,7 +35817,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null0",
+        "description": "Grava a nota de saída manual (sem pedido) numa transação só: transações de venda (V), outras saídas (O), devolução (D) e complementar (L); modelos 55, 99 e não fiscal (01); destinatário cliente ou fornecedor. Itens pela rotina única de estoque com o setor do item (lotes inclusive), impostos pelo serviço único, títulos a receber (com responsável financeiro) ou contas a pagar com rateio, crédito/débito pela transação (GERA_CREDITO), notas referenciadas, exportação (local e UF de embarque, drawback nos CFOPs 7.127/7.211, moeda) e comissões. A transmissão fica fora (chame depois, se \\`transmitir_automatico\\`).<br><br>  <b>Corpo</b>: <code>{ filial, transacao, serie, numero_nf?, data_emissao?, destinatario: { tipo: 'C'|'F', codigo }, responsavel_financeiro?, setor?, plano?, depart?, projeto?, atividade?, forma_pagamento?, tabela?, vendedores?: [codigos], produtos: [{ produto, quantidade, valor_unitario, desconto?, situacao?: 'A'|'C'|'G'|'D', cfop?, unidade_id?, setor?, lotes?: [{ lote_serie_id, quantidade }], custo_unitario?, tributos?, drawback?, complemento?, origem?: { nota, item } }], servicos: [{ servico, quantidade, valor_unitario, desconto?, situacao?: 'A'|'C'|'G'|'D', complemento?, cfop?, custo_unitario?, tributos?: { iss?: { aliquota, reter: 'S'|'N', percentual_base? }, pis_cofins?: { cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll?, reter?: 'S'|'N', totaliza_em_csll?: 'S'|'N' } } }], subtrair_iss_retido?: 'S'|'N', desconto_geral?, nota_devolvida?, referenciadas?: [notas], transporte?: { frete, transportadora, placa, uf_placa, rntc, valor_frete, valor_seguro, outras_despesas, volumes: { quantidade, especie, marca, numero, peso_bruto, peso_liquido } }, composicao_despesas?, exportacao?: { local_embarque, uf_embarque }, moeda?: { id, indice }, adicional_financeiro?, parcelas?: [{ parcela, valor, vencimento, tipo_recebimento|tipo_pagamento, rateio?: [{ plano, centro, projeto, atividade, valor|percentual }] }], historico_parcelas?: { todas?: texto, \"1\"?: texto }, observacoes?, dados_adicionais?, consumidor_final?, presenca?, liberar_credito? }</code><br><br>  <b>Situação do item</b> (<code>situacao</code>, padrão A): A aprovado, C cortesia, G garantia, D repasse direto. O cadastro da transação define, para C, G e D, se o item é cobrado, se sai do estoque e se gera comissão (ver <code>situacoes</code> em GET /faturamentos/saida/opcoes). O item que não é cobrado é gravado com unitário e desconto zerados, mesmo que venham no corpo; o que não sai do estoque dispensa lotes e saldo. Outra letra: 422. Com \"Faturar itens com valor zero\" desligado na empresa, o item sem cobrança também é recusado.<br>  <b>Tributos do produto</b>: <code>tributos</code> inteiro (cst com a origem, alíquotas; o item deixa de seguir a regra fiscal e precisa do CFOP) ou por grupo, <code>tributos: { grupos: { origem?: '0'-'8', icms?: { cst, aliquota, incidencia, aliquota_st, margem_st, incidencia_st }, ipi?: { cst, aliquota, tipo: 'A'|'V' }, pis_cofins?: { cst_pis, aliquota_pis, cst_cofins, aliquota_cofins } } }</code>: só o grupo informado é trocado e o resto (CFOP, DIFAL, FCP, IBS/CBS) continua pela regra. Os dois exigem 033.19.<br>  <b>Histórico das parcelas</b>: <code>historico_parcelas</code> vai para o título de cada parcela (até 500 caracteres), também com as parcelas da forma de pagamento; sem ele, os títulos a receber levam as observações da nota.<br><br>  <b>Serviços</b>: em <code>tributos</code>, o grupo informado (ISS ou PIS/COFINS) vale no lugar da regra fiscal e o outro continua pela regra. O ISS retido só sai do total da nota e das parcelas com <code>subtrair_iss_retido: 'S'</code>. O item da lista de serviço e a tributação do município (NFS-e) vêm da regra de ISS ou do cadastro do serviço; se faltarem, a resposta avisa.<br><br>  <b>Permissões</b>: 031.01 sempre; quando o corpo usa o recurso: 031.02 (outra forma de pagamento), 031.03 (outro vendedor), 031.06 (preço abaixo do mínimo), 031.07 (data de emissão), 031.11 (forma personalizada), 031.13 (outra tabela), 031.14 (responsável financeiro), 031.15 (custo), 031.19 (vencimentos da forma), 031.21 (adicional financeiro), 031.22 (abaixo do custo), 033.19 (tributos digitados), 115.21 (rateio), 115.22 (teto de gastos). Sem a permissão: 403 com o caminho. A liberação do bloqueio de venda (<code>liberar_credito</code>) exige 031.08, mas sem ela a resposta continua 409 do bloqueio, com <code>pode_liberar: false</code> e a permissão com o caminho em <code>permissao</code>.<br>  <b>Respostas</b>: 201 <code>{ message, nota, numero, serie: { codigo, nome, modelo, tipo }, total, titulos, comissoes, transmitir_automatico, credito_liberado, avisos }</code> (<code>comissoes</code>: quantas comissões com valor a nota gerou); 403 permissão; 404 empresa ou nota de origem/referenciada não liberada; 409 número repetido na série ou bloqueio de venda (<code>codigo: 'credito', motivos, pode_liberar, permissao</code>; com 031.08 ou supervisor, <code>pode_liberar: true</code> e grava de novo com <code>liberar_credito: true</code>; sem ela, 409 mesmo com <code>liberar_credito</code>); 422 lista completa dos problemas em <code>erros</code>. Nada é gravado em caso de erro.",
         "parameters": [
           {
             "name": "body",
@@ -35949,7 +35949,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Arquivo XML da NF-e (xml_fatur) para baixar: só NF-e autorizada, denegada ou cancelada de série própria. ?tipo=cancelamento devolve o XML do cancelamento. Exige 033.20 (403 com o caminho); sem XML guardado, 422.",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -49260,7 +49260,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo modelo de DRE e seus respectivos blocos, contas e fórmulas no banco _financeiro.<br><br>  <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variaveis: [{ variavel_id, operador (+ soma, - subtrai) }] (uma ou mais, sem repetir; variavel_id sozinho continua aceito), formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).",
+        "description": "Cria um novo modelo de DRE e seus respectivos blocos, contas e fórmulas no banco _financeiro.<br><br>  <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula|misto; misto junta contas, variaveis e formula no mesmo bloco), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variaveis: [{ variavel_id, operador (+ soma, - subtrai) }] (uma ou mais, sem repetir; variavel_id sozinho continua aceito), formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).",
         "responses": {
           "default": {
             "description": ""
@@ -49355,7 +49355,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "DRE Gerencial do modelo no período, mês a mês, com acumulado e % sobre a receita líquida. Exige 149.01.<br><br>  <b>Exemplo</b>: <code>GET /dre_modelo/1/apurar?de=2025-01&ate=2025-06&regime=competencia&situacao=todos&filial=1</code>",
+        "description": "DRE Gerencial do modelo no período, mês a mês, com acumulado e % sobre a receita líquida. Exige 149.01.<br><br>  <b>Exemplo</b>: <code>GET /dre_modelo/1/apurar?de=2025-01&ate=2025-06&regime=competencia&situacao=todos&filial=1</code><br><br>  <b>Bloco misto</b>: composicao traz, por mês e com o sinal do bloco, o valor das contas, das variaveis e da formula, e referencias com cada bloco da fórmula.",
         "parameters": [
           {
             "name": "id",
@@ -49479,7 +49479,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Títulos de contas a pagar e a receber que compõem a linha (bloco de contas) do DRE, com os mesmos filtros da apuração; paginado (limit/offset). Exige 149.01.",
+        "description": "Títulos de contas a pagar e a receber que compõem a linha do DRE (bloco com contas; no bloco misto, só a parte das contas), com os mesmos filtros da apuração; paginado (limit/offset). Exige 149.01.",
         "parameters": [
           {
             "name": "id",
@@ -49573,7 +49573,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza um modelo de DRE e sincroniza seus blocos, contas e fórmulas.<br><br>  <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array, como no cadastro; no bloco de variável, variaveis: [{ variavel_id, operador }]), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).",
+        "description": "Atualiza um modelo de DRE e sincroniza seus blocos, contas e fórmulas.<br><br>  <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array, como no cadastro; tipo misto junta contas, variaveis: [{ variavel_id, operador }] e formula), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).",
         "parameters": [
           {
             "name": "id",
@@ -54636,8 +54636,13 @@
         "tags": [
           "Lotes de montagem"
         ],
-        "description": "Necessidade de montagem por item de pedido (pedido × sequência): não faturado, já em lote para o item, estoque real no setor do pedido (fórmula de Parâmetros), montando, mínimo, disponível (consumido da previsão mais antiga para a mais nova) e necessidade. Filtros: <code>setor</code>, <code>empresa</code> (número | qualquer), <code>cliente</code>, <code>vendedor</code>, <code>data_pedido_inicial/final</code>, <code>data_cadastro_inicial/final</code>, <code>situacao</code> (aberto,parcial,orcamento), <code>destacados</code> (S), <code>acabados</code> (S | N), <code>considerar</code> (S | N), <code>texto</code>, <code>linhas</code> (pedido:sequencia,...), <code>ordem</code>, <code>offset</code>, <code>limit</code> (-1 = todos), <code>somente_total=1</code>, <code>recalcular=1</code> (refaz a conta sem o cache). Cache de 60 s. Exige 335.01.",
+        "description": "Necessidade de montagem por item de pedido (pedido × sequência): não faturado, já em lote para o item, estoque real no setor do pedido (fórmula de Parâmetros), montando, mínimo, disponível (consumido da previsão mais antiga para a mais nova) e necessidade. Filtros: <code>setor</code>, <code>empresa</code> (número | qualquer), <code>cliente</code>, <code>vendedor</code>, <code>data_pedido_inicial/final</code>, <code>data_cadastro_inicial/final</code>, <code>situacao</code> (aberto,parcial,orcamento), <code>destacados</code> (S), <code>acabados</code> (S | N), <code>considerar</code> (S | N), <code>texto</code>, <code>linhas</code> (pedido:sequencia,...), <code>ordem</code>, <code>offset</code>, <code>limit</code> (-1 = todos), <code>somente_total=1</code>, <code>recalcular=1</code> (refaz a conta sem o cache), <code>avancado</code> (filtro avançado em JSON, campos em <code>/necessidade_montagem/filtros</code>; só esconde linhas, sem mudar a conta; 422 se inválido) e <code>colunas</code> (colunas da grid, separadas por vírgula, catálogo em <code>/grid_preferencia/necessidade_montagem</code>). Cada linha traz também a composição (<code>tem_composicao</code>, <code>composicao_personalizada</code>), <code>pronta_entrega</code> e <code>previsao_vencida</code>. Cache de 60 s. Exige 335.01.",
         "parameters": [
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string"
+          },
           {
             "name": "somente_total",
             "in": "query",
@@ -54657,6 +54662,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
           },
           "500": {
             "description": "Internal Server Error"
@@ -124242,6 +124250,662 @@
         "tags": [
           "Geral"
         ]
+      }
+    },
+    "/necessidade_montagem/filtros": {
+      "get": {
+        "tags": [
+          "Lotes de montagem"
+        ],
+        "description": "Filtro avançado das necessidades de montagem: campos (pedido, cliente, produto e números da conta) com os operadores e as opções das listas, e os filtros prontos. Exige 335.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Configuração da integração Commerceplus da empresa (as senhas nunca voltam: só possui_senha e possui_ftp_senha), setores de estoque, ambiente (chamadas liberadas, rotina agendada, chave de criptografia) e contagens. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava a configuração . Ativa e processada pela WEB exige uma das importações, vendedor_padrao_id e tipo_recebimento_padrao_id. 422 com a lista dos campos. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "setores_estoque": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/testar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Testa o acesso (primeira página de cada consulta de pedidos e, com FTP informado, a entrada nele) com o gravado da empresa e o digitado na tela: { empresa_id, url?, usuario?, senha?, ftp_servidor?, ftp_usuario?, ftp_senha?, ftp_seguro?, ftp_url_imagens? }. Devolve { ok, etapa, motivo, pedidos, orcamentos, formas_pagamento, canais, transportadoras, ftp, avisos }. Só consultas. 1014.06 ou 315.03.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa_id": {
+                  "example": "any"
+                },
+                "empresa": {
+                  "example": "any"
+                },
+                "url": {
+                  "example": "any"
+                },
+                "usuario": {
+                  "example": "any"
+                },
+                "senha": {
+                  "example": "any"
+                },
+                "ftp_usuario": {
+                  "example": "any"
+                },
+                "ftp_senha": {
+                  "example": "any"
+                },
+                "ftp_seguro": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/pagamentos": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Ligação da instituição de pagamento da loja (CNPJ, cnpjinstituicaopagamento) com o tipo de recebimento e a forma de pagamento, o tipo padrão, as instituições vistas nos pedidos sem ligação e o fornecedor do SAX com o mesmo CNPJ (fornecedor; null = o pedido entra sem o intermediador do pagamento). 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava a lista inteira: { formas: [{ forma (CNPJ da instituição), descricao, tipo_recebimento_id, forma_pagamento_id? }], tipo_recebimento_padrao_id? }. Instituições fora da lista são removidas. 422 com a lista dos problemas. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "formas": {
+                  "example": "any"
+                },
+                "tipo_recereq": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/canais": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Canais de venda da loja ligados ao fornecedor intermediador (fornecedor_marketplaces_ids, MARKETPLACE = COMMERCEPLUS) e tipos de frete ligados à transportadora (cad_forn.COMMERCEPLUS_ID). Valem para todas as empresas. { canais: [{ id, canal, fornecedor, fornecedor_nome }], envios: [{ forma_envio, fornecedor, fornecedor_nome }] }. 1014.01 ou 315.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava as listas inteiras . Canal ou tipo repetido, transportadora em dois tipos e fornecedor inexistente voltam 422 com a lista. Grava o log no fornecedor. 1014.03 ou 315.03.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pedidos lidos da loja: offset, limit, ordem, busca (número, cliente, documento, canal, pendência ou pedido do SAX), situacao (P,I,E,G), com_pendencia=1, empresa, data_inicial, data_final (data do pedido na loja), avancado, somente_total=1. { total, data: [{ id, empresa, numero, data_pedido, cliente_nome, cliente_documento, valor_total, status_loja, canal_venda, forma_pagamento, situacao, pendencia, tentativas, pedido_id, pedido_situacao, pedido_total, pode_reprocessar, pode_descartar }] }. 1014.01 ou 315.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos/filtros": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Catálogo do filtro avançado dos pedidos da loja.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos/reprocessar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Lê de novo na loja (GET v1/pedidos/<id>) e importa: { ids }. Tudo ou nada (409 se algum não pode). 433.54.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos/descartar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Descarta a pendência: { ids }. Com erro/aguardando vira descartado (não entra no SAX); importado só perde o aviso. Tudo ou nada. 433.55.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pedido da loja: dados da importação, resumo (itens, totais, pagamento, canal, envio, entrega), pendências, o pedido do SAX e falta { transportadora, intermediador } (true = precisa ser ligado para o pedido entrar). 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/pedidos/{id}/ligar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Liga o que falta para o pedido entrar: { tipo (transportadora|intermediador), fornecedor }. A ligação (tipo do frete com a transportadora, ou canal de venda com o fornecedor intermediador) vale para todas as empresas e pedidos; em seguida reprocessa os pedidos com erro que esperavam a mesma ligação (até 20). { message, codigo, resultados: [{ id, numero, resultado, pedido_id, pendencia }] }. 404 pedido inexistente ou de empresa não liberada; 409 se já está no SAX, se não falta a ligação ou se a transportadora já tem outro tipo de frete; 422 sem o fornecedor. 433.54.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/sincronizar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Importa agora os pedidos aprovados e os que aguardam pagamento, conforme a configuração (todas as páginas; os que já entraram com o mesmo status são pulados; os com erro tentam de novo). { lidos, importados, aprovados, com_pendencia, com_erro, sem_mudanca, ignorados, mensagens }. 409 se desligada, processada pelo desktop ou sem importação ligada. 433.54.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/log": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Log das chamadas à loja: offset, limit, erros=1. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/fila": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pendências COMMERCEPLUS da empresa (pendencias_integracao): situacao (aguardando, com_erro, esgotada, nao_enviado = objeto que a integração não envia; várias por vírgula), objeto (PRODUTO, ESTOQUE_PRODUTO, PRECO_PRODUTO, NOTA_FISCAL, XML_NOTA_FISCAL, RASTREIO_TRANSPORTADORA), busca (código, produto, descrição ou resultado), offset, limit. { total, contagem: { total, aguardando, com_erro, esgotada, nao_enviado }, data: [{ id, objeto, objeto_nome, id_objeto (código do que será enviado), produto_id, descricao, resultado, tentativas, situacao, situacao_nome, data_cadastro, data_integracao, pode_reenviar }] }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Exclui as pendências escolhidas: { ids }, tudo ou nada (404 se alguma não existe mais). Grava o log de alteração de cada uma. 433.55.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/fila/reenviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Envia agora as pendências escolhidas, mesmo as que esgotaram as tentativas: { ids }. Tudo ou nada: 404 se alguma não existe mais, 409 se alguma for de objeto que a integração não envia ou a empresa for processada pelo desktop, 422 sem ids. { message, processadas, enviadas, erros, itens: [{ id, objeto, id_objeto, ok, aguardar, mensagem }] }. 433.53.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/fila/enviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Envia agora a fila da empresa (como a rotina de cada minuto). { message, processadas, enviadas, erros, itens }. 409 se desligada ou processada pelo desktop. 433.53.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/empresa/{id}/fila/conferir": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Põe na fila o estoque e o preço de todos os produtos ligados à loja na empresa (a conferência noturna, sob demanda). { message, estoque, preco }. 409 se desligada ou processada pelo desktop. 433.53.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/vinculos/{tipo}/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Vínculo com a Commerceplus do registro (tipo = produto ou grade; id = código do SAX) em cada empresa com a integração e liberada ao usuário. { tipo, id, descricao, ativo, grade (só produto), pode_alterar, pode_enviar, empresas: [{ empresa_id, empresa_nome, integracao_ativa (S/N), processado_por (WEB|DESKTOP), integrar (S/N), ativo (S/N: liberado para venda na loja), codigos: [SKUs do registro na loja; vazio = o próprio código do produto] }] }. 404 tipo ou registro inexistente; 422 código inválido. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava o vínculo nas empresas enviadas . Troca a lista de códigos de cada empresa enviada, numa transação, e grava o log de alteração no registro. 422 com a lista dos problemas, inclusive código já usado por outro registro do mesmo tipo na mesma empresa (usados: [{ empresa, codigo, registro, descricao }]). 409 sem empresa com a integração. Responde como o GET, com message. 1014.03, 315.03 ou 433.53.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/commerceplus/vinculos/{tipo}/{id}/enviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Enviar agora: põe na fila o cadastro, o estoque e o preço do produto (tipo produto) ou de cada variação ativa da grade (tipo grade) em cada empresa liberada, com a integração ligada e em que o produto está marcado. Empresas processadas pelo desktop recebem a pendência para o desktop enviar. { message, empresas: [{ empresa, produtos, cadastro, estoque, preco, por (WEB|DESKTOP) }] }. 409 sem empresa marcada. 433.53.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
       }
     }
   },
