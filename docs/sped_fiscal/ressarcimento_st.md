@@ -91,3 +91,10 @@ Parâmetros da empresa (Contábil: SPED Fiscal): `ressarcimento_st_saxweb` e `sp
 - `npx jest test/contabil/ressarcimento_st.test.js` (regras e XML) e `ressarcimento_st_controller.test.js` (permissões e erros).
 - `INTEGRACAO_PREFIXO=itressarc npm run test:integracao -- test/integracao/ressarcimento_st` (MySQL, bancos descartáveis).
 - Dados fictícios do demo: `node demo/dados/ressarcimento_st.js` (um mês fechado e outro com pendências).
+
+## Planilha da conta gráfica (23/12/2026)
+
+- "Mais ações" > "Planilha da conta gráfica" (1066.04), em XLSX; `GET /contabil_ressarcimento_st/:id/conta_grafica` (1066.01).
+- Vendas da apuração com CFOP 6.403 e CST de final 10. "ICMS a recuperar" é o ICMS próprio da compra calculado na apuração; item com
+  pendência sai com zero e a situação.
+- Mesmas colunas da planilha do desktop (`u_consultaSped.pas`), mais a situação. Não grava em `cad_sped`.

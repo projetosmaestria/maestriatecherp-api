@@ -79,6 +79,12 @@ router.put('/compras/:id/guia', verificarjwt, (req, res) => {
     ressarcimento.guia(req, res);
 });
 
+router.get('/:id/conta_grafica', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil - SPED Fiscal'] */
+    /* #swagger.description = `Linhas da planilha da conta gráfica: itens vendidos no mês com CFOP 6.403 e CST 10, com a nota, o destinatário, o ICMS da operação própria e o ICMS da compra a recuperar. Exige 1066.01.` */
+    ressarcimento.contaGrafica(req, res);
+});
+
 router.get('/:id/arquivos', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil - SPED Fiscal'] */
     /* #swagger.description = `Arquivos ADRC-ST gerados para o mês (PR), do mais novo ao mais antigo. <code>desatualizado</code> = o mês foi apurado de novo, ou a guia de uma compra mudou, depois do arquivo; <code>aceita_retorno</code> = dá para informar a resposta da Receita; <code>finalidade_sugerida</code> = SUBSTITUTO se a Receita já recebeu um arquivo do mês. Exige 1066.01; 422 se a empresa não é do PR.` */

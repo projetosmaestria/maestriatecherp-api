@@ -34,7 +34,7 @@ desktop. Sem chamado: Refatoração.
 | 3 | Produção no bloco K | Implementada em 23/12/2026 (ramo `tarefa/sped-bloco-k-producao`; regras em `bloco_k.md`) |
 | 4 | 1400, 1100 e conta de energia | Implementada em 23/12/2026 (ramo `tarefa/sped-1400-1100-energia`; regras em `bloco_1.md`) |
 | 5 | SC | Implementada em 23/12/2026 (ramo `tarefa/sped-regras-sc`; regras em `regras_uf.md`) |
-| 6 | RS e conta gráfica | Pendente |
+| 6 | RS e conta gráfica | Implementada em 23/12/2026 (ramo `tarefa/sped-regras-rs`; regras em `regras_uf.md`; planilha em `ressarcimento_st.md`) |
 
 ## Achados do bloco K
 
@@ -56,12 +56,13 @@ desktop. Sem chamado: Refatoração.
 ## Achados do RS
 
 - RS000009 débito da importação, RS020102 crédito, RS020020 pagamento no mês, RS001503 antecipação, RS021401 crédito da
-  antecipação (desde 06/2023), RS031407 estorno do FCP somado no C190. RS99993006 e RS99993008 não foram confirmados.
+  antecipação (desde 06/2023), RS031407 estorno do FCP somado no C190. RS99993007 e RS99993008 foram confirmados no
+  quadro-resumo da importação (IN RE 096/2022); RS99993005 e RS99993006, da antecipação, não são gerados.
 
 ## Perguntas ao contador
 
 - PR, SC e RS exigem o C191 e o 1400?
 - Na alíquota do C170 e do C190 (ALIQ_ICMS), o percentual do FCP entra?
 - Na conta de energia (C590) o FCP também soma no ICMS? O Guia só diz isso no C190.
-- No RS, o crédito da antecipação sai no mesmo mês? RS99993006 e RS99993008 ainda valem?
+- No RS, o crédito da antecipação sai mesmo no mês seguinte? O ICMS da importação fica só no E111, fora do C190?
 - Em SC, o estorno das entradas é por nota ou proporcional?

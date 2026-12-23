@@ -184,12 +184,39 @@ describe('DRE: só transações com "Gerar BI" e as variáveis faturamento e fre
 				{ PERIODO: '2026-10', VENDAS_MEDIO: '60', VENDAS_ULTIMO: '70', DEVOLUCOES_MEDIO: '6', DEVOLUCOES_ULTIMO: '7', VENDAS_FATURAMENTO: '100.10',
 					DEVOLUCOES_FATURAMENTO: '10.05', VENDAS_FRETE: '12.30', DEVOLUCOES_FRETE: '1.20', NOTAS: 3, ITENS: 4, NOTAS_DEVOLUCAO: 1 },
 				{ PERIODO: '2026-11', VENDAS_MEDIO: '30', DEVOLUCOES_MEDIO: '0', VENDAS_FATURAMENTO: '50', DEVOLUCOES_FATURAMENTO: '0', VENDAS_FRETE: '5', DEVOLUCOES_FRETE: '0', NOTAS: 1, ITENS: 1, NOTAS_DEVOLUCAO: 0 },
-			]);
+			])
+			// serviços: somam só no faturamento
+			.mockResolvedValueOnce([{ PERIODO: '2026-10', VENDAS_SERVICOS: '200.20', DEVOLUCOES_SERVICOS: '20.10' }]);
 		const r = await cmv.calcular({}, calculo.lerFiltros({ de: '2026-10', ate: '2026-11' }));
-		expect(r.periodos['2026-10']).toMatchObject({ valor: 54, faturamento: 90.05, faturamento_vendas: 100.1, faturamento_devolucoes: 10.05, frete: 11.1 });
-		expect(r.periodos['2026-11']).toMatchObject({ valor: 30, faturamento: 50, frete: 5 });
-		expect(r.totais).toEqual({ cmv: 84, faturamento: 140.05, frete: 16.1 });
+		expect(r.periodos['2026-10']).toMatchObject({ valor: 54, faturamento: 270.15, faturamento_produtos: 90.05, faturamento_servicos: 180.1, faturamento_vendas: 300.3, faturamento_devolucoes: 30.15, frete: 11.1 });
+		expect(r.periodos['2026-11']).toMatchObject({ valor: 30, faturamento: 50, faturamento_servicos: 0, frete: 5 });
+		expect(r.totais).toEqual({ cmv: 84, faturamento: 320.15, faturamento_produtos: 140.05, faturamento_servicos: 180.1, frete: 16.1 });
 		expect(r.total).toBe(84);
+	});
+
+	test('mês só com serviços também entra no faturamento (sem CMV nem frete)', async () => {
+		jest.spyOn(filiais, 'permitidas').mockResolvedValue(null);
+		bancoPrincipal.query
+			.mockResolvedValueOnce([{ filial: 1, codigo: 2, nome: 'Venda' }])
+			.mockResolvedValueOnce([])
+			.mockResolvedValueOnce([{ PERIODO: '2026-10', VENDAS_SERVICOS: '500', DEVOLUCOES_SERVICOS: '0' }]);
+		const r = await cmv.calcular({}, calculo.lerFiltros({ de: '2026-10', ate: '2026-10' }));
+		expect(r.totais).toEqual({ cmv: 0, faturamento: 500, faturamento_produtos: 0, faturamento_servicos: 500, frete: 0 });
+	});
+
+	test('SQL dos serviços: itens não cancelados, lado da transação e as mesmas regras de venda, devolução, data e empresa', () => {
+		const sql = cmv.sqlServicos({ transacoes: [{ filial: 1, codigo: 2 }], filiaisLista: [1], descontarDevolucoes: true });
+		expect(sql).toMatch(/JOIN mvto_servicos MS ON MS\.CHAVE_MVTO = CN\.CODIGO/);
+		expect(sql).toMatch(/MS\.TOTAL - IFNULL\(MS\.VALOR_DESCONTO, 0\), 0\)\) AS VENDAS_SERVICOS/);
+		expect(sql).toMatch(/IN \(\(1, 2\)\) AND T\.GERAR_BI = 'S' AND T\.ENT_SAI = 'S'/);
+		expect(sql).toMatch(/T\.TIPO = 'D' AND T\.ENT_SAI = 'E'/);
+		expect(sql).toMatch(/IFNULL\(CN\.CANCELADA, 'N'\) <> 'S'/);
+		expect(sql).toMatch(/IFNULL\(MS\.CANCELADA, 'N'\) <> 'S'/);
+		expect(sql).toMatch(/CN\.DATA_SAIDA_ENTRADA BETWEEN :inicio AND :fim/);
+		expect(sql).toMatch(/CN\.FILIAL IN \(1\)/);
+		const daLista = cmv.sqlServicos({ transacoes: [{ filial: 1, codigo: 5 }], filiaisLista: null, descontarDevolucoes: true, exigirMarca: false, devolucaoPelaOrigem: true });
+		expect(daLista).not.toMatch(/T\.GERAR_BI = 'S'/);
+		expect(daLista).toMatch(/LEFT JOIN cad_nf NO/);
 	});
 
 	test('faturamento e frete são variáveis calculadas pelo sistema, ligadas ao campo do cálculo', () => {
@@ -283,7 +310,7 @@ describe('DRE: variável calculada com lista própria de transações', () => {
 
 	test('lista própria vazia não soma nada (nem devoluções) e não usa as transações com "Gerar BI"', async () => {
 		const r = await cmv.calcular(req, { periodos: ['2026-01'], empresas: [], filial: null, transacoes: [], custo: 'medio', descontarDevolucoes: true }, { lista: true });
-		expect(r.totais).toEqual({ cmv: 0, faturamento: 0, frete: 0 });
+		expect(r.totais).toEqual({ cmv: 0, faturamento: 0, faturamento_produtos: 0, faturamento_servicos: 0, frete: 0 });
 		expect(bancoPrincipal.query).not.toHaveBeenCalled();
 	});
 

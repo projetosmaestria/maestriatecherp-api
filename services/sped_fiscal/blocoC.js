@@ -1,6 +1,7 @@
 const { arredondar, algarismos } = require('./formatar');
 const ressarcimentoSt = require('./ressarcimentoSt');
 const regrasUf = require('./regrasUf');
+const icmsRs = require('./icmsRs');
 const moedaBr = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const { motivoExclusao, temItens, serieFiscal, MODELOS_C100, MODELOS_C500, MODELOS_D100, MODELOS_D500 } = require('./referencias');
 
@@ -8,7 +9,7 @@ const { motivoExclusao, temItens, serieFiscal, MODELOS_C100, MODELOS_C500, MODEL
  * SPED Fiscal: bloco C (parte 2b da etapa 2, docs/sped_fiscal/motor.md), a partir do espelho fiscal lido por
  * espelho.ler(). Só memória: as regras de crédito (sped_fiscal_creditos) são aplicadas aqui, sem gravar nada.
  *
- * Registros: C100, C101, C110/C113 (documentos referenciados), C120 (importação), C170, C176 (básico), C190, C191 (FCP),
+ * Registros: C100, C101, C110/C112 (guia da importação no RS), C110/C113 (documentos referenciados), C120 (importação), C170, C176 (básico), C190, C191 (FCP),
  * C195/C197 (crédito presumido do item), C500, C590 e C591. Cada código citado (participante, item, unidade, natureza,
  * informação complementar e observação) vai para o coletor de referências, que monta o bloco 0 depois.
  *
@@ -330,6 +331,9 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 	const cfg = { empresa: dados.empresa || {}, opcoes, creditos: dados.creditos || new Map(), avisos };
 	const calculados = (nota.itens || []).filter((it) => Number(it.PRODUTO) > 0).map((it) => calcularItem(nota, it, cfg));
 	const servicos = (nota.servicos || []).filter((s) => Number(s.SERVICO) > 0).map((s) => calcularServico(nota, s));
+	// RS: o ICMS da importação vai só no E111; no C170 e no C190 ele seria somado de novo no E110
+	const importacaoRs = icmsRs.importacaoDaNota(nota, dados);
+	if (importacaoRs) icmsRs.zerarIcms(calculados);
 	let analiticos;
 	let servicosNoAnalitico = false;
 	if (calculados.length) analiticos = analitico(calculados);
@@ -397,6 +401,8 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 		}
 	}
 
+	saida.push(...icmsRs.guiaDaNota(importacaoRs, ref));
+
 	// C120: importação (entrada com CFOP 3.xxx), um por DI/DUIMP
 	if (opcoes.gerarC120 && entrada && calculados.some((v) => v.cfop.startsWith('3')) && (nota.dis || []).length) {
 		const porDoc = new Map();
@@ -448,6 +454,10 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 
 	// C195/C197 pelas regras do estado; o item tratado por elas não repete o crédito gravado nele
 	saida.push(...daUf.registros);
+	saida.push(...icmsRs.ajustesDaNota(importacaoRs, codVer, dados, ref, (produto) => {
+		const v = calculados.find((x) => Number(x.item.PRODUTO) === produto);
+		return ref.item(`P${produto}`, v ? unidadeDoc(v.item).unid : '') || '';
+	}));
 
 	// C195/C197: crédito presumido gravado nos itens
 	if (opcoes.creditoPresumido) {

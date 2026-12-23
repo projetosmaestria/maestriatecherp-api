@@ -11,6 +11,9 @@
 //     de consumo e o tipo de ligação nos parâmetros da empresa;
 //   - empresa 21, de Santa Catarina, com o TTD 478: vendas pela internet de 4%, 7% e 12%, uma com item fora da regra e uma
 //     devolução referenciada (C195/C197 e apuração em separado);
+//   - empresa 22, do Rio Grande do Sul, com a importação e a antecipação lançadas pela API: compras de 4% de Santa Catarina (uma do
+//     mês anterior, para o crédito, e uma de 12%, dispensada) e três importações, uma de cada forma de pagamento; uma compra e uma
+//     importação ficam sem lançar, para a busca de notas e o aviso da geração;
 //   - gerações pela API: a original do mês, marcada como transmitida, e um substituto concluído.
 // Reexecutável: o que já existe não é gravado de novo (as regras e os indicadores repetidos voltam 409 e são
 // ignorados; com o mês já transmitido e o substituto concluído, não gera outra vez).
@@ -18,6 +21,7 @@ const u = require('./util');
 const { nota, copiar } = require('./ressarcimento_st');
 
 const SC = 21; // empresa fictícia de Santa Catarina
+const RS = 22; // empresa fictícia do Rio Grande do Sul
 
 function mesPassado() {
   const [ano, mes] = u.dia(0).split('-').map(Number);
@@ -178,6 +182,64 @@ async function exportacaoEnergia(ctx, ano, mes) {
 }
 
 /** Empresa fictícia de Santa Catarina com o TTD 478 e as notas do mês. */
+async function rioGrandeDoSul(ctx, ano, mes) {
+  const P = (t) => u.T('principal', t);
+  const C = (t) => u.T('publico', t);
+  if (!(await u.existeTabela('principal', 'sped_icms_rs'))) { ctx.avisos.push('SPED Fiscal: sem a tabela sped_icms_rs (rode scripts_banco/script_sped_icms_rs.sql).'); return; }
+  const doMes = (a, m) => (d) => `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const dia = doMes(ano, mes);
+  const anterior = mes === 1 ? doMes(ano - 1, 12) : doMes(ano, mes - 1);
+  const [compra] = await u.sql(`SELECT CODIGO, SERIE FROM ${P('cad_nf')} WHERE CODIGO = 99064`);
+  if (!compra) { ctx.avisos.push('SPED Fiscal: falta a compra 99064, modelo das notas do Rio Grande do Sul.'); return; }
+  const [empresa] = await u.sql(`SELECT FILIAL FROM ${P('empresas')} WHERE FILIAL = ?`, [RS]);
+  if (!empresa) {
+    await copiar('principal', 'empresas', 'FILIAL = 1', { FILIAL: RS, RAZAO_SOCIAL: 'Exemplo Importadora Gaúcha Ltda', NOME_FANTASIA: 'Exemplo Rio Grande do Sul', NOME_REDUZ: 'Ex. RS', CNPJ: '11.222.333/0022-06', INSCRICAO: '0963000012',
+      ENDERECO: 'Rua dos Andradas', NUMERO: '300', BAIRRO: 'Centro Histórico', CEP: '90020-000', CIDADE: 'Porto Alegre', ESTADO: 'RS', COD_CIDADE_IBGE: 4314902, SPED_E116: '1015', SPED_REG1926: '1015' });
+    await u.inserir('principal', 'usuario_filial', [{ LIG_ID_USUARIO: 1, LIG_ID_FILIAL: RS, PRIORIDADE: 22 }]);
+    await copiar('principal', 'transacoes', 'FILIAL = 1 AND CODIGO = 2', { FILIAL: RS }, 'ID');
+    await copiar('principal', 'series', "FILIAL = 1 AND SERIE = '1' AND MODELO = '55' AND ORIGEM = 'P'", { FILIAL: RS }, 'CODIGO');
+    await copiar('principal', 'series', `FILIAL = 1 AND CODIGO = ${compra.SERIE}`, { FILIAL: RS, MODELO: '55', MOD_SINTEGRA: '55', ORIGEM: 'T', GERAR: 'S' }, 'CODIGO');
+    await u.sql(`INSERT INTO ${P('empresa_parametros')} (empresa_id, sped_dia_venc_icms) VALUES (?, 12)`, [RS]);
+  }
+  const serie = async (origem) => (await u.sql(`SELECT CODIGO FROM ${P('series')} WHERE FILIAL = ? AND ORIGEM = ? ORDER BY CODIGO LIMIT 1`, [RS, origem]))[0].CODIGO;
+  const series = { P: await serie('P'), T: await serie('T') };
+  const fornecedor = async (nome, x) => {
+    const ler = () => u.sql(`SELECT CODIGO FROM ${C('cad_forn')} WHERE RAZAO_SOCIAL = ?`, [nome]);
+    if (!(await ler()).length) await copiar('publico', 'cad_forn', 'CODIGO > 0', { RAZAO_SOCIAL: nome, NOME_FANTASIA: nome.replace(/ (Ltda|Co)$/, ''), REGIME_TRIBUT: 'N', email: 'fornecedor@example.com', CHAVE_PIX: null, CLIENTE_COPIA_ID: 0, OBSERVACOES: '', ENDERECO: 'Rua do Porto', NUMERO: '500', BAIRRO: 'Centro', CEP: '', TELEFONE: '', CELULAR: '', ...x }, 'CODIGO');
+    return (await ler())[0].CODIGO;
+  };
+  const catarinense = await fornecedor('Importados Exemplo do Vale Ltda', { CNPJ: '22.333.444/0001-81', INSCRICAO: '250000020', CIDADE: 'Itajaí', ESTADO: 'SC', COD_CIDADE_IBGE: 4208203 });
+  const estrangeiro = await fornecedor('Sample Tools Trading Co', { CNPJ: '', INSCRICAO: '', CIDADE: 'Shenzhen', ESTADO: 'EX', COD_CIDADE_IBGE: 9999999, PAIS: '1600' });
+  const item = (produto, quantidade, preco, aliquota, cfop, cst) => {
+    const total = quantidade * preco;
+    return { produto, quantidade, preco, total, cst, cfop, base: total, icms: Math.round(total * aliquota) / 100, baseSt: 0, st: 0 };
+  };
+  const lancar = (numero, data, importada, itens) => nota({ modelo: compra.CODIGO, transacao: 2, numero, data, cnpj: importada ? '11222333002206' : '22333444000181', filial: RS, uf: importada ? '43' : '42', itens,
+    cabecalho: { SERIE: series[importada ? 'P' : 'T'], CLI_FOR: 'F', CODIGO_CLI_FOR: importada ? estrangeiro : catarinense, ESTADO_CLI_FOR: importada ? 'EX' : 'SC', CIDADE_CLI_FOR: importada ? 'Shenzhen' : 'Itajaí', OBSERVACOES: 'Demo ICMS do RS' } });
+  const compras = [[77001, anterior(18), [item(1, 100, 50, 4, '2.102', '200')]], [77002, dia(6), [item(1, 200, 50, 4, '2.102', '200'), item(2, 50, 80, 12, '2.102', '000')]], [77003, dia(12), [item(2, 40, 80, 12, '2.102', '000')]], [77004, dia(21), [item(2, 30, 90, 4, '2.102', '200')]]];
+  const importacoes = [[78001, dia(5), dia(4)], [78002, dia(11), dia(10)], [78003, dia(17), anterior(28)], [78004, dia(24), dia(23)]];
+  const codigos = {};
+  for (const [numero, data, itens] of compras) codigos[numero] = ((await lancar(numero, data, false, itens)) || {}).codigo;
+  for (const [k, [numero, data, desembaraco]] of importacoes.entries()) {
+    const n = await lancar(numero, data, true, [item(1, 100 + 50 * k, 100, 17, '3.102', '100'), ...(k ? [] : [item(2, 10, 200, 17, '3.102', '100')])]);
+    if (!n) continue;
+    codigos[numero] = n.codigo;
+    await u.inserir('principal', 'di_fatur', [{ FATUR: n.codigo, PROD: 1, ITEM: 1, DOCUMENTO: `26/000${numero}`, DATA_REGISTRO: desembaraco, DATA_DESEMBAR: desembaraco, LOCAL_DESEMBAR: 'Porto de Rio Grande', UF_DESEMBAR: 'RS', VIA_TRANSPORTE: 'MA' }]);
+  }
+  for (const d of [dia, anterior]) await u.api('POST', '/contabil_espelho_fiscal/sincronizar', { filiais: [RS], mes: d(1).slice(0, 7) }, { tolerar: true });
+  const incluir = async (numeros, corpo) => {
+    const notas = numeros.map((x) => codigos[x]).filter(Boolean).map((x) => ({ nota: x }));
+    return notas.length ? ((await u.api('POST', '/contabil_icms_rs', { ...corpo, notas }, { tolerar: true })) || {}).codigos || [] : [];
+  };
+  await incluir([77001, 77002], { tipo: 'ANTECIPACAO' });
+  const [paga] = await incluir([78001], { tipo: 'IMPORTACAO', forma_pagamento: 'PAGAMENTO_FATO_GERADOR' });
+  if (paga) await u.api('PUT', `/contabil_icms_rs/${paga}`, { data_desembaraco: dia(4), forma_pagamento: 'PAGAMENTO_FATO_GERADOR', guia: { tipo: 'DOCUMENTO_ESTADUAL', numero: '2400000012345', valor: 2040, vencimento: dia(4), pagamento: dia(4) }, observacao: 'Guia paga na retirada da carga' });
+  const [compensada] = await incluir([78002], { tipo: 'IMPORTACAO', forma_pagamento: 'COMPENSACAO_SALDO' });
+  if (compensada) await u.api('PUT', `/contabil_icms_rs/${compensada}`, { data_desembaraco: dia(10), forma_pagamento: 'COMPENSACAO_SALDO', autorizacao: '20260001234' });
+  await incluir([78003], { tipo: 'IMPORTACAO', forma_pagamento: 'SISTEMA_ESPECIAL' });
+  ctx.contagem['Notas do RS (importação e antecipação)'] = compras.length + importacoes.length;
+}
+
 async function santaCatarina(ctx, ano, mes) {
   const P = (t) => u.T('principal', t);
   const C = (t) => u.T('publico', t);
@@ -261,6 +323,7 @@ async function gerar(ctx) {
   const { ano, mes } = mesPassado();
   await exportacaoEnergia(ctx, ano, mes);
   await santaCatarina(ctx, ano, mes);
+  await rioGrandeDoSul(ctx, ano, mes);
   await cadastros(ctx, ano, mes);
   await creditos(ctx);
   await beneficios(ctx);

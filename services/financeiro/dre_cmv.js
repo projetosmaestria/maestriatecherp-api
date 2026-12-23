@@ -14,9 +14,10 @@ const { ErroDre, ultimoDia } = require('./dre_calculo');
  *     (transacoes.GERAR_BI = 'S', a mesma marca dos painéis de vendas do CRM e BI; decisão de 25/11/2026): a lista
  *     padrão são as de saída com a marca, e uma transação escolhida sem a marca não entra;
  *   - custo médio (CUSTO_MEDIO) ou último custo (ULT_CUSTO) gravado no item.
- * Das mesmas linhas (itens de produto das mesmas notas, menos as devoluções) saem também as variáveis calculadas
- * "faturamento" (TOTAL − VALOR_DESCONTO do item, o valor faturado como nos painéis de BI com a base "Só produtos") e
- * "frete" (FRETE do item: o frete da nota rateado nos itens).
+ * Das mesmas linhas (itens de produto das mesmas notas, menos as devoluções) sai também a variável calculada "frete"
+ * (FRETE do item: o frete da nota rateado nos itens). A variável "faturamento" soma os itens de produto (TOTAL −
+ * VALOR_DESCONTO) e os de serviço (mvto_servicos, TOTAL − VALOR_DESCONTO; sqlServicos), como as bases "Só produtos" e
+ * "Só serviços" dos painéis de BI; até 23/12/2026 os serviços ficavam de fora. O CMV e o frete são só dos produtos.
  * Diferenças em relação ao desktop (decididas na revisão de 06/11/2026):
  *   - a transação é ligada pela filial e pelo código (o desktop comparava só o código e misturava transações de
  *     empresas diferentes com o mesmo número);
@@ -46,14 +47,14 @@ const CAMPO_DA_VARIAVEL = { cmv: 'valor', faturamento: 'faturamento', frete: 'fr
 const fator = () => `IFNULL(NULLIF((SELECT MAX(UP.FATOR_QTDE) FROM \`${P()}_publico\`.unid_prod UP WHERE UP.PRODUTO = MP.PRODUTO AND UP.PADR_ENT = 'S'), 0), 1)`;
 
 /**
- * SQL do CMV por mês (AAAA-MM). transacoes: [{ filial, codigo }] (só inteiros); filiaisLista: null = todas.
- * Devolve vendas e devoluções separadas, com custo médio e último custo.
+ * Condições de venda e de devolução das notas (alias CN, transação T, nota devolvida NO), iguais para os itens de
+ * produto e de serviço. lado: expressão do lado (E/S) do item.
  */
-function sqlCmv({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca = true, devolucaoPelaOrigem = false }) {
+function condicoes({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca, devolucaoPelaOrigem }, lado) {
 	const pares = transacoes.map((t) => `(${Number(t.filial) | 0}, ${Number(t.codigo) | 0})`).join(', ') || '(-1, -1)';
 	// Lista própria da variável: as transações escolhidas valem com ou sem "Gerar BI"
-	const venda = `((CN.FILIAL, CN.TRANSACAO) IN (${pares})${exigirMarca ? " AND T.GERAR_BI = 'S'" : ''} AND ${LADO} = 'S')`;
-	const ehDevolucao = `(T.TIPO = 'D' AND ${LADO} = 'E')`;
+	const venda = `((CN.FILIAL, CN.TRANSACAO) IN (${pares})${exigirMarca ? " AND T.GERAR_BI = 'S'" : ''} AND ${lado} = 'S')`;
+	const ehDevolucao = `(T.TIPO = 'D' AND ${lado} = 'E')`;
 	// Lista própria: só a devolução da nota de venda de uma transação da lista (pela nota devolvida)
 	// Modo "Gerar BI": a devolução de uma venda que não entra (ex.: "VENDA ENTRE LOJAS" sem a marca) fica de fora; sem a
 	// nota de origem, continua sendo abatida (chamado 52519)
@@ -63,8 +64,21 @@ function sqlCmv({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca = t
 	const devolucao = !descontarDevolucoes ? '(1 = 0)'
 		: devolucaoPelaOrigem ? `(${ehDevolucao} AND (NO.FILIAL, NO.TRANSACAO) IN (${pares}))` : `(${ehDevolucao} AND ${origemConta})`;
 	const semOrigem = descontarDevolucoes && devolucaoPelaOrigem ? `(${ehDevolucao} AND NO.CODIGO IS NULL)` : '(1 = 0)';
-	const qtd = `(MP.QUANTIDADE / ${fator()})`;
 	const filtroFilial = filiaisLista === null ? '' : `AND CN.FILIAL IN (${filiaisLista.length ? filiaisLista.map((f) => Number(f) | 0).join(',') : '-1'})`;
+	return { venda, devolucao, semOrigem, filtroFilial };
+}
+
+/** Nota de venda devolvida (alias NO), só na lista própria da variável. */
+const juncaoOrigem = (devolucaoPelaOrigem) => (devolucaoPelaOrigem ? `
+		  LEFT JOIN cad_nf NO ON NO.CODIGO = CN.NF_DEVOLVIDA AND CN.NF_DEVOLVIDA > 0` : '');
+
+/**
+ * SQL do CMV por mês (AAAA-MM). transacoes: [{ filial, codigo }] (só inteiros); filiaisLista: null = todas.
+ * Devolve vendas e devoluções separadas, com custo médio e último custo.
+ */
+function sqlCmv({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca = true, devolucaoPelaOrigem = false }) {
+	const { venda, devolucao, semOrigem, filtroFilial } = condicoes({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca, devolucaoPelaOrigem }, LADO);
+	const qtd = `(MP.QUANTIDADE / ${fator()})`;
 	return `
 		SELECT DATE_FORMAT(CN.DATA_SAIDA_ENTRADA, '%Y-%m') AS PERIODO,
 		       SUM(IF(${venda}, MP.CUSTO_MEDIO * ${qtd}, 0)) AS VENDAS_MEDIO,
@@ -81,12 +95,35 @@ function sqlCmv({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca = t
 		       COUNT(DISTINCT IF(${semOrigem}, CN.CODIGO, NULL)) AS NOTAS_DEVOLUCAO_SEM_ORIGEM
 		  FROM cad_nf CN
 		  JOIN mvto_produtos MP ON MP.CHAVE_MVTO = CN.CODIGO
-		  JOIN transacoes T ON T.CODIGO = CN.TRANSACAO AND T.FILIAL = CN.FILIAL${devolucaoPelaOrigem ? `
-		  LEFT JOIN cad_nf NO ON NO.CODIGO = CN.NF_DEVOLVIDA AND CN.NF_DEVOLVIDA > 0` : ''}
+		  JOIN transacoes T ON T.CODIGO = CN.TRANSACAO AND T.FILIAL = CN.FILIAL${juncaoOrigem(devolucaoPelaOrigem)}
 		 WHERE MP.TIPO = 'F'
 		   AND CN.DATA_SAIDA_ENTRADA BETWEEN :inicio AND :fim
 		   AND IFNULL(CN.CANCELADA, 'N') <> 'S'
 		   AND IFNULL(MP.CANCELADA, 'N') <> 'S'
+		   AND (${venda} OR ${devolucao} OR ${semOrigem})
+		   ${filtroFilial}
+		 GROUP BY PERIODO`;
+}
+
+/**
+ * SQL do faturamento de serviços por mês: itens de serviço (mvto_servicos, não cancelados) das mesmas notas do CMV. O item
+ * de serviço não tem lado próprio: vale o da transação. A devolução sem a nota de origem só é contada aqui quando a
+ * nota não tem item de produto (a que tem já é contada em sqlCmv).
+ */
+function sqlServicos({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca = true, devolucaoPelaOrigem = false }) {
+	const { venda, devolucao, semOrigem, filtroFilial } = condicoes({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca, devolucaoPelaOrigem }, 'T.ENT_SAI');
+	const semProduto = `NOT EXISTS (SELECT 1 FROM mvto_produtos MP WHERE MP.CHAVE_MVTO = CN.CODIGO AND MP.TIPO = 'F' AND IFNULL(MP.CANCELADA, 'N') <> 'S')`;
+	return `
+		SELECT DATE_FORMAT(CN.DATA_SAIDA_ENTRADA, '%Y-%m') AS PERIODO,
+		       SUM(IF(${venda}, MS.TOTAL - IFNULL(MS.VALOR_DESCONTO, 0), 0)) AS VENDAS_SERVICOS,
+		       SUM(IF(${devolucao}, MS.TOTAL - IFNULL(MS.VALOR_DESCONTO, 0), 0)) AS DEVOLUCOES_SERVICOS,
+		       COUNT(DISTINCT IF(${semOrigem} AND ${semProduto}, CN.CODIGO, NULL)) AS NOTAS_DEVOLUCAO_SEM_ORIGEM
+		  FROM cad_nf CN
+		  JOIN mvto_servicos MS ON MS.CHAVE_MVTO = CN.CODIGO
+		  JOIN transacoes T ON T.CODIGO = CN.TRANSACAO AND T.FILIAL = CN.FILIAL${juncaoOrigem(devolucaoPelaOrigem)}
+		 WHERE CN.DATA_SAIDA_ENTRADA BETWEEN :inicio AND :fim
+		   AND IFNULL(CN.CANCELADA, 'N') <> 'S'
+		   AND IFNULL(MS.CANCELADA, 'N') <> 'S'
 		   AND (${venda} OR ${devolucao} OR ${semOrigem})
 		   ${filtroFilial}
 		 GROUP BY PERIODO`;
@@ -137,8 +174,9 @@ async function empresasDaApuracao(req, escolhidas) {
 
 /**
  * CMV, faturamento e frete por período: { periodos: { 'AAAA-MM': { valor (CMV), vendas, devolucoes, notas, itens,
- * notas_devolucao, faturamento, faturamento_vendas, faturamento_devolucoes, frete, frete_vendas, frete_devolucoes } },
- * total (CMV), totais: { cmv, faturamento, frete }, transacoes }. Todos já líquidos das devoluções.
+ * notas_devolucao, faturamento (produtos + serviços), faturamento_produtos, faturamento_servicos, faturamento_vendas,
+ * faturamento_devolucoes, frete, frete_vendas, frete_devolucoes } }, total (CMV), totais: { cmv, faturamento,
+ * faturamento_produtos, faturamento_servicos, frete }, transacoes }. Todos já líquidos das devoluções.
  * filtros: os de dre_calculo.lerFiltros() (periodos, empresas/filial, transacoes, custo, descontarDevolucoes).
  */
 async function calcular(req, filtros, { lista: daVariavel = false } = {}) {
@@ -150,16 +188,15 @@ async function calcular(req, filtros, { lista: daVariavel = false } = {}) {
 	const resultado = { periodos: {}, total: 0, transacoes: transacoes.map((t) => `${t.filial}:${t.codigo}`) };
 	filtros.periodos.forEach((p) => {
 		resultado.periodos[p] = { valor: 0, vendas: 0, devolucoes: 0, notas: 0, itens: 0, notas_devolucao: 0, notas_devolucao_sem_origem: 0,
-			faturamento: 0, faturamento_vendas: 0, faturamento_devolucoes: 0, frete: 0, frete_vendas: 0, frete_devolucoes: 0 };
+			faturamento: 0, faturamento_produtos: 0, faturamento_servicos: 0, faturamento_vendas: 0, faturamento_devolucoes: 0, frete: 0, frete_vendas: 0, frete_devolucoes: 0 };
 	});
-	resultado.totais = { cmv: 0, faturamento: 0, frete: 0 };
+	resultado.totais = { cmv: 0, faturamento: 0, faturamento_produtos: 0, faturamento_servicos: 0, frete: 0 };
 	// Lista própria vazia (ou só de empresas não liberadas): nada a somar, nem devoluções
 	if (!transacoes.length && (daVariavel || !filtros.descontarDevolucoes)) return resultado;
 
-	const linhas = await consultar(sqlCmv({ transacoes, filiaisLista: lista, descontarDevolucoes: filtros.descontarDevolucoes, exigirMarca: !daVariavel, devolucaoPelaOrigem: daVariavel }), {
-		inicio: `${filtros.periodos[0]}-01`,
-		fim: ultimoDia(filtros.periodos[filtros.periodos.length - 1]),
-	});
+	const opcoes = { transacoes, filiaisLista: lista, descontarDevolucoes: filtros.descontarDevolucoes, exigirMarca: !daVariavel, devolucaoPelaOrigem: daVariavel };
+	const datas = { inicio: `${filtros.periodos[0]}-01`, fim: ultimoDia(filtros.periodos[filtros.periodos.length - 1]) };
+	const [linhas, servicos] = await Promise.all([consultar(sqlCmv(opcoes), datas), consultar(sqlServicos(opcoes), datas)]);
 	const sufixo = filtros.custo === 'ultimo' ? 'ULTIMO' : 'MEDIO';
 	linhas.forEach((l) => {
 		const p = resultado.periodos[l.PERIODO];
@@ -173,17 +210,28 @@ async function calcular(req, filtros, { lista: daVariavel = false } = {}) {
 		p.notas_devolucao_sem_origem = Number(l.NOTAS_DEVOLUCAO_SEM_ORIGEM) || 0;
 		p.faturamento_vendas = r2(l.VENDAS_FATURAMENTO);
 		p.faturamento_devolucoes = r2(l.DEVOLUCOES_FATURAMENTO);
-		p.faturamento = r2(p.faturamento_vendas - p.faturamento_devolucoes);
+		p.faturamento_produtos = r2(p.faturamento_vendas - p.faturamento_devolucoes);
+		p.faturamento = p.faturamento_produtos;
 		p.frete_vendas = r2(l.VENDAS_FRETE);
 		p.frete_devolucoes = r2(l.DEVOLUCOES_FRETE);
 		p.frete = r2(p.frete_vendas - p.frete_devolucoes);
 	});
+	// Serviços: só no faturamento (o CMV e o frete são dos produtos)
+	servicos.forEach((l) => {
+		const p = resultado.periodos[l.PERIODO];
+		if (!p) return;
+		p.faturamento_servicos = r2(r2(l.VENDAS_SERVICOS) - r2(l.DEVOLUCOES_SERVICOS));
+		p.faturamento_vendas = r2(p.faturamento_vendas + r2(l.VENDAS_SERVICOS));
+		p.faturamento_devolucoes = r2(p.faturamento_devolucoes + r2(l.DEVOLUCOES_SERVICOS));
+		p.faturamento = r2(p.faturamento_produtos + p.faturamento_servicos);
+		p.notas_devolucao_sem_origem += Number(l.NOTAS_DEVOLUCAO_SEM_ORIGEM) || 0;
+	});
 	const somar = (campo) => r2(Object.values(resultado.periodos).reduce((s, p) => s + p[campo], 0));
 	resultado.total = somar('valor');
-	resultado.totais = { cmv: resultado.total, faturamento: somar('faturamento'), frete: somar('frete') };
+	resultado.totais = { cmv: resultado.total, faturamento: somar('faturamento'), faturamento_produtos: somar('faturamento_produtos'), faturamento_servicos: somar('faturamento_servicos'), frete: somar('frete') };
 	// Lista própria: devoluções do período sem a nota de venda de origem (não abatidas em nenhuma variável de lista)
 	if (daVariavel) resultado.devolucoes_sem_origem = Object.values(resultado.periodos).reduce((s, p) => s + p.notas_devolucao_sem_origem, 0);
 	return resultado;
 }
 
-module.exports = { sqlCmv, calcular, transacoesDeVenda, transacoesParaEscolha, TIPOS_DA_LISTA, empresasDaApuracao, CAMPO_DA_VARIAVEL };
+module.exports = { sqlCmv, sqlServicos, calcular, transacoesDeVenda, transacoesParaEscolha, TIPOS_DA_LISTA, empresasDaApuracao, CAMPO_DA_VARIAVEL };
