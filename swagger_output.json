@@ -110472,7 +110472,10 @@
     },
     "/ordens_producao/{id}/encerramento": {
       "get": {
-        "description": "",
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Prévia do encerramento da ordem de produção: entrada do produto acabado, custo previsto, componentes e as perdas do ajuste de empenho com produto destino (perdas_destino), que entram no estoque do destino, no setor do produto acabado e sem valor. perdas_problemas lista o que impede encerrar (destino sem cadastro, ou que controla lote e está sem lote). Permissão 424.06.",
         "parameters": [
           {
             "name": "id",
@@ -110488,10 +110491,7 @@
           "500": {
             "description": "Internal Server Error"
           }
-        },
-        "tags": [
-          "PPCP"
-        ]
+        }
       }
     },
     "/ordens_producao/{id}/empenho": {
