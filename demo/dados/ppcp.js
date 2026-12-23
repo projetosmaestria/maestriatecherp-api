@@ -189,6 +189,13 @@ async function gerar(ctx) {
   const T = u.T;
   await limpar();
   const produto = await garantirProdutos();
+  // Marca (fictícia) nos produtos fabricados, para a coluna "Marca" da Planilha diária de controle
+  for (const [marca, chaves] of [['Serra Norte Esquadrias', ['PA_BASCULANTE', 'PA_GRADE', 'PA_SOCIAL', 'SA_QUADRO']], ['Lumina Instalações', ['PA_QUADRO_ELETRICO', 'PA_CAVALETE', 'PA_ILUMINACAO']]]) {
+    const buscar = () => idDoBanco(`SELECT CODIGO id FROM ${T('publico', 'cad_marc')} WHERE DESCRICAO = ? LIMIT 1`, [marca]);
+    let id = await buscar();
+    if (!id) { await u.inserir('publico', 'cad_marc', [{ DESCRICAO: marca }]); id = await buscar(); }
+    await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET MARCA = ? WHERE CODIGO IN (?) AND IFNULL(MARCA, 0) = 0`, [id, chaves.map((c) => produto[c])]);
+  }
   const comp = (c) => (typeof c === 'number' ? c : produto[c]);
   const [empresa] = await u.sql(`SELECT MIN(FILIAL) filial FROM ${T('principal', 'empresas')}`);
   const filial = Number(empresa.filial);

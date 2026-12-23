@@ -151,6 +151,13 @@ const TipoReceb = database.define('tip_rece', {
         allowNull: false,
         field: 'CONFIGURACAO'
     },
+    // Impressão da cobrança: A = boleto (ACBr), B/F = boleto do desktop antigo, P = matricial
+    tipo_impr: {
+        type: Sequelize.ENUM(['B', 'F', 'P', 'A']),
+        allowNull: false,
+        defaultValue: 'P',
+        field: 'TIPO_IMPR'
+    },
     ativo: simNao('ATIVO', 'S'),
     data_cadastro: {
         type: Sequelize.DATEONLY,
@@ -158,7 +165,7 @@ const TipoReceb = database.define('tip_rece', {
         field: 'DATA_CADASTRO'
     },
 }, {
-    defaultScope: { attributes: { exclude: ['instrucoes_juros', 'configuracao'] } }
+    defaultScope: { attributes: { exclude: ['instrucoes_juros', 'configuracao', 'tipo_impr'] } }
 })
 
 module.exports = TipoReceb;

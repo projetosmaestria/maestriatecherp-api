@@ -33,6 +33,9 @@ const PERDIDO = '(SELECT COALESCE(SUM(d.PERDIDO), 0) FROM apontamento a JOIN apo
 const OPERACAO_ATUAL = `(SELECT COALESCE(NULLIF(CONVERT(TRIM(o.DESCRICAO) USING utf8mb4), ''), CONCAT('Operação ', a.PRIORIDADE)) FROM apontamento a
 	LEFT JOIN operacao_producao o ON o.COD_BARRAS = a.COD_BARRAS AND o.PRODUCAO = a.PRODUCAO
 	WHERE a.PRODUCAO = p.CODIGO AND a.SITUACAO <> 'FINALIZADO' AND p.SITUACAO = 'A' ORDER BY a.PRIORIDADE LIMIT 1)`;
+// Células de trabalho das operações da ordem (operacao_producao.COD_CELULA_TER), sem repetir e na ordem do roteiro
+const CELULAS = `(SELECT GROUP_CONCAT(DISTINCT TRIM(ce.NOME) ORDER BY o.SEQUENCIA, o.Id SEPARATOR ', ')
+	FROM operacao_producao o JOIN celulas_trab ce ON ce.CODIGO = o.COD_CELULA_TER WHERE o.PRODUCAO = p.CODIGO)`;
 const dataSql = (expr) => `IF(${expr} > '1900-01-01', DATE_FORMAT(${expr}, '%Y-%m-%d %H:%i'), NULL)`;
 const PRODUTO = (coluna) => () => `(SELECT pr.${coluna} FROM ${PUB()}.cad_prod pr WHERE pr.CODIGO = p.PRODUTO)`;
 const RESPONSAVEL = () => `(SELECT COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) FROM ${PUB()}.cad_vend v WHERE v.CODIGO = p.PRODUCAO_USUARIO_ID)`;
@@ -72,6 +75,11 @@ function campos() {
 		// Andamento
 		ops_total: { rotulo: 'Quantidade de operações', grupo: 'Andamento', tipo: 'numero', sql: OPS_TOTAL },
 		ops_concluidas: { rotulo: 'Operações finalizadas', grupo: 'Andamento', tipo: 'numero', sql: OPS_CONCLUIDAS },
+		celula: {
+			rotulo: 'Célula de trabalho', grupo: 'Andamento', tipo: 'lista', sql: 'p.CODIGO',
+			emLista: (valores) => `EXISTS (SELECT 1 FROM operacao_producao o WHERE o.PRODUCAO = p.CODIGO AND o.COD_CELULA_TER IN (${valores}))`,
+			semValor: '(NOT EXISTS (SELECT 1 FROM operacao_producao o WHERE o.PRODUCAO = p.CODIGO AND o.COD_CELULA_TER > 0))',
+		},
 		produzido: { rotulo: 'Quantidade produzida (última operação)', grupo: 'Andamento', tipo: 'numero', sql: PRODUZIDO },
 		perdido: { rotulo: 'Quantidade perdida', grupo: 'Andamento', tipo: 'numero', sql: PERDIDO },
 		com_apontamento: { rotulo: 'Com apontamentos', grupo: 'Andamento', tipo: 'sn', sql: "IF(EXISTS (SELECT 1 FROM apontamento_detalhe d JOIN apontamento a ON a.COD_BARRAS = d.LIG_ID_OPERACAO WHERE a.PRODUCAO = p.CODIGO), 'S', 'N')" },
@@ -124,6 +132,7 @@ function colunas() {
 		get referencia() { return { rotulo: 'Referência', grupo: 'Produto', tipo: 'texto', sql: `NULLIF(TRIM(${PRODUTO('NUM_ORIGINAL')()}), '')` }; },
 		get grupo_produto() { return { rotulo: 'Grupo do produto', grupo: 'Produto', tipo: 'texto', sql: `(SELECT TRIM(g.NOME) FROM ${PUB()}.cad_prod pr JOIN ${PUB()}.cad_pgru g ON g.CODIGO = pr.GRUPO WHERE pr.CODIGO = p.PRODUTO)` }; },
 		operacao_atual: { rotulo: 'Operação atual', grupo: 'Andamento', tipo: 'texto', sql: OPERACAO_ATUAL },
+		celulas: { rotulo: 'Célula de trabalho', grupo: 'Andamento', tipo: 'texto', sql: CELULAS },
 		produzido: { rotulo: 'Produzido', grupo: 'Andamento', tipo: 'quantidade', sql: PRODUZIDO },
 		perdido: { rotulo: 'Perdido', grupo: 'Andamento', tipo: 'quantidade', sql: `NULLIF(${PERDIDO}, 0)` },
 		get pedidos() { return { rotulo: 'Pedidos de origem', grupo: 'Pedidos de origem', tipo: 'texto', sql: PEDIDOS(), ordem: false }; },
@@ -151,17 +160,18 @@ async function permitido() {
 /** GET /ordens_producao/filtros — campos, operadores, opções das listas e filtros prontos. */
 async function catalogo(req, res) {
 	try {
-		const [empresas, usuarios, setores, grupos, projetos] = await Promise.all([
+		const [empresas, usuarios, setores, grupos, celulas, projetos] = await Promise.all([
 			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${PRI()}.empresas WHERE 1 = 1${await filiais.condicao(req, 'FILIAL')} ORDER BY FILIAL`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(COALESCE(NULLIF(TRIM(NOME), ''), APELIDO), ' (inativo)'), COALESCE(NULLIF(TRIM(NOME), ''), APELIDO)) texto
 				FROM ${PUB()}.cad_vend WHERE COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) <> '' ORDER BY ATIVO = 'N', 2`).catch(() => []),
 			consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${PRI()}.setores ORDER BY NOME`).catch(() => []),
 			consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${PUB()}.cad_pgru ORDER BY NOME`).catch(() => []),
+			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(NOME), ' (inativa)'), TRIM(NOME)) texto FROM celulas_trab ORDER BY ATIVO = 'N', NOME`).catch(() => []),
 			consultar(`SELECT ID_PROJETO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativo)'), TRIM(DESCRICAO)) texto
 				FROM ${PUB()}.projeto WHERE ID_PROJETO > 0 AND TRIM(DESCRICAO) <> '' ORDER BY ATIVO = 'N', DESCRICAO`).catch(() => []),
 		]);
 		const opcoes = {
-			filial: empresas, responsavel: usuarios, setor_acabado: setores, grupo_produto: grupos, projeto: projetos,
+			filial: empresas, responsavel: usuarios, setor_acabado: setores, grupo_produto: grupos, celula: celulas, projeto: projetos,
 			situacao: Object.entries(SITUACOES).map(([valor, texto]) => ({ valor, texto })),
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))
@@ -176,5 +186,5 @@ async function catalogo(req, res) {
 
 module.exports = {
 	campos, colunas, permitido, catalogo, SITUACOES,
-	sql: { SITUACAO, ATRASADA, OPS_TOTAL, OPS_CONCLUIDAS, PRODUZIDO, PERDIDO, OPERACAO_ATUAL, RESPONSAVEL, EMPRESA, PEDIDOS, CLIENTES, VENDEDORES, dataSql },
+	sql: { SITUACAO, ATRASADA, OPS_TOTAL, OPS_CONCLUIDAS, PRODUZIDO, PERDIDO, OPERACAO_ATUAL, CELULAS, RESPONSAVEL, EMPRESA, PEDIDOS, CLIENTES, VENDEDORES, dataSql },
 };

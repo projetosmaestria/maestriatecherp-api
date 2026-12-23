@@ -97,4 +97,43 @@ router.put('/:id/status', verificarjwt, (req, res) => acoes.alterarStatus(req, r
 router.post('/:id/destacar', verificarjwt, (req, res) => acoes.destacar(req, res));
 router.get('/:id/custos', verificarjwt, (req, res) => acoes.custos(req, res));
 
+/* Anexos e envio por e-mail ao fornecedor (controllers/compra/orcamento_compra_anexos.js) */
+const arquivos = require('../../controllers/compra/orcamento_compra_anexos');
+router.get('/:id/anexos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Anexos do orçamento/pedido de compra (tabelas anexo e anexo_pedido_compra do desktop), sem o conteúdo, com os limites e se o usuário pode alterar. Exige 027.01 (orçamento) ou 028.01 (pedido).` */
+    arquivos.listar(req, res);
+});
+router.post('/:id/anexos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Inclui anexos: corpo <code>{ "arquivos": [{ "nome": "proposta.pdf", "descricao": "Proposta", "conteudo": "base64" }] }</code> (PDF, JPG, PNG, Word, Excel ou texto; até 5 por vez, 10 MB cada e 20 por registro). Exige 027.03 (orçamento) ou 028.14 (pedido). 409 no registro cancelado.` */
+    arquivos.incluir(req, res);
+});
+router.get('/:id/anexos/:anexo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Conteúdo do anexo (<code>?baixar=1</code> para download). Exige 027.01 (orçamento) ou 028.01 (pedido).` */
+    arquivos.abrir(req, res);
+});
+router.delete('/:id/anexos/:anexo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Remove o anexo do orçamento/pedido de compra. Exige 027.03 (orçamento) ou 028.14 (pedido).` */
+    arquivos.remover(req, res);
+});
+router.get('/:id/email', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados para enviar o orçamento/pedido ao fornecedor: destinatário sugerido (o e-mail do cadastro ou, na compra automática, o próprio dela), assunto, mensagem, conta que envia, para quem vão as respostas (comprador), avisos e anexos. <code>sem_conta</code> traz o caminho da configuração quando a empresa não tem conta de e-mail. Exige 027.06 (orçamento) ou 028.04 (pedido).` */
+    arquivos.dadosEmail(req, res);
+});
+router.post('/:id/email', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Envia o orçamento/pedido ao fornecedor: corpo <code>{ "para": "a@b.com", "cc": "", "mensagem": "...", "pdf": { "nome": "pedido-de-compra-10", "conteudo": "base64" }, "anexos": [1, 2] }</code> (até 5 destinatários e 5 em cópia; anexos = códigos dos anexos do registro; 18 MB no total). Sai pela conta de orçamentos da empresa ou, sem ela, pela de notas, com resposta para o comprador, e fica nas observações e no histórico. Exige 027.06 (orçamento) ou 028.04 (pedido). 422 sem conta configurada; 502 se o servidor de e-mail recusar.` */
+    arquivos.enviarEmail(req, res);
+});
+
 module.exports = router;

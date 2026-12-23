@@ -21,8 +21,6 @@ module.exports.previaExclusao = (req, res) => roteiro.previaExclusao(req, res);
 module.exports.buscasRoteiro = (req, res) => roteiro.buscas(req, res);
 module.exports.proximoRoteiro = (req, res) => roteiro.proximo(req, res);
 module.exports.marcarPadrao = (req, res) => roteiro.marcarPadrao(req, res);
-// Importador de estrutura: grava as etapas no roteiro próprio do produto (nunca no do grupo; sem filtrar por setor)
-module.exports.salvarRoteiroEItens = (produtoId, etapas, req = null) => roteiro.salvarRoteiroEItens(produtoId, etapas, req);
 
 // Consulta e monta os dados completos das operações ativas para o painel estilo Kanban e Lista
 module.exports.painel = async function (req, res) {
@@ -83,13 +81,13 @@ module.exports.painel = async function (req, res) {
                 p.PRODUCAO_USUARIO_ID,
                 c.NOME AS CELULA_NOME,
                 r.NOME AS RECURSO_NOME,
-                r.COD_TIPO AS MAQUINA_ID,
+                m.CODIGO AS MAQUINA_ID,
                 m.DESCRICAO AS MAQUINA_NOME
             FROM operacao_producao op
             LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
             LEFT JOIN celulas_trab c ON c.CODIGO = op.COD_CELULA_TER
             LEFT JOIN recursos r ON r.CODIGO = op.COD_RECURSO
-            LEFT JOIN maquinas m ON m.CODIGO = r.COD_TIPO
+            LEFT JOIN maquinas m ON m.CODIGO = r.COD_TIPO AND r.TIPO = 'M'
             WHERE 1 = 1 ${await visibilidade.condicao(req, 'p')}
             ORDER BY op.ID DESC
             ${limitClause};

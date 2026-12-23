@@ -1,0 +1,9 @@
+{
+  "titulo": "Seu texto no recibo do boleto",
+  "descricao": "Agora dá para configurar pelo SAX Web o texto que sai no recibo do pagador do boleto: um agradecimento, os produtos e serviços da nota, as parcelas, o telefone para dúvidas.\nEscolha as variáveis na lista (com busca) e elas entram no texto; a prévia mostra na hora como fica, com dados de exemplo. O boleto emitido pelo SAX Web passa a imprimir esse texto, e a configuração é a mesma do SAX desktop.\nOnde fica: Financeiro > Cadastros > Tipo de Pag./Receb., no menu Mais ações (seta ao lado de Ver) > Configuração de impressão de cobrança. É preciso ter a permissão 101 - Configurar documento.",
+  "modulo": 3,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-tipos-de-pagamento-e-recebimento/",
+  "imagens": ["1.png", "2.png"]
+}

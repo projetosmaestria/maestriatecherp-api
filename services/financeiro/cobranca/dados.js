@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_financeiro = require('../../../databases/sq_financeiro');
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const boletoUtil = require('../remessa_pagamento/boleto');
+const textoBoleto = require('./texto_boleto');
 
 /*
  * Dados de apoio da cobrança (Financeiro > Recebimentos > Cobranças): empresa (beneficiário), cliente (pagador, com o
@@ -63,14 +64,16 @@ async function tiposRecebimento(codigos) {
 		TRIM(T.CEDENTE) cedente, TRIM(T.LOCAL_PGTO) local_pgto, T.ACEITE aceite, TRIM(T.CODIGOCARTEIRA) carteira_tipo, T.QUEM_NOSSONUM quem_nossonum,
 		CAST(T.DEMONSTRATIVO AS CHAR) demonstrativo, CAST(T.INSTRUCOES_CAIXA AS CHAR) instrucoes_caixa, T.DIAS_PROTESTO dias_protesto,
 		TRIM(C.BANCO) banco, TRIM(C.AGENCIA) agencia, TRIM(C.CONTA) conta, TRIM(C.CODIGOCARTEIRA) carteira_conta, TRIM(C.CODIGOCONVENIO) convenio,
-		TRIM(T.TIPO_COBR) tipo_cobr
+		TRIM(T.TIPO_COBR) tipo_cobr, T.TIPO_IMPR tipo_impr, T.TIPO_IMPRESSAO_ACBR tipo_impressao_acbr, T.ORDEM_PROD ordem_prod, T.CONFIGURACAO configuracao
 		FROM ${FIN()}.tip_rece T LEFT JOIN ${FIN()}.ct_mvto C ON C.CODIGO = T.CONTA WHERE T.CODIGO IN (:l)`, { l: codigos }));
 }
 
-/** Empresa, cliente e tipo de recebimento de uma lista de títulos (linhas do model ContasReceber, raw). */
+/** Empresa, cliente, tipo de recebimento e texto livre do boleto de uma lista de títulos (linhas do model ContasReceber, raw). */
 async function apoio(titulos) {
 	const [emp, cli, tip] = await Promise.all([empresas(ids(titulos, 'filial')), clientes(ids(titulos, 'cliente')), tiposRecebimento(ids(titulos, 'tipo_recebimento'))]);
-	return { empresas: emp, clientes: cli, tipos: tip };
+	// Texto livre do tipo de recebimento: uma falha nele nunca impede a emissão do boleto
+	const textos = await textoBoleto.dosTitulos(titulos, tip).catch((erro) => { console.log(erro); return new Map(); });
+	return { empresas: emp, clientes: cli, tipos: tip, textos };
 }
 
 const juntar = (partes, sep = ', ') => partes.map(t).filter(Boolean).join(sep);
@@ -151,6 +154,7 @@ function montarBoleto(titulo, apoioDados) {
 		local_pagamento: t(tipo && tipo.local_pgto),
 		agencia_codigo: impresso.agencia,
 		instrucoes: instrucoes(titulo, tipo),
+		texto_livre: ((apoioDados.textos && apoioDados.textos.get(n(titulo.codigo))) || { linhas: [] }).linhas,
 		beneficiario: {
 			nome: t(emp.razao_social) || t(emp.nome_fantasia) || t(emp.nome_reduz),
 			documento: t(emp.cnpj),

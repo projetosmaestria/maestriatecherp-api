@@ -356,7 +356,7 @@ async function detalhesDaBaixa(tipo, codigos) {
 /** Seções do caixa (detalhe e relatórios). */
 async function secoes(s) {
 	const id = s.id;
-	const [recebimentos, pagamentos, lancamentos, chequesRecebidos, chequesEmitidos, cartoesTotais, cartoes, faturamentos] = await Promise.all([
+	const [recebimentos, pagamentos, lancamentos, chequesRecebidos, chequesEmitidos, cartoesTotais, cartoes, faturamentos, chequesUsados] = await Promise.all([
 		b.consultar(SQL_TITULOS('R'), { s: id }),
 		b.consultar(SQL_TITULOS('P'), { s: id }),
 		b.consultar(`
@@ -420,6 +420,12 @@ async function secoes(s) {
 			  LEFT JOIN ${b.PUB()}.cad_clie c ON c.CODIGO = CN.CODIGO_CLI_FOR AND CN.CLI_FOR = 'C'
 			  LEFT JOIN ${b.PUB()}.cad_forn f ON f.CODIGO = CN.CODIGO_CLI_FOR AND CN.CLI_FOR = 'F'
 			 WHERE CN.COD_CAIXA = :s ORDER BY t.ENT_SAI, CN.VEND1, CN.DATA_EMISSAO LIMIT 2000`, { s: id }),
+		// Cheques recebidos neste caixa e já usados em pagamentos (relatório "Simples" do desktop)
+		b.consultar(`
+			SELECT h.CODIGO AS codigo, TRIM(h.NUM_CHEQUE) AS numero, h.BANCO AS banco, TRIM(h.AGENCIA) AS agencia, TRIM(h.CONTA) AS conta, h.VALOR AS valor, TRIM(h.EMITENTE) AS emitente,
+			       IF(h.VENCIMENTO > '1900-01-01', DATE_FORMAT(h.VENCIMENTO, '%Y-%m-%d'), NULL) AS vencimento, TRIM(f.RAZAO_SOCIAL) AS fornecedor
+			  FROM ${b.FIN()}.cheques h LEFT JOIN ${b.PUB()}.cad_forn f ON f.CODIGO = h.FORNEC_PAGO AND h.FORNEC_PAGO > 0
+			 WHERE h.COD_CAIXA = :s AND h.SITUACAO = 'P' ORDER BY h.VENCIMENTO, h.CODIGO`, { s: id }),
 	]);
 	const [detR, detP, vinculos] = await Promise.all([
 		detalhesDaBaixa('R', recebimentos.map((r) => r.codigo)), detalhesDaBaixa('P', pagamentos.map((r) => r.codigo)),
@@ -446,6 +452,7 @@ async function secoes(s) {
 		})),
 		cheques_recebidos: chequesRecebidos.map((c) => ({ ...c, valor: b.r2(c.valor) })),
 		cheques_emitidos: chequesEmitidos.map((c) => ({ ...c, valor: b.r2(c.valor) })),
+		cheques_usados: chequesUsados.map((c) => ({ ...c, valor: b.r2(c.valor) })),
 		cartoes: { debito: b.r2(ct && ct.debito), credito_loja: b.r2(ct && ct.loja), credito_adm: b.r2(ct && ct.adm), por_cartao: cartoes.map((c) => ({ ...c, total: b.r2(c.total), parcelas: Number(c.parcelas) })) },
 		faturamentos: faturamentos.map((f) => ({ ...f, total: b.r2(f.total) })),
 	};

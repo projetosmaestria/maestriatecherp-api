@@ -5,7 +5,7 @@
  *   consulta.js    listagem, cheque, folhas em branco, contas, destino e relatório
  *   gravacao.js    novo, alterar, excluir e cancelar
  *   ocorrencias.js descontar, devolução e reapresentação
- * A impressão do cheque (matricial, configurada na conta) continua no SAX desktop.
+ * Impressão do cheque, com o texto configurado na conta: services/financeiro/cheque_impressao.js.
  */
 const regras = require('./regras');
 const catalogo = require('./catalogo');

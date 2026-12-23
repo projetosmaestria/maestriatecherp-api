@@ -8,6 +8,7 @@
  *   - controller: grupo "baixados" para o ajuste lançado, tudo ou nada (422), 403 sem a 433.87 e a conta padrão.
  * Rodar: npx jest test/financeiro/conciliadora_ajustes
  */
+jest.mock('../../controllers/geral/log_alteracao', () => ({ historicoAgrupado: jest.fn() }));
 jest.mock('../../databases/sq_financeiro', () => ({ query: jest.fn(), transaction: jest.fn() }));
 jest.mock('../../databases/sq_principal', () => ({ query: jest.fn(async () => []) }));
 jest.mock('../../utils/banco_empresa', () => ({ prefixo: () => 'x', chave: () => 'x', porEmpresa: (criar) => { let c; return () => c || (c = criar()); } }));
