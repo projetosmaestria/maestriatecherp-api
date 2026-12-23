@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const { cortar, alfanumerico, algarismos, limparTexto } = require('./formatar');
+const { TIPO_ITEM, tipoItem } = require('./tipo_item');
 
 /*
  * SPED Fiscal: bloco 0 (abertura, identificação e referências), a partir dos cadastros e das referências coletadas dos
@@ -18,7 +19,7 @@ const { cortar, alfanumerico, algarismos, limparTexto } = require('./formatar');
  *         recebem zeros à esquerda); IE "ISENTO"/0 vazia; exterior sem documento, IE e município
  *   0190  unidades do 0200, do 0220 e as usadas nos documentos (descrição de cad_unid)
  *   0200  cad_prod + class_fiscal + unid_prod (produtos P + código) e cad_serv + tipos_serv (serviços S + código);
- *         UNID_INV = unidade base do produto (fator 1, a mesma regra da rotina de estoque); TIPO_ITEM pelo cad_prod.TIPO
+ *         UNID_INV = unidade base do produto (fator 1, a mesma regra da rotina de estoque); TIPO_ITEM pelo cad_prod.TIPO_ITEM_SPED ou, sem ele, pelo cad_prod.TIPO
  *         (mapa do desktop); COD_BARRA = GTIN válido da unidade base (o desktop mandava o número do fabricante);
  *         ALIQ_ICMS vazio (o desktop mandava 0 e 17 fixo no RS; defeito 16); CEST do produto ou, se o NCM tiver um só
  *         CEST, o da tabela cad_cest
@@ -50,10 +51,8 @@ const n = (v) => Number(v) || 0;
 const texto = (v) => String(v ?? '').trim();
 const isoData = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').slice(0, 10));
 
-// cad_prod.TIPO -> TIPO_ITEM (mapa do desktop, GerarSpedFiscal.pas l.1159)
 // plano_contabil.TIPO_CONTA -> COD_NAT_CC do 0500 (01 ativo, 02 passivo, 03 patrimônio líquido, 04 resultado, 05 compensação, 09 outras)
 const COD_NAT_CC = { A: '01', P: '02', L: '03', R: '04', C: '05' };
-const TIPO_ITEM = { 0: '07', 1: '01', 2: '07', 3: '01', 4: '01', 5: '07', 6: '08', 7: '04', 8: '00', 9: '99', 10: '09', 11: '10' };
 
 /* ------------------------------------------------------------------ documentos */
 
@@ -151,7 +150,7 @@ async function lerParticipantes(codigos) {
 async function lerProdutos(codigos) {
 	const produtos = new Map();
 	for (const lote of lotes(codigos)) {
-		const linhas = await consultar(`SELECT P.CODIGO, P.DESCRICAO, P.TIPO, P.CEST, CF.NCM, CF.EX
+		const linhas = await consultar(`SELECT P.CODIGO, P.DESCRICAO, P.TIPO, P.TIPO_ITEM_SPED, P.CEST, CF.NCM, CF.EX
 			FROM ${PUB}.cad_prod P LEFT JOIN ${PUB}.class_fiscal CF ON CF.CODIGO = P.CLASS_FISCAL WHERE P.CODIGO IN (:lote)`, { lote });
 		for (const l of linhas) produtos.set(Number(l.CODIGO), { ...l, unidades: [] });
 		const unidades = await consultar(`SELECT U.PRODUTO, U.ITEM, TRIM(U.SIGLA) SIGLA, U.FATOR_QTDE, U.FATOR_VAL, U.PADR_ENT, U.CODIGO_BARRAS, CU.DESCRICAO
@@ -338,14 +337,14 @@ async function montar(ctx, ref) {
 		const unidInv = base ? unidade(base.SIGLA) : 'UN';
 		if (!base) avisos.push({ reg: '0200', chave: cod, mensagem: 'produto sem unidade cadastrada: usada UN' });
 		usarUnidade(unidInv, base ? base.DESCRICAO : 'UNIDADE');
-		const tipoItem = TIPO_ITEM[n(p.TIPO)] || '99';
+		const tipo = tipoItem(p);
 		const ncm = algarismos(p.NCM);
 		const ncmValido = ncm.length === 8 && !/^0+$/.test(ncm);
-		if (!ncmValido && tipoItem !== '09') avisos.push({ reg: '0200', chave: cod, mensagem: 'produto sem NCM' });
+		if (!ncmValido && tipo !== '09') avisos.push({ reg: '0200', chave: cod, mensagem: 'produto sem NCM' });
 		const ex = algarismos(p.EX);
 		const r = {
 			REG: '0200', COD_ITEM: cod, DESCR_ITEM: cortar(p.DESCRICAO, 255) || cod, COD_BARRA: base ? gtin(base.CODIGO_BARRAS) : '', UNID_INV: unidInv,
-			TIPO_ITEM: tipoItem, COD_NCM: ncmValido ? ncm : '', EX_IPI: ex && !/^0+$/.test(ex) ? ex.slice(0, 3) : '', COD_GEN: ncmValido ? ncm.slice(0, 2) : '',
+			TIPO_ITEM: tipo, COD_NCM: ncmValido ? ncm : '', EX_IPI: ex && !/^0+$/.test(ex) ? ex.slice(0, 3) : '', COD_GEN: ncmValido ? ncm.slice(0, 2) : '',
 			COD_LST: '', ALIQ_ICMS: '', CEST: cests.get(Number(cod.slice(1))),
 		};
 		const filhos = [];

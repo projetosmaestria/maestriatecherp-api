@@ -30,7 +30,7 @@ desktop. Sem chamado: Refatoração.
 | # | Conteúdo | Situação |
 |---|---|---|
 | 1 | FCP no C100, C170 e C190 e registro C191 | Implementada em 22/12/2026 (ramo `tarefa/sped-fcp-c191`; regras em `motor.md`) |
-| 2 | Bloco K com saldos | Pendente (antes, ler o Ajuste SINIEF 31/24) |
+| 2 | Bloco K com saldos | API implementada em 22/12/2026 (ramo `tarefa/sped-bloco-k`; regras em `bloco_k.md`). O Ajuste SINIEF 31/24 só prorrogou prazo no RS |
 | 3 | Produção no bloco K | Pendente |
 | 4 | 1400, 1100 e conta de energia | Pendente |
 | 5 | SC | Pendente |

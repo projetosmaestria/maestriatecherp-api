@@ -74,7 +74,7 @@ async function lerAlvo(req, origem) {
 }
 
 // Opções aceitas da tela (o resto é ignorado), com os tipos conferidos
-const BOOLEANAS = ['apuracaoIpi', 'notasServico', 'regimeST', 'gerarC176', 'gerarC101', 'gerarC120', 'documentosReferenciados', 'creditoPresumido', 'denegadas', 'informarPisCofins', 'gerarCiap'];
+const BOOLEANAS = ['apuracaoIpi', 'notasServico', 'regimeST', 'gerarC176', 'gerarC101', 'gerarC120', 'documentosReferenciados', 'creditoPresumido', 'denegadas', 'informarPisCofins', 'gerarCiap', 'gerarBlocoK'];
 const LISTAS = ['ajustesApuracao', 'informacoesAdicionais', 'ajustesSt', 'ajustesDifal', 'ajustesIpi', 'documentosPapel', 'ufsSubstituto'];
 function lerOpcoes(bruto = {}) {
 	const o = {};

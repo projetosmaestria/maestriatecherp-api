@@ -63,6 +63,8 @@ function catalogo() {
 			explicacao: 'Só nas UFs que publicaram a tabela de informações adicionais (E115).' },
 		{ grupo: 'Apuração do ICMS', chave: 'gerarCiap', rotulo: 'CIAP (crédito do ativo imobilizado)', tipo: 'sn',
 			explicacao: 'Gera o bloco G com os bens e as parcelas do período (SPED > CIAP) e leva o crédito para a apuração do ICMS (E111), com o código de ajuste dos parâmetros da empresa. Sem bens com crédito ativado, nada é gerado.' },
+		{ grupo: 'Inventário', chave: 'gerarBlocoK', rotulo: 'Estoque do bloco K', tipo: 'sn',
+			explicacao: 'Gera o bloco K com o estoque do mês, apurado e fechado em SPED > Estoque do bloco K. Só vale para a empresa com o bloco K ligado nos parâmetros; nas demais, nada é gerado.' },
 		{ grupo: 'Apuração da ST', chave: 'ajustesSt', rotulo: 'Ajustes da apuração da ST', tipo: 'ajustes', explicacao: 'Ajustes da ST por UF (E220).' },
 		{ grupo: 'Apuração da ST', chave: 'ufsSubstituto', rotulo: 'UFs com inscrição de substituto tributário', tipo: 'ufs',
 			explicacao: 'Estados em que a empresa tem inscrição de substituto: a apuração da ST dessas UFs sai mesmo sem movimento.' },

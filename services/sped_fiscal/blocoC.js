@@ -52,6 +52,7 @@ const OPCOES_PADRAO = {
 	informarPisCofins: true, // PIS/COFINS no C100/C170 (dispensado para quem entrega a EFD-Contribuições)
 	apuracaoIpi: false,
 	gerarCiap: true, // bloco G e o crédito no E111 (sem bens com crédito no CIAP, nada sai)
+	gerarBlocoK: true, // bloco K com o estoque fechado do mês (nada sai com o parâmetro sped_bloco_k em NAO_GERA)
 };
 
 const REGRA_PADRAO = { CREDITAR_ICMS: 'S', CREDITAR_ICMSST: 'S', CREDITAR_IPI: 'S', CREDITAR_ICMSST_OUTRAS_DESPESAS: 'N', CREDITAR_IPI_OUTRAS_DESPESAS: 'N' };

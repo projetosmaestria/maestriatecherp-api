@@ -84182,6 +84182,318 @@
         }
       }
     },
+    "/contabil_estoque_sped/": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Lista as apurações do estoque do bloco K (uma por empresa e mês) das empresas liberadas, com a quantidade de saldos que vão no arquivo, de saldos negativos e de diferenças em meses já transmitidos. Situações: ABERTA e FECHADA (só a fechada entra no SPED Fiscal). Exige 1067.01 (403).<br><br><b>Exemplo</b>: <code>GET /contabil_estoque_sped?filial=1&situacao=ABERTA</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Código ou descrição de um produto com saldo no mês."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (só as liberadas ao usuário)."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "ABERTA ou FECHADA."
+          },
+          {
+            "name": "mes_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "A partir do mês (AAAA-MM)."
+          },
+          {
+            "name": "mes_final",
+            "in": "query",
+            "type": "string",
+            "description": "Até o mês (AAAA-MM)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /contabil_estoque_sped/filtros."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas escolhidas na grid (catálogo de GET /grid_preferencia/contabil_estoque_sped)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 = devolve só o total."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/filtros": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Campos, operadores, opções das listas e filtros prontos do filtro avançado do estoque do bloco K. Exige 1067.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Empresas liberadas ao usuário, com o leiaute do bloco K dos parâmetros, o sugerido pelo CNAE e os inventários encerrados em fim de mês. Exige 1067.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Apuração com o resumo por tipo de estoque e por tipo do item, os pontos a conferir e se o arquivo dela já foi transmitido. Exige 1067.01; 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/saldos": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Saldo de cada produto no fim do mês (registro K200), na unidade base, próprio, com terceiros ou de terceiros. Saldo negativo não vai no arquivo. Exige 1067.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Código ou descrição do produto."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "ARQUIVO (vão no arquivo) ou NEGATIVO (vazio = todos)."
+          },
+          {
+            "name": "tipo_estoque",
+            "in": "query",
+            "type": "string",
+            "description": "PROPRIO, PROPRIO_COM_TERCEIROS ou DE_TERCEIROS."
+          },
+          {
+            "name": "tipo_item",
+            "in": "query",
+            "type": "string",
+            "description": "Tipo do item no SPED (00 a 06 ou 10)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/correcoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Diferenças entre o saldo já transmitido de meses anteriores e o calculado agora na mesma data (registro K280). Só vão no arquivo as marcadas com <code>incluir</code> S. Exige 1067.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Código ou descrição do produto."
+          },
+          {
+            "name": "incluir",
+            "in": "query",
+            "type": "string",
+            "description": "S (vão no arquivo) ou N (vazio = todas)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Escolhe as correções de meses já transmitidos que vão no arquivo: os códigos em <code>correcoes</code> ou <code>todas: true</code>. Exige 1067.02; 409 com o mês fechado.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "incluir": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "correcoes": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/apurar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Apura (ou refaz) o estoque de um mês já terminado: MOVIMENTOS usa o estoque da empresa no último dia do mês; INVENTARIO, o inventário encerrado com essa data final. Exige 1067.02; 409 com o mês fechado; 422 em empresa do Simples Nacional ou sem o inventário.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ano": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "mes": {
+                  "type": "number",
+                  "example": 11
+                },
+                "origem": {
+                  "type": "string",
+                  "example": "MOVIMENTOS"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/fechar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Fecha o mês: o SPED Fiscal só usa o estoque fechado. Exige 1067.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_estoque_sped/{id}/reabrir": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_ressarcimento_st/": {
       "get": {
         "tags": [

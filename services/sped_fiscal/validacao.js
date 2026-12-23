@@ -44,7 +44,8 @@ const REGISTROS = {
 	E112: 'Ajustes da apuração do ICMS', E113: 'Ajustes da apuração do ICMS', E115: 'Apuração do ICMS', E116: 'Obrigações do ICMS',
 	E200: 'Apuração da ST', E210: 'Apuração da ST', E220: 'Ajustes da ST', E250: 'Obrigações da ST', E300: 'Apuração do DIFAL/FCP',
 	E310: 'Apuração do DIFAL/FCP', E311: 'Ajustes do DIFAL/FCP', E316: 'Obrigações do DIFAL/FCP', E500: 'Apuração do IPI', E510: 'Apuração do IPI',
-	E520: 'Apuração do IPI', E530: 'Ajustes do IPI', G110: 'CIAP', G125: 'CIAP', G130: 'CIAP', G140: 'CIAP', H005: 'Inventário', H010: 'Inventário', H020: 'Inventário', H030: 'Inventário', 1010: 'Outras informações',
+	E520: 'Apuração do IPI', E530: 'Ajustes do IPI', G110: 'CIAP', G125: 'CIAP', G130: 'CIAP', G140: 'CIAP', H005: 'Inventário', H010: 'Inventário', H020: 'Inventário', H030: 'Inventário',
+	K010: 'Estoque (bloco K)', K100: 'Estoque (bloco K)', K200: 'Estoque (bloco K)', K280: 'Estoque (bloco K)', 1010: 'Outras informações',
 	1700: 'Documentos em formulário', 1710: 'Documentos em formulário', 1900: 'Apuração em separado', 1920: 'Apuração em separado',
 	1921: 'Apuração em separado', 1926: 'Apuração em separado', ESPELHO: 'Espelho fiscal', NOTA: 'Notas fiscais',
 };

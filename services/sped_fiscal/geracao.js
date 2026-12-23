@@ -97,11 +97,13 @@ async function marcarTransmitida(id, dados = {}) {
 	const gravar = (transaction) => principal.query(`UPDATE ${PRI}.sped_geracao SET SITUACAO = 'T', DATA_TRANSMISSAO = :data, RECIBO = :recibo WHERE ID = :id AND SITUACAO = 'C'`, {
 		replacements: { id: Number(id), data: data ? (data.length === 10 ? `${data} 00:00:00` : data) : agora(), recibo: recibo || null }, type: QueryTypes.UPDATE, transaction,
 	});
-	const ciap = atual.TOTAIS && atual.TOTAIS.resumo && atual.TOTAIS.resumo.ciap;
-	if (ciap && (ciap.parcelas || []).length) {
+	const { ciap, blocoK } = (atual.TOTAIS && atual.TOTAIS.resumo) || {};
+	const comCiap = !!ciap && (ciap.parcelas || []).length > 0;
+	if (comCiap || blocoK) {
 		await principal.transaction(async (transaction) => {
+			if (blocoK && await require('./blocoK').mudouDepois(blocoK, transaction)) throw new ErroGeracao('O estoque do bloco K mudou depois deste arquivo. Gere o arquivo de novo e transmita o novo.', 409);
 			await gravar(transaction);
-			await require('./blocoG').marcarUsadas(id, ciap, transaction);
+			if (comCiap) await require('./blocoG').marcarUsadas(id, ciap, transaction);
 		});
 	} else await gravar();
 	return ler(id);

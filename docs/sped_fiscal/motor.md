@@ -59,7 +59,7 @@ Arquivos: `services/sped_fiscal/` (`leiaute.js`, `leiaute/registros.json`, `form
 
 ### Leiaute
 
-- **Semente**: `services/sped_fiscal/leiaute/registros.json` (93 registros do escopo da decisão 1, 703 campos; 99 e 754 com o bloco G e o C191), extraída
+- **Semente**: `services/sped_fiscal/leiaute/registros.json` (93 registros do escopo da decisão 1, 703 campos; 103 e 772 com o bloco G, o C191 e os saldos do bloco K), extraída
   do texto do **Guia Prático 3.2.4** (30/07/2026), com correções manuais onde o PDF quebra nomes ou tabelas, e
   conferida campo a campo com a ordem do **ACBrSPEDFiscal** (SVN trunk2, rev. 49725: mesma ordem em todos os
   registros, só nomes internos diferentes). O script SQL é gerado dela (`node scripts/sped_leiaute_sql.js`;
@@ -439,6 +439,6 @@ com a original); sino e auditoria gravados. `demo/gerar_dados.js` ainda não ger
   gravada pelo desktop; sem a base, o C176 não sai), dados fiscais do demo no `gerar_dados.js`.
 - Teste dourado com os TXT reais da engepad (jul–set/2026) e validação do arquivo no PVA.
 - Etapa 4: ajustes por UF (PR 1.603/PR020211 — sem ele o ressarcimento de ST do PR não entra no E110 —, SC TTD 478,
-  RS), 1400, 1100, 1250, C180–C186, D101, C101 de entrada, bloco K,
+  RS), 1400, 1100, 1250, C180–C186, D101, C101 de entrada, produção no bloco K (os saldos estão em `bloco_k.md`),
   COD_CONS/TP_LIGACAO da conta de energia, notas de crédito/débito de 2027 (COD_SIT 09/10). O bloco G (CIAP) está em
   `ciap.md`; o 1601 saiu do escopo em 22/12/2026.
