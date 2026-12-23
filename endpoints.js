@@ -485,6 +485,7 @@ module.exports = function (app) {
     app.use('/integracao/lojaintegrada', require('./routes/integracao/lojaintegrada'));
     app.use('/integracao/sisecommerce', require('./routes/integracao/sisecommerce'));
     app.use('/integracao/tray', require('./routes/integracao/tray'));
+    app.use('/integracao/wapstore', require('./routes/integracao/wapstore'));
     app.use('/integracao/commerceplus', require('./routes/integracao/commerceplus'));
     app.use('/integracao/distribuidor', require('./routes/integracao/distribuidor'));
     app.use('/integracao/anymarket', require('./routes/integracao/anymarket'));

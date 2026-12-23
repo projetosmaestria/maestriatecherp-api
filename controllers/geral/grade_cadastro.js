@@ -846,6 +846,7 @@ module.exports.create = async function (req, res) {
 		await require('../../services/integracao/anymarket/enfileirar').grade(codigo);
 		await require('../../services/integracao/commerceplus/enfileirar').grade(codigo);
 		await require('../../services/integracao/tray/enfileirar').grade(codigo);
+		await require('../../services/integracao/wapstore/enfileirar').grade(codigo);
 		res.json({ ...grade, avisos: resultado.avisos });
 	} catch (erro) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message });
@@ -916,6 +917,7 @@ module.exports.update = async function (req, res) {
 		await require('../../services/integracao/anymarket/enfileirar').grade(codigo);
 		await require('../../services/integracao/commerceplus/enfileirar').grade(codigo);
 		await require('../../services/integracao/tray/enfileirar').grade(codigo);
+		await require('../../services/integracao/wapstore/enfileirar').grade(codigo);
 		res.json({ ...depois, avisos: resultado.avisos });
 	} catch (erro) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message, produto: erro.produto });
