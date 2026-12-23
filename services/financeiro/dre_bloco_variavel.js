@@ -3,7 +3,7 @@ const financeiro = require('../../databases/sq_financeiro');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
- * Variáveis de cada bloco do tipo "variavel" dos modelos de DRE (tabela dre_modelo_bloco_variavel, desde 23/12/2026):
+ * Variáveis de cada bloco com variáveis ("variavel" ou "misto") dos modelos de DRE (tabela dre_modelo_bloco_variavel, desde 23/12/2026):
  * um bloco soma ou subtrai uma ou mais variáveis (OPERADOR). A coluna antiga dre_modelo_bloco.VARIAVEL_ID continua
  * gravada com a primeira variável do bloco: base sem script_dre_bloco_variaveis.sql segue com uma variável por bloco.
  */

@@ -1,0 +1,12 @@
+{
+  "titulo": "Modelos de DRE: contas, variáveis e fórmula no mesmo bloco",
+  "descricao": "Cada bloco do modelo de DRE agora pode juntar contas do plano financeiro, variáveis e uma fórmula com os blocos anteriores. Exemplo: Resultado operacional = Receita líquida + contas de despesa − CMV − Comissões, num bloco só.\nNo cadastro do modelo, o campo \"Tipo do bloco\" saiu: preencha uma ou mais partes do bloco. O valor do bloco é o total delas.\nNo DRE Gerencial, abra o bloco para ver quanto vem de cada parte. As exportações em planilha, CSV e PDF mostram a mesma composição.\nOs modelos que já existem continuam com o mesmo resultado.\nOnde fica: Financeiro > Plano e centros de custo > Modelos de DRE e Financeiro > Dashboards e DRE > DRE Gerencial.",
+  "modulo": 3,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-modelos-de-dre/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}
