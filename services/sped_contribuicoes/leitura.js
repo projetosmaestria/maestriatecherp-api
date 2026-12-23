@@ -25,7 +25,7 @@ async function lerEstabelecimentos(filial) {
 		LUCRO, NOME_CON, CPF_CON, CRC_CON, CNPJ_CON, CEP_CON, END_CON, NUM_CON, COM_CON, BAI_CON, TEL_CON, FAX_CON, EMA_CON, COD_CIDCON_IBGE
 		FROM ${PRI}.empresas ORDER BY FILIAL`, {});
 	const escolhida = todas.find((e) => Number(e.FILIAL) === Number(filial));
-	if (!escolhida) throw new Error(`Empresa ${filial} não encontrada.`);
+	if (!escolhida) throw Object.assign(new Error('Empresa não encontrada ou não liberada para você.'), { tipo: 'nao_encontrado' });
 	const raiz = raizCnpj(escolhida.CNPJ);
 	const mesmas = todas.filter((e) => raizCnpj(e.CNPJ) === raiz);
 	const ordem = (e) => alfanumerico(e.CNPJ).slice(8, 12);

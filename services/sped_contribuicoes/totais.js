@@ -9,7 +9,7 @@ const { n, r2, cst2, REGIME } = regras;
 const isoData = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').slice(0, 10));
 
 const novo = () => ({
-	notas: 0, excluidas: {}, documentos: { A100: 0, C100: 0, C500: 0, D100: 0, D500: 0 }, fretesSemCredito: [], receitas: {}, creditos: {},
+	notas: 0, excluidas: {}, documentos: { A100: 0, C100: 0, C500: 0, D100: 0, D500: 0 }, fretesSemCredito: [], fretesMarcados: [], creditosConferiveis: [], receitas: {}, creditos: {},
 	devolucoesVenda: [], devolucoesCompra: [], valorZerado: { itens: 0, pis: 0, cofins: 0 }, receitaBruta: { tributada: 0, naoTributada: 0, exportacao: 0, cumulativa: 0 }, aliquotaEspecifica: false,
 });
 
@@ -30,6 +30,11 @@ function acumular(resumo, reg, doc, regime, filial) {
 	for (const i of itens) {
 		if (i.tipo === 'ESTORNO') devolucao(resumo.devolucoesCompra)(i);
 		if (i.tipo === 'DEVOLUCAO') devolucao(resumo.devolucoesVenda)(i);
+		// fora do C170 (em que o validador usa o CFOP), a natureza do crédito pode ser trocada na conferência
+		if (i.tipo === 'CREDITO' && reg !== 'C100') {
+			resumo.creditosConferiveis.push({ codigo: Number(nota.CODIGO), item: Number(i.it.ITEM), registro: reg, filial, numero: Number(nota.NUMERO_NF), data: isoData(nota.DATA_SAIDA_ENTRADA), participante: `${nota.CLI_FOR}${nota.CODIGO_CLI_FOR}`,
+				cfop: i.cfop, natureza: i.nat || '', valor: r2(i.total - i.desc), pis: i.pis, cofins: i.cofins });
+		}
 		if (i.tipo === 'CREDITO') somar(resumo.creditos, `${i.cst}|${i.nat || ''}`, i, r2(i.total - i.desc));
 		if (i.tipo !== 'RECEITA') continue;
 		const valor = r2(i.total - i.desc + i.frete + i.seguro + i.outras);

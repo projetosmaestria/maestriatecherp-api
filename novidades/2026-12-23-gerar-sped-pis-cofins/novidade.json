@@ -1,0 +1,9 @@
+{
+  "titulo": "Gerar SPED PIS/COFINS no SAX Web",
+  "descricao": "O arquivo do SPED PIS/COFINS (EFD Contribuições) agora é gerado no SAX Web, a partir do espelho fiscal: um arquivo por CNPJ e mês, com todas as filiais. Atende lucro real e lucro presumido por competência.\nAntes de gerar, clique em Conferir: a tela mostra o que impede gerar, os avisos, a contribuição, os créditos e o valor a pagar. Ali você confere a natureza dos créditos de serviços, energia e transporte e marca os fretes que dão direito a crédito.\nA geração roda em segundo plano e o sino avisa quando o arquivo fica pronto. Os créditos que sobram passam para o mês seguinte.\nTelas novas: Lançamentos (aluguel, depreciação, retenções, ajustes e o que mais não vem das notas) e Contas e saldo (contas contábeis, natureza das receitas sem tributação e saldo inicial dos créditos). Preencha Contas e saldo antes do primeiro arquivo.\nOnde fica: Contábil e Escrita > SPED > Gerar SPED PIS/COFINS.\nPermissões: Contábil e Escrita > Escrita Fiscal > Sped Fiscal/Pis e Cofins > 383 (383.01 gerar; 383.03 marcar como transmitida).",
+  "modulo": 4,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerar-sped-pis-cofins/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
