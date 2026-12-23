@@ -1,6 +1,6 @@
 // Emissão de MDF-e pelo SysNF (Venda e Faturamento > MDF-e): a filial 2 (Exemplo Londrina), que já emite CT-e pelo SysNF
 // (cte_emissao.js), passa a emitir também MDF-e rodoviário em homologação: série do modelo 58, transação de conhecimento,
-// "Conta padrão PIX", seguradora e oito MDF-e fictícios:
+// "Conta padrão PIX", seguradora e dez MDF-e fictícios:
 //   - 901 pronto para transmitir, carga própria com duas NF-e (não exige CIOT, NCM nem pagamento);
 //   - 902 pronto, prestador de serviço com um CT-e (carga lotação): CIOT, NCM, seguro, contratante e o pagamento em duas parcelas,
 //     com o banco da "Conta padrão PIX";
@@ -8,7 +8,11 @@
 //   - 904 rejeitado antes (684, falta do CIOT), já corrigido, que pode ser transmitido de novo;
 //   - 905 autorizado pelo desktop, com o XML guardado (o DAMDFE sai dele), e 906 encerrado, também com o XML;
 //   - 907 autorizado pelo desktop sem o XML guardado (o DAMDFE avisa);
-//   - 908 pendente (sem resposta da SEFAZ), que só pode ser consultado.
+//   - 908 pendente (sem resposta da SEFAZ), que só pode ser consultado;
+//   - 909 cancelado pelo desktop: situação A com CANCELADA = 'S' e o protocolo do cancelamento no lugar do da autorização;
+//   - 910 autorizado, com o XML guardado, para encerrar ou cancelar (o 905 serve para o outro evento).
+// "Encerrar por XML" de um MDF-e que não está no SAX (número 950): grave o arquivo com
+//   node -e "process.stdout.write(require('./demo/dados/mdfe_emissao').xmlForaDoSax(39))" > mdfe-950.xml   (39 = código da série)
 // O SysNF é o da filial 2 (PORTA_SYSNF_MDFE troca a porta). Reexecutável: a série é achada pelo modelo, os MDF-e e os CT-e pela
 // série e pelo número. Rode depois do cte_emissao.js, que grava SYSNF_TIPOS só com "cte".
 const u = require('./util');
@@ -56,7 +60,7 @@ async function prepararEmpresa() {
 
 async function prepararSerie(serieCte) {
   const [ja] = await u.sql(`SELECT CODIGO FROM ${u.T('principal', 'series')} WHERE FILIAL = ? AND MOD_SINTEGRA = '58' LIMIT 1`, [FILIAL]);
-  const serie = ja ? ja.CODIGO : await copiar('series', `CODIGO = ${Number(serieCte)}`, { MOD_SINTEGRA: '58', MODELO: '58', SERIE: '1', ULT_NF: 908, NOME: 'MD' });
+  const serie = ja ? ja.CODIGO : await copiar('series', `CODIGO = ${Number(serieCte)}`, { MOD_SINTEGRA: '58', MODELO: '58', SERIE: '1', ULT_NF: 910, NOME: 'MD' });
   const [transacao] = await u.sql(`SELECT ID FROM ${u.T('principal', 'transacoes')} WHERE FILIAL = ? AND CODIGO = ?`, [FILIAL, TRANSACAO]);
   if (!transacao) {
     await copiar('transacoes', 'FILIAL = 1 AND CODIGO = 1', {
@@ -153,9 +157,11 @@ async function gerar(ctx) {
     { numero: 906, dados: { ...transmitido(906, -8), situacao_mdfe: 'E', DATA_ENCERRAMENTO: u.dia(-6), HORA_ENCERRAMENTO: '17:45:00', ult_motivo_mdfe: '132 - Encerramento de MDF-e homologado' }, notas: [nota(5), nota(6)], xml: true },
     { numero: 907, dados: { ...transmitido(907, -2), situacao_mdfe: 'A' }, notas: [nota(7), nota(8)] },
     { numero: 908, dados: { ...transmitido(908, -1), protocolo_mdfe: 0, digest_value_mdfe: null, situacao_mdfe: 'P', ult_motivo_mdfe: 'Envio sem resposta conclusiva do SysNF. Use consultar na SEFAZ.' }, notas: [nota(9), nota(10)] },
+    { numero: 909, dados: { ...transmitido(909, -4), situacao_mdfe: 'A', CANCELADA: 'S', protocolo_mdfe: 941260000009909, ult_motivo_mdfe: '(135) Evento registrado e vinculado ao MDF-e' }, notas: [nota(11), nota(12)], xml: true, protocolo: 941260000000909 },
+    { numero: 910, dados: { ...transmitido(910, -1), situacao_mdfe: 'A' }, notas: [nota(13), nota(14)], xml: true },
   ];
 
-  for (const { numero, dados, notas = [], ctes = [], ciot, seguro, xml } of mdfes) {
+  for (const { numero, dados, notas = [], ctes = [], ciot, seguro, xml, protocolo } of mdfes) {
     const [ja] = await u.sql(`SELECT codigo FROM ${T('principal', 'cad_mdfe')} WHERE filial = ? AND serie = ? AND numero_mdfe = ?`, [FILIAL, serie, numero]);
     if (ja) continue;
     const linha = { ...base, ...dados, numero_mdfe: numero, numero_ciot: ciot ? Number(ciot) : 0 };
@@ -167,10 +173,19 @@ async function gerar(ctx) {
     if (ciot) await u.inserir('principal', 'cad_mdfe_ciot', [{ codigo_mdfe: id, reponsavel: 'Exemplo Londrina', cpfcnpj: '11.222.333/0002-62', numero: ciot }]);
     if (seguro) await u.inserir('principal', 'mdfe_seguros', [{ CODIGO_MDFE: id, ID_SEGURADORA: idSeguradora, APOLICE: '540026001', AVERBACAO: `AVB-${numero}` }]);
     if (xml) {
-      await u.inserir('principal', 'xml_mdfe', [{ FATUR: id, XML_NFE: xmlDoDesktop({ chaveMdfe: linha.chave_mdfe, serie, numero, data: linha.data_emissao, protocolo: linha.protocolo_mdfe, notas }) }]);
+      await u.inserir('principal', 'xml_mdfe', [{ FATUR: id, XML_NFE: xmlDoDesktop({ chaveMdfe: linha.chave_mdfe, serie, numero, data: linha.data_emissao, protocolo: protocolo || linha.protocolo_mdfe, notas }) }]);
     }
     ctx.contagem['MDF-e (emissão pelo SysNF)'] = (ctx.contagem['MDF-e (emissão pelo SysNF)'] || 0) + 1;
   }
 }
 
-module.exports = { gerar };
+/** mdfeProc autorizado de um MDF-e que não está no SAX, para mostrar o "Encerrar por XML". */
+function xmlForaDoSax(serie, numero = 950) {
+  const data = u.dia(-1);
+  const aamm = data.slice(2, 4) + data.slice(5, 7);
+  return xmlDoDesktop({
+    chaveMdfe: chave(aamm, CNPJ, '58', serie, numero, 58000000 + numero), serie, numero, data, protocolo: 941260000000000 + numero, notas: [chave(aamm, CNPJ, '55', 2, 58150, 58000150)],
+  });
+}
+
+module.exports = { gerar, xmlForaDoSax };

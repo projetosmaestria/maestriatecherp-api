@@ -21,6 +21,7 @@ const { ErroDocumento, traduzir } = require('./erros');
  *   - o código numérico é sorteado aqui e a chave é gravada junto com a trava: sem resposta nenhuma (rede, queda do
  *     servidor), a chave a consultar já está no banco;
  *   - o protocolo gravado é sempre o da autorização: o do encerramento ou do cancelamento nunca o substitui.
+ * Encerrar, encerrar por XML e cancelar ficam em mdfe_eventos.js.
  */
 
 const PRI = () => bancoEmpresa.banco('principal');
@@ -50,7 +51,7 @@ const SEM_ENVIO_5XX = {
 };
 const SEM_CHAVE = 'O MDF-e não tem a chave de acesso: ainda não foi transmitido.';
 
-/** O que a tela pode oferecer para o MDF-e: { pode_transmitir, pode_consultar_sefaz, pode_damdfe }. Puro. */
+/** O que a tela pode oferecer para o MDF-e: { pode_transmitir, pode_consultar_sefaz, pode_damdfe, pode_encerrar, pode_cancelar }. Puro. */
 function acoes({ situacao, cancelada, chave, protocolo }) {
 	const s = cancelada === true || texto(cancelada) === 'S' ? 'C' : texto(situacao) || 'N';
 	const comChave = chaveValida(chave);
@@ -58,6 +59,8 @@ function acoes({ situacao, cancelada, chave, protocolo }) {
 		pode_transmitir: PODE_EMITIR.includes(s) && !(Number(protocolo) > 0),
 		pode_consultar_sefaz: comChave,
 		pode_damdfe: comChave && ['A', 'E', 'C'].includes(s),
+		pode_encerrar: comChave && s === 'A',
+		pode_cancelar: comChave && s === 'A',
 	};
 }
 
@@ -66,7 +69,8 @@ function acoes({ situacao, cancelada, chave, protocolo }) {
 async function lerCabecalho(id, t = null) {
 	const [c] = await b.consultar(`SELECT M.codigo, M.filial, M.serie, M.numero_mdfe, M.situacao_mdfe, M.CANCELADA, M.chave_mdfe, M.protocolo_mdfe, M.ambiente_mdfe,
 			M.digest_value_mdfe, M.ult_motivo_mdfe, DATE_FORMAT(M.data_transmissao, '%Y-%m-%d') AS data_transmissao, M.hora_transmissao,
-			DATE_FORMAT(M.data_encerramento, '%Y-%m-%d') AS data_encerramento, M.hora_encerramento, S.ORIGEM AS origem_serie
+			DATE_FORMAT(M.data_encerramento, '%Y-%m-%d') AS data_encerramento, M.hora_encerramento, S.ORIGEM AS origem_serie,
+			DATE_FORMAT(M.data_emissao, '%Y-%m-%d') AS data_emissao, M.uf_descarregamento, M.municipio_descarregamento
 		FROM ${PRI()}.cad_mdfe M LEFT JOIN ${PRI()}.series S ON S.CODIGO = M.serie AND S.FILIAL = M.filial WHERE M.codigo = :id AND M.codigo <> 0`, { id: int(id) }, t);
 	if (!c) throw new ErroDocumento(404, 'MDF-e não encontrado.');
 	const m = minusculas(c);
@@ -219,6 +223,15 @@ async function gravarXml(id, xml) {
 	const [x] = await b.consultar(`SELECT CODIGO FROM ${PRI()}.xml_mdfe WHERE FATUR = :c LIMIT 1`, { c: int(id) });
 	if (x) await b.executar(`UPDATE ${PRI()}.xml_mdfe SET XML_NFE = :xml WHERE CODIGO = :i`, { xml, i: int(x.CODIGO) });
 	else await b.executar(`INSERT INTO ${PRI()}.xml_mdfe (FATUR, XML_NFE) VALUES (:c, :xml)`, { c: int(id), xml });
+}
+
+/** Guarda o XML do evento de cancelamento em xml_mdfe.XML_PED_CANC; ignora o que não for o XML do evento. */
+async function gravarXmlCancelamento(id, xml, t = null) {
+	if (!/<(\w+:)?eventoMDFe[\s>]/.test(xml)) return;
+	const [x] = await b.consultar(`SELECT CODIGO FROM ${PRI()}.xml_mdfe WHERE FATUR = :c LIMIT 1`, { c: int(id) }, t);
+	const valores = { xml: xmlAscii(xml), c: int(id) };
+	if (x) await b.executar(`UPDATE ${PRI()}.xml_mdfe SET XML_PED_CANC = :xml WHERE FATUR = :c`, valores, t);
+	else await b.executar(`INSERT INTO ${PRI()}.xml_mdfe (FATUR, XML_PED_CANC) VALUES (:c, :xml)`, valores, t);
 }
 
 /** Data e hora de Brasília ({ data, hora }) de um ISO com fuso, ou null. */
@@ -499,7 +512,7 @@ async function consultar(id, { http, env, agora = new Date() } = {}) {
 	let atualizado = false;
 	const motivo = `${r.cstat ? `(${r.cstat}) ` : ''}${r.motivo}`.trim();
 	const comuns = valoresAutorizacao(cab, { chave, protocolo: r.protocolo, digest: r.digest, ambiente, recebidoEm: r.recebidoEm });
-	const { autorizado: xmlGuardado } = await lerXml(cab.codigo);
+	const { autorizado: xmlGuardado, cancelamento: cancelamentoGuardado } = await lerXml(cab.codigo);
 	const completarXml = async () => { if (!/<mdfeProc/.test(xmlGuardado)) await guardarXml(config, cab, chave, opcoes); };
 	if (r.situacao === 'autorizada' && !['A', 'E', 'C'].includes(situacao)) {
 		await atualizar(cab.codigo, { ...comuns, situacao_mdfe: 'A', ult_motivo_mdfe: cortar(motivo) });
@@ -511,14 +524,19 @@ async function consultar(id, { http, env, agora = new Date() } = {}) {
 		await completarXml();
 	} else if (r.situacao === 'encerrada' && !['E', 'C'].includes(situacao)) {
 		const fim = dataHora(r.encerramento && r.encerramento.data);
+		// A data do encerramento é a do evento (dtEnc); a do registro vale quando a SEFAZ não devolve o XML dele
+		const [, dtEnc] = /<dtEnc>(\d{4}-\d{2}-\d{2})<\/dtEnc>/.exec(texto(r.encerramento && r.encerramento.xml)) || [];
 		await atualizar(cab.codigo, {
-			...comuns, situacao_mdfe: 'E', ult_motivo_mdfe: cortar(motivo), data_encerramento: fim ? fim.data : undefined, hora_encerramento: fim ? fim.hora : undefined,
+			...comuns, situacao_mdfe: 'E', ult_motivo_mdfe: cortar(motivo), data_encerramento: dtEnc || (fim ? fim.data : undefined), hora_encerramento: fim ? fim.hora : undefined,
 		});
 		await completarXml();
 		situacao = 'E'; atualizado = true;
 	} else if (r.situacao === 'cancelada' && (cab.situacao_gravada !== 'C' || !cab.cancelada)) {
 		await atualizar(cab.codigo, { ...comuns, situacao_mdfe: 'C', cancelada: 'S', ult_motivo_mdfe: cortar(motivo) });
 		await completarXml();
+		if (!cancelamentoGuardado && r.cancelamento) {
+			await gravarXmlCancelamento(cab.codigo, texto(r.cancelamento.xml)).catch((e) => console.error(`${NOME}: XML do cancelamento não foi guardado:`, e.message));
+		}
 		situacao = 'C'; atualizado = true;
 	} else if (r.situacao === 'denegada' && situacao !== 'D') {
 		await atualizar(cab.codigo, { situacao_mdfe: 'D', ult_motivo_mdfe: cortar(motivo) });
@@ -586,5 +604,7 @@ async function usaSysnf(filial) {
 module.exports = {
 	SITUACOES, acoes, previa, emitir, consultar, damdfe, usaSysnf,
 	// internos expostos para teste
-	carregarDados, lerCabecalho, protocoloDoXml, sortearCodigo,
+	carregarDados, sortearCodigo,
+	// usados pelos eventos (mdfe_eventos.js)
+	lerCabecalho, lerXml, ambienteDoMdfe, exigirConfiguracao, atualizar, protocoloDoXml, gravarXmlCancelamento, dataHora,
 };

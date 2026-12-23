@@ -8,7 +8,7 @@ var cadastro = require("../../controllers/vendas/mdfe_cadastro");
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Consulta de MDF-e, só das empresas liberadas ao usuário. Mais recentes primeiro. Cada linha traz <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code> e <code>pode_damdfe</code>.<br><br>
+    /* #swagger.description = `Consulta de MDF-e, só das empresas liberadas ao usuário. Mais recentes primeiro. Cada linha traz <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code>, <code>pode_damdfe</code>, <code>pode_encerrar</code> e <code>pode_cancelar</code>.<br><br>
         <b>Exemplo</b>: <code>GET /mdfe?filial=1&data_inicial=2023-01-01&situacoes=A,E&texto=120</code>` */
     /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', example: 1 } */
     /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', description: 'Emissão a partir de (AAAA-MM-DD).' } */
@@ -92,6 +92,23 @@ router.get('/:id/edicao', verificarjwt, (req, res) => {
     cadastro.edicao(req, res);
 });
 
+/* Encerrar pelo XML do MDF-e, esteja ou não no SAX (antes das rotas com /:id) */
+router.post('/encerrar_xml/previa', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Lê o XML autorizado (mdfeProc) de um MDF-e para encerrar, sem enviar nada: <code>{ pode, impedimentos, chave, numero, serie, ambiente, protocolo, data_emissao, filial, empresa_nome, id (código no SAX ou null), sugestao: { data, uf, municipio, municipio_nome } }</code>. 422 (codigo arquivo_invalido) com o motivo: maior que 2 MB, com DOCTYPE, sem protocolo, protocolo de outra chave, não autorizado ou de outro modelo; 404 (codigo empresa_nao_liberada) quando o MDF-e não é de empresa liberada ao usuário. Exige 033.20.` */
+    /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { xml: '<mdfeProc>...</mdfeProc>' } } */
+    mdfe.previaEncerrarXml(req, res);
+});
+
+router.post('/encerrar_xml', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Encerra na SEFAZ, pelo SysNF, o MDF-e do XML enviado. <code>data</code> (AAAA-MM-DD) entre a emissão e hoje e <code>municipio</code> (código IBGE) são os confirmados pelo usuário; chave, protocolo e ambiente saem do XML. O MDF-e que está no SAX passa a encerrado; o que não está só tem o evento enviado e registrado no log. 200 <code>{ success, message, situacao, protocolo_evento, data_registro, simulado, aviso, recuperado }</code> (os três últimos só quando se aplicam). Erros com <code>{ message, erros, situacao, codigo, chave_acesso }</code>: 409 o que impede; 404 empresa não liberada; 422 arquivo, data ou cidade inválidos; 422 recusado pela SEFAZ (codigo evento_recusado); 409 ja_encerrado ou ja_cancelado quando a SEFAZ já tem o outro evento (a situação no SAX é atualizada pela consulta); 503 sem conexão ou com o SysNF fora, sem nada enviado; 504 sem resposta conclusiva (codigo evento_pendente: repetir é seguro); 500 nao_gravado quando a SEFAZ registrou e a gravação falhou (use consultar_sefaz). Sem o aceite da SEFAZ o MDF-e não muda, e o protocolo da autorização nunca é trocado. Exige 033.20.` */
+    /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { xml: '<mdfeProc>...</mdfeProc>', data: '2026-12-22', municipio: 3550308 } } */
+    mdfe.encerrarXml(req, res);
+});
+
 /* POST MDF-e */
 router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
@@ -138,6 +155,36 @@ router.post('/:id/consultar_sefaz', verificarjwt, (req, res) => {
     mdfe.consultarSefaz(req, res);
 });
 
+router.get('/:id/previa_encerramento', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Confere o encerramento, sem enviar: <code>{ pode, impedimentos, numero, serie, ambiente, chave, data_emissao, sugestao: { data (hoje), uf, municipio, municipio_nome (descarregamento do cadastro) } }</code>. Só o autorizado e não cancelado. Exige 033.20; 404 se a empresa não é liberada ao usuário.` */
+    mdfe.previaEncerramento(req, res);
+});
+
+router.post('/:id/encerrar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Encerra o MDF-e na SEFAZ pelo SysNF (vale também para o transmitido pelo SAX desktop). <code>data</code> (AAAA-MM-DD) entre a emissão e hoje; <code>municipio</code> é o código IBGE. 200 <code>{ success, message, situacao, protocolo_evento, data_registro, simulado, aviso, recuperado }</code> (os três últimos só quando se aplicam), com situacao 'E'. Erros com <code>{ message, erros, situacao, codigo, chave_acesso }</code>: 409 o que impede; 422 data ou cidade inválida; 422 recusado pela SEFAZ (codigo evento_recusado); 409 ja_encerrado ou ja_cancelado quando a SEFAZ já tem o outro evento (a situação no SAX é atualizada pela consulta); 503 sem conexão ou com o SysNF fora, sem nada enviado; 504 sem resposta conclusiva (codigo evento_pendente: repetir é seguro); 500 nao_gravado quando a SEFAZ registrou e a gravação falhou (use consultar_sefaz). Sem o aceite da SEFAZ o MDF-e não muda, e o protocolo da autorização nunca é trocado. Exige 033.20.` */
+    /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { data: '2026-12-22', municipio: 3550308 } } */
+    mdfe.encerrar(req, res);
+});
+
+router.get('/:id/previa_cancelamento', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Confere o cancelamento, sem enviar: <code>{ pode, impedimentos, numero, serie, ambiente, chave }</code>. Só o autorizado: o encerrado não pode mais ser cancelado. Exige 033.03; 404 se a empresa não é liberada ao usuário.` */
+    mdfe.previaCancelamento(req, res);
+});
+
+router.post('/:id/cancelar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Cancela o MDF-e na SEFAZ pelo SysNF (vale também para o transmitido pelo SAX desktop) e guarda o XML do evento. <code>justificativa</code> de 15 a 255 caracteres. 200 <code>{ success, message, situacao, protocolo_evento, data_registro, simulado, aviso, recuperado }</code> (os três últimos só quando se aplicam), com situacao 'C'. Erros com <code>{ message, erros, situacao, codigo, chave_acesso }</code>: 409 o que impede; 422 justificativa inválida; 422 recusado pela SEFAZ (codigo evento_recusado); 409 ja_encerrado ou ja_cancelado quando a SEFAZ já tem o outro evento (a situação no SAX é atualizada pela consulta); 503 sem conexão ou com o SysNF fora, sem nada enviado; 504 sem resposta conclusiva (codigo evento_pendente: repetir é seguro); 500 nao_gravado quando a SEFAZ registrou e a gravação falhou (use consultar_sefaz). Sem o aceite da SEFAZ o MDF-e não muda, e o protocolo da autorização nunca é trocado. Exige 033.03.` */
+    /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { justificativa: 'Viagem cancelada pelo cliente' } } */
+    mdfe.cancelar(req, res);
+});
+
 router.get('/:id/damdfe', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -149,7 +196,7 @@ router.get('/:id/damdfe', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `MDF-e com transmissão, transporte, percurso, veículo, reboque, carga, condutores, CIOT, notas referenciadas, seguros e observações, mais <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code> e <code>pode_damdfe</code> (pela situação do MDF-e) e <code>usa_sysnf</code> (a empresa emite MDF-e pelo SysNF).` */
+    /* #swagger.description = `MDF-e com transmissão, transporte, percurso, veículo, reboque, carga, condutores, CIOT, notas referenciadas, seguros e observações, mais <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code>, <code>pode_damdfe</code>, <code>pode_encerrar</code> e <code>pode_cancelar</code> (pela situação do MDF-e) e <code>usa_sysnf</code> (a empresa emite MDF-e pelo SysNF).` */
     mdfe.read(req, res);
 });
 

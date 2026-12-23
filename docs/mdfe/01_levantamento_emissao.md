@@ -2,7 +2,7 @@
 
 Decisões aprovadas em 22/12/2026. Base: SAX desktop, `Forms And Units/VENDAS/NFe.pas` (`ADDMDFe`, `DadosBancariosMDFe`, `MunicipioDestinoDocumentoMDFe`, `Recepcao`), `Forms And Units/_Shared/uConsMDFe.pas` (consulta) e `Forms And Units/VENDAS/form_cadastro/u_cadastroMDFE.pas` (cadastro).
 
-Etapa 1: transmitir, consultar a situação na SEFAZ, DAMDFE e as validações novas do cadastro. Encerrar, cancelar, encerrar pelo XML, recuperar o XML, avisar MDF-e em aberto e a prévia lateral ficam para as etapas 2 e 3 (até lá, no SAX desktop).
+Etapa 1: transmitir, consultar a situação na SEFAZ, DAMDFE e as validações novas do cadastro. Encerrar, encerrar por XML e cancelar são a etapa 2 (`02_eventos.md`). Recuperar o XML, avisar MDF-e em aberto e a prévia lateral ficam para depois (até lá, no SAX desktop).
 
 ## Decisões
 

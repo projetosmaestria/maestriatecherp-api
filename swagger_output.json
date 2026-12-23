@@ -98049,7 +98049,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Consulta de MDF-e, só das empresas liberadas ao usuário. Mais recentes primeiro. Cada linha traz <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code> e <code>pode_damdfe</code>.<br><br>  <b>Exemplo</b>: <code>GET /mdfe?filial=1&data_inicial=2023-01-01&situacoes=A,E&texto=120</code>",
+        "description": "Consulta de MDF-e, só das empresas liberadas ao usuário. Mais recentes primeiro. Cada linha traz <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code>, <code>pode_damdfe</code>, <code>pode_encerrar</code> e <code>pode_cancelar</code>.<br><br>  <b>Exemplo</b>: <code>GET /mdfe?filial=1&data_inicial=2023-01-01&situacoes=A,E&texto=120</code>",
         "parameters": [
           {
             "name": "filial",
@@ -98395,12 +98395,90 @@
         ]
       }
     },
+    "/mdfe/encerrar_xml/previa": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Lê o XML autorizado (mdfeProc) de um MDF-e para encerrar, sem enviar nada: <code>{ pode, impedimentos, chave, numero, serie, ambiente, protocolo, data_emissao, filial, empresa_nome, id (código no SAX ou null), sugestao: { data, uf, municipio, municipio_nome } }</code>. 422 (codigo arquivo_invalido) com o motivo: maior que 2 MB, com DOCTYPE, sem protocolo, protocolo de outra chave, não autorizado ou de outro modelo; 404 (codigo empresa_nao_liberada) quando o MDF-e não é de empresa liberada ao usuário. Exige 033.20.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "xml": {
+                  "type": "string",
+                  "example": "<mdfeProc>...</mdfeProc>"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mdfe/encerrar_xml": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "null2",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "xml": {
+                  "type": "string",
+                  "example": "<mdfeProc>...</mdfeProc>"
+                },
+                "data": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "municipio": {
+                  "type": "number",
+                  "example": 3550308
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/mdfe/{id}": {
       "put": {
         "tags": [
           "Vendas"
         ],
-        "description": "null2",
+        "description": "Altera o MDF-e não transmitido ou rejeitado, sem protocolo (409 nos demais). Empresa e série não mudam. Exige 033.01.",
         "parameters": [
           {
             "name": "id",
@@ -98425,7 +98503,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "MDF-e com transmissão, transporte, percurso, veículo, reboque, carga, condutores, CIOT, notas referenciadas, seguros e observações, mais <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code> e <code>pode_damdfe</code> (pela situação do MDF-e) e <code>usa_sysnf</code> (a empresa emite MDF-e pelo SysNF).",
+        "description": "MDF-e com transmissão, transporte, percurso, veículo, reboque, carga, condutores, CIOT, notas referenciadas, seguros e observações, mais <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code>, <code>pode_damdfe</code>, <code>pode_encerrar</code> e <code>pode_cancelar</code> (pela situação do MDF-e) e <code>usa_sysnf</code> (a empresa emite MDF-e pelo SysNF).",
         "parameters": [
           {
             "name": "id",
@@ -98541,8 +98619,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -98565,6 +98643,146 @@
             "in": "path",
             "required": true,
             "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mdfe/{id}/previa_encerramento": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Confere o encerramento, sem enviar: <code>{ pode, impedimentos, numero, serie, ambiente, chave, data_emissao, sugestao: { data (hoje), uf, municipio, municipio_nome (descarregamento do cadastro) } }</code>. Só o autorizado e não cancelado. Exige 033.20; 404 se a empresa não é liberada ao usuário.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mdfe/{id}/encerrar": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Encerra o MDF-e na SEFAZ pelo SysNF (vale também para o transmitido pelo SAX desktop). <code>data</code> (AAAA-MM-DD) entre a emissão e hoje; <code>municipio</code> é o código IBGE. 200 <code>{ success, message, situacao, protocolo_evento, data_registro, simulado, aviso, recuperado }</code> (os três últimos só quando se aplicam), com situacao 'E'. Erros com <code>{ message, erros, situacao, codigo, chave_acesso }</code>: 409 o que impede; 422 data ou cidade inválida; 422 recusado pela SEFAZ (codigo evento_recusado); 409 ja_encerrado ou ja_cancelado quando a SEFAZ já tem o outro evento (a situação no SAX é atualizada pela consulta); 503 sem conexão ou com o SysNF fora, sem nada enviado; 504 sem resposta conclusiva (codigo evento_pendente: repetir é seguro); 500 nao_gravado quando a SEFAZ registrou e a gravação falhou (use consultar_sefaz). Sem o aceite da SEFAZ o MDF-e não muda, e o protocolo da autorização nunca é trocado. Exige 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "municipio": {
+                  "type": "number",
+                  "example": 3550308
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mdfe/{id}/previa_cancelamento": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Confere o cancelamento, sem enviar: <code>{ pode, impedimentos, numero, serie, ambiente, chave }</code>. Só o autorizado: o encerrado não pode mais ser cancelado. Exige 033.03; 404 se a empresa não é liberada ao usuário.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mdfe/{id}/cancelar": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Cancela o MDF-e na SEFAZ pelo SysNF (vale também para o transmitido pelo SAX desktop) e guarda o XML do evento. <code>justificativa</code> de 15 a 255 caracteres. 200 <code>{ success, message, situacao, protocolo_evento, data_registro, simulado, aviso, recuperado }</code> (os três últimos só quando se aplicam), com situacao 'C'. Erros com <code>{ message, erros, situacao, codigo, chave_acesso }</code>: 409 o que impede; 422 justificativa inválida; 422 recusado pela SEFAZ (codigo evento_recusado); 409 ja_encerrado ou ja_cancelado quando a SEFAZ já tem o outro evento (a situação no SAX é atualizada pela consulta); 503 sem conexão ou com o SysNF fora, sem nada enviado; 504 sem resposta conclusiva (codigo evento_pendente: repetir é seguro); 500 nao_gravado quando a SEFAZ registrou e a gravação falhou (use consultar_sefaz). Sem o aceite da SEFAZ o MDF-e não muda, e o protocolo da autorização nunca é trocado. Exige 033.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "justificativa": {
+                  "type": "string",
+                  "example": "Viagem cancelada pelo cliente"
+                }
+              }
+            }
           }
         ],
         "responses": {

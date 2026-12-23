@@ -19,8 +19,8 @@ const sysnfMdfe = require('../fiscal/sysnf/mdfe');
  *   - só se exclui MDF-e não transmitido ou rejeitado e sem protocolo (o desktop só barrava o autorizado e
  *     deixava excluir encerrado, cancelado, transmitido e denegado, com protocolo na SEFAZ);
  *   - listar não altera nada (o desktop tentava cancelar os denegados a cada atualização da lista).
- * Transmitir, consultar na SEFAZ e o DAMDFE são pelo SysNF (services/fiscal/sysnf/mdfe.js). Cancelar, encerrar e recuperar o
- * XML continuam no SAX desktop.
+ * Transmitir, consultar na SEFAZ e o DAMDFE são pelo SysNF (services/fiscal/sysnf/mdfe.js), assim como encerrar e cancelar
+ * (mdfe_eventos.js). Recuperar o XML continua no SAX desktop.
  */
 
 /** Regra não atendida. tipo: 'invalido' | 'nao_encontrado' | 'nao_permitido' | 'sem_xml' | 'sem_acesso' | 'sem_tabela'. */
@@ -246,6 +246,8 @@ async function ler(id, { filialLiberada }) {
 		pode_transmitir: tela.pode_transmitir,
 		pode_consultar_sefaz: tela.pode_consultar_sefaz,
 		pode_damdfe: tela.pode_damdfe,
+		pode_encerrar: tela.pode_encerrar,
+		pode_cancelar: tela.pode_cancelar,
 		usa_sysnf: await sysnfMdfe.usaSysnf(m.filial),
 		xml: { autorizado: !!(xml[0] && Number(xml[0].autorizado) === 1) && tela.pode_baixar_xml, cancelamento: !!(xml[0] && Number(xml[0].cancelamento) === 1) },
 		transmissao: {
