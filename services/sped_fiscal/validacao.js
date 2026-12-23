@@ -52,10 +52,10 @@ const REGISTROS = {
 const BLOQUEIA_AVISO = /participante sem CPF\/CNPJ|participante sem a cidade|participante sem endereço|CNPJ inválido|CPF inválido|não cadastrad|participante inválido|não está no cadastro do produto|item inválido|não existe no plano contábil|exterior sem o código do país/;
 
 class Lista {
-	constructor() { this.grupos = new Map(); }
+	constructor(registros = REGISTROS) { this.grupos = new Map(); this.registros = registros; }
 	add(reg, mensagem, exemplo) {
 		const chave = `${reg}|${mensagem}`;
-		if (!this.grupos.has(chave)) this.grupos.set(chave, { registro: reg, grupo: REGISTROS[reg] || 'Arquivo', mensagem, quantidade: 0, exemplos: [] });
+		if (!this.grupos.has(chave)) this.grupos.set(chave, { registro: reg, grupo: this.registros[reg] || 'Arquivo', mensagem, quantidade: 0, exemplos: [] });
 		const g = this.grupos.get(chave);
 		g.quantidade++;
 		if (exemplo && g.exemplos.length < MAX_EXEMPLOS && !g.exemplos.includes(exemplo)) g.exemplos.push(exemplo);
@@ -198,4 +198,4 @@ async function validar(ctx) {
 	return { ...v, resultado: r };
 }
 
-module.exports = { validar, verificar, chaveValida, pendentesEspelho, REGISTROS };
+module.exports = { validar, verificar, chaveValida, pendentesEspelho, traduzir, Lista, BLOQUEIA_AVISO, REGISTROS };

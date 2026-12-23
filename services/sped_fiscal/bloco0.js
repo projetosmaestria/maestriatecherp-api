@@ -261,6 +261,36 @@ function montar0150(cod, p, avisos) {
 }
 
 /**
+ * 0500 das contas citadas (códigos reduzidos do plano contábil), com o código que vai no arquivo. Usado também pelo SPED
+ * PIS/COFINS. Devolve { linhas, contas: Map código reduzido -> COD_CTA }.
+ */
+async function montar0500(codigos, dtIni, dtFin, avisos) {
+	const contas = new Map();
+	const codContas = [...codigos].sort((a, b) => a - b);
+	const lidasContas = new Map();
+	for (const lote of lotes(codContas)) {
+		const linhas = await consultar(`SELECT CODIGO, NOME, ANA_SIN, NIVEL, COD_CONTABIL, TIPO_CONTA, DATA_CADASTRO, DATA_ALTERACAO
+			FROM ${PRI}.plano_contabil WHERE CODIGO IN (:lote)`, { lote });
+		for (const l of linhas) lidasContas.set(Number(l.CODIGO), l);
+	}
+	const linhas0500 = [];
+	for (const cod of codContas) {
+		const c = lidasContas.get(cod);
+		if (!c) { avisos.push({ reg: '0500', chave: String(cod), mensagem: `conta ${cod} não existe no plano contábil` }); continue; }
+		const codCta = cortar(texto(c.COD_CONTABIL) || String(cod), 60);
+		contas.set(cod, codCta);
+		const dtAlt = [c.DATA_ALTERACAO, c.DATA_CADASTRO].map(isoData).find((d) => /^[12]\d{3}-(0[1-9]|1[0-2])-\d{2}$/.test(d)); // o desktop grava 0000-00-00
+		linhas0500.push({
+			REG: '0500', DT_ALT: dtAlt && dtAlt <= dtFin ? dtAlt : dtIni,
+			COD_NAT_CC: COD_NAT_CC[texto(c.TIPO_CONTA).toUpperCase()] || '09', IND_CTA: texto(c.ANA_SIN).toUpperCase() === 'S' ? 'S' : 'A',
+			NIVEL: n(c.NIVEL) + 1, COD_CTA: codCta, NOME_CTA: cortar(c.NOME, 60) || codCta,
+		});
+	}
+	linhas0500.sort((a, b) => a.COD_CTA.localeCompare(b.COD_CTA));
+	return { linhas: linhas0500, contas };
+}
+
+/**
  * Registros do bloco 0, na ordem do arquivo (sem 0001 e 0990, que o escritor gera).
  * ctx = { filial, dtIni, dtFin ('AAAA-MM-DD'), codVer, opcoes: { finalidade '0'|'1', perfil 'A'|'B'|'C', apuracaoIpi,
  *         clasEstabInd, contador: { nome, cpf, crc, cnpj, cep, endereco, numero, complemento, bairro, fone, fax, email, codMun } } }
@@ -388,28 +418,7 @@ async function montar(ctx, ref) {
 	for (const [cod, txt] of [...ref.observacoes].sort()) registros.push({ REG: '0460', COD_OBS: cod, TXT: limparTexto(txt) });
 
 	// 0500: contas citadas (H010)
-	const contas = new Map();
-	const codContas = [...(ref.contas || [])].sort((a, b) => a - b);
-	const lidasContas = new Map();
-	for (const lote of lotes(codContas)) {
-		const linhas = await consultar(`SELECT CODIGO, NOME, ANA_SIN, NIVEL, COD_CONTABIL, TIPO_CONTA, DATA_CADASTRO, DATA_ALTERACAO
-			FROM ${PRI}.plano_contabil WHERE CODIGO IN (:lote)`, { lote });
-		for (const l of linhas) lidasContas.set(Number(l.CODIGO), l);
-	}
-	const linhas0500 = [];
-	for (const cod of codContas) {
-		const c = lidasContas.get(cod);
-		if (!c) { avisos.push({ reg: '0500', chave: String(cod), mensagem: `conta ${cod} não existe no plano contábil` }); continue; }
-		const codCta = cortar(texto(c.COD_CONTABIL) || String(cod), 60);
-		contas.set(cod, codCta);
-		const dtAlt = isoData(c.DATA_ALTERACAO) || isoData(c.DATA_CADASTRO);
-		linhas0500.push({
-			REG: '0500', DT_ALT: /^\d{4}-\d{2}-\d{2}$/.test(dtAlt) && dtAlt <= dtFin ? dtAlt : dtIni,
-			COD_NAT_CC: COD_NAT_CC[texto(c.TIPO_CONTA).toUpperCase()] || '09', IND_CTA: texto(c.ANA_SIN).toUpperCase() === 'S' ? 'S' : 'A',
-			NIVEL: n(c.NIVEL) + 1, COD_CTA: codCta, NOME_CTA: cortar(c.NOME, 60) || codCta,
-		});
-	}
-	linhas0500.sort((a, b) => a.COD_CTA.localeCompare(b.COD_CTA));
+	const { linhas: linhas0500, contas } = await montar0500([...(ref.contas || [])], dtIni, dtFin, avisos);
 	registros.push(...linhas0500);
 
 	// 0300/0305 (bens do CIAP) e 0600 (centros de custo deles)
@@ -432,4 +441,4 @@ async function montar(ctx, ref) {
 	return { registros, avisos: [...ref.avisos, ...avisos], empresa, unidInv, contas };
 }
 
-module.exports = { montar, lerEmpresa, lerParticipantes, lerProdutos, lerCest, unidade, documento, cpfValido, cnpjValido, gtin, inscricao, telefone, unidadeBase, codLista, TIPO_ITEM };
+module.exports = { montar, montar0150, montar0500, lerServicos, lerAlteracoes, cep, municipio, suframa, ordemCodigo, lerEmpresa, lerParticipantes, lerProdutos, lerCest, unidade, documento, cpfValido, cnpjValido, gtin, inscricao, telefone, unidadeBase, codLista, TIPO_ITEM };

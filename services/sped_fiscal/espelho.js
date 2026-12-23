@@ -281,4 +281,4 @@ async function ler(ctx) {
 	};
 }
 
-module.exports = { ler, lerEmpresaFiscal, lerNotas, lerItens, lerServicos, lerCreditos, lerBeneficios, lerRecuperacao, lerCtes, somaIbsCbs };
+module.exports = { ler, lerEmpresaFiscal, lerNotas, lerItens, lerServicos, lerDis, lerCreditos, lerBeneficios, lerRecuperacao, lerCtes, somaIbsCbs };

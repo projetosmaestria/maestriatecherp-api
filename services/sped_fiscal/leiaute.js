@@ -76,13 +76,13 @@ function montar(codVer, linhas) {
 }
 
 /** Linhas no formato da tabela a partir do JSON (semente). */
-function linhasDoArquivo(dados = SEMENTE()) {
+function linhasDoArquivo(dados = SEMENTE(), versaoBase = '020') {
 	const linhas = [];
 	for (const r of dados.registros) {
 		for (const c of r.campos) {
 			linhas.push({ REG: r.reg, BLOCO: r.bloco, NIVEL: r.nivel, REG_PAI: r.pai, ORDEM_REG: r.ordem, REG_DESCRICAO: r.descricao,
 				CAMPO_NUM: c.n, CAMPO: c.campo, TIPO: c.tipo, TAMANHO: c.tam, TAMANHO_FIXO: c.fixo ? 'S' : 'N', DECIMAIS: c.dec,
-				OBRIGATORIO: c.obrig, OBRIGATORIO_SAIDA: c.obrig_saida || null, COD_VER_INI: c.desde || '020', COD_VER_FIM: c.ate || null });
+				OBRIGATORIO: c.obrig, OBRIGATORIO_SAIDA: c.obrig_saida || null, COD_VER_INI: c.desde || versaoBase, COD_VER_FIM: c.ate || null });
 		}
 	}
 	return linhas;
