@@ -3,10 +3,10 @@ const financeiro = require('../../databases/sq_financeiro');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const rateioRecalculo = require('../../services/financeiro/rateio_recalculo');
 const filiais = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const rateioServico = require('../../services/financeiro/rateio');
-const rateioRecalculo = require('../../services/financeiro/rateio_recalculo');
 
 /*
  * Prévia e "Mais ações" da listagem de Financeiro > Contas a pagar (as do menu da consulta de pagamentos do SAX
