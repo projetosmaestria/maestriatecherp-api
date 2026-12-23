@@ -1,0 +1,9 @@
+{
+  "titulo": "DRE Gerencial: juros, multas e descontos calculados pelo sistema",
+  "descricao": "O DRE ganhou seis variáveis calculadas pelo sistema: Juros recebidos, Multas recebidas, Descontos concedidos, Juros pagos, Multas pagas e Descontos recebidos.\nOs valores vêm da baixa das contas a receber e a pagar, no mês da competência ou do vencimento, conforme o regime escolhido no DRE. No regime de caixa elas ficam zeradas, porque as contas já entram pelo valor pago.\nPara usar, abra o modelo de DRE e adicione as variáveis a um bloco, por exemplo \"Receitas financeiras\" ou \"Despesas financeiras\". Os modelos que já existem continuam com o mesmo resultado.\nOnde fica: Financeiro > Plano e centros de custo > Variáveis do DRE e Modelos de DRE.",
+  "modulo": 3,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-variaveis-do-dre/",
+  "imagens": ["1.jpg", "2.jpg"]
+}

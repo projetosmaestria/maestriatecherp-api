@@ -25,7 +25,7 @@ router.get('/', verificarjwt, (req, res) => {
 router.get('/calculaveis', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `O que o DRE calcula sozinho (cmv, faturamento, frete), com o nome sugerido, como é calculado e as variáveis que já usam cada cálculo. Usada na lista "Cálculo" do cadastro quando a origem é "Calculada pelo sistema".` */
+    /* #swagger.description = `O que o DRE calcula sozinho (cmv, faturamento e frete, das notas de venda; juros, multas e descontos, dos títulos baixados), com o nome sugerido, como é calculado, as variáveis que já usam cada cálculo e usa_transacoes (false nos cálculos dos títulos). Usada na lista "Cálculo" do cadastro quando a origem é "Calculada pelo sistema".` */
     dre_variavel.calculaveis(req, res);
 });
 
@@ -72,7 +72,7 @@ router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Atualiza os dados de uma variável do DRE existente.<br><br>
-        <b>Corpo da requisição:</b> nome, identificador, origem (C|D), calculo (cmv|faturamento|frete, na origem C), transacoes_modo (B = com "Gerar BI", L = lista própria), transacoes (["empresa:transação", ...] no modo L), descricao, ativo (S/N).` */
+        <b>Corpo da requisição:</b> nome, identificador, origem (C|D), calculo (cmv|faturamento|frete|juros_recebidos|multas_recebidas|desconto_concedido|juros_pagos|multas_pagas|desconto_recebido, na origem C), transacoes_modo (B = com "Gerar BI", L = lista própria), transacoes (["empresa:transação", ...] no modo L), descricao, ativo (S/N).` */
     dre_variavel.update(req, res);
 });
 
@@ -81,7 +81,7 @@ router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Cria uma nova variável do DRE.<br><br>
-        <b>Corpo da requisição:</b> nome e identificador (obrigatórios, identificador único), origem (C calculada pelo sistema; D digitada no DRE), calculo (cmv|faturamento|frete, obrigatório na origem C), transacoes_modo (B = com "Gerar BI", padrão; L = lista própria), transacoes (["empresa:transação", ...], obrigatório no modo L), descricao, ativo (S/N).` */
+        <b>Corpo da requisição:</b> nome e identificador (obrigatórios, identificador único), origem (C calculada pelo sistema; D digitada no DRE), calculo (cmv|faturamento|frete|juros_recebidos|multas_recebidas|desconto_concedido|juros_pagos|multas_pagas|desconto_recebido, obrigatório na origem C), transacoes_modo (B = com "Gerar BI", padrão; L = lista própria), transacoes (["empresa:transação", ...], obrigatório no modo L), descricao, ativo (S/N).` */
     dre_variavel.create(req, res);
 });
 
