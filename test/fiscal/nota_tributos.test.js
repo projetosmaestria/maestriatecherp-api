@@ -155,6 +155,16 @@ describe('gravarTributos', () => {
 		expect(r.avisos).toEqual([expect.stringMatching(/^O item 1 ficou sem CFOP/)]);
 	});
 
+	test('nota só de serviços com o mapa de impostos dos produtos vazio (nota de saída manual): calcula e grava', async () => {
+		mockBanco.nf = { CODIGO: 9, FILIAL: 1, TRANSACAO: 5, CLI_FOR: 'C', CODIGO_CLI_FOR: 33 };
+		mockBanco.produtos = [];
+		mockBanco.servicos = [{ CODIGO: 201, ITEM: 1, SERVICO: 7, QUANTIDADE: 1, VALOR_UNITARIO: 100, TOTAL: 100, VALOR_DESCONTO: 0 }];
+		calcular.mockResolvedValue({ servicos: { itens: [], totais: { servicos: 100 } }, total: { total: 100 }, avisos: [] });
+		const r = await nota.gravarTributos(9, { transaction, tributosProdutos: new Map(), tributosServicos: new Map([[1, null]]) });
+		expect(calcular.mock.calls[0][0].produtos).toBeUndefined();
+		expect(r.total).toBe(100);
+	});
+
 	// Espelho fiscal (recálculo, 382.04): tabelas _espelho, linha de tributos atualizada pelo item (CODIGO da origem), sem IBS/CBS
 	const preparar = () => {
 		mockBanco.nf = { CODIGO: 9, FILIAL: 1, TRANSACAO: 5, CLI_FOR: 'F', CODIGO_CLI_FOR: 33, ADIC_FINANCEIRO: 0, DADOS5: '' };
