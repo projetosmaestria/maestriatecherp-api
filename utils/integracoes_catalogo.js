@@ -51,7 +51,12 @@ const informativa = (chave, nome, bloco, descricao, cor, nivel, local, extra = {
 
 const INTEGRACOES = [
     // Lojas virtuais
-    desktop('tray', 'Tray', 'lojas', 'Loja virtual Tray: produtos, estoque, preços e pedidos.', '#0f5fd7', [tab('integracao_tray')], MENU + 'Tray'),
+    {
+        chave: 'tray', nome: 'Tray', bloco: 'lojas', logo: 'tray', cor: '#0f5fd7', nivel: 'empresa', web: 'refeita',
+        descricao: 'Loja virtual Tray: pedidos e orçamentos da loja no MaestriaTech; cadastro, fotos, estoque e preços do MaestriaTech na loja, inclusive de grades e kits; nota e rastreio de volta à loja.',
+        flag: [tab('integracao_tray')], tela: 'param/integracoes/tray', icone: 'fa-shopping-bag',
+        caminhoDesktop: MENU + 'Tray', permissoes: ['1014.01', '315.01', '433.78'],
+    },
     desktop('traycorp', 'Tray Corp', 'lojas', 'Plataforma Tray Corp para lojas de grande porte.', '#0b3f8f', [tab('integracao_traycorp')], MENU + 'Tray Corp'),
     {
         chave: 'lojaintegrada', nome: 'Loja Integrada', bloco: 'lojas', logo: 'lojaintegrada', cor: '#1abc9c', nivel: 'empresa', web: 'refeita',

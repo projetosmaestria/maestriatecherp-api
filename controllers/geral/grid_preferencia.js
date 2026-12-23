@@ -55,6 +55,10 @@ const TELAS = {
 		const f = require('../integracao/sisecommerce_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	tray_pedidos: () => {
+		const f = require('../integracao/tray_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	commerceplus_pedidos: () => {
 		const f = require('../integracao/commerceplus_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

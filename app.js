@@ -87,6 +87,8 @@
         require('./services/integracao/lojaintegrada/cron').iniciarCron();
         // SIS eCommerce: só com SISECOMMERCE_AGENDADO=S (services/integracao/sisecommerce/cron.js: pedidos a cada 5 min)
         require('./services/integracao/sisecommerce/cron').iniciarCron();
+        // Tray: só com TRAY_AGENDADO=S (services/integracao/tray/cron.js: pedidos a cada 5 min, fila a cada minuto)
+        require('./services/integracao/tray/cron').iniciarCron();
         // Commerceplus: só com COMMERCEPLUS_AGENDADO=S (services/integracao/commerceplus/cron.js: pedidos a cada 5 min)
         require('./services/integracao/commerceplus/cron').iniciarCron();
         // API Distribuidor: só com DISTRIBUIDOR_AGENDADO=S (services/integracao/distribuidor/cron.js: pedidos a cada 5 min)
