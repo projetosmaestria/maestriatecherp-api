@@ -90,6 +90,7 @@ API** porque a rotina do desktop (`GerarRecuperacaoICMScomST`, `GerarSpedFiscal.
 essa quantidade já foi declarada em arquivos transmitidos. Recalcular em memória daria outro consumo e arriscaria pedir
 ressarcimento em duplicidade; inventar essa regra fere a orientação de não criar regra fiscal. Na engepad,
 `recuperacao_mvto` está vazia e `recuperacao_st` tem 71 entradas (16/02/2022 a 01/09/2026), nenhuma usada.
+O cálculo novo, com saldo próprio, está em `ressarcimento_st.md`; o C176 passa a usá-lo na entrega 3 dessa etapa.
 Proposta para a etapa 4: tabela própria no `principal` com o consumo por geração (gravada na mesma transação da geração
 e desfeita ao gerar de novo o período), com o saldo inicial importado de `recuperacao_st`.
 
