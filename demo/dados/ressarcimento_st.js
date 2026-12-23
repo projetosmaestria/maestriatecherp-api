@@ -1,7 +1,7 @@
 // Contábil e Escrita > SPED > Ressarcimento de ST: compras com ICMS ST e vendas para outra UF fictícias da empresa 1 (PR):
 //   - cinco produtos com ST: destacado na nota, retido antes com o XML guardado, retido antes sem o XML (a compra fica
 //     sem valor) e comprado em quantidade menor que a vendida;
-//   - compras há 3 meses e no mês passado; vendas de CFOP 6.102 há 2 meses (só os produtos completos) e no mês passado;
+//   - compras há 3 meses e no mês passado; vendas de CFOP 6.102 há 2 meses (só os produtos completos) e no mês passado, com uma de CFOP 6.403 (planilha da conta gráfica);
 //   - pela API: espelho fiscal sincronizado; o mês de 2 meses atrás apurado, com o arquivo ADRC-ST gerado, protocolo
 //     fictício e fechado; o mês passado com pendências;
 //   - inventário encerrado na véspera do mês fechado, para o bloco H (motivo 06) do SPED Fiscal dele.
@@ -19,13 +19,14 @@ const COMPRAS = [
   [1, 4, 62004, 3, [[TINTA, 30, 251, 'XML']]],
   [1, 5, 62005, 2, [[DUCHA, 25, 142, 'SEM_XML']]],
 ];
-// [meses atrás, dia, número, UF, [[produto, quantidade, preço]]]
+// [meses atrás, dia, número, UF, [[produto, quantidade, preço]], 'ST' na venda com ICMS ST para o destino]
 const VENDAS = [
   [2, 12, 63001, 'SP', [[DISJUNTOR, 12, 139], [TINTA, 10, 389]]],
   [2, 19, 63002, 'SC', [[TINTA, 6, 392], [CABO, 5, 498]]],
   [1, 11, 63003, 'SP', [[DISJUNTOR, 18, 142], [DUCHA, 8, 229]]],
   [1, 17, 63004, 'SC', [[TINTA, 14, 395], [TORNEIRA, 9, 318]]],
   [1, 24, 63005, 'MG', [[CABO, 6, 505], [DUCHA, 3, 232]]],
+  [1, 26, 63006, 'RJ', [[DISJUNTOR, 10, 142], [CABO, 2, 505]], 'ST'],
 ];
 // NCM e CEST de cada produto: o arquivo ADRC-ST pede os dois
 const FISCAL = [['8536.20.00', '1200400'], ['3209.10.10', '2400100'], ['8544.49.00', '1200700'], ['8516.10.00', '2104300'], ['8481.80.19', '1007900']];
@@ -139,9 +140,9 @@ async function gerar(ctx) {
     if (n && itens[0].tipo === 'XML') await u.inserir('principal', 'xml_fatur', [{ FATUR: n.codigo, XML_NFE: xmlDaCompra(n.chave, itens) }]);
     meses.add(mes);
   }
-  for (const [atras, dia, numero, uf, lista] of VENDAS) {
+  for (const [atras, dia, numero, uf, lista, st] of VENDAS) {
     const mes = mesAtras(atras);
-    const itens = lista.map(([p, quantidade, preco]) => { const total = r2(quantidade * preco); return { produto: codigos[p], quantidade, preco, total, cst: '000', cfop: '6.102', base: total, icms: r2(total * 0.12), baseSt: 0, st: 0 }; });
+    const itens = lista.map(([p, quantidade, preco]) => { const total = r2(quantidade * preco); const venda = st ? { ...impostos(total, 'ST'), cfop: '6.403' } : { cst: '000', cfop: '6.102', base: total, icms: r2(total * 0.12), baseSt: 0, st: 0 }; return { produto: codigos[p], quantidade, preco, total, ...venda }; });
     await nota({ modelo: mv.CODIGO, transacao: 3, numero, data: `${mes}-${String(dia).padStart(2, '0')}`, cnpj, cabecalho: { ESTADO_CLI_FOR: uf }, itens });
     meses.add(mes);
   }

@@ -84623,6 +84623,355 @@
         }
       }
     },
+    "/contabil_icms_rs/": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Lista as notas de entrada lançadas como antecipação ou importação do ICMS nas empresas do RS, com o mês e o valor do débito e do crédito que vão no SPED Fiscal. Situação PENDENTE = falta a guia do imposto pago no desembaraço ou a autorização da compensação. Exige 1068.01 (403).<br><br><b>Exemplo</b>: <code>GET /contabil_icms_rs?tipo=IMPORTACAO&mes_inicial=2026-11</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Número ou chave da nota, fornecedor ou número da guia."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (só as liberadas ao usuário)."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "ANTECIPACAO ou IMPORTACAO."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "PENDENTE ou COMPLETO."
+          },
+          {
+            "name": "mes_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "Débito ou crédito a partir do mês (AAAA-MM)."
+          },
+          {
+            "name": "mes_final",
+            "in": "query",
+            "type": "string",
+            "description": "Débito ou crédito até o mês (AAAA-MM)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /contabil_icms_rs/filtros."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas escolhidas na grid (catálogo de GET /grid_preferencia/contabil_icms_rs)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 = devolve só o total."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Inclui as notas escolhidas (até 200, todas ou nenhuma), com os valores sugeridos. Na importação, a forma de pagamento é obrigatória e a data do desembaraço vem da DI da nota quando não informada. Exige 1068.02; 409 se alguma nota já foi lançada.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "example": "IMPORTACAO"
+                },
+                "forma_pagamento": {
+                  "type": "string",
+                  "example": "PAGAMENTO_FATO_GERADOR"
+                },
+                "notas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "nota": {
+                        "type": "number",
+                        "example": 123
+                      },
+                      "data_desembaraco": {
+                        "type": "string",
+                        "example": "2026-11-05"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui os lançamentos escolhidos, todos ou nenhum. Exige 1068.04.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_icms_rs/filtros": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Campos, operadores, opções das listas e filtros prontos do filtro avançado da importação e antecipação do RS. Exige 1068.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_icms_rs/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Empresas do RS liberadas ao usuário, formas de pagamento da importação, tipos de guia e a alíquota interna usada como sugestão. Exige 1068.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contabil_icms_rs/notas": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Notas de entrada do mês que podem ser lançadas e ainda não foram, com o débito sugerido. Antecipação: compras de outro estado para revenda ou industrialização, sem ST, com mais de 6 pontos entre a alíquota interna e a da nota. Importação: itens com CFOP 3 e ICMS. Exige 1068.02; 422 se a empresa não é do RS.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Empresa."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "ANTECIPACAO ou IMPORTACAO."
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Mês da entrada (AAAA-MM)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_icms_rs/{id}": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Lançamento com os itens, o mês sugerido para o crédito e os meses dele que já foram transmitidos. Exige 1068.01; 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Grava os valores de cada item, o mês do crédito e, na importação, o desembaraço, a forma de pagamento (PAGAMENTO_FATO_GERADOR, SISTEMA_ESPECIAL ou COMPENSACAO_SALDO), a guia e a autorização da compensação. Valor de débito vazio volta para o sugerido. Exige 1068.03; 422 com os campos a corrigir.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "mes_credito": {
+                  "type": "string",
+                  "example": "2026-11"
+                },
+                "data_desembaraco": {
+                  "type": "string",
+                  "example": "2026-11-05"
+                },
+                "forma_pagamento": {
+                  "type": "string",
+                  "example": "PAGAMENTO_FATO_GERADOR"
+                },
+                "guia": {
+                  "type": "object",
+                  "properties": {
+                    "tipo": {
+                      "type": "string",
+                      "example": "DOCUMENTO_ESTADUAL"
+                    },
+                    "numero": {
+                      "type": "string",
+                      "example": "0000000000"
+                    },
+                    "valor": {
+                      "type": "number",
+                      "example": 1700
+                    },
+                    "vencimento": {
+                      "type": "string",
+                      "example": "2026-11-05"
+                    },
+                    "pagamento": {
+                      "type": "string",
+                      "example": "2026-11-05"
+                    }
+                  }
+                },
+                "autorizacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "itens": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "aliquota_interna": {
+                        "type": "number",
+                        "example": 17
+                      },
+                      "valor_debito": {
+                        "type": "number",
+                        "example": 1700
+                      },
+                      "valor_credito": {
+                        "type": "number",
+                        "example": 1700
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui o lançamento. Exige 1068.04; 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_ressarcimento_st/": {
       "get": {
         "tags": [
@@ -84950,6 +85299,27 @@
         "responses": {
           "default": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ressarcimento_st/{id}/conta_grafica": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Linhas da planilha da conta gráfica: itens vendidos no mês com CFOP 6.403 e CST 10, com a nota, o destinatário, o ICMS da operação própria e o ICMS da compra a recuperar. Exige 1066.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }

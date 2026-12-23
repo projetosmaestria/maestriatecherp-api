@@ -14,6 +14,7 @@ const blocoH = require('./blocoH');
 const blocoK = require('./blocoK');
 const bloco1 = require('./bloco1');
 const ressarcimentoSt = require('./ressarcimentoSt');
+const icmsRs = require('./icmsRs');
 
 /*
  * SPED Fiscal: montagem do arquivo (etapa 2, docs/sped_fiscal/motor.md). Só leitura: não grava nada.
@@ -23,7 +24,7 @@ const ressarcimentoSt = require('./ressarcimentoSt');
  * arquivo), o H a partir do inventário escolhido e o 1; só então o bloco 0, com o que foi citado (inclusive os itens e
  * a conta do inventário), e completa o H010 com a unidade do 0200 e a conta do 0500. O bloco G (CIAP,
  * etapa 4a) é montado antes do E, porque o crédito entra na apuração como ajuste (E111); o mesmo vale para o ressarcimento
- * de ST do PR e de SC (etapa 4b, ressarcimentoSt.js). O bloco K
+ * de ST do PR e de SC (etapa 4b, ressarcimentoSt.js) e para a importação e a antecipação do RS (etapa 4d, icmsRs.js). O bloco K
  * (blocoK.js) leva o estoque fechado do mês e cita itens e participantes: é montado antes do bloco 0.
  *
  * ctx = { filial, ano, mes, opcoes }; opções (padrões em blocoC.OPCOES_PADRAO e nas descrições de blocoE/H/1):
@@ -95,7 +96,9 @@ async function gerar(ctx) {
 	if (g.registros.length && !lay.registros.has('G110')) throw new leiaute.ErroLeiaute('O leiaute do SPED Fiscal no banco não tem o bloco G (CIAP): aplique de novo o scripts_banco/script_sped_leiaute.sql.');
 	if (!lay.registros.has('C191') && cd.some((r) => r.REG === 'C191')) throw new leiaute.ErroLeiaute('O leiaute do SPED Fiscal no banco não tem o registro C191 (FCP): aplique de novo o scripts_banco/script_sped_leiaute.sql.');
 	const st = ressarcimentoSt.montar({ ano, mes, opcoes, parametros }, dados, cd);
-	const automaticos = [g.ajuste, st.ajuste].filter(Boolean);
+	if (!lay.registros.has('C112') && cd.some((r) => r.REG === 'C112')) throw new leiaute.ErroLeiaute('O leiaute do SPED Fiscal no banco não tem o registro C112 (guia da importação): aplique de novo o scripts_banco/script_sped_leiaute.sql.');
+	const rs = icmsRs.montar({ dtIni, dtFin, opcoes }, dados, ref);
+	const automaticos = [g.ajuste, st.ajuste, ...rs.ajustes].filter(Boolean);
 	const opcoesE = automaticos.length ? { ...opcoes, ajustesApuracao: [...(opcoes.ajustesApuracao || []), ...automaticos] } : opcoes;
 	const e = blocoE.montar({ dtIni, dtFin, ufPropria, opcoes: opcoesE, parametros, codVer: lay.codVer, beneficios: dados.beneficios || new Map() }, cd);
 	const h = await blocoH.montar({ filial, dtIni, dtFin, opcoes: { ...opcoes, perfil }, parametros, inventario: ctx.inventario, inventarioSt: ctx.inventarioSt, mediasSt: ctx.mediasSt }, ref, dados, blocoC.normalizarCst);
@@ -121,9 +124,9 @@ async function gerar(ctx) {
 	const arquivo = escritor.finalizar();
 	return {
 		dtIni, dtFin, codVer: lay.codVer, perfil, ...arquivo,
-		avisos: [...b0.avisos, ...c.avisos, ...d.avisos, ...g.avisos, ...st.avisos, ...e.avisos, ...h.avisos, ...k.avisos, ...um.avisos],
+		avisos: [...b0.avisos, ...c.avisos, ...d.avisos, ...g.avisos, ...st.avisos, ...rs.avisos, ...e.avisos, ...h.avisos, ...k.avisos, ...um.avisos],
 		bloqueios: [...g.bloqueios, ...st.bloqueios, ...e.bloqueios, ...h.bloqueios, ...k.bloqueios, ...um.bloqueios],
-		resumo: { ...c.resumo, ...d.resumo, inventario: h.resumo, ciap: g.resumo, ressarcimentoSt: st.resumo, blocoK: k.resumo },
+		resumo: { ...c.resumo, ...d.resumo, inventario: h.resumo, ciap: g.resumo, ressarcimentoSt: st.resumo, icmsRs: rs.resumo, blocoK: k.resumo },
 		apuracao: e.apuracao && Object.keys(um.apuracao).length ? { ...e.apuracao, subApuracoes: um.apuracao } : e.apuracao,
 		registros: [...b0.registros, ...cd, ...e.registros, ...g.registros, ...h.registros, ...k.registros, ...um.registros],
 		dados,
