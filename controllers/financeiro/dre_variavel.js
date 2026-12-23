@@ -365,14 +365,14 @@ module.exports.delete = async function (req, res) {
 /**
  * GET /dre_variavel/cmv — CMV do período (de/ate ou mes/ano), da empresa escolhida (se liberada) ou das liberadas,
  * pelas transações escolhidas (só as com "Gerar BI"; padrão: todas as de saída com a marca), com custo médio ou último
- * custo. Devolve também o faturamento e o frete das mesmas notas (variáveis calculadas "faturamento" e "frete").
+ * custo. Devolve também o faturamento (produtos e serviços) e o frete das mesmas notas (variáveis calculadas "faturamento" e "frete").
  */
 module.exports.calcularCmv = async function (req, res) {
 	if (await barrar(req, res, PERMISSAO.dre)) return;
 	try {
 		const filtros = calculo.lerFiltros(req.query);
 		const resultado = await cmv.calcular(req, filtros);
-		res.json({ success: true, identificador: 'cmv', valor: resultado.total, faturamento: resultado.totais.faturamento, frete: resultado.totais.frete, custo: filtros.custo, periodos: resultado.periodos, transacoes: resultado.transacoes, de: filtros.de, ate: filtros.ate });
+		res.json({ success: true, identificador: 'cmv', valor: resultado.total, faturamento: resultado.totais.faturamento, faturamento_produtos: resultado.totais.faturamento_produtos, faturamento_servicos: resultado.totais.faturamento_servicos, frete: resultado.totais.frete, custo: filtros.custo, periodos: resultado.periodos, transacoes: resultado.transacoes, de: filtros.de, ate: filtros.ate });
 	} catch (erro) {
 		responderErro(res, erro, 'calcular o CMV');
 	}

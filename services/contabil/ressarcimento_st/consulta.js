@@ -210,10 +210,36 @@ async function compras(req, id, q = {}) {
 	};
 }
 
+/**
+ * Planilha da conta gráfica (Anexo I do desktop, u_consultaSped.pas): vendas do mês com CFOP 6.403 e CST x10 e o ICMS próprio
+ * da compra a recuperar em cada item. Item com pendência sai com o valor zerado e a situação.
+ */
+async function contaGrafica(req, id) {
+	const a = await lerOuFalhar(req, id);
+	const linhas = await b.consultar(`SELECT i.ID codigo, nf.CHAVE_NFE chave, nf.NUMERO_NF numero_nf, ${dataSql('nf.DATA_EMISSAO')} emissao, ${dataSql('i.DATA_SAIDA')} data, i.ITEM item, i.PRODUTO produto, TRIM(p.DESCRICAO) produto_nome,
+			IF(p.PRODUTO_SEM_GTIN = 'S', 'SEM GTIN', TRIM(COALESCE(p.NUM_FABRICANTE, ''))) codigo_barras, TRIM(IF(nf.CLI_FOR = 'F', f.RAZAO_SOCIAL, c.NOME)) destinatario, TRIM(IF(nf.CLI_FOR = 'F', f.CNPJ, c.CPF)) documento,
+			UPPER(TRIM(COALESCE(NULLIF(TRIM(nf.ESTADO_CLI_FOR), ''), c.ESTADO, f.ESTADO))) uf, i.CFOP cfop, i.QUANTIDADE quantidade, m.UNIDADE unidade, m.ALIQ_ICMS aliquota, t.BASE_ICMS base_icms, t.VALOR_ICMS icms, i.VALOR_ICMS icms_recuperar, i.SITUACAO situacao
+		FROM ${PRI}.ressarcimento_st_item i
+		JOIN ${PRI}.mvto_produtos_espelho m ON m.CHAVE_MVTO = i.ID_NOTA AND m.ITEM = i.ITEM AND m.TIPO <> 'ORIGEM'
+		LEFT JOIN ${PRI}.mvto_tributos_espelho t ON t.CHAVE_MVTO = m.CHAVE_MVTO AND t.ITEM = m.ITEM AND t.PROD_SERV = 'P'
+		LEFT JOIN ${PRI}.cad_nf nf ON nf.CODIGO = i.ID_NOTA
+		LEFT JOIN ${PUB}.cad_clie c ON nf.CLI_FOR = 'C' AND c.CODIGO = nf.CODIGO_CLI_FOR
+		LEFT JOIN ${PUB}.cad_forn f ON nf.CLI_FOR = 'F' AND f.CODIGO = nf.CODIGO_CLI_FOR
+		LEFT JOIN ${PUB}.cad_prod p ON p.CODIGO = i.PRODUTO
+		WHERE i.ID_APURACAO = :id AND i.CFOP = '6403' AND RIGHT(TRIM(m.CST), 2) = '10'
+		GROUP BY i.ID ORDER BY i.DATA_SAIDA, i.ID_NOTA, i.ITEM`, { id: a.codigo });
+	const data = linhas.map((l) => ({
+		chave: texto(l.chave), numero_nf: n(l.numero_nf), emissao: l.emissao, data: l.data, destinatario: texto(l.destinatario), documento: texto(l.documento), uf: texto(l.uf), item: n(l.item), codigo_barras: texto(l.codigo_barras), produto: `P${n(l.produto)}`,
+		produto_nome: texto(l.produto_nome), cfop: `${l.cfop[0]}.${l.cfop.slice(1)}`, quantidade: n(l.quantidade), unidade: texto(l.unidade), base_icms: r2(l.base_icms), icms: r2(l.icms), aliquota: r2(l.aliquota), icms_recuperar: r2(l.icms_recuperar), situacao_nome: SITUACOES_ITEM[l.situacao],
+	}));
+	const somar = (campo) => r2(data.reduce((s, l) => s + l[campo], 0));
+	return { total: data.length, apuracao: a, totais: { icms: somar('icms'), icms_recuperar: somar('icms_recuperar') }, data };
+}
+
 /** Empresas liberadas, com a UF e se o cálculo atende. */
 async function opcoes(req) {
 	const linhas = await b.consultar(`SELECT e.FILIAL valor, ${SQL.EMPRESA} nome, UPPER(TRIM(e.ESTADO)) uf FROM ${PRI}.empresas e WHERE 1 = 1${await filiais.condicao(req, 'e.FILIAL')} ORDER BY e.FILIAL`);
 	return { empresas: linhas.map((l) => ({ valor: n(l.valor), texto: `${l.valor} - ${l.nome || ''}`, uf: l.uf || '', atende: !!UFS[l.uf] })) };
 }
 
-module.exports = { listar, ler, avisos, itens, compras, opcoes };
+module.exports = { listar, ler, avisos, itens, compras, contaGrafica, opcoes };
