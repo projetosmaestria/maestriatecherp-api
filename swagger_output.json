@@ -50722,6 +50722,97 @@
         }
       }
     },
+    "/empresa/{id}/integracao_qive": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração da Qive (captura de notas fiscais) da empresa: tabela integracao_qive do SAX desktop (1014.01 ou 315.01). O API ID e a API KEY nunca são devolvidos: vêm só api_id_configurado e chave_configurada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com a Qive (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), homologacao (S/N), api_id e api_key.<br> \t API ID ou API KEY vazios mantêm os atuais. Para ligar, os dois são obrigatórios. Responde 422 com a lista dos campos a revisar e 409 quando a busca de documentos recebidos na SEFAZ da empresa é feita pelo SAX Web (duas buscas no mesmo CNPJ causam o bloqueio 656).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_qive/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa a Qive (1014.06 ou, na transição, 315.03) com uma consulta de uma nota recebida hoje. Não grava nada. Campos do corpo (homologacao, api_id, api_key) substituem os gravados no teste. Responde { ok, ambiente } ou { ok: false, motivo }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "homologacao": {
+                  "example": "any"
+                },
+                "api_id": {
+                  "example": "any"
+                },
+                "api_key": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/empresa/{id}/integracao_nextop": {
       "get": {
         "tags": [
