@@ -92,6 +92,28 @@ router.get('/:id/edicao', verificarjwt, (req, res) => {
     cadastro.edicao(req, res);
 });
 
+/* MDF-e em aberto: os do SAX para o aviso do veículo e os da SEFAZ (antes das rotas com /:id) */
+router.get('/abertos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `MDF-e autorizados e não encerrados no SAX que podem fazer a SEFAZ recusar um novo: os da mesma placa e, de qualquer placa, os com mais de 30 dias, nas filiais com o mesmo CNPJ base. É só um aviso. <code>{ total, outras_empresas (em filial não liberada ao usuário, sem os dados), mdfes: [{ id, numero, serie, empresa, placa, data_emissao, dias, uf_carregamento, uf_descarregamento, rejeicao ('611', '662', '462', '686' ou null), motivo, pode_encerrar }] }</code>. 422 sem empresa ou placa; 404 empresa não liberada.` */
+    /* #swagger.parameters['filial'] = { in: 'query', required: true, type: 'integer' } */
+    /* #swagger.parameters['placa'] = { in: 'query', required: true, type: 'string' } */
+    /* #swagger.parameters['tipo_emitente'] = { in: 'query', type: 'integer' } */
+    /* #swagger.parameters['uf_carregamento'] = { in: 'query', type: 'string' } */
+    /* #swagger.parameters['uf_descarregamento'] = { in: 'query', type: 'string' } */
+    /* #swagger.parameters['ignorar'] = { in: 'query', type: 'string', description: 'Código do MDF-e em edição' } */
+    mdfe.abertos(req, res);
+});
+
+router.get('/abertos_sefaz', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `MDF-e que a SEFAZ tem em aberto para o CNPJ da empresa, estejam ou não no SAX, no ambiente da empresa: <code>{ filial, empresa, ambiente, mensagem, simulado, mdfes: [{ chave, protocolo, numero, serie, id (null fora do SAX), no_sax, sem_acesso, situacao, situacao_nome, placa, data_emissao, dias, uf_carregamento, uf_descarregamento, pode_encerrar, pode_consultar }] }</code>. Não altera nada. 404 empresa não liberada; 409 empresa sem o SysNF; 502 recusada pela SEFAZ (codigo consulta_recusada); 503 SEFAZ sem resposta (sefaz_sem_resposta) ou SysNF sem esta consulta (sysnf_desatualizado). Exige 033.20.` */
+    /* #swagger.parameters['filial'] = { in: 'query', required: true, type: 'integer' } */
+    mdfe.abertosSefaz(req, res);
+});
+
 /* Encerrar pelo XML do MDF-e, esteja ou não no SAX (antes das rotas com /:id) */
 router.post('/encerrar_xml/previa', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
@@ -133,11 +155,19 @@ router.get('/:id/xml', verificarjwt, (req, res) => {
     mdfe.xml(req, res);
 });
 
+router.post('/:id/recuperar_xml', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Guarda no SAX o XML autorizado do MDF-e (autorizado, encerrado ou cancelado): o do SysNF ou, com <code>arquivo</code> (texto do XML, até 2 MB), o enviado. O arquivo só é aceito com a assinatura íntegra, a chave do MDF-e e o digest igual ao da SEFAZ; o XML nunca é remontado pelo cadastro e o do cancelamento não muda. 200 <code>{ gravado, origem ('guardado', 'arquivo', 'sysnf' ou 'sefaz'), protocolo, mensagem }</code>. 404 (codigo xml_nao_encontrado) quando só o arquivo resolve; 422 (codigo arquivo_invalido) com o motivo; 409 na situação que não tem XML; 503 sem os dados da SEFAZ para conferir. Exige 033.20.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { arquivo: '<mdfeProc>...</mdfeProc>' } } */
+    mdfe.recuperarXml(req, res);
+});
+
 /* Emissão pelo SysNF */
 router.get('/:id/previa_emissao', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Confere o MDF-e antes de transmitir pelo SysNF, sem enviar: <code>{ pronto, pendencias (configuração da empresa, situação e cadastro), erros, configuracao, avisos (não impedem), pagamento_origem ('MDFE', 'CTE' ou null), situacao, usa_sysnf, ambiente, numero, serie, corpo }</code>. Só modal rodoviário. Exige 033.20; 404 se a empresa não é liberada ao usuário.` */
+    /* #swagger.description = `Confere o MDF-e antes de transmitir pelo SysNF, sem enviar: <code>{ pronto, pendencias (configuração da empresa, situação e cadastro), erros, configuracao, avisos (não impedem), pagamento_origem ('MDFE', 'CTE' ou null), situacao, usa_sysnf, ambiente, numero, serie, corpo, abertos (os de GET /mdfe/abertos, ou null se não foi possível conferir) }</code>. Só modal rodoviário. Exige 033.20; 404 se a empresa não é liberada ao usuário.` */
     mdfe.previaEmissao(req, res);
 });
 
@@ -196,7 +226,7 @@ router.get('/:id/damdfe', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `MDF-e com transmissão, transporte, percurso, veículo, reboque, carga, condutores, CIOT, notas referenciadas, seguros e observações, mais <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code>, <code>pode_damdfe</code>, <code>pode_encerrar</code> e <code>pode_cancelar</code> (pela situação do MDF-e) e <code>usa_sysnf</code> (a empresa emite MDF-e pelo SysNF). <code>pagamentos</code> são os do frete informados no MDF-e e <code>pagamento_origem</code> diz de onde sai o que vai no XML: 'MDFE', 'CTE' (parcelas do CT-e) ou null.` */
+    /* #swagger.description = `MDF-e com transmissão, transporte, percurso, veículo, reboque, carga, condutores, CIOT, notas referenciadas, seguros e observações, mais <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code>, <code>pode_damdfe</code>, <code>pode_encerrar</code>, <code>pode_cancelar</code> e <code>pode_recuperar_xml</code> (pela situação do MDF-e) e <code>usa_sysnf</code> (a empresa emite MDF-e pelo SysNF). <code>pagamentos</code> são os do frete informados no MDF-e e <code>pagamento_origem</code> diz de onde sai o que vai no XML: 'MDFE', 'CTE' (parcelas do CT-e) ou null.` */
     mdfe.read(req, res);
 });
 

@@ -128,9 +128,9 @@ describe('XML', () => {
 		await expect(mdfes.xml(2, 'cancelamento', liberada)).rejects.toThrow('não está cancelado');
 	});
 
-	test('sem XML guardado: orienta a recuperar pelo desktop', async () => {
+	test('sem XML guardado: orienta a recuperar', async () => {
 		prepararMdfes([MDFE(2, { situacao_mdfe: 'A', protocolo_mdfe: 941 })]);
-		await expect(mdfes.xml(2, '', liberada)).rejects.toThrow('Recupere o XML pelo SAX desktop');
+		await expect(mdfes.xml(2, '', liberada)).rejects.toThrow('Use "Recuperar XML"');
 	});
 
 	test('empresa não liberada: 403', async () => {

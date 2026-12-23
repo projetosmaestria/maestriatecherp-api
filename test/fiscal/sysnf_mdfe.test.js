@@ -353,9 +353,9 @@ describe('DAMDFE', () => {
 
 describe('o que a tela pode oferecer', () => {
 	test.each([
-		[{ situacao: 'N' }, [true, false, false, false, false]], [{ situacao: 'R', chave: CHAVE }, [true, true, false, false, false]], [{ situacao: 'R', protocolo: 1 }, [false, false, false, false, false]],
-		[{ situacao: 'P', chave: CHAVE }, [false, true, false, false, false]], [{ situacao: 'A', chave: CHAVE }, [false, true, true, true, true]], [{ situacao: 'E', chave: CHAVE }, [false, true, true, false, false]],
-		[{ situacao: 'N', cancelada: 'S' }, [false, false, false, false, false]], [{ situacao: 'A', cancelada: 'S', chave: CHAVE }, [false, true, true, false, false]], [{ situacao: 'A' }, [false, false, false, false, false]],
+		[{ situacao: 'N' }, [true, false, false, false, false, false]], [{ situacao: 'R', chave: CHAVE }, [true, true, false, false, false, false]], [{ situacao: 'R', protocolo: 1 }, [false, false, false, false, false, false]],
+		[{ situacao: 'P', chave: CHAVE }, [false, true, false, false, false, false]], [{ situacao: 'A', chave: CHAVE }, [false, true, true, true, true, true]], [{ situacao: 'E', chave: CHAVE }, [false, true, true, false, false, true]],
+		[{ situacao: 'N', cancelada: 'S' }, [false, false, false, false, false, false]], [{ situacao: 'A', cancelada: 'S', chave: CHAVE }, [false, true, true, false, false, true]], [{ situacao: 'A' }, [false, false, false, false, false, false]],
 	])('%j', (m, esperado) => { expect(Object.values(mdfe.acoes(m))).toEqual(esperado); });
 });
 
