@@ -34,6 +34,7 @@ const LOG = {
 		site: 'Site', visivel_cliente_online: 'Visível ao cliente online', status_projeto: 'Projetos', mostrar_financeiro: 'Financeiro',
 		mostrar_fase: 'CRM: fase', mostrar_lead: 'CRM: situação do lead', encerra_estrategia: 'CRM: encerra a estratégia',
 		mostrar_historico_obs: 'CRM: tipo de nota',
+		mostrar_motivo_pausa: 'PPCP: motivo de pausa',
 		mostrar_contrato: 'Pedagógico: movimentações de contratos',
 		mostrar_turma: 'Pedagógico: status de turma',
 		nao_exibir_turma_consulta: 'Pedagógico: oculta a turma na consulta',
@@ -57,7 +58,7 @@ const paraLog = (s) => {
 
 const CAMPOS_SIM_NAO = ['exibir_em_orcamentos', 'exibir_em_pedidos', 'aprovar_ordem_servico', 'site', 'visivel_cliente_online'];
 const CAMPOS_PEDAGOGICO = ['mostrar_contrato', 'mostrar_turma', 'nao_exibir_turma_consulta', 'contar_aluno_turma', 'mostrar_pauta', 'frequencia_aluno_turma', 'mostrar_avaliacao', 'mostrar_curso', 'mostrar_extra_classe'];
-const CAMPOS_TRUE_FALSE = ['situacao', 'status_projeto', 'mostrar_financeiro', 'mostrar_fase', 'mostrar_lead', 'encerra_estrategia', 'mostrar_historico_obs', ...CAMPOS_PEDAGOGICO];
+const CAMPOS_TRUE_FALSE = ['situacao', 'status_projeto', 'mostrar_financeiro', 'mostrar_fase', 'mostrar_lead', 'encerra_estrategia', 'mostrar_historico_obs', 'mostrar_motivo_pausa', ...CAMPOS_PEDAGOGICO];
 // Campos de ordenação da listagem (os da tabela; as colunas calculadas ordenam por col_<chave>)
 const ORDENACOES = Object.fromEntries(['codigo', 'descricao', 'ordem', 'situacao', 'cor', 'data_cadastro', 'data_alteracao', ...CAMPOS_SIM_NAO].map((c) => [c, c]));
 
