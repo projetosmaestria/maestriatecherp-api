@@ -1,6 +1,6 @@
-# Estoque de abertura da CBS (F150): levantamento (etapa 5, entrega 4)
+# Estoque de abertura da CBS (F150) (etapa 5, entrega 4)
 
-- Data: 23/12/2026. Situação: **aguardando aprovação das decisões da seção 5**. Nada foi alterado no banco nem na API.
+- Data: 23/12/2026. Situação: **decisões aprovadas em 23/12/2026; parte 1 (banco, cálculo e testes) feita** (seção 7).
 - Fontes lidas no original: Nota Técnica EFD-Contribuições 013/2026 (anexos III, IV e V) e Decreto 12.955/2026, arts. 605 a
   613, com a redação do Decreto 13.194/2026. Base de testes consultada só para leitura.
 
@@ -76,7 +76,8 @@ Tabelas novas propostas (principal), pela raiz do CNPJ. Nenhuma tabela do deskto
 
 - Sem chave estrangeira para `itens_inventario` nem para as notas: o desktop grava nelas. Os valores ficam copiados, porque a
   memória precisa durar 5 anos mesmo se o inventário for reaberto.
-- Índices: raiz do CNPJ único no cabeçalho; estoque + filial + produto único nos itens; situação e código para os filtros.
+- Índices: raiz do CNPJ único no cabeçalho; estoque + filial + produto + origem da compra (mercado interno ou importação) único nos
+  itens, porque o decreto pede os dois separados; situação e descrição para os filtros.
 - `sped_contrib_leiaute`: vigência de 2027 com o F150 novo e o F159. O código da versão depende do validador.
 
 ## 5. Decisões
@@ -104,3 +105,36 @@ Tabelas novas propostas (principal), pela raiz do CNPJ. Nenhuma tabela do deskto
 2. Tela de conferência, fechamento, exportação e dados fictícios.
 3. F150 no arquivo, com o leiaute de 2027, depois da nova versão do validador.
 4. Post da wiki e novidade.
+
+## 7. Parte 1: como ficou
+
+Script `scripts_banco/script_sped_contrib_estoque.sql`. Código em `services/sped_contribuicoes/estoque_abertura/`, ainda sem rota:
+
+| Arquivo | O que faz |
+|---|---|
+| `regras.js` | Sem banco: NCM das leis, direito de cada compra, cobertura do estoque, linhas do item e totais do F150 |
+| `leitura.js` | Só SELECT: inventário, produtos, compras, XML, devoluções e estrutura |
+| `index.js` | `calcular`, `conferirItens`, `somarDevolucoes`, `fechar`, `reabrir` e `consultar`, com permissão por empresa e log |
+
+- **Cobertura:** compras da própria empresa, da mais nova para a mais antiga; o que faltar sai da sobra das outras empresas do
+  mesmo CNPJ (mercadoria transferida). O que voltou ao fornecedor sai da compra referenciada.
+- **CST:** vale o do XML; sem ele, o da entrada, se disser algo (98 e 99 não dizem). Fornecedor do Simples conta como tributado.
+- **Monofásico:** precisa do CST e do NCM. Só o NCM não dá crédito: a descrição é sugerida e o valor espera a conferência.
+  Perfumaria (Lei 10.147, art. 1º, I, b), códigos com "Ex" e os do Anexo II da Lei 10.485 vão sempre para conferir.
+- **Importado:** o valor pago vai na proporção da quantidade em estoque, com a COFINS limitada a 9,65%. Sempre para conferir.
+- **Calcular de novo** mantém o que foi conferido, se a quantidade, o custo e o regime não mudaram. As devoluções dos itens
+  recalculados precisam ser somadas de novo.
+- **Total:** segue as contas do F150 (1/12 arredondado, vezes a alíquota, vezes 12), então difere em centavos da soma dos itens.
+
+Medição com o cálculo pronto (mesmo inventário de 2022, só leitura, menos de 2 segundos):
+
+| Regime simulado | Resultado |
+|---|---|
+| Cumulativo | R$ 4.670,10 com direito sem ninguém conferir; 190 itens (R$ 559.770,43) para conferir |
+| Não cumulativo | Nenhum crédito; 1 item para conferir |
+
+O valor baixo no cumulativo vem dessa base: as notas de entrada de 2021 e 2022 não têm o XML guardado e a entrada foi lançada com CST
+98 e 99. Quem guarda o XML das compras confere muito menos. A tela (parte 2) precisa de conferência em lote.
+
+Falta para as próximas partes: rotas e tela (2); registro F150, base e alíquota dos importados no arquivo e o preenchimento de
+`DATA_TRANSMISSAO` (3).

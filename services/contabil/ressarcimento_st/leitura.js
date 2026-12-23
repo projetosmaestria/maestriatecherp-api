@@ -87,8 +87,8 @@ function gruposIcms(xml) {
 	});
 }
 
-/** XML das notas (o da nota lançada e, sem ele, o recebido pela manifestação): Map id_mvto → grupo do ICMS. */
-async function lerXml(compras, transaction) {
+/** XML das notas (o da nota lançada e, sem ele, o recebido pela manifestação): Map id_mvto → grupo do ICMS, ou o que `extrair` ler de cada item. */
+async function lerXml(compras, transaction, extrair = gruposIcms) {
 	const mapa = new Map();
 	const notas = [...new Map(compras.map((c) => [c.id_nota, c.chave])).entries()];
 	for (const lote of lotes(notas)) {
@@ -108,7 +108,7 @@ async function lerXml(compras, transaction) {
 		const itens = await b.consultar(`SELECT CHAVE_MVTO nota, CODIGO id_mvto, TOTAL total FROM ${PRI}.mvto_produtos WHERE CHAVE_MVTO IN (:notas) AND TIPO = 'F' ORDER BY CHAVE_MVTO, ITEM`, { notas: [...xmls.keys()] }, transaction);
 		for (const [nota, xml] of xmls) {
 			let grupos;
-			try { grupos = gruposIcms(xml); } catch (e) { continue; }
+			try { grupos = extrair(xml); } catch (e) { continue; }
 			const casados = casarItens(grupos, itens.filter((i) => Number(i.nota) === nota).map((i) => ({ produto: Number(i.id_mvto), total: n(i.total) })));
 			for (const g of grupos) if (casados.has(g.item)) mapa.set(casados.get(g.item), g);
 		}
