@@ -359,6 +359,8 @@ module.exports.create = async function (req, res) {
 		dados.data_cadastro = hoje();
 		dados.instrucoes_juros = '';
 		dados.configuracao = '';
+		// Cobrança nasce como boleto; sem isso ficaria matricial (padrão do banco) e o desktop não imprimiria o boleto
+		if (dados.cobranca === 'S') dados.tipo_impr = 'A';
 		const criado = await TipoReceb.create(dados);
 		if (pj.veio && pj.valor !== null) await gravarProjuris(criado.get('codigo'), pj.valor);
 		if (nx.veio) await gravarNextop(criado.get('codigo'), nx.valor);

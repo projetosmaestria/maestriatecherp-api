@@ -76,6 +76,17 @@ function cabecalhoBanco(doc, x, y, largura, banco, direita) {
 	return y + pt(8);
 }
 
+/** Texto livre do tipo de recebimento na área vazia do recibo do pagador (linhas e limites de texto_boleto/motor.js). */
+function textoLivre(doc, linhas, x, y) {
+	(linhas || []).forEach((trechos, i) => {
+		let cx = x;
+		trechos.forEach((trecho) => {
+			doc.font(trecho.b ? 'Courier-Bold' : 'Courier').fontSize(7).fillColor('#000').text(trecho.t, cx, y + i * 7.8, { lineBreak: false });
+			cx += trecho.t.length * 4.2;
+		});
+	});
+}
+
 /** Uma página: recibo do pagador + ficha de compensação. */
 function desenharBoleto(doc, b) {
 	const x = pt(10);
@@ -105,6 +116,8 @@ function desenharBoleto(doc, b) {
 	y += h + 4;
 	doc.font('Helvetica-Bold').fontSize(9).fillColor('#000').text(linha, x, y, { width: largura, align: 'right' });
 	doc.font('Helvetica').fontSize(6).fillColor('#555').text('Autenticação mecânica', x, y + 14, { width: largura, align: 'right' });
+
+	textoLivre(doc, b.texto_livre, x, y + 24);
 
 	// Linha de corte
 	y = pt(100);
