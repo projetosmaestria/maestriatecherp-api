@@ -2,6 +2,7 @@ const documentos = require('../../../utils/documentos');
 const { ieValida } = require('../../../utils/inscricao_estadual');
 const t = require('./tabelas');
 const exigencias = require('./exigencias');
+const pagamentoFrete = require('./pagamento_frete');
 
 /*
  * Regras puras do cadastro de MDF-e (sem banco): normaliza o corpo da tela e lista todos os problemas de uma vez, com
@@ -12,7 +13,7 @@ const exigencias = require('./exigencias');
  * Diferente do desktop (correções):
  *   - placa no formato antigo ou Mercosul, gravada com hífen como o desktop (ABC-1D23);
  *   - CPF/CNPJ conferidos pelo dígito (condutor, proprietários, CIOT, seguradora, pedágio, contratante);
- *   - CIOT e NCM exigidos quando a SEFAZ os exige (exigencias.js; o pagamento do frete, que vem do CT-e, em gravacao.js);
+ *   - CIOT e NCM exigidos quando a SEFAZ os exige (exigencias.js; o pagamento do frete, que pode vir do CT-e, em gravacao.js);
  *   - chave de acesso com 44 dígitos, dígito verificador e modelo conferidos (55 NF-e, 57 CT-e) e coerente com o tipo
  *     de emitente (1 só CT-e; 2 e 3 só NF-e), sem chave repetida;
  *   - inscrição estadual do proprietário conferida para a UF (ou ISENTO);
@@ -350,6 +351,13 @@ function normalizar(body = {}, { colunas = {} } = {}) {
 	dados.ciots = ciots(body.ciots, problemas);
 	dados.seguros = seguros(body.seguros, problemas);
 	dados.documentos = documentosReferenciados(body.documentos, emitente, problemas);
+	// Sem o campo, a alteração mantém o que está gravado; a lista vazia apaga
+	if (body.pagamentos !== undefined) {
+		const p = pagamentoFrete.normalizar(body.pagamentos);
+		dados.pagamentos = p.pagamentos;
+		if (colunas.pagamento === false && p.pagamentos.length) problemas.push(pagamentoFrete.SEM_TABELAS);
+		else problemas.push(...p.problemas);
+	}
 	problemas.push(...exigencias.conferirCiotNcm(paraExigencias(dados)));
 	if (Number.isFinite(c.valor)) c.valor = r2(c.valor);
 	if (Number.isFinite(c.peso)) c.peso = r2(c.peso);

@@ -6,10 +6,11 @@ const r = require('./regras');
 const c = require('./consulta');
 const exigencias = require('./exigencias');
 const pagamento = require('./pagamento');
+const pagamentoFrete = require('./pagamento_frete');
 
 /*
  * Gravação do MDF-e (btnGravarClick do SAX desktop, u_cadastroMDFE.pas), tudo numa transação: cad_mdfe e as filhas
- * (condutores, CIOT, documentos, percurso, cidades de descarregamento e seguros). Na alteração, as filhas são apagadas e
+ * (condutores, CIOT, documentos, percurso, cidades de descarregamento, seguros e pagamento do frete). Na alteração, as filhas são apagadas e
  * gravadas de novo, como no desktop. Não transmite: a transmissão é pelo SysNF
  * (services/fiscal/sysnf/mdfe.js).
  *
@@ -84,10 +85,11 @@ async function conferirNoBanco(d, { req, atual, transaction }) {
 			problemas.push(erro.message);
 		}
 	}
-	// Pagamento do frete: vem das parcelas do CT-e e da conta bancária delas (o que a transmissão manda em infPag)
+	// Pagamento do frete: o informado no MDF-e (o da tela ou, sem o campo, o já gravado) ou o das parcelas do CT-e
 	const x = r.paraExigencias(d);
 	if (d.documentos.length && exigencias.transporteParaTerceiros(x)) {
-		problemas.push(...exigencias.conferirPagamento(x, await pagamento.doMdfe(b.consultar, d.filial, d.documentos, transaction)));
+		const informados = d.pagamentos || (atual ? await pagamentoFrete.ler(b.consultar, atual.codigo, transaction) : []);
+		if (!informados.length) problemas.push(...exigencias.conferirPagamento(x, await pagamento.doMdfe(b.consultar, d.filial, d.documentos, transaction)));
 	}
 	return { problemas, municipios, ufs, seguradoras, serie };
 }
@@ -192,6 +194,7 @@ async function gravarFilhas(codigo, d, { est, ufs, transaction }) {
 				{ codigo, seguradora: s.seguradora, apolice: s.apolice, averbacao: s.averbacao }, transaction);
 		}
 	}
+	if (est.pagamento && d.pagamentos) await pagamentoFrete.gravar(b, codigo, d.pagamentos, transaction);
 }
 
 /**
@@ -202,7 +205,7 @@ async function gravarFilhas(codigo, d, { est, ufs, transaction }) {
  */
 async function salvar(body, { req = {}, filialLiberada, id = null, transacao = null } = {}) {
 	const est = await c.estrutura();
-	const { dados: d, problemas } = r.normalizar(body, { colunas: { carga_fracionada: est.cargaFracionada } });
+	const { dados: d, problemas } = r.normalizar(body, { colunas: { carga_fracionada: est.cargaFracionada, pagamento: est.pagamento } });
 	const codigoAtual = id === null || id === undefined ? 0 : c.codigoReal(id);
 	if (id !== null && id !== undefined && !codigoAtual) throw new c.ErroCadastroMdfe(404, 'MDF-e não encontrado.');
 

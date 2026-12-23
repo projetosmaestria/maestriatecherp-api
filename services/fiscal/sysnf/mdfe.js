@@ -5,6 +5,7 @@ const parametros = require('./parametros');
 const { requisitar, chamadaPermitida } = require('./cliente');
 const payload = require('./mdfe_payload');
 const pagamento = require('../../vendas/mdfe_cadastro/pagamento');
+const pagamentoFrete = require('../../vendas/mdfe_cadastro/pagamento_frete');
 const { ErroDocumento, traduzir } = require('./erros');
 
 /*
@@ -153,8 +154,10 @@ async function carregarDados(id, { t = null, agora = new Date() } = {}) {
 			doc.nome_destino = descarga.some((x) => int(x.ibge) === doc.municipio_destino) ? '' : await nomeMunicipio(doc.municipio_destino, t);
 		}
 	}
-	const pagamentos = await pagamento.doMdfe(b.consultar, mdfe.filial, documentos, t);
-	return { mdfe, empresa, ambiente, municipios, descarga, condutores, ciots, trajeto: percurso.map((x) => texto(x.uf)), seguros, documentos, pagamentos, agora };
+	// Com pagamento informado no MDF-e, vale só ele: o das parcelas do CT-e nem é lido
+	const pagamentosMdfe = await pagamentoFrete.ler(b.consultar, id, t);
+	const pagamentos = pagamentosMdfe.length ? [] : await pagamento.doMdfe(b.consultar, mdfe.filial, documentos, t);
+	return { mdfe, empresa, ambiente, municipios, descarga, condutores, ciots, trajeto: percurso.map((x) => texto(x.uf)), seguros, documentos, pagamentos, pagamentosMdfe, agora };
 }
 
 // ------------------------------------------------------------------ regras de estado e configuração
@@ -323,7 +326,7 @@ async function previa(id, { env, agora = new Date() } = {}) {
 	}
 	const pendencias = [...configuracao, ...situacao, ...erros];
 	return {
-		pronto: !pendencias.length, pendencias, erros, configuracao, avisos: payload.avisos(dados), situacao: cab.situacao, usa_sysnf: !configuracao.length,
+		pronto: !pendencias.length, pendencias, erros, configuracao, avisos: payload.avisos(dados), pagamento_origem: payload.origemPagamento(dados), situacao: cab.situacao, usa_sysnf: !configuracao.length,
 		ambiente: dados.ambiente, numero: int(cab.numero_mdfe), serie: String(int(cab.serie)), corpo,
 	};
 }
@@ -485,6 +488,23 @@ async function concluirPelaConsulta(cab, config, chave, contexto, opcoes) {
 
 // ------------------------------------------------------------------ consulta
 
+/**
+ * MDF-e encerrado só no SAX (o desktop marcava E com qualquer retorno): volta a A, com a data do encerramento zerada. A linha é
+ * travada e conferida de novo: cancelado nunca reabre. Devolve se reabriu.
+ */
+async function reabrir(id, valores) {
+	let reabriu = false;
+	await b.emTransacao(null, async (t) => {
+		const [m] = await b.consultar(`SELECT situacao_mdfe, CANCELADA FROM ${PRI()}.cad_mdfe WHERE codigo = :c FOR UPDATE`, { c: int(id) }, t);
+		if (!m || texto(m.situacao_mdfe) !== 'E' || texto(m.CANCELADA) === 'S') return;
+		await atualizar(id, { ...valores, situacao_mdfe: 'A', data_encerramento: '0000-00-00', hora_encerramento: '00:00:00' }, t);
+		reabriu = true;
+	});
+	return reabriu;
+}
+
+const REABERTO = 'O MDF-e continua ABERTO na SEFAZ: ela não tem o encerramento. A situação voltou para autorizado e ele precisa ser encerrado.';
+
 const TEXTOS = {
 	autorizada: 'MDF-e AUTORIZADO.', encerrada: 'MDF-e ENCERRADO.', cancelada: 'MDF-e CANCELADO.', denegada: 'MDF-e DENEGADO.',
 	nao_consta: 'A SEFAZ NÃO CONHECE esta chave (o MDF-e não foi recebido).', pendente: 'MDF-e SEM CONFIRMAÇÃO da SEFAZ até agora.',
@@ -494,6 +514,7 @@ const TEXTOS = {
 /**
  * Consulta o MDF-e na SEFAZ e atualiza o cad_mdfe: 100 autorizado completa os dados (inclusive o que ficou T/P), 132 encerrado
  * marca E com a data do encerramento, 101 cancelado marca C e CANCELADA = 'S', e 217 "não consta" libera uma transmissão T/P (R).
+ * O encerrado só no SAX (100, sem evento de encerramento) volta a A; o cancelado, nunca.
  * O que o desktop fazia com os demais retornos (gravar R) não se copia: falha de consulta não muda a situação.
  */
 async function consultar(id, { http, env, agora = new Date() } = {}) {
@@ -510,6 +531,7 @@ async function consultar(id, { http, env, agora = new Date() } = {}) {
 	try { r = await consultarNaSefaz(config, chave, ambiente, opcoes); } catch (e) { throw traduzir(e); }
 	let { situacao } = cab;
 	let atualizado = false;
+	let reaberto = false;
 	const motivo = `${r.cstat ? `(${r.cstat}) ` : ''}${r.motivo}`.trim();
 	const comuns = valoresAutorizacao(cab, { chave, protocolo: r.protocolo, digest: r.digest, ambiente, recebidoEm: r.recebidoEm });
 	const { autorizado: xmlGuardado, cancelamento: cancelamentoGuardado } = await lerXml(cab.codigo);
@@ -522,6 +544,9 @@ async function consultar(id, { http, env, agora = new Date() } = {}) {
 		// Autorizado incompleto (o desktop marcava A antes de conferir): só completa o que falta
 		if (!cab.protocolo && r.protocolo) { await atualizar(cab.codigo, comuns); atualizado = true; }
 		await completarXml();
+	} else if (situacao === 'E' && r.cstat === '100' && !r.encerramento && !r.cancelamento) {
+		reaberto = await reabrir(cab.codigo, { ...comuns, ult_motivo_mdfe: cortar(motivo) });
+		if (reaberto) { await completarXml(); situacao = 'A'; atualizado = true; }
 	} else if (r.situacao === 'encerrada' && !['E', 'C'].includes(situacao)) {
 		const fim = dataHora(r.encerramento && r.encerramento.data);
 		// A data do encerramento é a do evento (dtEnc); a do registro vale quando a SEFAZ não devolve o XML dele
@@ -546,8 +571,8 @@ async function consultar(id, { http, env, agora = new Date() } = {}) {
 		situacao = 'R'; atualizado = true;
 	}
 	return {
-		situacao, situacao_sefaz: r.situacao, mensagem: TEXTOS[r.situacao] || `Situação do MDF-e na SEFAZ: ${r.situacao}.`, atualizado,
-		chave_acesso: chave, protocolo: r.protocolo || protocoloDoXml(xmlGuardado) || cab.protocolo || null, cstat: r.cstat || null, motivo: r.motivo || null, ambiente,
+		situacao, situacao_sefaz: r.situacao, mensagem: reaberto ? REABERTO : TEXTOS[r.situacao] || `Situação do MDF-e na SEFAZ: ${r.situacao}.`, atualizado,
+		chave_acesso: chave, protocolo: r.protocolo || protocoloDoXml(xmlGuardado) || cab.protocolo || null, cstat: r.cstat || null, motivo: r.motivo || null, ambiente, ...(reaberto ? { reaberto } : {}),
 	};
 }
 

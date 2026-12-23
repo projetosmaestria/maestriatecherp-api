@@ -1,4 +1,5 @@
 const t = require('./tabelas');
+const { descrever } = require('./pagamento_frete');
 
 /*
  * Resumo do MDF-e para o log de alteração (utils/auditoria.js): um campo por informação da tela, com os textos que o
@@ -15,6 +16,7 @@ const ROTULOS = {
 	reboque: 'Reboque', reboque_proprietario: 'Proprietário do reboque', pedagio: 'Vale-pedágio', seguro_responsavel: 'Responsável pelo seguro',
 	seguros: 'Seguros', condutores: 'Condutores', ciots: 'CIOT', documentos: 'Documentos', valor_carga: 'Valor da carga', peso_carga: 'Peso bruto da carga',
 	unidade_peso: 'Unidade do peso', tipo_carga: 'Tipo de carga', produto: 'Produto predominante', ncm: 'NCM', contratante: 'Contratante',
+	pagamentos: 'Pagamento do frete',
 	observacoes: 'Observações', dados_adicionais: 'Dados adicionais',
 };
 
@@ -47,7 +49,7 @@ function resumo(m, extra = {}) {
 		documentos: m.documentos.map((x) => x.chave).join(', '),
 		valor_carga: String(m.carga.valor), peso_carga: String(m.carga.peso), unidade_peso: nome(t.UNIDADES_PESO, m.carga.unidade),
 		tipo_carga: nome(t.TIPOS_CARGA, m.carga.tipo), produto: m.carga.produto, ncm: m.carga.ncm,
-		contratante: juntar([m.contratante.nome, m.contratante.documento]), observacoes: m.observacoes, dados_adicionais: juntar(m.dados_adicionais),
+		contratante: juntar([m.contratante.nome, m.contratante.documento]), pagamentos: (m.pagamentos || []).map((p, i, l) => `${l.length > 1 ? `${i + 1}) ` : ''}${descrever(p)}`).join(' | '), observacoes: m.observacoes, dados_adicionais: juntar(m.dados_adicionais),
 	};
 }
 

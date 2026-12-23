@@ -49,5 +49,5 @@ O cadastro não confere se a NF-e ou o CT-e já está em outro MDF-e: só recusa
 ## A confirmar
 
 - **Prazos** de cancelamento e de encerramento: sem fonte oficial conferida. Nenhuma mensagem cita prazo; quem recusa é a SEFAZ.
-- **MDF-e que o desktop marcou E sem o aceite da SEFAZ**: continua E no SAX, a consulta que devolve "autorizado" não o reabre e ele não pode ser encerrado por aqui.
+- **MDF-e que o desktop marcou E sem o aceite da SEFAZ**: resolvido na parte B: a consulta que devolve 100 sem o evento de encerramento o reabre (`03_pagamento_frete.md`).
 - **Homologação real**: só o SysNF simulado por mock foi usado nesta parte.

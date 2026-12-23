@@ -46,7 +46,7 @@ router.get('/opcoes', verificarjwt, (req, res) => {
 router.get('/cadastro/opcoes', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Listas do cadastro de MDF-e (emitente, transportador, modal, carroceria, rodado, eixos, tipo de carga...), empresas liberadas ao usuário e o vendedor padrão (parâmetro VENDEDOR_PRINC).` */
+    /* #swagger.description = `Listas do cadastro de MDF-e (emitente, transportador, modal, carroceria, rodado, eixos, tipo de carga...), empresas liberadas ao usuário e o vendedor padrão (parâmetro VENDEDOR_PRINC). <code>pagamento: { disponivel, formas, recebimentos, componentes, antecipacoes }</code> são as opções do pagamento do frete; <code>disponivel</code> é false no banco sem as tabelas dele.` */
     cadastro.opcoes(req, res);
 });
 
@@ -88,7 +88,7 @@ router.get('/cadastro/condutor/:codigo', verificarjwt, (req, res) => {
 router.get('/:id/edicao', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `MDF-e no formato do formulário de alteração; <code>editavel</code> diz se ainda pode ser alterado (não transmitido ou rejeitado, sem protocolo).` */
+    /* #swagger.description = `MDF-e no formato do formulário de alteração; <code>editavel</code> diz se ainda pode ser alterado (não transmitido ou rejeitado, sem protocolo). <code>pagamentos</code> vem no mesmo formato do <code>POST /mdfe</code>.` */
     cadastro.edicao(req, res);
 });
 
@@ -113,7 +113,7 @@ router.post('/encerrar_xml', verificarjwt, (req, res) => {
 router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Inclui o MDF-e (não transmite: use <code>POST /mdfe/:id/transmitir</code>). Numera pela série (automática, sugerida ou informada). No transporte para terceiros (tipo de emitente 1, 3, ou 2 com veículo de terceiro) o CIOT é obrigatório e, com um único documento, também o NCM do produto e o pagamento do frete (parcelas do CT-e com banco e agência). Exige 033.01; 422 com todos os campos a corrigir em <code>erros</code>; 409 com número já usado na série.` */
+    /* #swagger.description = `Inclui o MDF-e (não transmite: use <code>POST /mdfe/:id/transmitir</code>). Numera pela série (automática, sugerida ou informada). No transporte para terceiros (tipo de emitente 1, 3, ou 2 com veículo de terceiro) o CIOT é obrigatório e, com um único documento, também o NCM do produto e o pagamento do frete (o de <code>pagamentos</code> ou as parcelas do CT-e com banco e agência). Exige 033.01; 422 com todos os campos a corrigir em <code>erros</code>; 409 com número já usado na série.<br><br><code>pagamentos</code> (opcional): lista de <code>{ responsavel_nome, responsavel_documento, valor_contrato, forma: 'A_VISTA' ou 'A_PRAZO', valor_adiantamento, antecipa_adiantamento, antecipacao_parcelas: 'NAO_PERMITE', 'PERMITE', 'PERMITE_COM_CONFIRMACAO' ou null, alto_desempenho, recebimento: 'CONTA_BANCARIA', 'PIX' ou 'INSTITUICAO_PAGAMENTO', banco, agencia, chave_pix, cnpj_instituicao, componentes: [{ tipo: 'FRETE', 'VALE_PEDAGIO', 'IMPOSTOS', 'DESPESAS' ou 'OUTROS', valor, descricao }], parcelas: [{ numero, vencimento, valor }] }</code>. Os componentes somam o valor do contrato; a prazo, adiantamento mais parcelas também. Com algum pagamento, a transmissão não usa o do CT-e.` */
     cadastro.create(req, res);
 });
 
@@ -121,7 +121,7 @@ router.post('/', verificarjwt, (req, res) => {
 router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Altera o MDF-e não transmitido ou rejeitado, sem protocolo (409 nos demais). Empresa e série não mudam. Exige 033.01.` */
+    /* #swagger.description = `Altera o MDF-e não transmitido ou rejeitado, sem protocolo (409 nos demais). Empresa e série não mudam. Sem o campo <code>pagamentos</code>, os pagamentos do frete gravados são mantidos; a lista vazia apaga e volta a valer o das parcelas do CT-e. Exige 033.01.` */
     cadastro.update(req, res);
 });
 
@@ -137,7 +137,7 @@ router.get('/:id/xml', verificarjwt, (req, res) => {
 router.get('/:id/previa_emissao', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Confere o MDF-e antes de transmitir pelo SysNF, sem enviar: <code>{ pronto, pendencias (configuração da empresa, situação e cadastro), erros, configuracao, avisos (não impedem), situacao, usa_sysnf, ambiente, numero, serie, corpo }</code>. Só modal rodoviário. Exige 033.20; 404 se a empresa não é liberada ao usuário.` */
+    /* #swagger.description = `Confere o MDF-e antes de transmitir pelo SysNF, sem enviar: <code>{ pronto, pendencias (configuração da empresa, situação e cadastro), erros, configuracao, avisos (não impedem), pagamento_origem ('MDFE', 'CTE' ou null), situacao, usa_sysnf, ambiente, numero, serie, corpo }</code>. Só modal rodoviário. Exige 033.20; 404 se a empresa não é liberada ao usuário.` */
     mdfe.previaEmissao(req, res);
 });
 
@@ -151,7 +151,7 @@ router.post('/:id/transmitir', verificarjwt, (req, res) => {
 router.post('/:id/consultar_sefaz', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Consulta o MDF-e na SEFAZ e atualiza a situação (autorizado, encerrado, cancelado; o pendente que a SEFAZ não conhece volta a rejeitado). Vale também para o transmitido pelo SAX desktop. <code>{ situacao, situacao_sefaz, mensagem, atualizado, chave_acesso, protocolo, cstat, motivo, ambiente }</code>. 422 sem chave de acesso. Exige 033.20.` */
+    /* #swagger.description = `Consulta o MDF-e na SEFAZ e atualiza a situação (autorizado, encerrado, cancelado; o pendente que a SEFAZ não conhece volta a rejeitado; o encerrado só no SAX, que a SEFAZ devolve autorizado e sem o evento, volta a autorizado, com <code>reaberto: true</code>). Vale também para o transmitido pelo SAX desktop. <code>{ situacao, situacao_sefaz, mensagem, atualizado, chave_acesso, protocolo, cstat, motivo, ambiente }</code>. 422 sem chave de acesso. Exige 033.20.` */
     mdfe.consultarSefaz(req, res);
 });
 
@@ -196,7 +196,7 @@ router.get('/:id/damdfe', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `MDF-e com transmissão, transporte, percurso, veículo, reboque, carga, condutores, CIOT, notas referenciadas, seguros e observações, mais <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code>, <code>pode_damdfe</code>, <code>pode_encerrar</code> e <code>pode_cancelar</code> (pela situação do MDF-e) e <code>usa_sysnf</code> (a empresa emite MDF-e pelo SysNF).` */
+    /* #swagger.description = `MDF-e com transmissão, transporte, percurso, veículo, reboque, carga, condutores, CIOT, notas referenciadas, seguros e observações, mais <code>pode_transmitir</code>, <code>pode_consultar_sefaz</code>, <code>pode_damdfe</code>, <code>pode_encerrar</code> e <code>pode_cancelar</code> (pela situação do MDF-e) e <code>usa_sysnf</code> (a empresa emite MDF-e pelo SysNF). <code>pagamentos</code> são os do frete informados no MDF-e e <code>pagamento_origem</code> diz de onde sai o que vai no XML: 'MDFE', 'CTE' (parcelas do CT-e) ou null.` */
     mdfe.read(req, res);
 });
 
@@ -204,7 +204,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 router.delete('/:id', verificarjwt, async (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Exclui um ou vários MDF-e (códigos separados por vírgula), tudo ou nada: só não transmitidos ou rejeitados e sem protocolo na SEFAZ; os demais respondem 409 com a lista em <code>bloqueados</code>. Apaga junto condutores, CIOT, notas, trajeto, seguros e XML. Exige 033.04 e 033.09.` */
+    /* #swagger.description = `Exclui um ou vários MDF-e (códigos separados por vírgula), tudo ou nada: só não transmitidos ou rejeitados e sem protocolo na SEFAZ; os demais respondem 409 com a lista em <code>bloqueados</code>. Apaga junto condutores, CIOT, notas, trajeto, seguros, pagamento do frete e XML. Exige 033.04 e 033.09.` */
     mdfe.delete(req, res);
 });
 

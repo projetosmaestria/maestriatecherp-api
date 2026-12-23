@@ -41,23 +41,24 @@ function conferirCiotNcm(d) {
 }
 
 const semConta = (pagamentos) => (pagamentos || []).filter((p) => p.parcelas.length && !p.banco);
-const ONDE_INFORMAR = 'informe-os na conta do tipo de recebimento das parcelas do CT-e ou na "Conta padrão PIX" do cadastro da empresa (banco com 3 a 5 números e agência com até 10).';
+const ONDE_INFORMAR = 'preencha "Pagamento do frete" no MDF-e ou informe-os na conta do tipo de recebimento das parcelas do CT-e ou na "Conta padrão PIX" do cadastro da empresa (banco com 3 a 5 números e agência com até 10).';
 
 /**
  * Problemas do pagamento do frete. `pagamentos`: um por CT-e próprio do MDF-e (pagamento.js): { numero, parcelas: [], banco }.
  * Só a carga lotação exige o pagamento (302); com mais documentos, o CT-e sem conta vai sem o infPag e a prévia avisa.
+ * `informado`: há pagamento gravado no próprio MDF-e (pagamento_frete.js): ele satisfaz a exigência e o do CT-e não é usado.
  */
-function conferirPagamento(d, pagamentos) {
-	if (!transporteParaTerceiros(d) || !cargaLotacao(d.documentos)) return [];
+function conferirPagamento(d, pagamentos, { informado = false } = {}) {
+	if (informado || !transporteParaTerceiros(d) || !cargaLotacao(d.documentos)) return [];
 	if (!(pagamentos || []).some((p) => p.parcelas.length)) {
-		return ['Faltam as informações de pagamento do frete: com um único documento (carga lotação), elas são obrigatórias (rejeição 302 da SEFAZ) e vêm das parcelas de um CT-e da empresa.'];
+		return ['Faltam as informações de pagamento do frete: com um único documento (carga lotação), elas são obrigatórias (rejeição 302 da SEFAZ). Informe em "Pagamento do frete" no MDF-e ou as parcelas do CT-e da empresa.'];
 	}
 	return semConta(pagamentos).map((p) => `O pagamento do frete do CT-e ${p.numero} está sem banco e agência: ${ONDE_INFORMAR}`);
 }
 
 /** Avisos dos CT-e cujo pagamento não vai no MDF-e por falta de conta (fora da carga lotação, em que isso impede). */
-function avisosPagamento(d, pagamentos) {
-	if (!transporteParaTerceiros(d) || cargaLotacao(d.documentos)) return [];
+function avisosPagamento(d, pagamentos, { informado = false } = {}) {
+	if (informado || !transporteParaTerceiros(d) || cargaLotacao(d.documentos)) return [];
 	return semConta(pagamentos).map((p) => `O pagamento do frete do CT-e ${p.numero} não será enviado, porque está sem banco e agência: ${ONDE_INFORMAR}`);
 }
 

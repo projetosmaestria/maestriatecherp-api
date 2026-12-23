@@ -1,6 +1,6 @@
 // Emissão de MDF-e pelo SysNF (Venda e Faturamento > MDF-e): a filial 2 (Exemplo Londrina), que já emite CT-e pelo SysNF
 // (cte_emissao.js), passa a emitir também MDF-e rodoviário em homologação: série do modelo 58, transação de conhecimento,
-// "Conta padrão PIX", seguradora e dez MDF-e fictícios:
+// "Conta padrão PIX", seguradora e doze MDF-e fictícios:
 //   - 901 pronto para transmitir, carga própria com duas NF-e (não exige CIOT, NCM nem pagamento);
 //   - 902 pronto, prestador de serviço com um CT-e (carga lotação): CIOT, NCM, seguro, contratante e o pagamento em duas parcelas,
 //     com o banco da "Conta padrão PIX";
@@ -10,7 +10,11 @@
 //   - 907 autorizado pelo desktop sem o XML guardado (o DAMDFE avisa);
 //   - 908 pendente (sem resposta da SEFAZ), que só pode ser consultado;
 //   - 909 cancelado pelo desktop: situação A com CANCELADA = 'S' e o protocolo do cancelamento no lugar do da autorização;
-//   - 910 autorizado, com o XML guardado, para encerrar ou cancelar (o 905 serve para o outro evento).
+//   - 910 autorizado, com o XML guardado, para encerrar ou cancelar (o 905 serve para o outro evento);
+//   - 911 pronto, carga própria em veículo de terceiro com uma única NF-e (carga lotação): CIOT, NCM e o pagamento do frete informado
+//     no MDF-e, a prazo, com adiantamento, duas parcelas e PIX;
+//   - 912 encerrado só no SAX (o desktop marcava E com qualquer retorno), sem o evento na SEFAZ: "Consultar na SEFAZ" que devolve 100
+//     o reabre. O SysNF em SEFAZ_MODO=simulado não responde a consulta, então ali ele continua encerrado.
 // "Encerrar por XML" de um MDF-e que não está no SAX (número 950): grave o arquivo com
 //   node -e "process.stdout.write(require('./demo/dados/mdfe_emissao').xmlForaDoSax(39))" > mdfe-950.xml   (39 = código da série)
 // O SysNF é o da filial 2 (PORTA_SYSNF_MDFE troca a porta). Reexecutável: a série é achada pelo modelo, os MDF-e e os CT-e pela
@@ -60,7 +64,8 @@ async function prepararEmpresa() {
 
 async function prepararSerie(serieCte) {
   const [ja] = await u.sql(`SELECT CODIGO FROM ${u.T('principal', 'series')} WHERE FILIAL = ? AND MOD_SINTEGRA = '58' LIMIT 1`, [FILIAL]);
-  const serie = ja ? ja.CODIGO : await copiar('series', `CODIGO = ${Number(serieCte)}`, { MOD_SINTEGRA: '58', MODELO: '58', SERIE: '1', ULT_NF: 910, NOME: 'MD' });
+  const serie = ja ? ja.CODIGO : await copiar('series', `CODIGO = ${Number(serieCte)}`, { MOD_SINTEGRA: '58', MODELO: '58', SERIE: '1', ULT_NF: 912, NOME: 'MD' });
+  await u.sql(`UPDATE ${u.T('principal', 'series')} SET ULT_NF = GREATEST(ULT_NF, 912) WHERE CODIGO = ?`, [serie]);
   const [transacao] = await u.sql(`SELECT ID FROM ${u.T('principal', 'transacoes')} WHERE FILIAL = ? AND CODIGO = ?`, [FILIAL, TRANSACAO]);
   if (!transacao) {
     await copiar('transacoes', 'FILIAL = 1 AND CODIGO = 1', {
@@ -142,6 +147,19 @@ async function gerar(ctx) {
     tipo_emitente: '1', tipo_transportador: '1', total_nfe: 0, total_cte: 1, total_valor_total_carga: 48900, total_peso_bruto: 6200, NOME_PRODUTO_PREDOMINANTE: 'Cabos elétricos', NCM_PRODUTO_PREDOMINANTE: '85444900',
     CEP_CARREGAMENTO: '86010-000', CEP_DESCARREGAMENTO: '01001-000', CPF_CNPJ_CONTRATANTE: '59.187.242/0001-89', NOME_CONTRATANTE: 'Edificações Vale Norte Ltda',
   };
+  const terceiro = {
+    tipo_transportador: '1', total_nfe: 1, total_valor_total_carga: 31800, total_peso_bruto: 4100, NCM_PRODUTO_PREDOMINANTE: '85444900', NOME_PRODUTO_PREDOMINANTE: 'Cabos elétricos', CEP_CARREGAMENTO: '86010-000',
+    CEP_DESCARREGAMENTO: '01001-000', CPF_CNPJ_CONTRATANTE: '11.222.333/0002-62', NOME_CONTRATANTE: 'Exemplo Londrina Ltda', veiculo_placa: 'TRC-4B56', veiculo_renavan: '98765432100', veiculo_pertence_emissor: 'N',
+    veiculo_pertence_emissor_razao: 'Transportes Serra Azul Exemplo Ltda', veiculo_pertence_emissor_cpfcnpj: '59.187.242/0001-89', veiculo_pertence_emissor_inscricao: 'ISENTO', veiculo_pertence_emissor_rntrc: '51230987',
+    veiculo_pertence_emissor_uf_veiculo: 'PR', veiculo_pertence_emissor_tipo_proprietario: '2',
+  };
+  const pagamento = {
+    dados: {
+      RESPONSAVEL_NOME: 'Exemplo Londrina Ltda', RESPONSAVEL_DOCUMENTO: CNPJ, VALOR_CONTRATO: 2750, FORMA_PAGAMENTO: 'A_PRAZO', VALOR_ADIANTAMENTO: 750, ANTECIPA_ADIANTAMENTO: 'S',
+      ANTECIPACAO_PARCELAS: 'PERMITE_COM_CONFIRMACAO', RECEBIMENTO: 'PIX', CHAVE_PIX: 'financeiro@serraazul.exemplo.com.br',
+    },
+    componentes: [['FRETE', 2600, null], ['VALE_PEDAGIO', 150, 'Pedágio da ida']], parcelas: [[1000, 15], [1000, 30]],
+  };
   const completo = { ciot: '580000000902', seguro: true, ctes: [comParcelas] };
   const transmitido = (numero, dias) => {
     const data = u.dia(dias);
@@ -159,9 +177,11 @@ async function gerar(ctx) {
     { numero: 908, dados: { ...transmitido(908, -1), protocolo_mdfe: 0, digest_value_mdfe: null, situacao_mdfe: 'P', ult_motivo_mdfe: 'Envio sem resposta conclusiva do SysNF. Use consultar na SEFAZ.' }, notas: [nota(9), nota(10)] },
     { numero: 909, dados: { ...transmitido(909, -4), situacao_mdfe: 'A', CANCELADA: 'S', protocolo_mdfe: 941260000009909, ult_motivo_mdfe: '(135) Evento registrado e vinculado ao MDF-e' }, notas: [nota(11), nota(12)], xml: true, protocolo: 941260000000909 },
     { numero: 910, dados: { ...transmitido(910, -1), situacao_mdfe: 'A' }, notas: [nota(13), nota(14)], xml: true },
+    { numero: 911, dados: terceiro, notas: [nota(15)], ciot: '580000000911', seguro: true, pagamento },
+    { numero: 912, dados: { ...transmitido(912, -5), situacao_mdfe: 'E', DATA_ENCERRAMENTO: u.dia(-4), HORA_ENCERRAMENTO: '16:20:00', ult_motivo_mdfe: 'Serviço paralisado temporariamente' }, notas: [nota(16), nota(17)], xml: true },
   ];
 
-  for (const { numero, dados, notas = [], ctes = [], ciot, seguro, xml, protocolo } of mdfes) {
+  for (const { numero, dados, notas = [], ctes = [], ciot, seguro, xml, protocolo, pagamento: frete } of mdfes) {
     const [ja] = await u.sql(`SELECT codigo FROM ${T('principal', 'cad_mdfe')} WHERE filial = ? AND serie = ? AND numero_mdfe = ?`, [FILIAL, serie, numero]);
     if (ja) continue;
     const linha = { ...base, ...dados, numero_mdfe: numero, numero_ciot: ciot ? Number(ciot) : 0 };
@@ -175,6 +195,11 @@ async function gerar(ctx) {
     if (xml) {
       await u.inserir('principal', 'xml_mdfe', [{ FATUR: id, XML_NFE: xmlDoDesktop({ chaveMdfe: linha.chave_mdfe, serie, numero, data: linha.data_emissao, protocolo: protocolo || linha.protocolo_mdfe, notas }) }]);
     }
+    if (frete && await u.existeTabela('principal', 'mdfe_pagamento')) {
+      const PAGAMENTO_ID = await u.inserir('principal', 'mdfe_pagamento', [{ CODIGO_MDFE: id, ...frete.dados }]);
+      await u.inserir('principal', 'mdfe_pagamento_componente', frete.componentes.map(([TIPO, VALOR, DESCRICAO]) => ({ PAGAMENTO_ID, TIPO, VALOR, DESCRICAO })));
+      await u.inserir('principal', 'mdfe_pagamento_parcela', frete.parcelas.map(([VALOR, dias], i) => ({ PAGAMENTO_ID, NUMERO: i + 1, VENCIMENTO: u.dia(dias), VALOR })));
+    } else if (frete) ctx.avisos.push('MDF-e 911: aplique o script_mdfe_pagamento.sql para ter o pagamento do frete.');
     ctx.contagem['MDF-e (emissão pelo SysNF)'] = (ctx.contagem['MDF-e (emissão pelo SysNF)'] || 0) + 1;
   }
 }

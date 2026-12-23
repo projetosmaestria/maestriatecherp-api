@@ -87,7 +87,7 @@ module.exports.opcoes = async function (req, res) {
 /** GET /mdfe/:id — MDF-e completo com condutores, CIOT, notas, trajeto e seguros. */
 module.exports.read = async function (req, res) {
 	try {
-		res.json(await mdfes.ler(req.params.id, opcoesDoUsuario(req)));
+		res.json(await mdfes.detalhar(req.params.id, opcoesDoUsuario(req)));
 	} catch (erro) {
 		responderErro(res, erro, 'carregar o MDF-e');
 	}
@@ -179,8 +179,9 @@ module.exports.consultarSefaz = async function (req, res) {
 		await auditoria.logDesktop(req, '5', `CONSULTA/ATUALIZAÇÃO DE MDF-e PELO SYSNF: ${rotulo(m)}; SEFAZ: ${r.situacao_sefaz}${r.atualizado ? `; atualizado para ${sysnf.SITUACOES[r.situacao] || r.situacao}` : ''}`);
 		if (r.atualizado) {
 			await auditoria.registrar(req, {
-				tabela: 'cad_mdfe', entidade: 'MDF-e', registroId: m.codigo, acao: 'A', descricao: `MDF-e ${rotulo(m)} atualizado pela consulta na SEFAZ`,
-				antes: { situacao: m.situacao_nome }, depois: { situacao: nomeSituacao(r.situacao) }, rotulos: ROTULOS_SITUACAO,
+				tabela: 'cad_mdfe', entidade: 'MDF-e', registroId: m.codigo, acao: 'A', descricao: `MDF-e ${rotulo(m)} ${r.reaberto ? 'reaberto: a SEFAZ não tem o encerramento' : 'atualizado pela consulta na SEFAZ'}`,
+				antes: { situacao: m.situacao_nome, ...(r.reaberto ? { data_encerramento: m.transmissao.data_encerramento } : {}) },
+				depois: { situacao: nomeSituacao(r.situacao) }, rotulos: { ...ROTULOS_SITUACAO, data_encerramento: 'Data do encerramento' },
 			});
 		}
 		res.json(r);
