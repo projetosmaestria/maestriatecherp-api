@@ -1,8 +1,8 @@
 # ADRC-ST: ressarcimento de ICMS ST no Paraná
 
 Arquivo mensal com que o contribuinte do PR comprova o ICMS ST a recuperar. Complementa `ressarcimento_st.md`.
-Sem chamado: Refatoração. Entregas 1 (banco e cálculo), 2 (arquivo e validações) e 3 (tela, protocolo, SPED e
-Bloco H) prontas em 22/12/2026; falta a 4 (novidade e wiki).
+Sem chamado: Refatoração. Entregas 1 (banco e cálculo), 2 (arquivo e validações), 3 (tela, protocolo, SPED e
+Bloco H) e 4 (novidade e revisão do post `saxweb-ressarcimento-de-st`) prontas em 22/12/2026.
 
 ## Decisões (22/12/2026)
 
