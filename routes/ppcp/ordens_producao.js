@@ -77,7 +77,11 @@ router.delete('/:id/imagens/:foto', verificarjwt, exigir('424.03'), (req, res) =
 });
 router.get('/:id/ordem_servico', verificarjwt, exigir('424.01'), consulta.ordemServico);
 router.get('/:id/albuns', verificarjwt, exigir('424.01'), consulta.albuns);
-router.get('/:id/encerramento', verificarjwt, exigir('424.06'), require('../../controllers/ppcp/ordens_producao_encerramento').previaHttp);
+router.get('/:id/encerramento', verificarjwt, exigir('424.06'), (req, res) => {
+    /* #swagger.tags = ['PPCP'] */
+    /* #swagger.description = 'Prévia do encerramento da ordem de produção: entrada do produto acabado, custo previsto, componentes e as perdas do ajuste de empenho com produto destino (perdas_destino), que entram no estoque do destino, no setor do produto acabado e sem valor. perdas_problemas lista o que impede encerrar (destino sem cadastro, ou que controla lote e está sem lote). Permissão 424.06.' */
+    require('../../controllers/ppcp/ordens_producao_encerramento').previaHttp(req, res);
+});
 
 // PPCP > Ajuste de empenho (1038): empenho da OP sem encerrar, pelo serviço único services/ppcp/ajuste_empenho.js
 const empenho = require("../../controllers/ppcp/ajuste_empenho");
