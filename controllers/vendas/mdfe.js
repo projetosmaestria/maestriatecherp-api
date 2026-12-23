@@ -2,7 +2,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const mdfes = require('../../services/vendas/mdfe');
-const { mdfe: sysnf } = require('../../services/fiscal/sysnf');
+const { mdfe: sysnf, mdfeEventos } = require('../../services/fiscal/sysnf');
 const filtrosMdfe = require('./mdfe_filtros');
 const { SITUACOES } = require('../../services/vendas/mdfe_tabelas');
 const { QueryTypes } = require('sequelize');
@@ -11,15 +11,17 @@ const principal = require('../../databases/sq_principal');
 /*
  * Consulta de MDF-e (SAX desktop: _Shared/uConsMDFe.pas): só a parte HTTP (permissões, empresas do usuário,
  * resposta e auditoria). As regras ficam em services/vendas/mdfe.js e, na transmissão pelo SysNF, em
- * services/fiscal/sysnf/mdfe.js.
- * Permissões do desktop (033 - Gerenciador de faturamentos): baixar o XML, transmitir e consultar na SEFAZ exigem a
- * 033.20, o DAMDFE a 033.02 e excluir a 033.04 e a 033.09, como no desktop.
+ * services/fiscal/sysnf/mdfe.js e mdfe_eventos.js (encerrar e cancelar).
+ * Permissões do desktop (033 - Gerenciador de faturamentos): baixar o XML, transmitir, consultar na SEFAZ e
+ * encerrar (também por XML) exigem a 033.20, o DAMDFE a 033.02, cancelar a 033.03 e excluir a 033.04 e a 033.09, como no desktop.
  */
 
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos';
 const PERMISSOES = {
 	xml: [{ codigo: '033.20', funcao: 'Nota Fiscal Eletrônica (NF-e) (033.20)' }],
 	transmitir: [{ codigo: '033.20', funcao: 'Nota Fiscal Eletrônica (NF-e) (033.20)' }],
+	encerrar: [{ codigo: '033.20', funcao: 'Nota Fiscal Eletrônica (NF-e) (033.20)' }],
+	cancelar: [{ codigo: '033.03', funcao: 'Cancelar (Saída) (033.03)' }],
 	damdfe: [{ codigo: '033.02', funcao: '(Re)Imprimir faturamento (033.02)' }],
 	excluir: [{ codigo: '033.04', funcao: 'Excluir (Saída) (033.04)' }, { codigo: '033.09', funcao: 'Excluir (Entrada) (033.09)' }],
 };
@@ -85,7 +87,7 @@ module.exports.opcoes = async function (req, res) {
 /** GET /mdfe/:id — MDF-e completo com condutores, CIOT, notas, trajeto e seguros. */
 module.exports.read = async function (req, res) {
 	try {
-		res.json(await mdfes.ler(req.params.id, opcoesDoUsuario(req)));
+		res.json(await mdfes.detalhar(req.params.id, opcoesDoUsuario(req)));
 	} catch (erro) {
 		responderErro(res, erro, 'carregar o MDF-e');
 	}
@@ -177,13 +179,124 @@ module.exports.consultarSefaz = async function (req, res) {
 		await auditoria.logDesktop(req, '5', `CONSULTA/ATUALIZAÇÃO DE MDF-e PELO SYSNF: ${rotulo(m)}; SEFAZ: ${r.situacao_sefaz}${r.atualizado ? `; atualizado para ${sysnf.SITUACOES[r.situacao] || r.situacao}` : ''}`);
 		if (r.atualizado) {
 			await auditoria.registrar(req, {
-				tabela: 'cad_mdfe', entidade: 'MDF-e', registroId: m.codigo, acao: 'A', descricao: `MDF-e ${rotulo(m)} atualizado pela consulta na SEFAZ`,
-				antes: { situacao: m.situacao_nome }, depois: { situacao: nomeSituacao(r.situacao) }, rotulos: ROTULOS_SITUACAO,
+				tabela: 'cad_mdfe', entidade: 'MDF-e', registroId: m.codigo, acao: 'A', descricao: `MDF-e ${rotulo(m)} ${r.reaberto ? 'reaberto: a SEFAZ não tem o encerramento' : 'atualizado pela consulta na SEFAZ'}`,
+				antes: { situacao: m.situacao_nome, ...(r.reaberto ? { data_encerramento: m.transmissao.data_encerramento } : {}) },
+				depois: { situacao: nomeSituacao(r.situacao) }, rotulos: { ...ROTULOS_SITUACAO, data_encerramento: 'Data do encerramento' },
 			});
 		}
 		res.json(r);
 	} catch (erro) {
 		responderSysnf(res, erro, 'consultar o MDF-e na SEFAZ');
+	}
+};
+
+// ------------------------------------------------------------------ encerrar, encerrar por XML e cancelar
+
+const ROTULOS_EVENTO = {
+	situacao: 'Situação', protocolo_evento: 'Protocolo do evento', data_encerramento: 'Data do encerramento', cidade_encerramento: 'Cidade do encerramento', justificativa: 'Justificativa',
+};
+const nomeAmbiente = (a) => (a === 'producao' ? 'Produção' : 'Homologação');
+/** Evento não concluído: tentativa no log e, quando a consulta na SEFAZ mudou a situação (`atualizado`), o histórico. */
+async function naoConcluido(req, titulo, quem, erro, registroId) {
+	await auditoria.logDesktop(req, '5', `${titulo}: ${quem}; NÃO CONCLUÍDO; ${String(erro.message || '').slice(0, 600)}`);
+	if (!erro.atualizado) return;
+	await auditoria.registrar(req, {
+		tabela: 'cad_mdfe', entidade: 'MDF-e', registroId, acao: 'A', descricao: `MDF-e ${quem} atualizado pela consulta na SEFAZ`,
+		antes: { situacao: 'Autorizado' }, depois: { situacao: nomeSituacao(erro.situacao) }, rotulos: ROTULOS_EVENTO,
+	});
+}
+
+/** Registra o encerramento no log do desktop e no histórico (o MDF-e que não está no SAX, pela chave). */
+async function registrarEncerramento(req, { registroId, quem, antes, porXml, r }) {
+	const { log } = r;
+	await auditoria.logDesktop(req, '5', `ENCERRAMENTO DE MDF-e PELO SYSNF${porXml ? ' (VIA XML)' : ''}: ${quem}; Chave: ${log.chave}; Protocolo: ${log.protocolo}; Data: ${log.data}; Cidade: ${log.cidade}; Ambiente: ${nomeAmbiente(log.ambiente)}`);
+	await auditoria.registrar(req, {
+		tabela: 'cad_mdfe', entidade: 'MDF-e', registroId, acao: 'A', descricao: `MDF-e ${quem} encerrado${porXml ? ' por XML' : ''}`,
+		antes: { situacao: antes }, depois: { situacao: 'Encerrado', protocolo_evento: log.protocolo, data_encerramento: log.data, cidade_encerramento: log.cidade }, rotulos: ROTULOS_EVENTO,
+	});
+}
+
+/** GET /mdfe/:id/previa_encerramento — o que impede e a data e a cidade sugeridas (exige 033.20). */
+module.exports.previaEncerramento = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.encerrar, 'encerrar MDF-e')) return;
+		await lerLiberado(req);
+		res.json(await mdfeEventos.previaEncerramento(codigoReal(req)));
+	} catch (erro) {
+		responderSysnf(res, erro, 'conferir o encerramento do MDF-e');
+	}
+};
+
+/** POST /mdfe/:id/encerrar { data, municipio } — encerra na SEFAZ (exige 033.20). */
+module.exports.encerrar = async function (req, res) {
+	let m = null;
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.encerrar, 'encerrar MDF-e')) return;
+		m = await lerLiberado(req);
+		const { data, municipio } = req.body || {};
+		const r = await mdfeEventos.encerrar(codigoReal(req), { data, municipio });
+		await registrarEncerramento(req, { registroId: m.codigo, quem: rotulo(m), antes: m.situacao_nome, r });
+		res.json(r.resposta);
+	} catch (erro) {
+		if (m && erro && erro.codigo) await naoConcluido(req, 'ENCERRAMENTO DE MDF-e PELO SYSNF', rotulo(m), erro, m.codigo);
+		responderSysnf(res, erro, 'encerrar o MDF-e');
+	}
+};
+
+/** GET /mdfe/:id/previa_cancelamento — o que impede cancelar (exige 033.03). */
+module.exports.previaCancelamento = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.cancelar, 'cancelar MDF-e')) return;
+		await lerLiberado(req);
+		res.json(await mdfeEventos.previaCancelamento(codigoReal(req)));
+	} catch (erro) {
+		responderSysnf(res, erro, 'conferir o cancelamento do MDF-e');
+	}
+};
+
+/** POST /mdfe/:id/cancelar { justificativa } — cancela na SEFAZ (exige 033.03). */
+module.exports.cancelar = async function (req, res) {
+	let m = null;
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.cancelar, 'cancelar MDF-e')) return;
+		m = await lerLiberado(req);
+		const { resposta, log } = await mdfeEventos.cancelar(codigoReal(req), { justificativa: (req.body || {}).justificativa });
+		await auditoria.logDesktop(req, '5', `CANCELAMENTO DE MDF-e PELO SYSNF: ${rotulo(m)}; Chave: ${log.chave}; Protocolo: ${log.protocolo}; Ambiente: ${nomeAmbiente(log.ambiente)}; Justificativa: ${log.justificativa}`);
+		await auditoria.registrar(req, {
+			tabela: 'cad_mdfe', entidade: 'MDF-e', registroId: m.codigo, acao: 'A', descricao: `MDF-e ${rotulo(m)} cancelado`,
+			antes: { situacao: m.situacao_nome }, depois: { situacao: 'Cancelado', protocolo_evento: log.protocolo, justificativa: log.justificativa }, rotulos: ROTULOS_EVENTO,
+		});
+		res.json(resposta);
+	} catch (erro) {
+		if (m && erro && erro.codigo) await naoConcluido(req, 'CANCELAMENTO DE MDF-e PELO SYSNF', rotulo(m), erro, m.codigo);
+		responderSysnf(res, erro, 'cancelar o MDF-e');
+	}
+};
+
+/** POST /mdfe/encerrar_xml/previa { xml } — lê e confere o arquivo, sem enviar (exige 033.20). */
+module.exports.previaEncerrarXml = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.encerrar, 'encerrar MDF-e')) return;
+		const r = await mdfeEventos.previaXml((req.body || {}).xml, opcoesDoUsuario(req));
+		res.json({ ...r, id: r.id ? helper.verificarCodificarPk(r.id) : null });
+	} catch (erro) {
+		responderSysnf(res, erro, 'ler o XML do MDF-e');
+	}
+};
+
+/** POST /mdfe/encerrar_xml { xml, data, municipio } — encerra pelo arquivo, esteja ou não no SAX (exige 033.20). */
+module.exports.encerrarXml = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.encerrar, 'encerrar MDF-e')) return;
+		const { xml, data, municipio } = req.body || {};
+		const r = await mdfeEventos.encerrarXml({ xml, data, municipio }, opcoesDoUsuario(req));
+		await registrarEncerramento(req, {
+			registroId: r.id ? helper.verificarCodificarPk(r.id) : r.log.chave, quem: `série ${r.serie} nº ${r.numero}${r.id ? '' : ' (não está no SAX)'}`, antes: 'Autorizado', porXml: true, r,
+		});
+		res.json(r.resposta);
+	} catch (erro) {
+		if (erro && erro.codigo && erro.chave_acesso) await naoConcluido(req, 'ENCERRAMENTO DE MDF-e PELO SYSNF (VIA XML)', `Chave: ${erro.chave_acesso}`, erro, erro.registro_id ? helper.verificarCodificarPk(erro.registro_id) : null);
+		responderSysnf(res, erro, 'encerrar o MDF-e pelo XML');
 	}
 };
 

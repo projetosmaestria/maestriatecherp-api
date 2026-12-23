@@ -2,7 +2,7 @@
 
 Decisões aprovadas em 22/12/2026. Base: SAX desktop, `Forms And Units/VENDAS/NFe.pas` (`ADDMDFe`, `DadosBancariosMDFe`, `MunicipioDestinoDocumentoMDFe`, `Recepcao`), `Forms And Units/_Shared/uConsMDFe.pas` (consulta) e `Forms And Units/VENDAS/form_cadastro/u_cadastroMDFE.pas` (cadastro).
 
-Etapa 1: transmitir, consultar a situação na SEFAZ, DAMDFE e as validações novas do cadastro. Encerrar, cancelar, encerrar pelo XML, recuperar o XML, avisar MDF-e em aberto e a prévia lateral ficam para as etapas 2 e 3 (até lá, no SAX desktop).
+Etapa 1: transmitir, consultar a situação na SEFAZ, DAMDFE e as validações novas do cadastro. Encerrar, encerrar por XML e cancelar são a etapa 2 (`02_eventos.md`). Recuperar o XML, avisar MDF-e em aberto e a prévia lateral ficam para depois (até lá, no SAX desktop).
 
 ## Decisões
 
@@ -45,7 +45,7 @@ Etapa 1: transmitir, consultar a situação na SEFAZ, DAMDFE e as validações n
 
 A linha é travada (T) antes de chamar o SysNF, já com a chave: o código numérico é sorteado na API, então mesmo sem nenhuma resposta existe uma chave a consultar. A consulta não libera um T com menos de dois minutos.
 
-Consulta na SEFAZ: 100 → A; 132 → E, com a data do evento 110112; 101 → C e `CANCELADA = 'S'`; 217 num P ou T → R. Qualquer outro retorno não muda nada.
+Consulta na SEFAZ: 100 → A; 132 → E, com a data do evento 110112; 101 → C e `CANCELADA = 'S'`; 100 num E sem o evento de encerramento → A (`03_pagamento_frete.md`); 217 num P ou T → R. Qualquer outro retorno não muda nada.
 
 ## Diferenças em relação ao desktop
 
@@ -73,7 +73,7 @@ Sai do SysNF pela chave. O que o SysNF não tem (transmitido pelo desktop) e o c
 ## A confirmar
 
 - **Pagador do `infPag`**: o leiaute pede o responsável pelo pagamento do frete, que seria o tomador do CT-e. Hoje vai o mesmo do desktop.
-- **Carga lotação de terceiros com NF-e** (tpEmit 3, ou 2 com veículo de terceiro): não há de onde tirar o `infPag`, então o MDF-e com um único documento não pode ser gravado nem transmitido.
+- **Carga lotação de terceiros com NF-e** (tpEmit 3, ou 2 com veículo de terceiro): resolvido na etapa 2, com o pagamento do frete informado no próprio MDF-e (`03_pagamento_frete.md`).
 - **Unidades de peso e modais do cadastro**: a tela ainda oferece M3, Un, LT, MMBTU e Outros, e os modais aéreo, aquaviário e ferroviário. A prévia recusa.
 - **RNTRC do proprietário do veículo**: obrigatório no leiaute, mas o cadastro não exige. A prévia recusa.
 - **Homologação real**: só o modo simulado do SysNF foi usado.

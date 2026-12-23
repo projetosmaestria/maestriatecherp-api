@@ -39,6 +39,51 @@ const lotacao = (m = {}, extra = {}) => dados({
 	...extra,
 });
 
+describe('pagamento informado no MDF-e', () => {
+	const aPrazo = (extra = {}) => ({
+		responsavel_nome: 'Exemplo São João', responsavel_documento: '11222333000181', valor_contrato: 1000, forma: 'A_PRAZO', valor_adiantamento: 200, antecipa_adiantamento: true, antecipacao_parcelas: 'NAO_PERMITE', alto_desempenho: true,
+		recebimento: 'PIX', banco: null, agencia: null, chave_pix: '+5543999998888', cnpj_instituicao: null, componentes: [{ tipo: 'FRETE', valor: 899.9, descricao: null }, { tipo: 'OUTROS', valor: 100.1, descricao: 'Descarga' }],
+		parcelas: [{ numero: 1, vencimento: '2027-01-10', valor: 400 }, { numero: 12, vencimento: '2027-02-10', valor: 400 }], ...extra,
+	});
+	const infPag = (d) => p.montarCorpo(d).corpo.infModal.rodo.infANTT.infPag;
+
+	test('usa só o do MDF-e, na ordem das tags do XSD', () => {
+		const d = lotacao({}, { pagamentosMdfe: [aPrazo()] });
+		expect(p.conferirDados(d)).toEqual([]);
+		expect(p.origemPagamento(d)).toBe('MDFE');
+		expect(infPag(d)).toEqual([{
+			xNome: 'Exemplo Sao Joao', CNPJ: '11222333000181', Comp: [{ tpComp: '04', vComp: 899.9 }, { tpComp: '99', vComp: 100.1, xComp: 'Descarga' }], vContrato: 1000, indAltoDesemp: '1', indPag: '1', vAdiant: 200, indAntecipaAdiant: '1',
+			infPrazo: [{ nParcela: '001', dVenc: '2027-01-10', vParcela: 400 }, { nParcela: '012', dVenc: '2027-02-10', vParcela: 400 }], tpAntecip: '0', infBanc: { PIX: '+5543999998888' },
+		}]);
+		expect(Object.keys(infPag(d)[0])).toEqual(['xNome', 'CNPJ', 'Comp', 'vContrato', 'indAltoDesemp', 'indPag', 'vAdiant', 'indAntecipaAdiant', 'infPrazo', 'tpAntecip', 'infBanc']);
+	});
+
+	test('à vista não leva nada do prazo; conta e instituição vão sozinhas em infBanc', () => {
+		const aVista = { forma: 'A_VISTA', valor_adiantamento: null, antecipa_adiantamento: false, antecipacao_parcelas: null, alto_desempenho: false, parcelas: [], chave_pix: null };
+		const d = lotacao({}, { pagamentosMdfe: [aPrazo({ ...aVista, recebimento: 'CONTA_BANCARIA', banco: '756', agencia: '4321' }), aPrazo({ ...aVista, recebimento: 'INSTITUICAO_PAGAMENTO', cnpj_instituicao: '11222333000181' })] });
+		const [conta, instituicao] = infPag(d);
+		expect(Object.keys(conta)).toEqual(['xNome', 'CNPJ', 'Comp', 'vContrato', 'indPag', 'infBanc']);
+		expect(conta).toMatchObject({ indPag: '0', infBanc: { codBanco: '756', codAgencia: '4321' } });
+		expect(instituicao.infBanc).toEqual({ CNPJIPEF: '11222333000181' });
+	});
+
+	test('satisfaz a 302 com uma NF-e em veículo de terceiro, e a conta que falta no CT-e deixa de importar', () => {
+		const m = { tipo_emitente: '2', veiculo_pertence_emissor: 'N', veiculo_pertence_emissor_cpfcnpj: CNPJ, veiculo_pertence_emissor_razao: 'Transportes X', veiculo_pertence_emissor_rntrc: '51230987' };
+		const nota = { documentos: [{ tipo: 'NFE', codigo: 0, chave: NFE(1) }], pagamentos: [] };
+		expect(p.conferirDados(lotacao(m, nota))).toEqual([expect.stringMatching(/302/)]);
+		expect(p.origemPagamento(lotacao(m, nota))).toBeNull();
+		expect(p.conferirDados(lotacao(m, { ...nota, pagamentosMdfe: [aPrazo()] }))).toEqual([]);
+		const semConta = [{ numero: 7, total: 890, banco: null, parcelas: [{ parcela: 1, vencimento: '2027-01-10', valor: 890 }] }];
+		expect(p.origemPagamento(lotacao({}, { pagamentos: semConta }))).toBeNull();
+		expect(p.conferirDados(lotacao({}, { pagamentos: semConta, pagamentosMdfe: [aPrazo()] }))).toEqual([]);
+		expect(p.origemPagamento(lotacao())).toBe('CTE');
+	});
+
+	test('gravado com a soma errada (fora do SAX Web) é pendência', () => {
+		expect(p.conferirDados(lotacao({}, { pagamentosMdfe: [aPrazo({ valor_contrato: 1001 })] }))).toEqual([expect.stringMatching(/soma dos componentes/), expect.stringMatching(/adiantamento/)]);
+	});
+});
+
 describe('exigências da SEFAZ (condição comum)', () => {
 	const base = { modal: '1', emitente: '2', transportador: '1', veiculo_proprio: true, documentos: 1, ciots: 0, ncm: '' };
 	test.each([
