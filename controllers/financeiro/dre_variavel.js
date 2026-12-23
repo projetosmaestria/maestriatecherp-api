@@ -5,6 +5,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const calculo = require('../../services/financeiro/dre_calculo');
 const cmv = require('../../services/financeiro/dre_cmv');
+const ajustes = require('../../services/financeiro/dre_ajustes');
 const { CALCULADAS, NOMES_CALCULADAS } = require('../../services/financeiro/dre');
 const listagem = require('../../services/financeiro/dre_listagem');
 const filtrosVariavel = require('./dre_variavel_filtros');
@@ -16,7 +17,7 @@ const { ErroDre } = calculo;
 
 /*
  * Financeiro > Variáveis de DRE. Cada variável é calculada pelo sistema (ORIGEM 'C', com o cálculo em CALCULO: cmv,
- * faturamento ou frete) ou digitada no DRE Gerencial (ORIGEM 'D', valores gravados por modelo, mês e empresa).
+ * faturamento, frete ou, dos títulos baixados, juros, multas e descontos — sem transações) ou digitada no DRE Gerencial (ORIGEM 'D', valores gravados por modelo, mês e empresa).
  * Desde 26/11/2026 o cálculo é separado do identificador: pode haver várias variáveis do mesmo cálculo, cada uma com
  * as transações marcadas com "Gerar BI" (TRANSACOES_MODO 'B') ou com uma lista própria (TRANSACOES_MODO 'L', tabela
  * dre_variavel_transacao: saídas de venda, prestação ou outra). A calculada não passa a ser digitada.
@@ -132,10 +133,11 @@ async function validar(corpo, atual = null, req = null) {
 		if (!CALCULADAS[pedido]) problemas.push(`Escolha o cálculo da variável: ${Object.keys(CALCULADAS).map((c) => `"${NOMES_CALCULADAS[c] || c}"`).join(', ')}.`);
 		else dados.calculo = pedido;
 		const modo = corpo.transacoes_modo !== undefined ? corpo.transacoes_modo : (atual && atual.transacoes_modo) || 'B';
-		dados.transacoes_modo = modo === 'L' ? 'L' : 'B';
+		// Juros, multas e descontos vêm dos títulos: não têm transações de venda
+		dados.transacoes_modo = ajustes.ehAjuste(pedido) ? null : modo === 'L' ? 'L' : 'B';
 		if (dados.transacoes_modo === 'L' && (corpo.transacoes !== undefined || !atual || (atual && atual.transacoes_modo !== 'L'))) {
 			transacoes = await validarTransacoes(corpo.transacoes, atual, req, problemas);
-		} else if (dados.transacoes_modo === 'B') transacoes = [];
+		} else if (dados.transacoes_modo !== 'L') transacoes = [];
 	} else {
 		dados.calculo = null;
 		dados.transacoes_modo = null;
@@ -227,6 +229,8 @@ module.exports.calculaveis = async function (req, res) {
 			identificador: c,
 			nome: NOMES_CALCULADAS[c] || c,
 			como_calcula: CALCULADAS[c],
+			// false: calculada pelos títulos (juros, multas, descontos); a tela esconde as transações
+			usa_transacoes: !ajustes.ehAjuste(c),
 			variaveis: usadas.filter((v) => String(v.calculo || v.identificador).toLowerCase() === c)
 				.map((v) => ({ codigo: v.codigo, nome: v.nome, identificador: v.identificador, transacoes_modo: v.transacoes_modo })),
 		})));
