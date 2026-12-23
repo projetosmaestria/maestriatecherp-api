@@ -2,6 +2,7 @@ const { limparTexto, arredondar5 } = require('./nfse_dps');
 const { cpfValido, cnpjValido } = require('./nfe_payload');
 const { limpar, documento, dataHoraBrasilia } = require('./cte_payload');
 const exigencias = require('../../vendas/mdfe_cadastro/exigencias');
+const pagamentoFrete = require('../../vendas/mdfe_cadastro/pagamento_frete');
 const { UNIDADES_PESO, TIPOS_CARGA, CARROCERIAS, RODADOS, EIXOS } = require('../../vendas/mdfe_cadastro/tabelas');
 
 /*
@@ -17,7 +18,8 @@ const { UNIDADES_PESO, TIPOS_CARGA, CARROCERIAS, RODADOS, EIXOS } = require('../
  *   - capKG do reboque com a capacidade do cadastro (o desktop mandava 0);
  *   - totais de NF-e e CT-e contados pelos documentos enviados;
  *   - unidade do peso fora de KG e TON recusada (o leiaute só tem as duas);
- *   - infLotacao só com um único documento e com os dois CEP.
+ *   - infLotacao só com um único documento e com os dois CEP;
+ *   - infPag com o pagamento informado no MDF-e, quando há (o desktop só conhece o das parcelas do CT-e).
  */
 
 const num = (v) => Number(v) || 0;
@@ -50,6 +52,12 @@ const paraExigencias = (d) => ({
 	modal: d.mdfe.tipo_transporte, emitente: d.mdfe.tipo_emitente, transportador: d.mdfe.tipo_transportador, veiculo_proprio: !doTerceiro(d.mdfe.veiculo_pertence_emissor),
 	documentos: d.documentos.length, ciots: d.ciots.length, ncm: d.mdfe.ncm_produto_predominante,
 });
+
+/** Pagamentos informados no próprio MDF-e: com algum, os do CT-e não entram em nada. */
+const doMdfe = (d) => d.pagamentosMdfe || [];
+const doCte = (d) => (doMdfe(d).length ? [] : d.pagamentos);
+/** De onde sai o infPag: 'MDFE', 'CTE' ou null. */
+const origemPagamento = (d) => pagamentoFrete.origem(doMdfe(d), doCte(d));
 
 /** Seguros da tabela mdfe_seguros ou, sem nenhum, o das colunas antigas de cad_mdfe. */
 function lerSeguros(d) {
@@ -158,12 +166,12 @@ function conferirDados(d) {
 	if (ncm && ncm.length !== 8) erros.push('O NCM do produto predominante deve ter 8 dígitos.');
 
 	const x = paraExigencias(d);
-	erros.push(...exigencias.conferirCiotNcm(x), ...exigencias.conferirPagamento(x, d.pagamentos));
+	erros.push(...exigencias.conferirCiotNcm(x), ...exigencias.conferirPagamento(x, doCte(d), { informado: doMdfe(d).length > 0 }), ...pagamentoFrete.normalizar(doMdfe(d)).problemas);
 	for (const c of d.ciots) {
 		if (so(c.numero).length !== 12) erros.push(`O CIOT "${texto(c.numero)}" deve ter 12 dígitos.`);
 		if (!documentoValido(c.documento)) erros.push(`O CPF/CNPJ do responsável do CIOT ${texto(c.numero)} é inválido.`);
 	}
-	for (const p of d.pagamentos.filter((y) => y.parcelas.length)) {
+	for (const p of doCte(d).filter((y) => y.parcelas.length)) {
 		if (!(p.total > 0)) erros.push(`O CT-e ${p.numero} não tem o valor a receber, que é o do pagamento do frete.`);
 		if (p.parcelas.some((y) => !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(texto(y.vencimento)))) erros.push(`O CT-e ${p.numero} tem parcela sem vencimento.`);
 	}
@@ -189,8 +197,8 @@ function avisos(d) {
 	const m = d.mdfe;
 	const x = paraExigencias(d);
 	if (!exigencias.transporteParaTerceiros(x)) return [];
-	const lista = exigencias.avisosTac(x, { temPagamento: d.pagamentos.some((p) => p.parcelas.length && p.banco) });
-	lista.push(...exigencias.avisosPagamento(x, d.pagamentos));
+	const lista = exigencias.avisosTac(x, { temPagamento: origemPagamento(d) !== null });
+	lista.push(...exigencias.avisosPagamento(x, doCte(d), { informado: doMdfe(d).length > 0 }));
 	const seguros = lerSeguros(d);
 	if (['1', '3'].includes(texto(m.tipo_emitente)) && (!seguros.length || seguros.some((s) => !s.apolice || !s.averbacao))) {
 		lista.push('O seguro da carga está sem seguradora, apólice ou averbação: a SEFAZ costuma exigir os três do prestador de serviço de transporte.');
@@ -217,6 +225,26 @@ function montarProprietario(m, prefixo) {
 
 const renavamDe = (v) => (so(v) && !/^0+$/.test(so(v)) ? so(v) : undefined);
 
+const TP_COMP = { VALE_PEDAGIO: '01', IMPOSTOS: '02', DESPESAS: '03', FRETE: '04', OUTROS: '99' };
+const TP_ANTECIP = { NAO_PERMITE: '0', PERMITE: '1', PERMITE_COM_CONFIRMACAO: '2' };
+
+/** Texto opcional de 2 a 60 caracteres: o que fica menor depois de tirar os caracteres que o XML não leva não vai. */
+const texto2 = (v) => (cortar(v, 60).length >= 2 ? cortar(v, 60) : undefined);
+
+/** infPag de um pagamento informado no MDF-e, na ordem das tags do XSD. */
+function montarPagamento(p) {
+	const aPrazo = p.forma === 'A_PRAZO';
+	return {
+		xNome: texto2(p.responsavel_nome), ...documento(p.responsavel_documento),
+		Comp: p.componentes.map((c) => ({ tpComp: TP_COMP[c.tipo], vComp: r2(c.valor), xComp: texto2(c.descricao) })),
+		vContrato: r2(p.valor_contrato), indAltoDesemp: p.alto_desempenho ? '1' : undefined, indPag: aPrazo ? '1' : '0',
+		vAdiant: aPrazo && p.valor_adiantamento ? r2(p.valor_adiantamento) : undefined, indAntecipaAdiant: aPrazo && p.antecipa_adiantamento ? '1' : undefined,
+		infPrazo: aPrazo ? p.parcelas.map((x) => ({ nParcela: String(x.numero).padStart(3, '0'), dVenc: x.vencimento, vParcela: r2(x.valor) })) : undefined,
+		tpAntecip: aPrazo ? TP_ANTECIP[p.antecipacao_parcelas] : undefined,
+		infBanc: { CONTA_BANCARIA: { codBanco: p.banco, codAgencia: p.agencia }, PIX: { PIX: p.chave_pix }, INSTITUICAO_PAGAMENTO: { CNPJIPEF: p.cnpj_instituicao } }[p.recebimento],
+	};
+}
+
 function montarRodo(d) {
 	const m = d.mdfe;
 	const antt = { RNTRC: rntrc(m.info_rodo_rntrc) || undefined };
@@ -234,7 +262,7 @@ function montarRodo(d) {
 	}
 	if (/[1-9]/.test(so(m.cpf_cnpj_contratante))) antt.infContratante = [{ xNome: cortar(m.nome_contratante, 60) || undefined, ...documento(m.cpf_cnpj_contratante) }];
 	const hoje = dataHoraBrasilia(d.agora).slice(0, 10);
-	antt.infPag = d.pagamentos.filter((p) => p.parcelas.length && p.banco).map((p) => {
+	antt.infPag = doMdfe(d).length ? doMdfe(d).map(montarPagamento) : d.pagamentos.filter((p) => p.parcelas.length && p.banco).map((p) => {
 		const pagador = p.pagador && documentoValido(p.pagador.documento) ? p.pagador : { nome: d.empresa.RAZAO_SOCIAL, documento: d.empresa.CNPJ };
 		const aPrazo = p.parcelas.some((x) => x.vencimento > hoje);
 		return {
@@ -336,4 +364,4 @@ function montarChave(corpo, codigo) {
 	return base + (resto < 2 ? 0 : 11 - resto);
 }
 
-module.exports = { UNIDADES, conferirDados, avisos, montarCorpo, montarChave, distribuirDocumentos, lerSeguros, paraExigencias };
+module.exports = { UNIDADES, conferirDados, avisos, montarCorpo, montarChave, distribuirDocumentos, lerSeguros, paraExigencias, origemPagamento };

@@ -7,6 +7,8 @@ const colunasGrid = require('../../utils/colunas_grid');
 const filtros = require('../../controllers/vendas/mdfe_filtros');
 const t = require('./mdfe_tabelas');
 const { UNIDADES_PESO } = require('./mdfe_cadastro/tabelas');
+const pagamento = require('./mdfe_cadastro/pagamento');
+const pagamentoFrete = require('./mdfe_cadastro/pagamento_frete');
 const sysnfMdfe = require('../fiscal/sysnf/mdfe');
 
 /*
@@ -19,8 +21,8 @@ const sysnfMdfe = require('../fiscal/sysnf/mdfe');
  *   - só se exclui MDF-e não transmitido ou rejeitado e sem protocolo (o desktop só barrava o autorizado e
  *     deixava excluir encerrado, cancelado, transmitido e denegado, com protocolo na SEFAZ);
  *   - listar não altera nada (o desktop tentava cancelar os denegados a cada atualização da lista).
- * Transmitir, consultar na SEFAZ e o DAMDFE são pelo SysNF (services/fiscal/sysnf/mdfe.js). Cancelar, encerrar e recuperar o
- * XML continuam no SAX desktop.
+ * Transmitir, consultar na SEFAZ e o DAMDFE são pelo SysNF (services/fiscal/sysnf/mdfe.js), assim como encerrar e cancelar
+ * (mdfe_eventos.js). Recuperar o XML continua no SAX desktop.
  */
 
 /** Regra não atendida. tipo: 'invalido' | 'nao_encontrado' | 'nao_permitido' | 'sem_xml' | 'sem_acesso' | 'sem_tabela'. */
@@ -44,6 +46,8 @@ const FILHAS = [
 	{ tabela: 'cad_mdfe_mun_descarga', coluna: 'CODIGO_MDFE' },
 	{ tabela: 'mdfe_seguros', coluna: 'CODIGO_MDFE' },
 	{ tabela: 'xml_mdfe', coluna: 'FATUR' },
+	// Componentes e parcelas saem pela chave estrangeira
+	{ tabela: 'mdfe_pagamento', coluna: 'CODIGO_MDFE' },
 ];
 const ORDENACOES = {
 	codigo: 'm.codigo', numero: 'm.numero_mdfe', empresa: 'm.filial', data_emissao: 'm.data_emissao', situacao: 'm.situacao_mdfe',
@@ -246,6 +250,8 @@ async function ler(id, { filialLiberada }) {
 		pode_transmitir: tela.pode_transmitir,
 		pode_consultar_sefaz: tela.pode_consultar_sefaz,
 		pode_damdfe: tela.pode_damdfe,
+		pode_encerrar: tela.pode_encerrar,
+		pode_cancelar: tela.pode_cancelar,
 		usa_sysnf: await sysnfMdfe.usaSysnf(m.filial),
 		xml: { autorizado: !!(xml[0] && Number(xml[0].autorizado) === 1) && tela.pode_baixar_xml, cancelamento: !!(xml[0] && Number(xml[0].cancelamento) === 1) },
 		transmissao: {
@@ -291,6 +297,27 @@ async function ler(id, { filialLiberada }) {
 	};
 }
 
+/**
+ * MDF-e completo com o pagamento do frete: `pagamentos` são os informados no próprio MDF-e e `pagamento_origem`, de onde sai o
+ * que vai no XML ('MDFE', 'CTE' ou null). Separado de ler() porque só o detalhe precisa das consultas aos CT-e.
+ */
+async function detalhar(id, opcoes) {
+	const mdfe = await ler(id, opcoes);
+	const codigo = codigoReal(id);
+	const pagamentos = await pagamentoFrete.ler(consultar, codigo);
+	let doCte = [];
+	if (!pagamentos.length) {
+		const documentos = await consultar(`SELECT chave_mvto codigo, TRIM(chave_acesso) chave FROM cad_mdfe_xml
+			WHERE codigo_mdfe = :codigo AND (tipo_doc = 'CTE' OR SUBSTRING(TRIM(chave_acesso), 21, 2) = '57') ORDER BY codigo`, { codigo });
+		// Para no primeiro CT-e com parcelas e conta: basta um para a origem ser o CT-e
+		for (const doc of documentos) {
+			doCte = await pagamento.doMdfe(consultar, mdfe.filial, [{ ...doc, tipo: 'CTE' }]);
+			if (pagamentoFrete.origem([], doCte)) break;
+		}
+	}
+	return { ...mdfe, pagamentos, pagamento_origem: pagamentoFrete.origem(pagamentos, doCte) };
+}
+
 /** XML guardado do MDF-e (autorizado ou do cancelamento) para baixar: { nome, conteudo }. */
 async function xml(id, tipo, opcoes) {
 	const mdfe = await ler(id, opcoes);
@@ -311,7 +338,7 @@ async function xml(id, tipo, opcoes) {
 
 /**
  * Exclui os MDF-e informados, tudo ou nada: só não transmitidos ou rejeitados e sem protocolo, de empresas
- * liberadas ao usuário. Apaga junto condutores, CIOT, notas, trajeto, seguros e XML (como o desktop).
+ * liberadas ao usuário. Apaga junto condutores, CIOT, notas, trajeto, seguros e XML (como o desktop) e o pagamento do frete.
  * Devolve os registros excluídos (para o log).
  */
 async function excluir(ids, { filialLiberada }) {
@@ -344,4 +371,4 @@ async function excluir(ids, { filialLiberada }) {
 	return registros;
 }
 
-module.exports = { ErroMdfe, opcoesDaTela, listar, ler, xml, excluir, condicoesRapidas };
+module.exports = { ErroMdfe, opcoesDaTela, listar, ler, detalhar, xml, excluir, condicoesRapidas };

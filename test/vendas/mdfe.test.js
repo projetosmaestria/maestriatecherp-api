@@ -86,6 +86,39 @@ describe('o que a tela pode oferecer', () => {
 	});
 });
 
+describe('pagamento do frete no detalhe', () => {
+	const CTE = '41261211222333000181570010000000071123456780';
+	beforeEach(() => {
+		prepararMdfes([MDFE(4)]);
+		quando(/SELECT chave_mvto codigo/, [{ codigo: 12, chave: CTE }]);
+		quando(/FROM dp_principal.cad_cte C/, [{ ID_CTE: 12, NUMERO_CTE: 7, TOTAL_RECEBER: '890.00' }]);
+	});
+	const parcelas = (banco) => quando(/cte_parcelas P/, [{ PARCELA: 1, VALOR: '890.00', VENCIMENTO: '2027-01-10', BANCO: banco, AGENCIA: '4321' }]);
+
+	test('sem pagamento no MDF-e: origem CTE com parcelas e conta; sem conta, nenhuma', async () => {
+		parcelas('756');
+		await expect(mdfes.detalhar(4, liberada)).resolves.toMatchObject({ pagamentos: [], pagamento_origem: 'CTE' });
+		parcelas(null);
+		await expect(mdfes.detalhar(4, liberada)).resolves.toMatchObject({ pagamentos: [], pagamento_origem: null });
+	});
+
+	test('com pagamento no MDF-e: origem MDFE, sem ler o CT-e', async () => {
+		quando(/FROM dp_principal.mdfe_pagamento WHERE/, [{ id: 3, valor_contrato: '10.00', forma: 'A_VISTA', antecipa_adiantamento: 'N', alto_desempenho: 'S' }]);
+		quando(/mdfe_pagamento_componente C/, [{ pagamento: 3, tipo: 'FRETE', valor: '10.00', descricao: null }]);
+		await expect(mdfes.detalhar(4, liberada)).resolves.toMatchObject({ pagamento_origem: 'MDFE', pagamentos: [{ valor_contrato: 10, alto_desempenho: true, componentes: [{ tipo: 'FRETE', valor: 10 }], parcelas: [] }] });
+		expect(comandos.some((c) => /cad_cte/.test(c.sql))).toBe(false);
+	});
+
+	test('banco sem as tabelas vale como sem pagamento; outra falha não', async () => {
+		parcelas('756');
+		const falha = (code) => quando(/FROM dp_principal.mdfe_pagamento WHERE/, Object.assign(new Error(code), { original: { code } }));
+		falha('ER_NO_SUCH_TABLE');
+		await expect(mdfes.detalhar(4, liberada)).resolves.toMatchObject({ pagamento_origem: 'CTE' });
+		falha('ER_LOCK_WAIT_TIMEOUT');
+		await expect(mdfes.detalhar(4, liberada)).rejects.toThrow('ER_LOCK_WAIT_TIMEOUT');
+	});
+});
+
 describe('XML', () => {
 	test('só de MDF-e com protocolo (autorizado, encerrado, cancelado ou denegado)', async () => {
 		prepararMdfes([MDFE(1, { situacao_mdfe: 'R' }), MDFE(2, { situacao_mdfe: 'E', protocolo_mdfe: 941, chave_mdfe: '4123' })]);
@@ -121,7 +154,7 @@ describe('exclusão', () => {
 		await mdfes.excluir('1,2', liberada);
 		expect(deletes()).toEqual([
 			'DELETE FROM cad_mdfe_condutor', 'DELETE FROM cad_mdfe_ciot', 'DELETE FROM cad_mdfe_xml', 'DELETE FROM cad_mdfe_trajeto', 'DELETE FROM cad_mdfe_mun_descarga',
-			'DELETE FROM mdfe_seguros', 'DELETE FROM xml_mdfe', 'DELETE FROM cad_mdfe',
+			'DELETE FROM mdfe_seguros', 'DELETE FROM xml_mdfe', 'DELETE FROM mdfe_pagamento', 'DELETE FROM cad_mdfe',
 		]);
 	});
 

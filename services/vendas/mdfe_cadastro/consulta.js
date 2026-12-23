@@ -4,6 +4,7 @@ const helper = require('../../../utils/helper.util');
 const transacoesVendedor = require('../../fiscal/tributacao/transacao_venda');
 const t = require('./tabelas');
 const r = require('./regras');
+const pagamentoFrete = require('./pagamento_frete');
 
 /*
  * Leituras do cadastro de MDF-e (SAX desktop: u_cadastroMDFE.pas): opções da tela, dados de cada empresa
@@ -32,9 +33,10 @@ const codigoReal = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;
 const estruturaCache = bancoEmpresa.porEmpresa(() => ({}));
 async function estrutura(transaction) {
 	const cache = estruturaCache();
-	if (!cache.colunas) {
+	// Sem as tabelas do pagamento, confere de novo a cada vez: elas podem ser criadas com a API no ar
+	if (!cache.colunas || !cache.pagamento) {
 		const tabelas = await consultar(`SELECT TABLE_NAME nome FROM information_schema.TABLES WHERE TABLE_SCHEMA = :banco
-			AND TABLE_NAME IN ('cad_mdfe', 'cad_mdfe_mun_descarga', 'mdfe_seguros')`, { banco: String(PRI()).replace(/`/g, '') }, transaction);
+			AND TABLE_NAME IN ('cad_mdfe', 'cad_mdfe_mun_descarga', 'mdfe_seguros', :pagamento)`, { banco: String(PRI()).replace(/`/g, ''), pagamento: pagamentoFrete.TABELAS }, transaction);
 		const nomes = new Set(tabelas.map((l) => String(l.nome).toLowerCase()));
 		if (!nomes.has('cad_mdfe')) throw new ErroCadastroMdfe(409, 'O banco desta empresa não tem o MDF-e. Atualize o banco pelo SAX desktop e tente de novo.');
 		const colunas = await consultar(`SELECT COLUMN_NAME nome FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'cad_mdfe'`,
@@ -42,6 +44,7 @@ async function estrutura(transaction) {
 		cache.colunas = new Set(colunas.map((l) => String(l.nome).toLowerCase()));
 		cache.munDescarga = nomes.has('cad_mdfe_mun_descarga');
 		cache.seguros = nomes.has('mdfe_seguros');
+		cache.pagamento = pagamentoFrete.TABELAS.every((x) => nomes.has(x));
 	}
 	return {
 		...cache,
@@ -52,9 +55,9 @@ async function estrutura(transaction) {
 
 /** Empresas ativas liberadas ao usuário. `condicao` é o trecho de filiais_usuario.condicao(req, 'e.FILIAL'). */
 async function empresas(condicao) {
-	const linhas = await consultar(`SELECT e.FILIAL filial, COALESCE(NULLIF(TRIM(e.NOME_REDUZ), ''), TRIM(e.RAZAO_SOCIAL)) nome, TRIM(e.ESTADO) uf,
+	const linhas = await consultar(`SELECT e.FILIAL filial, COALESCE(NULLIF(TRIM(e.NOME_REDUZ), ''), TRIM(e.RAZAO_SOCIAL)) nome, TRIM(e.RAZAO_SOCIAL) razao, TRIM(e.ESTADO) uf,
 		e.COD_CIDADE_IBGE municipio, TRIM(e.CNPJ) cnpj FROM ${PRI()}.empresas e WHERE e.SITUACAO = 'A'${condicao} ORDER BY e.FILIAL`);
-	return linhas.map((e) => ({ filial: n(e.filial), texto: `${String(e.filial).padStart(3, '0')} - ${e.nome || ''}`, uf: e.uf || '', municipio: n(e.municipio), cnpj: e.cnpj || '' }));
+	return linhas.map((e) => ({ filial: n(e.filial), texto: `${String(e.filial).padStart(3, '0')} - ${e.nome || ''}`, uf: e.uf || '', municipio: n(e.municipio), cnpj: e.cnpj || '', nome: (e.razao || e.nome || '').slice(0, 60).trim() }));
 }
 
 /** Opções fixas da tela, as empresas liberadas e a regra do vendedor padrão (parâmetro VENDEDOR_PRINC). */
@@ -75,6 +78,10 @@ async function opcoes({ condicaoEmpresas, usuario }) {
 		// Como o desktop (cmbTransacaoChange): L e O = usuário logado; C e V = em branco
 		vendedor_padrao: ['L', 'O'].includes(regraVendedor) ? usuario : null,
 		recursos: { carga_fracionada: estruturaBanco.cargaFracionada, eixos: estruturaBanco.tem('QUANTIDADE_EIXOS_VEICULO') },
+		pagamento: {
+			disponivel: estruturaBanco.pagamento, formas: t.opcoesPagamento(t.FORMAS_PAGAMENTO), recebimentos: t.opcoesPagamento(t.RECEBIMENTOS_PAGAMENTO),
+			componentes: t.opcoesPagamento(t.COMPONENTES_PAGAMENTO), antecipacoes: t.opcoesPagamento(t.ANTECIPACOES_PAGAMENTO),
+		},
 		limites: t.LIMITES,
 	};
 }
@@ -257,7 +264,7 @@ async function paraEdicao(id, { filialLiberada }) {
 	if (!m) throw new ErroCadastroMdfe(404, `MDF-e ${id} não encontrado.`);
 	if (!(await filialLiberada(m.filial))) throw new ErroCadastroMdfe(404, `MDF-e ${id} não encontrado.`);
 	const opcional = (promessa) => promessa.catch(() => []);
-	const [condutores, ciots, docs, trajeto, seguros, descarga] = await Promise.all([
+	const [condutores, ciots, docs, trajeto, seguros, descarga, pagamentos] = await Promise.all([
 		consultar(`SELECT TRIM(c.nome) nome, TRIM(c.cpfcnpj) cpf, (SELECT v.CODIGO FROM ${PUB()}.cad_vend v WHERE v.NOME = c.nome LIMIT 1) codigo
 			FROM ${PRI()}.cad_mdfe_condutor c WHERE c.codigo_mdfe = :codigo ORDER BY c.codigo`, { codigo }),
 		consultar(`SELECT TRIM(reponsavel) responsavel, TRIM(cpfcnpj) cpf_cnpj, TRIM(numero) numero FROM ${PRI()}.cad_mdfe_ciot WHERE codigo_mdfe = :codigo ORDER BY codigo`, { codigo }),
@@ -278,6 +285,8 @@ async function paraEdicao(id, { filialLiberada }) {
 		est.seguros ? opcional(consultar(`SELECT ms.ID_SEGURADORA seguradora, TRIM(ms.APOLICE) apolice, TRIM(ms.AVERBACAO) averbacao, TRIM(s.NOME) nome, TRIM(s.CNPJ) cnpj
 			FROM ${PRI()}.mdfe_seguros ms LEFT JOIN ${PRI()}.seguradora s ON s.ID = ms.ID_SEGURADORA WHERE ms.CODIGO_MDFE = :codigo ORDER BY ms.ID`, { codigo })) : [],
 		est.munDescarga ? opcional(consultar(`SELECT CODIGO_MUNICIPIO ibge FROM ${PRI()}.cad_mdfe_mun_descarga WHERE CODIGO_MDFE = :codigo ORDER BY ID`, { codigo })) : [],
+		// Falha de leitura sobe: com a lista vazia por engano, gravar o formulário apagaria os pagamentos
+		est.pagamento ? pagamentoFrete.ler(consultar, codigo) : [],
 	]);
 	const municipiosGravados = await nomesMunicipios([m.municipio_carregamento, m.municipio_descarregamento, ...descarga.map((d) => d.ibge)]);
 	const nomeMunicipio = (c) => (municipiosGravados.get(n(c)) || {}).nome || '';
@@ -331,6 +340,7 @@ async function paraEdicao(id, { filialLiberada }) {
 		seguros: seguros.map((s) => ({ seguradora: n(s.seguradora), nome: s.nome || '', cnpj: s.cnpj || '', apolice: s.apolice || '', averbacao: s.averbacao || '' })),
 		condutores: condutores.map((c) => ({ codigo: n(c.codigo), nome: c.nome || '', cpf: c.cpf || '' })),
 		ciots: ciots.map((c) => ({ numero: c.numero || '', responsavel: c.responsavel || '', cpf_cnpj: c.cpf_cnpj || '' })),
+		pagamentos,
 		documentos: docs.map((d) => ({
 			tipo: d.tipo, codigo: n(d.codigo), chave: r.digitos(d.chave), numero: n(d.numero), serie: d.serie || '', nome: n(d.codigo) ? d.nome || '' : 'Documento de terceiro',
 			total: Number(d.total) || 0,
