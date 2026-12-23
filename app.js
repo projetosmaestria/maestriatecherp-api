@@ -87,6 +87,8 @@
         require('./services/integracao/lojaintegrada/cron').iniciarCron();
         // SIS eCommerce: só com SISECOMMERCE_AGENDADO=S (services/integracao/sisecommerce/cron.js: pedidos a cada 5 min)
         require('./services/integracao/sisecommerce/cron').iniciarCron();
+        // Commerceplus: só com COMMERCEPLUS_AGENDADO=S (services/integracao/commerceplus/cron.js: pedidos a cada 5 min)
+        require('./services/integracao/commerceplus/cron').iniciarCron();
         // Datafrete (envio das notas da cotação): só com DATAFRETE_AGENDADO=S (services/logistica/datafrete/cron.js)
         require('./services/logistica/datafrete/cron').iniciarCron();
         // Mercos: só com MERCOS_AGENDADO=S (services/integracao/mercos/cron.js: pedidos a cada 5 min)

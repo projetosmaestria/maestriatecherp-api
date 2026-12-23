@@ -53,6 +53,10 @@ const TELAS = {
 		const f = require('../integracao/sisecommerce_filtros');
 		return { nome: 'Pedidos da SIS eCommerce', campos: f.campos(), permitido: f.permitido };
 	},
+	commerceplus_pedidos: () => {
+		const f = require('../integracao/commerceplus_filtros');
+		return { nome: 'Pedidos da Commerceplus', campos: f.campos(), permitido: f.permitido };
+	},
 	mercos_pedidos: () => {
 		const f = require('../integracao/mercos_pedidos_filtros');
 		return { nome: 'Pedidos da Mercos', campos: f.campos(), permitido: f.permitido };
