@@ -1,6 +1,7 @@
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
+const { lerGrupo } = require('../../services/marketplace/gateways/conversao');
 const ml = require('../../services/marketplace/mercado_livre');
 const baixa = require('../../services/financeiro/baixa');
 const logAlteracao = require('../geral/log_alteracao');
@@ -46,6 +47,13 @@ async function contaDaRota(req, res) {
         return null;
     }
     return conta;
+}
+
+/** Chave da venda para o histórico: "LV-2003|1-3/3" (Pagar.me, parcelas recebidas) → "LV-2003 (parcelas 1 a 3 de 3)". */
+function nomeDaChave(chave) {
+    const { numero, parcelas: p } = lerGrupo(chave);
+    if (!p) return numero;
+    return `${numero} (${p.inicio === p.fim ? `parcela ${p.inicio}` : `parcelas ${p.inicio} a ${p.fim}`} de ${p.total})`;
 }
 
 const LOG_CONTA = {
@@ -477,7 +485,7 @@ module.exports.estornar = async function (req, res) {
         const r = await ml.conciliacao.estornar(conta, { lote, chave, usuarioId: req.userId });
         await auditoria.registrar(req, {
             ...LOG_LOTE, registroId: lote, acao: 'A', antes: { situacao: 'Processado' },
-            depois: { situacao: r.lote_estornado ? 'Estornado' : 'Estornado em parte', vendas_estornadas: r.vendas.join(', ') },
+            depois: { situacao: r.lote_estornado ? 'Estornado' : 'Estornado em parte', vendas_estornadas: r.vendas.map(nomeDaChave).join(', ') },
             rotulos: { situacao: 'Situação', vendas_estornadas: 'Vendas estornadas' }, descricao: chave ? `Estorno da venda ${chave}` : `Estorno do lote ${lote}`,
         });
         await logTitulos(req, r.logs, `Estorno da conciliação marketplace (lote ${lote})`);

@@ -1,0 +1,9 @@
+{
+  "titulo": "Conciliação do Pagar.me e do Mercado Pago",
+  "descricao": "A Conciliação marketplace agora busca os recebimentos do Pagar.me e do Mercado Pago direto na conta da empresa. Conecte a conta uma vez, escolha o período e use o botão Buscar.\nCada recebimento baixa o título do pedido na data em que o dinheiro foi liberado, e a tarifa vira um título a pagar já pago. Nas vendas parceladas, cada parcela recebida baixa o título dela.\nEstornos e chargebacks aparecem como devolução. No Mercado Pago também dá para importar o arquivo do relatório de liberações.\nOnde fica: Financeiro > Cartões e marketplace > Conciliação marketplace. As contas ficam no botão Contas e parâmetros.\nPermissões: 465.01 para abrir a tela, 465.02 para buscar e baixar, 465.03 para estornar e 465.04 para conectar contas.",
+  "modulo": 3,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conciliacao-marketplace/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
