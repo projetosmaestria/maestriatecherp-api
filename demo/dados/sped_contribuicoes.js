@@ -182,7 +182,7 @@ async function gerar(ctx) {
   await u.api('PUT', `${URL}/${r.id}/transmitida`, { data: u.dia(0), recibo: 'DE.M0.00.00.00.00.00.00.00.00.00.00.00.00.00.00.00.00.20.26-1' }, tolerar);
 }
 
-module.exports = { gerar };
+module.exports = { gerar, pessoas, gravarImposto, digitos, comMascara };
 
 if (require.main === module) {
   (async () => { await u.prepararApi(); const ctx = { contagem: {}, avisos: [] }; await gerar(ctx); console.log(ctx); await u.fechar(); })().catch((e) => { console.error(e); process.exit(1); });

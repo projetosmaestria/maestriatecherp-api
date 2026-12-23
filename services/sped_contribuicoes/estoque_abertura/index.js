@@ -19,6 +19,8 @@ const { n, r2, r7, texto, DESCRICOES, REGIMES, MOTIVOS, DATA_ESTOQUE } = regras;
 const MESES = ['2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01', '2027-06-01'];
 const MES_SUGERIDO = '2027-03-01';
 const LOTE = 300;
+const MAXIMO_CONFERENCIA = 5000;
+const MAXIMO_NO_LOG = 200; // acima disso o log guarda só a contagem, e cada item guarda quem conferiu e quando
 const ROTULOS = {
 	REGIME: 'Regime em 31/12/2026', COMPETENCIA_ARQUIVO: 'Mês do arquivo', SITUACAO: 'Situação', DESCRICAO_ESTOQUE: 'Descrição do estoque', VALOR_ESTOQUE: 'Valor do estoque', VALOR_SEM_DIREITO: 'Valor sem direito', VALOR_DEVOLVIDO: 'Valor devolvido',
 	MOTIVO: 'Motivo', CUSTO_INSUMOS: 'Custo de matéria-prima e embalagem', VALOR_PIS: 'PIS', VALOR_COFINS: 'COFINS', ALIQUOTA_PIS: 'Alíquota do PIS', ALIQUOTA_COFINS: 'Alíquota da COFINS', OBSERVACAO: 'Observação',
@@ -55,6 +57,7 @@ async function montar(empresas, { regime, data = DATA_ESTOQUE }) {
 	}
 	if (semInventario.length) throw erro('invalido', `Falta o inventário encerrado de ${data.split('-').reverse().join('/')}: ${semInventario.join(', ')}. Sem ele não há crédito.`);
 	const itens = estoques.flatMap((e) => e.itens);
+	if (!itens.length) throw erro('invalido', `O inventário de ${data.split('-').reverse().join('/')} não tem nenhum item com quantidade.`);
 	const cadastro = await leitura.lerProdutos([...new Set(itens.map((i) => i.produto))]);
 	for (const i of itens) Object.assign(i, cadastro.get(i.produto) || { tipo: 0, ncm: '' });
 	const porProduto = new Map();
@@ -132,7 +135,8 @@ async function calcular(req, filial, corpo = {}) {
 		for (const i of inventarios) await b.inserir(`INSERT INTO ${PRI}.sped_contrib_estoque_filial (ID_ESTOQUE, FILIAL, INVENTARIO, VALOR) VALUES (:id, :filial, :inventario, :valor)`, { id, ...i }, transaction);
 
 		// Mudou o regime: a conferência antiga não vale mais
-		const conferidos = new Map(anterior && anterior.REGIME === regime ? (await lerItens(id, transaction)).filter((l) => l.situacao === 'CONFERIDO').map((l) => [chave(l), l]) : []);
+		const gravados = anterior ? await lerItens(id, transaction) : [];
+		const conferidos = new Map(anterior && anterior.REGIME === regime ? gravados.filter((l) => l.situacao === 'CONFERIDO').map((l) => [chave(l), l]) : []);
 		const igual = (a, l) => Math.abs(a.quantidade - l.quantidade) < 1e-6 && Math.abs(a.custo - l.custo) < 1e-6;
 		const novas = linhas.filter((l) => !conferidos.has(chave(l)) || !igual(conferidos.get(chave(l)), l));
 		const mantidos = linhas.filter((l) => !novas.includes(l)).map((l) => conferidos.get(chave(l)).id);
@@ -147,7 +151,9 @@ async function calcular(req, filial, corpo = {}) {
 			});
 			await b.executar(`INSERT INTO ${PRI}.sped_contrib_estoque_item (ID_ESTOQUE, FILIAL, PRODUTO, ${CAMPOS.join(', ')}) VALUES ${valores.join(', ')}`, repl, transaction);
 		}
-		return { id, mantidos: mantidos.length, resumo: regras.resumir(await lerItens(id, transaction)) };
+		// A devolução já somada sai junto com o item refeito: quem calculou precisa somar de novo
+		const refazer_devolucoes = gravados.some((l) => l.valor_devolvido > 0 && !mantidos.includes(l.id));
+		return { id, mantidos: mantidos.length, refazer_devolucoes, resumo: regras.resumir(await lerItens(id, transaction)) };
 	});
 	await registrar(req, saida.id, anterior ? 'A' : 'I', anterior ? { REGIME: anterior.REGIME, CALCULO: null } : null, { REGIME: regime, CALCULO: `${linhas.length} itens` }, { ...ROTULOS, CALCULO: 'Cálculo' });
 	return { ...saida, avisos };
@@ -206,6 +212,7 @@ async function conferirItens(req, filial, ids, mudanca = {}) {
 	const { raiz } = await raizLiberada(req, filial);
 	const codigos = [...new Set((Array.isArray(ids) ? ids : [ids]).map(Number).filter((x) => x > 0))];
 	if (!codigos.length) throw erro('invalido', 'Escolha pelo menos um item.');
+	if (codigos.length > MAXIMO_CONFERENCIA) throw erro('invalido', `São ${codigos.length} itens. Confira até ${MAXIMO_CONFERENCIA} por vez: use os filtros.`);
 	const doItem = ['valor_sem_direito', 'custo_insumos', 'valor_pis', 'valor_cofins'].filter((c) => mudanca[c] !== undefined && texto(mudanca[c]) !== '');
 	if (codigos.length > 1 && doItem.length) throw erro('invalido', 'Valores e custos são informados em um item por vez.');
 	const { id, pares } = await b.emTransacao(null, async (transaction) => {
@@ -219,6 +226,10 @@ async function conferirItens(req, filial, ids, mudanca = {}) {
 		for (const x of novos) await gravarItem(x.linha, req, transaction);
 		return { id: c.ID, pares: novos };
 	});
+	if (pares.length > MAXIMO_NO_LOG) {
+		await registrar(req, id, 'A', { CONFERENCIA: null }, { CONFERENCIA: `${pares.length} itens conferidos de uma vez${texto(mudanca.observacao) ? `: ${texto(mudanca.observacao)}` : ''}` }, { CONFERENCIA: 'Conferência' });
+		return { alterados: pares.length };
+	}
 	const resumo = (l) => `${DESCRICOES[l.descricao_estoque] ? DESCRICOES[l.descricao_estoque].nome : 'Fora do arquivo'}, base ${l.valor_base.toFixed(2)}${l.motivo ? `, ${MOTIVOS[l.motivo]}` : ''}${l.observacao ? ` (${l.observacao})` : ''}`;
 	const nome = (l) => `Produto ${l.produto}, empresa ${l.filial}${l.origem_compra === 'IMPORTACAO' ? ', importado' : ''}`;
 	await registrar(req, id, 'A', Object.fromEntries(pares.map(({ a }) => [nome(a), `${resumo(a)}${a.situacao === 'CONFERIDO' ? '' : ' [sugestão]'}`])), Object.fromEntries(pares.map(({ linha }) => [nome(linha), resumo(linha)])), {});
@@ -301,4 +312,4 @@ async function consultar(req, filial) {
 	return { id: n(c.ID), data_estoque: c.DATA_ESTOQUE, regime: c.REGIME, competencia: c.COMPETENCIA_ARQUIVO, situacao: c.SITUACAO, transmitido_em: c.DATA_TRANSMISSAO, calculado_em: c.DATA_CALCULO, fechado_em: c.DATA_FECHAMENTO, avisos: JSON.parse(c.AVISOS || '[]'), inventarios: inventarios.map((i) => ({ filial: n(i.filial), inventario: n(i.inventario), valor: n(i.valor) })), resumo: regras.resumir(await lerItens(c.ID)) };
 }
 
-module.exports = { montar, custoDosInsumos, aplicarMudanca, calcular, conferirItens, somarDevolucoes, fechar, reabrir, consultar };
+module.exports = { cabecalho, montar, custoDosInsumos, aplicarMudanca, calcular, conferirItens, somarDevolucoes, fechar, reabrir, consultar };
