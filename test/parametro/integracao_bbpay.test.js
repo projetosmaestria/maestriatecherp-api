@@ -105,7 +105,7 @@ test('ligar sem nada, http, escopo inventado e carta de outra empresa são recus
 test('base sem as colunas novas não grava', async () => {
 	mockEstrutura = false;
 	expect(await chamar('salvar', { ativo: 'N' })).toMatchObject({ status: 409 });
-	expect((await chamar('obter')).corpo.aviso).toMatch(/4\.4\.9\.1/);
+	expect((await chamar('obter')).corpo.aviso).toMatch(/4\.4\.9\.4/);
 });
 test('teste de conexão: credencial gravada só vai para o endereço gravado', async () => {
 	mockTestar.mockResolvedValue(true);

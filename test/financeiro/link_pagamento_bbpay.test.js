@@ -146,7 +146,7 @@ describe('gerar', () => {
 		['certificado vencido', () => { config.CERTIFICADO_VALIDADE = '2020-01-01'; }, /venceu em/],
 		['sem tipo marcado', () => falso.quando(/fin\.tip_rece WHERE BBPAY = 'S'/, () => []), /Nenhum tipo de recebimento/],
 		['sem convênio', () => falso.quando(/fin\.tip_rece WHERE BBPAY = 'S'/, () => [{ ...TIPO, convenio: 0 }]), /sem o convênio/],
-		['base sem as colunas', () => falso.quando(/information_schema/, () => [{ q: 0 }]), /4\.4\.9\.1/],
+		['base sem as colunas', () => falso.quando(/information_schema/, () => [{ q: 0 }]), /4\.4\.9\.4/],
 		['certificado de outra empresa', () => { config.CERTIFICADO_CIFRADO = cofre.cifrar(bbpay.CAMPO_CRT, 2, 'CRT'); }, /não pôde ser aberto/],
 	])('%s', async (nome, preparar, motivo) => {
 		preparar();
