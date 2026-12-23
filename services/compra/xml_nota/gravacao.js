@@ -318,6 +318,7 @@ async function avisarIntegracoes(imp) {
 		await require('../../integracao/mercos/enfileirar').aoGravar('PRODUTO', codigo);
 		await require('../../integracao/anymarket/enfileirar').produto(codigo);
 		await require('../../integracao/commerceplus/enfileirar').produto(codigo);
+		await require('../../integracao/tray/enfileirar').produto(codigo);
 		await require('../../integracao/distribuidor/enfileirar').produto(codigo);
 	}
 }

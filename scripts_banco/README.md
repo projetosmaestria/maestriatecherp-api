@@ -138,6 +138,10 @@ Os scripts são independentes entre si, exceto:
     (`services/integracao/commerceplus/`, rotas `/integracao/commerceplus`): a API lê as colunas novas de
     `integracao_commerceplus`, `integracao_commerceplus_pagamento` e `pedido_commerceplus` e grava `xlog.log_commerceplus`
     (sem o script, a configuração e os pedidos da Commerceplus respondem erro; o resto da API não é afetado).
+33. `script_integracao_tray.sql` **antes** de subir a API com a integração Tray
+    (`services/integracao/tray/`, rotas `/integracao/tray`): a API lê as colunas novas de `integracao_tray`,
+    `integracao_tray_pagamento`, `pedido_tray` e `tray_foto` e grava `xlog.log_tray` (sem o script, a configuração e os
+    pedidos da Tray respondem erro; o resto da API não é afetado).
 33. `script_integracao_distribuidor.sql` **antes** de subir a API com a integração API Distribuidor
     (`services/integracao/distribuidor/`, rotas `/integracao/distribuidor`): a API lê as colunas novas de
     `integracao_distribuidor`, `integracao_distribuidor_pagamento` e `pedido_distribuidor` e grava `xlog.log_distribuidor`
