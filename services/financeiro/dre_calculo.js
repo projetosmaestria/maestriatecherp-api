@@ -144,7 +144,13 @@ function validarBlocos(blocos) {
 			return;
 		}
 		if (tipo === 'contas' && (!Array.isArray(b.contas) || !b.contas.length)) problemas.push(`${rotulo}: escolha ao menos uma conta do plano financeiro.`);
-		if (tipo === 'variavel' && !(parseInt(b.variavel_id, 10) > 0)) problemas.push(`${rotulo}: selecione uma variável cadastrada.`);
+		if (tipo === 'variavel') {
+			const lista = Array.isArray(b.variaveis) && b.variaveis.length ? b.variaveis : [b];
+			const ids = lista.map((v) => parseInt(v && v.variavel_id, 10));
+			if (ids.some((id) => !(id > 0))) problemas.push(`${rotulo}: selecione uma variável cadastrada${ids.length > 1 ? ' em cada linha' : ''}.`);
+			if (new Set(ids.filter((id) => id > 0)).size < ids.filter((id) => id > 0).length) problemas.push(`${rotulo}: a mesma variável aparece mais de uma vez no bloco.`);
+			if (lista.some((v) => v && v !== b && v.operador && !['+', '-'].includes(v.operador))) problemas.push(`${rotulo}: operação inválida na variável (use + ou -).`);
+		}
 		if (tipo === 'formula') {
 			const refs = Array.isArray(b.formula) ? b.formula : [];
 			if (!refs.length) problemas.push(`${rotulo}: a fórmula precisa de ao menos um bloco.`);
@@ -167,7 +173,7 @@ function validarBlocos(blocos) {
 
 /**
  * Valor final de cada bloco num período. `brutos`: ordem -> valor bruto (contas: receitas − despesas das contas;
- * variável: valor calculado ou digitado). Sinal "-" deixa o bloco sempre negativo (−|valor|); "+" mantém o valor.
+ * variável: soma das variáveis do bloco, cada uma somando ou subtraindo). Sinal "-" deixa o bloco sempre negativo (−|valor|); "+" mantém o valor.
  * Na fórmula, "+" soma o valor do bloco e "-" abate: −|valor| de contas/variável e −valor de outra fórmula
  * (um resultado já com sinal).
  */

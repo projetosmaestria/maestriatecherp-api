@@ -8,6 +8,7 @@ const cmv = require('../../services/financeiro/dre_cmv');
 const { CALCULADAS, NOMES_CALCULADAS } = require('../../services/financeiro/dre');
 const listagem = require('../../services/financeiro/dre_listagem');
 const filtrosVariavel = require('./dre_variavel_filtros');
+const blocoVariavel = require('../../services/financeiro/dre_bloco_variavel');
 const dbPrincipal = require('../../databases/sq_principal');
 const filiais = require('../../utils/filiais_usuario');
 
@@ -202,6 +203,7 @@ async function gravarTransacoes(codigo, transacoes, t) {
 /** GET /dre_variavel — listagem (texto, ativo, origem, avancado, somente_total, colunas, ordem, offset, limit). */
 module.exports.index = async function (req, res) {
 	try {
+		await blocoVariavel.temTabela();
 		const extra = req.query.origem === 'C' || req.query.origem === 'D' ? [{ origem: req.query.origem }] : [];
 		res.json(await listagem.listar(DreVariavel, req.query, {
 			filtros: filtrosVariavel, textos: ['codigo', 'nome', 'identificador', 'descricao'], ordenacoes: ORDENACOES, extra,
@@ -250,17 +252,21 @@ module.exports.transacoesParaEscolha = async function (req, res) {
 };
 
 /** GET /dre_variavel/filtros — catálogo do filtro avançado. */
-module.exports.filtros = (req, res) => filtrosVariavel.catalogo(req, res);
+module.exports.filtros = async (req, res) => {
+	await blocoVariavel.temTabela();
+	return filtrosVariavel.catalogo(req, res);
+};
 
 module.exports.read = async function (req, res) {
 	try {
 		const codigo = codigoDe(req.params.id);
 		const variavel = await DreVariavel.findOne({ where: { codigo } });
 		if (!variavel) throw new ErroDre('nao_encontrado', `Variável de DRE ${req.params.id} não encontrada.`);
+		await blocoVariavel.temTabela();
 		const [uso] = await consultar(`SELECT COUNT(DISTINCT b.DRE_MODELO_ID) modelos,
 			GROUP_CONCAT(DISTINCT m.NOME ORDER BY m.NOME SEPARATOR ', ') nomes,
 			(SELECT COUNT(*) FROM dre_variavel_valor x WHERE x.VARIAVEL_ID = :codigo) valores
-			FROM dre_modelo_bloco b JOIN dre_modelo m ON m.CODIGO = b.DRE_MODELO_ID WHERE b.VARIAVEL_ID = :codigo`, { codigo }).catch(() => [{}]);
+			FROM dre_modelo_bloco b JOIN dre_modelo m ON m.CODIGO = b.DRE_MODELO_ID JOIN ${blocoVariavel.sqlUso()} u ON u.BLOCO_ID = b.CODIGO WHERE u.VARIAVEL_ID = :codigo`, { codigo }).catch(() => [{}]);
 		const dados = variavel.get({ plain: true });
 		res.json({
 			...dados,
@@ -321,9 +327,10 @@ module.exports.update = async function (req, res) {
 async function impedimentos(variaveis) {
 	const ids = variaveis.map((v) => Number(v.codigo));
 	if (!ids.length) return [];
+	await blocoVariavel.temTabela();
 	const [modelos, valores] = await Promise.all([
-		consultar(`SELECT b.VARIAVEL_ID variavel, COUNT(DISTINCT b.DRE_MODELO_ID) qtd, GROUP_CONCAT(DISTINCT m.NOME ORDER BY m.NOME SEPARATOR ', ') nomes
-			FROM dre_modelo_bloco b JOIN dre_modelo m ON m.CODIGO = b.DRE_MODELO_ID WHERE b.VARIAVEL_ID IN (:ids) GROUP BY b.VARIAVEL_ID`, { ids }),
+		consultar(`SELECT u.VARIAVEL_ID variavel, COUNT(DISTINCT b.DRE_MODELO_ID) qtd, GROUP_CONCAT(DISTINCT m.NOME ORDER BY m.NOME SEPARATOR ', ') nomes
+			FROM dre_modelo_bloco b JOIN dre_modelo m ON m.CODIGO = b.DRE_MODELO_ID JOIN ${blocoVariavel.sqlUso()} u ON u.BLOCO_ID = b.CODIGO WHERE u.VARIAVEL_ID IN (:ids) GROUP BY u.VARIAVEL_ID`, { ids }),
 		consultar('SELECT VARIAVEL_ID variavel, COUNT(*) qtd FROM dre_variavel_valor WHERE VARIAVEL_ID IN (:ids) GROUP BY VARIAVEL_ID', { ids }).catch(() => []),
 	]);
 	const lista = [];

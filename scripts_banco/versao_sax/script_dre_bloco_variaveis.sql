@@ -1,0 +1,6 @@
+/***DRE: tabela das variaveis de cada bloco do modelo***/
+/***IGNORAR_FALHA***/
+CREATE TABLE IF NOT EXISTS banco_financeiro.dre_modelo_bloco_variavel (CODIGO INT(11) NOT NULL AUTO_INCREMENT, BLOCO_ID INT(11) NOT NULL, VARIAVEL_ID INT(11) NOT NULL, OPERADOR CHAR(1) NOT NULL DEFAULT '+' COMMENT '+ soma, - subtrai', PRIMARY KEY (CODIGO), UNIQUE KEY UNQ_DRE_BLOCO_VARIAVEL (BLOCO_ID, VARIAVEL_ID), KEY IDX_DRE_BLOCO_VARIAVEL_VARIAVEL (VARIAVEL_ID), CONSTRAINT FK_DRE_BLOCO_VARIAVEL_BLOCO FOREIGN KEY (BLOCO_ID) REFERENCES banco_financeiro.dre_modelo_bloco (CODIGO) ON DELETE CASCADE, CONSTRAINT FK_DRE_BLOCO_VARIAVEL_VARIAVEL FOREIGN KEY (VARIAVEL_ID) REFERENCES banco_financeiro.dre_variavel (CODIGO)) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='SAX Web: variaveis de cada bloco dos modelos de DRE';
+/***DRE: copia a variavel atual de cada bloco para a tabela nova***/
+/***IGNORAR_FALHA***/
+INSERT INTO banco_financeiro.dre_modelo_bloco_variavel (BLOCO_ID, VARIAVEL_ID, OPERADOR) SELECT b.CODIGO, b.VARIAVEL_ID, '+' FROM banco_financeiro.dre_modelo_bloco b JOIN banco_financeiro.dre_variavel v ON v.CODIGO = b.VARIAVEL_ID LEFT JOIN banco_financeiro.dre_modelo_bloco_variavel x ON x.BLOCO_ID = b.CODIGO WHERE b.TIPO = 'variavel' AND x.CODIGO IS NULL;

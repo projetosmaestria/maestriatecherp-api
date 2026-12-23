@@ -15,6 +15,7 @@ const u = require('./util');
 
 const NOME_MODELO = 'DRE com variáveis digitadas';
 const NOME_MODELO_FILTROS = 'DRE por obra (projetos)';
+const NOME_MODELO_VARIAS = 'DRE com várias variáveis no bloco';
 const mes = (deslocamento) => {
   const d = new Date();
   d.setDate(1);
@@ -69,6 +70,33 @@ async function gerar(ctx) {
         const blocos = atual.blocos.map((b) => ({ ...b, base_percentual: /receita l[ií]quida/i.test(b.nome) }));
         await u.api('PUT', `/dre_modelo/${mensal.codigo}`, { nome: atual.nome, descricao: atual.descricao, ativo: atual.ativo, blocos }, { tolerar: true });
       }
+    }
+  }
+
+  // Modelo com mais de uma variável no mesmo bloco (somando e subtraindo; calculadas e digitadas)
+  const [jaVarias] = await u.sql(`SELECT CODIGO codigo FROM ${T('financeiro', 'dre_modelo')} WHERE NOME = ?`, [NOME_MODELO_VARIAS]);
+  const [faturamento, frete, devolucoes, comissoes] = [await variavel('faturamento'), await variavel('frete'), await variavel('devolucoes'), await variavel('comissoes')];
+  if (!(await u.existeTabela('financeiro', 'dre_modelo_bloco_variavel'))) {
+    ctx.avisos.push('DRE: tabela dre_modelo_bloco_variavel ausente — aplique scripts_banco/script_dre_bloco_variaveis.sql no demo');
+  } else if (!jaVarias && faturamento && frete && devolucoes && comissoes && impostos && proLabore && cmv) {
+    const usar = (v, operador = '+') => ({ variavel_id: v.codigo, operador });
+    const blocos = [
+      { nome: 'Receita bruta', tipo: 'variavel', sinal: '+', destaque: true, variaveis: [usar(faturamento), usar(frete), usar(devolucoes, '-')] },
+      { nome: 'Impostos e comissões', tipo: 'variavel', sinal: '-', variaveis: [usar(impostos), usar(comissoes)] },
+      { nome: 'Receita líquida', tipo: 'formula', sinal: '+', destaque: true, base_percentual: true, formula: [{ bloco_ordem: 1, operador: '+' }, { bloco_ordem: 2, operador: '-' }] },
+      { nome: 'Custo das mercadorias vendidas', tipo: 'variavel', sinal: '-', variaveis: [usar(cmv)] },
+      { nome: 'Lucro bruto', tipo: 'formula', sinal: '+', destaque: true, formula: [{ bloco_ordem: 3, operador: '+' }, { bloco_ordem: 4, operador: '-' }] },
+    ];
+    const r = await u.api('POST', '/dre_modelo', { nome: NOME_MODELO_VARIAS, descricao: 'Receita e deduções compostas por mais de uma variável', ativo: 'S', blocos: blocos.map((b, i) => ({ ordem: i + 1, ...b })) }, { tolerar: true });
+    const codigo = r ? u.idDe(r) : null;
+    if (codigo) {
+      const lista = [];
+      [-3, -2, -1].forEach((d, i) => {
+        lista.push({ variavel_id: devolucoes.codigo, periodo: mes(d), valor: [2150.4, 1890, 3275.65][i] });
+        lista.push({ variavel_id: impostos.codigo, periodo: mes(d), valor: [18420.35, 19876.1, 21304.72][i] });
+        lista.push({ variavel_id: comissoes.codigo, periodo: mes(d), valor: [7310.2, 7985.55, 9120][i] });
+      });
+      await u.api('PUT', `/dre_modelo/${codigo}/valores`, { filial: 0, valores: lista }, { tolerar: true });
     }
   }
 
