@@ -658,6 +658,8 @@ Atualize a coluna ao aplicar em um cliente.
 | 4.4.8.1 | ressarcimento_st_sped, em `versao_sax/script_ressarcimento_st_sped.sql` (código do ajuste do E111; Rodney; 22/12/2026, id 3509) |
 | 4.4.8.2 | adrc_st, em `versao_sax/script_adrc_st.sql` (ADRC-ST do PR; Rodney; 22/12/2026, id 3510) |
 | 4.4.8.3 | sped_leiaute de novo, em `versao_sax/script_sped_leiaute.sql` (carga dos leiautes 020 e 021 com o C191: 99 registros e 754 campos; Rodney; 22/12/2026, id 3511) |
+| 4.4.8.4 | sped_leiaute de novo, em `versao_sax/script_sped_leiaute.sql` (carga dos leiautes 020 e 021 com o bloco K: 103 registros e 772 campos; Rodney; 23/12/2026, id 3512) |
+| 4.4.8.5 | sped_bloco_k, em `versao_sax/script_sped_bloco_k.sql` (tabelas do estoque do bloco K, parâmetro da empresa, tipo no SPED do produto e permissão 1067; Rodney; 23/12/2026, id 3513) |
 
 Já estavam na tabela (versões de 4.2.4.6 a 4.2.8.0): separacao_caixa_parametros, log_alteracao, vinculos_fornecedor,
 contas_movimento_open_finance, faturamento_app_whatsapp, filtro_salvo, integracao_conciliadora_unica,
