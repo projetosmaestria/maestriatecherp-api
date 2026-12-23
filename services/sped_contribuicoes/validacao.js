@@ -10,7 +10,10 @@ const REGISTROS = {
 	'0000': 'Empresa', '0100': 'Contador', '0110': 'Regime de apuração', '0140': 'Empresa', '0150': 'Participantes (clientes e fornecedores)', '0190': 'Unidades', '0200': 'Produtos e serviços',
 	'0205': 'Produtos e serviços', '0400': 'Transações', '0500': 'Plano de contas', A100: 'Notas de serviço', A170: 'Itens das notas de serviço', C100: 'Notas fiscais', C120: 'Importação',
 	C170: 'Itens das notas', C175: 'Resumo da NFC-e', C500: 'Contas de energia, água e gás', C501: 'Contas de energia, água e gás', C505: 'Contas de energia, água e gás', D100: 'Fretes', D101: 'Fretes',
-	D105: 'Fretes', D200: 'Conhecimentos emitidos', D500: 'Comunicação e telecomunicação', D501: 'Comunicação e telecomunicação', D505: 'Comunicação e telecomunicação', ESPELHO: 'Espelho fiscal', NOTA: 'Notas fiscais',
+	D105: 'Fretes', D200: 'Conhecimentos emitidos', D500: 'Comunicação e telecomunicação', D501: 'Comunicação e telecomunicação', D505: 'Comunicação e telecomunicação', F010: 'Lançamentos informados', F100: 'Outras receitas e créditos', F120: 'Depreciação',
+	F130: 'Imobilizado', F600: 'Retenções', F700: 'Deduções', M100: 'Créditos do mês', M105: 'Créditos do mês', M110: 'Ajustes dos créditos', M200: 'Apuração', M210: 'Apuração', M215: 'Devoluções de venda', M220: 'Ajustes da contribuição',
+	M400: 'Receitas sem tributação', M410: 'Receitas sem tributação', M500: 'Créditos do mês', M505: 'Créditos do mês', M510: 'Ajustes dos créditos', M600: 'Apuração', M610: 'Apuração', M615: 'Devoluções de venda',
+	M620: 'Ajustes da contribuição', M800: 'Receitas sem tributação', M810: 'Receitas sem tributação', 1100: 'Saldo de créditos', 1300: 'Saldo de retenções', 1500: 'Saldo de créditos', 1700: 'Saldo de retenções', ESPELHO: 'Espelho fiscal', NOTA: 'Notas fiscais',
 };
 const CHAVES = { C100: 'CHV_NFE', C500: 'CHV_DOCE', D100: 'CHV_CTE' };
 const FRASE = /^[A-ZÀ-Ú].*[.]$/; // mensagem já escrita para o usuário

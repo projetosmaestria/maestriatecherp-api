@@ -75,6 +75,7 @@ const USOS = () => [
 	{ nome: 'empenho(s) de produção', sql: `SELECT COUNT(*) qtd FROM ${PRODUCAO}.ajuste_empenho WHERE SETOR = :codigo` },
 	{ nome: 'operação(ões) de produção', sql: `SELECT COUNT(*) qtd FROM ${PRODUCAO}.operacoes WHERE SETOR = :codigo` },
 	{ nome: 'configuração(ões) da API SAX', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.parametro_api_sax_setor WHERE SETOR_ESTOQUE_ID = :codigo` },
+	{ nome: 'configuração(ões) da integração API Distribuidor', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.integracao_distribuidor WHERE SETOR_PEDIDO_ID = :codigo OR FIND_IN_SET(:codigo, SETORES_ESTOQUE)` },
 	...INTEGRACOES.map(([tabela, nome]) => ({ nome: `configuração(ões) da integração ${nome}`, sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.${tabela} WHERE SETOR_ESTOQUE_ID = :codigo` })),
 ];
 

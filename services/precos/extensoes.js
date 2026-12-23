@@ -23,6 +23,9 @@
  *             O desktop punha na fila qualquer tabela; a SIS não recebe custo (aoGravarCusto não a chama).
  *   COMMERCEPLUS  PRECO_PRODUTO (prioridade 7, ID_OBJETO = produto, como InserePendenciaIntegracaoCommerceplus) com as
  *             mesmas regras da SIS (produto_commerceplus_filial). Vale também para a empresa processada pelo desktop.
+ *   DISTRIBUIDOR  PRODUTO (prioridade 1, ID_OBJETO = produto: o envio leva nome, preço e estoque juntos) para cada empresa
+ *             processada pelo SAX Web com o envio de produtos ligado, a tabela gravada igual à da integração e o produto com
+ *             vínculo (produto_distribuidor). A empresa do desktop não entra: lá o envio é pelo botão.
  *   MERCOS    PRECO_PRODUTO (prioridade 16, ID_OBJETO = produto) para cada empresa com a integração ativa e "Somente
  *             sincronizar itens com o campo Site" marcado, produto ativo e com "Site" e a tabela gravada marcada "Site" —
  *             regra de InserePendenciaIntegracaoMercos. A fila da web (services/integracao/mercos/fila.js) envia o preço
@@ -131,6 +134,19 @@ const INTEGRACOES = [
 				  JOIN ${PUB}.produto_commerceplus_filial f ON f.PRODUTO_ID = p.CODIGO AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_COMMERCEPLUS = 'S'
 				 WHERE i.ATIVO = 'S' ${chave} AND i.TABELA_PRECO_PRODUTO_ID IN (:tabelas)
 				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
+			return Number(r && r.affectedRows) || 0;
+		},
+	},
+	{
+		api: 'DISTRIBUIDOR',
+		async gravar({ produto, grade, tabelas, transaction, PRI, PUB, seq }) {
+			if (!tabelas) return 0;
+			// pedido_distribuidor vem no script da web, com as colunas usadas aqui
+			if (!(await existem(transaction, PRI, ['integracao_distribuidor', 'pedido_distribuidor']))) return 0;
+			if (!(await existem(transaction, PUB, ['produto_distribuidor']))) return 0;
+			const { sqlFila } = require('../integracao/distribuidor/enfileirar');
+			const [r] = await seq.query(sqlFila(`${grade ? 'p.GRADE = :grade' : 'p.CODIGO = :produto'} AND i.TABELA_PRECO_PRODUTO_ID IN (:tabelas)`, { principal: PRI, publico: PUB }),
+				{ replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
 			return Number(r && r.affectedRows) || 0;
 		},
 	},

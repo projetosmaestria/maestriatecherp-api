@@ -9,6 +9,7 @@
 #  - Magento 2 simulado na porta 3094 (demo/magento2_simulado.js; a integração da empresa 1 aponta para ele)
 #  - Loja Integrada simulada na porta 3095 (demo/lojaintegrada_simulado.js; a integração da empresa 1 aponta para ela)
 #  - SIS eCommerce simulada na porta 3085 (demo/sisecommerce_simulado.js; a integração da empresa 1 aponta para ela)
+#  - API do distribuidor simulada na porta 3077 (demo/distribuidor_simulado.js; a integração da empresa 1 aponta para ela)
 #  - Commerceplus simulada na porta 3079 e FTP fictício das fotos na 3080 (demo/commerceplus_simulado.js; a integração da empresa 1 aponta para eles)
 #  - Demander simulada na porta 3083 (demo/demander_simulado.js; a integração Demander da empresa 1 aponta para ela)
 #  - AnyMarket simulada na porta 3104 (demo/anymarket_simulado.js; a integração AnyMarket da empresa 1 aponta para ela)
@@ -104,6 +105,15 @@ nohup node "$(dirname "$0")/sisecommerce_simulado.js" "$PORTA_SISECOMMERCE" > "$
 echo $! > "$RUN/sisecommerce.pid"
 # Chave fictícia SÓ do demo para cifrar o token da loja gravado na base demo (nunca use em servidor real)
 SISECOMMERCE_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-sisecommerce').digest('hex'))")"
+# --- API do distribuidor simulada (nenhum teste chama a API de verdade; a integração da empresa 1 do demo aponta para cá) ---
+PORTA_DISTRIBUIDOR="${PORTA_DISTRIBUIDOR:-3077}"
+if [ -f "$RUN/distribuidor.pid" ] && kill -0 "$(cat "$RUN/distribuidor.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/distribuidor.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/distribuidor_simulado.js" "$PORTA_DISTRIBUIDOR" > "$RUN/distribuidor.log" 2>&1 &
+echo $! > "$RUN/distribuidor.pid"
+# Chave fictícia SÓ do demo para cifrar o acesso gravado na base demo (nunca use em servidor real)
+DISTRIBUIDOR_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-distribuidor').digest('hex'))")"
 # --- Commerceplus simulada, com o FTP das fotos (nenhum teste chama a loja de verdade; a integração da empresa 1 do demo aponta para cá) ---
 PORTA_COMMERCEPLUS="${PORTA_COMMERCEPLUS:-3079}"
 PORTA_COMMERCEPLUS_FTP="${PORTA_COMMERCEPLUS_FTP:-3080}"
@@ -275,6 +285,7 @@ XKEYCHAT_LIBERADO= XKEYCHAT_AGENDADO= \
 MAGENTO2_LIBERADO= MAGENTO2_AGENDADO= MAGENTO2_CHAVE_CRIPTOGRAFIA="$MAGENTO2_CHAVE_DEMO" \
 LOJAINTEGRADA_LIBERADO= LOJAINTEGRADA_AGENDADO= LOJAINTEGRADA_CHAVE_CRIPTOGRAFIA="$LOJAINTEGRADA_CHAVE_DEMO" \
 SISECOMMERCE_LIBERADO= SISECOMMERCE_AGENDADO= SISECOMMERCE_CHAVE_CRIPTOGRAFIA="$SISECOMMERCE_CHAVE_DEMO" \
+DISTRIBUIDOR_LIBERADO= DISTRIBUIDOR_AGENDADO= DISTRIBUIDOR_CHAVE_CRIPTOGRAFIA="$DISTRIBUIDOR_CHAVE_DEMO" \
 COMMERCEPLUS_LIBERADO= COMMERCEPLUS_AGENDADO= COMMERCEPLUS_CHAVE_CRIPTOGRAFIA="$COMMERCEPLUS_CHAVE_DEMO" COMMERCEPLUS_URL_FOTOS="http://localhost:$PORTA_API" \
 DEMANDER_LIBERADO= DEMANDER_AGENDADO= DEMANDER_CHAVE_CRIPTOGRAFIA="$DEMANDER_CHAVE_DEMO" \
 MERCOS_LIBERADO= MERCOS_AGENDADO= MERCOS_CHAVE_CRIPTOGRAFIA="$MERCOS_CHAVE_DEMO" \

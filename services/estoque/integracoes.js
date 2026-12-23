@@ -114,6 +114,15 @@ const INTEGRACOES = [
 		},
 	},
 	{
+		// Só a empresa processada pelo SAX Web (pedido_distribuidor vem no script da web): o envio leva o produto inteiro
+		api: 'DISTRIBUIDOR', tabelas: ['principal.integracao_distribuidor', 'principal.pedido_distribuidor', 'publico.produto_distribuidor'],
+		async linhas(c) {
+			const emp = await c.q(`SELECT DISTINCT i.EMPRESA_ID FROM ${c.PRI}.integracao_distribuidor i WHERE i.ATIVO = 'S' AND i.PROCESSADO_POR = 'WEB' AND i.INTEGRAR_PRODUTO = 'S'
+				AND FIND_IN_SET(:setor, i.SETORES_ESTOQUE) AND EXISTS (SELECT 1 FROM ${c.PUB}.produto_distribuidor p WHERE p.PRODUTO_ID = :produto AND p.EMPRESA_ID = i.EMPRESA_ID)`);
+			return emp.map((e) => ({ objeto: 'PRODUTO', idObjeto: c.produto, prioridade: 1, empresa: e.EMPRESA_ID }));
+		},
+	},
+	{
 		api: 'ANYMARKET', tabelas: ['principal.integracao_anymarket', 'principal.integracao_anymarket_setor_est', 'publico.produto_anymarket_filial'],
 		async linhas(c) {
 			const emp = await c.q(`SELECT i.EMPRESA_ID FROM ${c.PRI}.integracao_anymarket i WHERE i.ATIVO = 'S' AND i.INTEGRAR_ESTOQUE = 'S'
