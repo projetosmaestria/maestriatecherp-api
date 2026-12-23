@@ -129,7 +129,7 @@ async function gravar(req, res, id) {
 	}
 	res.status(id ? 200 : 201).json({
 		codigo: r.codigo, numero: r.numero,
-		message: `MDF-e nº ${r.numero} ${id ? 'alterado' : 'gravado'}. Transmita pelo SAX desktop (Gerenciador de Documentos Fiscais - MDF-e).`,
+		message: `MDF-e nº ${r.numero} ${id ? 'alterado' : 'gravado'}. Transmita pela Consulta de MDF-e.`,
 	});
 }
 
