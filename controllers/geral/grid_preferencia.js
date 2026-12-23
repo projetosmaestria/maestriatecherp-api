@@ -59,6 +59,10 @@ const TELAS = {
 		const f = require('../integracao/commerceplus_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	distribuidor_pedidos: () => {
+		const f = require('../integracao/distribuidor_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Integrações > Mercos > Pedidos da Mercos
 	mercos_pedidos: () => {
 		const f = require('../integracao/mercos_pedidos_filtros');

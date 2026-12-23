@@ -71,6 +71,8 @@ const INTEGRACOES = [
 	['integracao_anymarket', ['TIPO_RECEBIMENTO_PEDIDO_ID'], 'AnyMarket'],
 	['integracao_cliente_correio_api', ['TIPO_RECEBIMENTO_ID'], 'Correios'],
 	['integracao_commerceplus', ['TIPO_RECEBIMENTO_PEDIDO_ID', 'TIPO_RECEBIMEN_CARTAO_PEDIDO_ID'], 'Commerce Plus'],
+	['integracao_distribuidor', ['TIPO_RECEBIMENTO_PADRAO_ID'], 'API Distribuidor'],
+	['integracao_distribuidor_pagamento', ['TIPO_RECEBIMENTO_ID'], 'API Distribuidor'],
 	['integracao_increazy', ['TIPO_RECEBIMENTO_CREDITO_ORCAMENTO_ID'], 'MaestriaTech Pagamentos'],
 	['integracao_integracommerce', ['TIPO_RECEBIMENTO_ID'], 'Integra Commerce'],
 	['tipo_recebimento_sax_integracom', ['TIPO_RECEBIMENTO_ID'], 'Integra Commerce'],
