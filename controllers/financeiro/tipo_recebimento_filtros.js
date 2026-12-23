@@ -4,6 +4,8 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const contasAcesso = require('../../services/financeiro/contas_acesso');
 const nextopCampo = require('../../utils/nextop_campo');
+const linkCampo = require('../../utils/xkey_pagamentos_campo');
+const bbpayCampo = require('../../utils/bbpay_campo');
 
 /*
  * Filtro avançado e colunas da grid da listagem de Financeiro > Tipos de pagamento/recebimento
@@ -73,6 +75,16 @@ function campos() {
 			rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(TRIM(tip_rece.PROJURIS_ID), '')",
 			ajuda: 'Tipo de pagamento do ProJuris (BOLETO, PIX, CARTAO, TRANSFERENCIA, DINHEIRO...). Vazio: sem vínculo.',
 		},
+		// XKEY Pagamentos (link de pagamento)
+		link_pagamento: { xkeyPagamentos: true, rotulo: 'Gera link de pagamento', grupo: 'Integração', tipo: 'sn', sql: sn('tip_rece.INCREAZY') },
+		link_formas: { xkeyPagamentos: true,
+			rotulo: 'Forma do link de pagamento', grupo: 'Integração', tipo: 'lista', valorTexto: true, sql: 'tip_rece.CODIGO',
+			emLista: (valores) => `(tip_rece.INCREAZY = 'S' AND (${linkCampo.FORMAS.map(([f, col]) => `(tip_rece.${col} = 'S' AND '${f}' IN (${valores}))`).join(' OR ')}))`,
+			semValor: "(COALESCE(tip_rece.INCREAZY, 'N') <> 'S')",
+		},
+		// BB Pay (link de pagamento do Banco do Brasil)
+		bbpay: { bbpay: true, rotulo: 'Gera link no BB Pay', grupo: 'Integração', tipo: 'sn', sql: sn('tip_rece.BBPAY') },
+		bbpay_convenio: { bbpay: true, rotulo: 'Convênio do BB Pay', grupo: 'Integração', tipo: 'numero', sql: 'NULLIF(tip_rece.BBPAY_CONVENIO, 0)' },
 		// Integração com a Nextop (monitoramento do caixa no SAX PDV)
 		especie_nextop: { nextop: true,
 			rotulo: 'Espécie na Nextop', grupo: 'Integração', tipo: 'lista', valorTexto: true, sql: "COALESCE(NULLIF(TRIM(tip_rece.ESPECIE_PAGAMENTO_NEXTOP), ''), '99')",
@@ -106,6 +118,11 @@ function colunas() {
 		no_site: { rotulo: 'No site', grupo: 'Identificação', tipo: 'sn', dado: 'no_site', ordem: false },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
 		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(TRIM(tip_rece.PROJURIS_ID), '')" },
+		link_pagamento: { xkeyPagamentos: true, rotulo: 'Link de pagamento', grupo: 'Integração', tipo: 'texto',
+			sql: `IF(tip_rece.INCREAZY = 'S', NULLIF(CONCAT_WS(', ', ${linkCampo.FORMAS.map(([, col, nome]) => `IF(tip_rece.${col} = 'S', '${nome}', NULL)`).join(', ')}), ''), NULL)` },
+		bbpay: { bbpay: true, rotulo: 'BB Pay', grupo: 'Integração', tipo: 'texto',
+			sql: `IF(tip_rece.BBPAY = 'S', NULLIF(CONCAT_WS(', ', ${bbpayCampo.FORMAS.map(([, col, nome]) => `IF(tip_rece.${col} = 'S', '${nome}', NULL)`).join(', ')}), ''), NULL)` },
+		bbpay_convenio: { bbpay: true, rotulo: 'Convênio do BB Pay', grupo: 'Integração', tipo: 'numero', sql: "IF(tip_rece.BBPAY = 'S', NULLIF(tip_rece.BBPAY_CONVENIO, 0), NULL)" },
 		especie_nextop: { nextop: true, rotulo: 'Espécie na Nextop', grupo: 'Integração', tipo: 'texto',
 			sql: `CASE COALESCE(NULLIF(TRIM(tip_rece.ESPECIE_PAGAMENTO_NEXTOP), ''), '99') ${Object.entries(nextopCampo.ESPECIES).map(([v, t]) => `WHEN '${v}' THEN '${v} - ${t}'`).join(' ')} END` },
 	};
@@ -121,11 +138,11 @@ const ATALHOS = [
 
 /**
  * Todos os campos valem para quem consulta a tela, menos os de integração desligada: o código no ProJuris
- * (utils/projuris_campo.js) e a espécie na Nextop (utils/nextop_campo.js).
+ * (utils/projuris_campo.js), a espécie na Nextop (utils/nextop_campo.js), o link de pagamento (utils/xkey_pagamentos_campo.js) e o BB Pay (utils/bbpay_campo.js).
  */
 async function permitido(req) {
-	const [pj, nx] = await Promise.all([require('../../utils/projuris_campo').permitido(req), nextopCampo.permitido(req)]);
-	return (chave, c) => pj(chave, c) && nx(chave, c);
+	const [pj, nx, xp, bb] = await Promise.all([require('../../utils/projuris_campo').permitido(req), nextopCampo.permitido(req), linkCampo.permitido(req), bbpayCampo.permitido(req)]);
+	return (chave, c) => pj(chave, c) && nx(chave, c) && xp(chave, c) && bb(chave, c);
 }
 
 /** GET /tipo_recebimento/filtros — campos, operadores, opções das listas e filtros prontos. */
@@ -140,6 +157,7 @@ async function catalogo(req, res) {
 			filial: empresas, conta: contas,
 			tipo_juros: Object.entries(TIPOS_JUROS).map(([valor, texto]) => ({ valor, texto })),
 			integracao: Object.entries(BANCOS).map(([valor, [texto]]) => ({ valor, texto })),
+			link_formas: linkCampo.FORMAS.map(([valor, , texto]) => ({ valor, texto })),
 			especie_nextop: Object.entries(nextopCampo.ESPECIES).map(([valor, texto]) => ({ valor, texto: `${valor} - ${texto}` })),
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))

@@ -249,6 +249,18 @@ router.post('/:id/baixar', verificarjwt, (req, res) => {
 	/* #swagger.description = `Baixa manual do pedido (AI/AP/FP -> BM): separação volta a N, grava data/hora da baixa e libera os lotes/séries reservados. Exige 019.12.` */
 	acoes.baixar(req, res);
 });
+const linkPagamento = require('../../controllers/financeiro/link_pagamento_gerar');
+router.get('/:id/link_pagamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Dados para gerar o link de pagamento do orçamento/pedido (XKEY Pagamentos ou PIX Sicredi), no mesmo formato de <code>GET /contas_receber/:id/link_pagamento</code>. Formas, parcelas e validade vêm do tipo de recebimento do crédito escolhido na integração. Exige 1027.07 (Links de pagamento > Gerar link) e a consulta do registro.` */
+	linkPagamento.contextoOrcamento(req, res);
+});
+router.post('/:id/link_pagamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Gera o link de pagamento do orçamento/pedido. <code>valor</code> é o total cobrado (vazio = total do registro). O título nasce já baixado quando o pagamento é confirmado. Só orçamentos e pedidos não cancelados; 409 se já houver link aguardando. Exige 1027.07.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { forma: 'gateway', cliente: { nome: 'Cliente', documento: '000.000.000-00', email: 'cliente@exemplo.com.br', celular: '(47) 99999-0000', nascimento: '1990-01-31' }, metodos: ['PIX', 'CREDITO'], parcelas_cartao: 3, juros: 0, desconto: 0, valor: 150.00 } } */
+	linkPagamento.gerarOrcamento(req, res);
+});
 const linkOrcamento = require('../../controllers/vendas/orcamento_link');
 router.get('/:id/link', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */

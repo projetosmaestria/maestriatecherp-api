@@ -226,6 +226,8 @@ module.exports = function (app) {
     app.use('/balanca_carga', require('./routes/parametro/balanca_carga'));
     app.use('/datafrete', require('./routes/parametro/datafrete'));
     app.use('/nextop', require('./routes/parametro/nextop'));
+    app.use('/xkey_pagamentos', require('./routes/parametro/xkey_pagamentos'));
+    app.use('/bbpay', require('./routes/parametro/bbpay'));
     app.use('/pendencias_integracao', require('./routes/geral/pendencias_integracao'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));

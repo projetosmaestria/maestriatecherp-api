@@ -31186,7 +31186,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os links de pagamento (XKEY Pagamentos e PIX Sicredi) gerados pelo contas a receber ou por orçamento/pedido, dos mais recentes para os mais antigos, com <code>contagem</code> por situação (mesmos filtros, sem a situação). Só as empresas liberadas para o usuário. Exige a permissão 1027.01 (Links de pagamento > Consultar); sem ela responde 403 com o caminho.<br><br>  <b>Exemplo</b>: <code>GET /link_pagamento?data_inicial=2026-10-01&data_final=2026-10-31&situacao=WAITING</code>",
+        "description": "Lista os links de pagamento (XKEY Pagamentos, PIX Sicredi e BB Pay) gerados pelo contas a receber ou por orçamento/pedido, dos mais recentes para os mais antigos, com <code>contagem</code> por situação (mesmos filtros, sem a situação). Só as empresas liberadas para o usuário. Exige a permissão 1027.01 (Links de pagamento > Consultar); sem ela responde 403 com o caminho.<br><br>  <b>Exemplo</b>: <code>GET /link_pagamento?data_inicial=2026-10-01&data_final=2026-10-31&situacao=WAITING</code>",
         "parameters": [
           {
             "name": "data_inicial",
@@ -31216,7 +31216,7 @@
             "name": "tipo",
             "in": "query",
             "type": "string",
-            "description": "pix (PIX Sicredi) ou gateway (XKEY Pagamentos)."
+            "description": "pix (PIX Sicredi), gateway (XKEY Pagamentos) ou bbpay (BB Pay)."
           },
           {
             "name": "liquidacao",
@@ -31294,6 +31294,25 @@
         ]
       }
     },
+    "/link_pagamento/ativa": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Empresas liberadas ao usuário em que dá para gerar link de pagamento: <code>{ ativa, titulos: [empresas], vendas: [empresas] }</code> (XKEY Pagamentos ou BB Pay ligado, ou tipo de recebimento com PIX Sicredi; em <code>vendas</code>, só as que têm o tipo de recebimento do crédito de orçamento). As telas mostram o item \"Link de pagamento\" só nessas empresas.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/link_pagamento/{id}": {
       "get": {
         "tags": [
@@ -31351,7 +31370,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Consulta a situação do link no XKEY Pagamentos ou no PIX Sicredi e grava no link; link pago e ainda não liquidado é efetivado na hora (baixa do título, agrupamento/desmembramento ou título do orçamento), como o SAX desktop. A resposta traz <code>situacao</code>, <code>efetivacao</code> (com <code>pendencia</code> = <code>cartao</code> ou <code>dados_novos</code> quando falta uma escolha do usuário, ou <code>erro</code>) e o <code>link</code> atualizado. Exige 1027.02 (Atualizar situação e efetivar).",
+        "description": "Consulta a situação do link no XKEY Pagamentos, no PIX Sicredi ou no BB Pay e grava no link; link pago e ainda não liquidado é efetivado na hora (baixa do título, agrupamento/desmembramento ou título do orçamento), como o SAX desktop. A resposta traz <code>situacao</code>, <code>efetivacao</code> (com <code>pendencia</code> = <code>cartao</code> ou <code>dados_novos</code> quando falta uma escolha do usuário, ou <code>erro</code>) e o <code>link</code> atualizado. Exige 1027.02 (Atualizar situação e efetivar).",
         "parameters": [
           {
             "name": "id",
@@ -31456,13 +31475,26 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Envia o link (URL ou Pix Copia e Cola) ao celular do cliente pelo XKEYchat da empresa do link. Só link aguardando pagamento. Exige 1027.03 (Enviar ao cliente).",
+        "description": "Envia o link ao celular do cliente pelo XKEYchat da empresa do link: o texto da carta de cobrança escolhida na integração XKEY Pagamentos ou BB Pay (link de título) ou só a URL ou o Pix Copia e Cola. <code>telefone</code> no corpo vale no lugar do celular do cadastro. Grava o histórico de cobrança do título. Só link aguardando pagamento. Exige 1027.03 (Enviar ao cliente).",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "telefone": {
+                  "type": "string",
+                  "example": "(47) 99999-0000"
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -37173,6 +37205,218 @@
         "tags": [
           "Financeiro"
         ]
+      }
+    },
+    "/contas_receber/{id}/link_pagamento": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Dados para gerar o link de pagamento do título: cliente, valor, <code>gateway</code> (XKEY Pagamentos: disponivel, motivo, formas, parcelas e validade do tipo de recebimento), <code>pix</code> (PIX Sicredi), <code>bbpay</code> (BB Pay: disponivel, motivo, formas e validade), <code>bloqueio</code> (motivo de o título não aceitar link) e <code>link</code> (o que já está aguardando, com o QR Code em data URL). Exige 1027.07 (Gerar link) e a consulta do título.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Gera o link de pagamento do título: <code>forma</code> = <code>gateway</code> (XKEY Pagamentos), <code>pix</code> (PIX Sicredi) ou <code>bbpay</code> (BB Pay, com <code>metodos</code> PIX e BOLETO). Com <code>agrupamento</code> (mesmo corpo do simular), cobra vários títulos do cliente no mesmo link (não vale para o BB Pay). Se o valor cobrado não bate com títulos + juros - desconto, responde 409 com <code>confirmar: 'diferenca'</code>; repita com <code>confirmar_diferenca: true</code>. 409 também quando um título já está em outro link; 422 com <code>campos</code>; 502 quando o serviço recusa. Exige 1027.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "forma": {
+                  "type": "string",
+                  "example": "gateway"
+                },
+                "cliente": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "Cliente"
+                    },
+                    "documento": {
+                      "type": "string",
+                      "example": "000.000.000-00"
+                    },
+                    "email": {
+                      "type": "string",
+                      "example": "cliente@exemplo.com.br"
+                    },
+                    "celular": {
+                      "type": "string",
+                      "example": "(47) 99999-0000"
+                    },
+                    "nascimento": {
+                      "type": "string",
+                      "example": "1990-01-31"
+                    }
+                  }
+                },
+                "metodos": {
+                  "type": "array",
+                  "example": [
+                    "PIX",
+                    "CREDITO"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "parcelas_cartao": {
+                  "type": "number",
+                  "example": 3
+                },
+                "juros": {
+                  "type": "number",
+                  "example": 0
+                },
+                "desconto": {
+                  "type": "number",
+                  "example": 0
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 150
+                },
+                "agrupamento": {
+                  "type": "object",
+                  "properties": {
+                    "modo": {
+                      "type": "string",
+                      "example": "baixa_direta"
+                    },
+                    "titulos": {
+                      "type": "array",
+                      "example": [
+                        101,
+                        102
+                      ],
+                      "items": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_receber/{id}/link_pagamento/titulos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Títulos em aberto do mesmo cliente e empresa que podem entrar no mesmo link; bloqueio traz o motivo dos que já estão em outro link. Exige 1027.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_receber/{id}/link_pagamento/simular": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Calcula o link de vários títulos, sem gravar. <code>modo</code> = <code>baixa_direta</code> (cobra todos os títulos: valor_cobrado, juros, desconto) ou <code>desmembrar</code> (cobra valor_link e parcela o restante: parcelas, dias, intervalo, juros, desconto e vencimentos). Devolve os valores e as parcelas; 422 com o motivo. Exige 1027.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "modo": {
+                  "type": "string",
+                  "example": "desmembrar"
+                },
+                "titulos": {
+                  "type": "array",
+                  "example": [
+                    101,
+                    102
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "valor_link": {
+                  "type": "number",
+                  "example": 100
+                },
+                "parcelas": {
+                  "type": "number",
+                  "example": 2
+                },
+                "dias": {
+                  "type": "number",
+                  "example": 30
+                },
+                "intervalo": {
+                  "type": "number",
+                  "example": 30
+                },
+                "juros": {
+                  "type": "number",
+                  "example": 0
+                },
+                "desconto": {
+                  "type": "number",
+                  "example": 0
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/contas_receber/{id}/recibo": {
@@ -50722,6 +50966,134 @@
         }
       }
     },
+    "/empresa/{id}/integracao_xkey_pagamentos": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração do XKEY Pagamentos (links de pagamento) da empresa: tabela integracao_increazy do SAX desktop. Token e hash nunca são devolvidos: vêm só token_configurado e hash_configurado. Traz também as cartas de cobrança de WhatsApp da empresa (com tem_link = o texto traz o link) e os tipos de recebimento marcados para o link. Permissão 1014.01 (ou 315.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com o XKEY Pagamentos (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url (https), token, hash, carta (modelo de WhatsApp da empresa) e, para o título gerado pelo pagamento de um orçamento, tipo (tipo de recebimento antecipado), plano, centro, projeto e atividade.<br> \t Token e hash vazios mantêm os atuais. Para ligar: URL, token e hash. Responde 422 com a lista dos campos a revisar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_xkey_pagamentos/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa o XKEY Pagamentos (1014.06 ou, na transição, 315.03) consultando a lista de links com o hash; não cria nada. O token só é conferido ao gerar um link. url e hash do corpo substituem os gravados; com url diferente da gravada, o hash precisa vir no corpo. Responde { ok, links } ou { ok: false, motivo }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_bbpay": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração do BB Pay (link de pagamento do Banco do Brasil) da empresa: tabela integracao_bbpay do SAX desktop. As credenciais e o certificado nunca são devolvidos: vêm só app_key_configurada, client_id_configurado, segredo_configurado e o titular, o CNPJ e a validade do certificado. Traz também as cartas de cobrança de WhatsApp da empresa, os tipos de recebimento marcados para o BB Pay e os escopos disponíveis. Permissão 1014.01 (ou 315.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com o BB Pay (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url_token e url (https), app_key, client_id, client_secret, escopos (lista), carta (modelo de WhatsApp da empresa) e certificado_crt com certificado_key (os dois arquivos juntos, em base64 ou texto PEM; ficam cifrados).<br> \t Credencial vazia e certificado não enviado mantêm os atuais. Para ligar: as duas URLs, as três credenciais, os escopos de solicitações e o certificado. Responde 422 com a lista dos campos a revisar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_bbpay/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa o BB Pay (1014.06 ou, na transição, 315.03) pedindo um token ao banco; não cria nada. A App Key, o convênio e o certificado só são conferidos ao gerar um link. url_token, client_id, client_secret e escopos do corpo substituem os gravados; com url_token diferente da gravada, as credenciais precisam vir no corpo. Responde { ok } ou { ok: false, motivo }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/empresa/{id}/integracao_nextop": {
       "get": {
         "tags": [
@@ -51444,6 +51816,32 @@
           "Integrações"
         ],
         "description": "Se alguma empresa liberada ao usuário tem a Nextop ligada: { ativa }. Os cadastros mostram os campos da integração (ex.: &quot;Espécie na Nextop&quot; no tipo de recebimento) só quando ativa.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/xkey_pagamentos/ativa": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Se alguma empresa liberada ao usuário tem o XKEY Pagamentos ligado: { ativa }. O tipo de recebimento mostra o cartão &quot;Link de pagamento&quot; só quando ativa.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/bbpay/ativa": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Se alguma empresa liberada ao usuário tem o BB Pay ligado: { ativa }. O tipo de recebimento mostra o cartão &quot;BB Pay&quot; só quando ativa.",
         "responses": {
           "200": {
             "description": "OK"
@@ -93792,6 +94190,110 @@
         }
       }
     },
+    "/pedidos_venda/{id}/link_pagamento": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Dados para gerar o link de pagamento do orçamento/pedido (XKEY Pagamentos ou PIX Sicredi), no mesmo formato de <code>GET /contas_receber/:id/link_pagamento</code>. Formas, parcelas e validade vêm do tipo de recebimento do crédito escolhido na integração. Exige 1027.07 (Links de pagamento > Gerar link) e a consulta do registro.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Gera o link de pagamento do orçamento/pedido. <code>valor</code> é o total cobrado (vazio = total do registro). O título nasce já baixado quando o pagamento é confirmado. Só orçamentos e pedidos não cancelados; 409 se já houver link aguardando. Exige 1027.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "forma": {
+                  "type": "string",
+                  "example": "gateway"
+                },
+                "cliente": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "Cliente"
+                    },
+                    "documento": {
+                      "type": "string",
+                      "example": "000.000.000-00"
+                    },
+                    "email": {
+                      "type": "string",
+                      "example": "cliente@exemplo.com.br"
+                    },
+                    "celular": {
+                      "type": "string",
+                      "example": "(47) 99999-0000"
+                    },
+                    "nascimento": {
+                      "type": "string",
+                      "example": "1990-01-31"
+                    }
+                  }
+                },
+                "metodos": {
+                  "type": "array",
+                  "example": [
+                    "PIX",
+                    "CREDITO"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "parcelas_cartao": {
+                  "type": "number",
+                  "example": 3
+                },
+                "juros": {
+                  "type": "number",
+                  "example": 0
+                },
+                "desconto": {
+                  "type": "number",
+                  "example": 0
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 150
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/pedidos_venda/{id}/link": {
       "get": {
         "tags": [
@@ -94602,7 +95104,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Consulta a situação da assinatura na plataforma (D4Sign GET /documents/{uuid}: fase 4 finalizado ou 5 arquivado → ASSINADO, 6 → CANCELADO; a XKEY Assinatura depende do retorno). Com ASSINADO aplica o status automático da integração.",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -94653,7 +95155,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null1",
+        "description": "Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada . Orçamentos e pedidos só mostram o item \"Assinatura eletrônica\" com ela ativa, como o desktop.",
         "responses": {
           "200": {
             "description": "OK"
@@ -94852,7 +95354,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "PDF assinado { nome, pdf (base64) }, baixado na hora da D4Sign. Só com a assinatura concluída (409).",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -94933,7 +95435,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null2",
+        "description": "Estorna um pedido aprovado (AI/AP -> EA) que não tenha nada faturado. <code>motivo</code> obrigatório (\"Motivo do estorno : ...\" em obs_orc, como o desktop). Contrato com o módulo Pedagógico ativo: exclui os títulos em aberto dele, e responde 409 se algum estiver pago, em remessa, com boleto registrado ou agrupado. Exige 019.06 e, se já houve separação, 019.31.",
         "parameters": [
           {
             "name": "id",
@@ -95139,7 +95641,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Inclui uma foto no laudo (multipart, campo <code>foto</code>, até 5 MB; JPG, ou JPG/PNG com as fotos na pasta), gravada conforme o parâmetro GRAVAR_FOTO (no banco ou na pasta de fotos do desktop como LAUDO-<OS>-<seq>). 409 sem o laudo gravado. Exige 017.45.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -95196,7 +95698,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Descrição de uma foto do laudo { descricao } (até 50 caracteres). Exige 017.45.",
         "parameters": [
           {
             "name": "id",
