@@ -121,6 +121,9 @@ async function gravarProdutos(t, { c, nf, req, hoje }) {
 				ID_MOEDA: c.n.moeda ? c.n.moeda.id : undefined, indice_moeda: c.n.moeda ? c.n.moeda.indice : undefined,
 				COMPLEMENTO: p.complemento || undefined, PRECO_TABELA: p.precoTabela || undefined, ORDEM_COMPRA: p.ordemCompra || undefined,
 				COD_PROD_CLIE: p.codigoCliente || undefined, STATUS: p.situacao,
+				...(p.creditoPresumido ? {
+					CODIGO_CREDITO_PRESUMIDO: p.creditoPresumido.codigo, PERCENTUAL_CREDITO_PRESUMIDO: p.creditoPresumido.percentual, VALOR_CREDITO_PRESUMIDO: p.creditoPresumido.valor,
+				} : {}),
 				...(c.perfil && c.perfil.colunasItem ? c.perfil.colunasItem(p) : {}),
 			},
 		};
@@ -393,11 +396,11 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 			tabela: 'cad_nf', entidade, registroId: chave, acao: 'I', antes: null,
 			depois: {
 				numero: `${nomeSerie}-${numero}`, transacao: `${c.tr.CODIGO} - ${texto(c.tr.NOME)}`, destinatario: `${d.codigo} - ${d.nome}`,
-				total, itens: c.produtos.length + c.servicos.length, situacoes: regras.descreverSituacoes(c.produtos, c.servicos), tributos_servicos: regras.descreverTributosServicos(c.servicos), origem: c.origem ? `${texto(c.origem.SERIE_NOME)}-${c.origem.NUMERO_NF}` : '',
+				total, itens: c.produtos.length + c.servicos.length, situacoes: regras.descreverSituacoes(c.produtos, c.servicos), creditos_presumidos: regras.descreverCreditos(c.produtos), tributos_servicos: regras.descreverTributosServicos(c.servicos), origem: c.origem ? `${texto(c.origem.SERIE_NOME)}-${c.origem.NUMERO_NF}` : '',
 				referenciadas: refs.join(', '), credito_liberado: cred && cred.liberado ? 'Sim' : 'Não',
 			},
 			rotulos: {
-				numero: 'Número', transacao: 'Transação', destinatario: n.cliFor === 'F' ? 'Fornecedor' : 'Cliente', total: 'Total', itens: 'Itens', situacoes: 'Situação dos itens', tributos_servicos: 'Tributos digitados nos serviços',
+				numero: 'Número', transacao: 'Transação', destinatario: n.cliFor === 'F' ? 'Fornecedor' : 'Cliente', total: 'Total', itens: 'Itens', situacoes: 'Situação dos itens', creditos_presumidos: 'Crédito presumido', tributos_servicos: 'Tributos digitados nos serviços',
 				origem: 'Nota de origem', referenciadas: 'Notas referenciadas', credito_liberado: `Bloqueio de venda liberado (${permLiberar.codigo})`,
 			},
 			descricao: `${c.notaDebito ? 'nota de débito de pagamento antecipado' : entidade.toLowerCase()} ${nomeSerie}-${numero} gravada${cred && cred.liberado ? ` com o bloqueio de venda liberado (${permLiberar.codigo})` : ''}`,

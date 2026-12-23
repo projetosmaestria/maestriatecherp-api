@@ -84,6 +84,27 @@ function descreverSituacoes(produtos, servicos) {
 	const de = (lista, rotulo) => (lista || []).filter((i) => i.situacao && i.situacao !== 'A').map((i) => `${rotulo} ${i.numero}: ${SITUACOES[i.situacao]}`);
 	return [...de(produtos, 'Item'), ...de(servicos, 'Serviço')].join(' | ');
 }
+
+/**
+ * Crédito presumido do ICMS digitado no item (NF.pas "Alterar Crédito Presumido"; vai ao grupo gCred da NF-e e ao C197 do
+ * SPED). Sem nada preenchido = null. Puras.
+ */
+function lerCreditoPresumido(v) {
+	if (!v || typeof v !== 'object') return null;
+	const c = { codigo: texto(v.codigo).toUpperCase(), percentual: arred(num(v.percentual), 2), valor: arred(num(v.valor), 2) };
+	return c.codigo || c.percentual || c.valor ? c : null;
+}
+/** O código tem 8 ou 10 caracteres no leiaute da NF-e (cCredPresumido); o desktop não confere e a SEFAZ recusa a nota. */
+function conferirCreditoPresumido(rotulo, c) {
+	if (!c) return [];
+	const erros = [];
+	if (!/^([A-Z0-9]{8}|[A-Z0-9]{10})$/.test(c.codigo)) erros.push(`${rotulo}: o código do benefício do crédito presumido deve ter 8 ou 10 letras e números, sem espaço.`);
+	if (c.percentual < 0 || c.percentual > 100) erros.push(`${rotulo}: o percentual do crédito presumido deve ficar entre 0 e 100.`);
+	if (!(c.valor > 0)) erros.push(`${rotulo}: informe o valor do crédito presumido.`);
+	return erros;
+}
+const descreverCreditos = (produtos) => (produtos || []).filter((p) => p.creditoPresumido)
+	.map((p) => `Item ${p.numero}: ${p.creditoPresumido.codigo}, ${p.creditoPresumido.percentual}%, R$ ${p.creditoPresumido.valor.toFixed(2)}`.replace(/\./g, ',')).join(' | ');
 const aprovado = (item) => item.situacao === 'A';
 /** Situação do corpo: vazia vale Aprovado; a desconhecida volta como veio, para a conferência recusar. */
 const lerSituacao = (v) => texto(v).toUpperCase() || 'A';
@@ -147,6 +168,7 @@ function normalizar(corpo = {}) {
 			custo: p && informado(p.custo_unitario) ? num(p.custo_unitario) : null,
 			tributos: p && p.tributos && typeof p.tributos === 'object' ? p.tributos : null,
 			drawback: texto(p && p.drawback).slice(0, 20),
+			creditoPresumido: lerCreditoPresumido(p && p.credito_presumido),
 			complemento: texto(p && p.complemento),
 			tabela: inteiro(p && p.tabela),
 			ordemCompra: texto(p && p.ordem_compra).slice(0, 15),
@@ -358,7 +380,7 @@ function descreverTributosServicos(servicos) {
 }
 
 module.exports = {
-	SITUACOES, regraSituacao, situacoesDaTransacao, aplicarSituacao, descreverSituacoes, aprovado, contarComissoes,
+	SITUACOES, regraSituacao, situacoesDaTransacao, aplicarSituacao, descreverSituacoes, aprovado, conferirCreditoPresumido, descreverCreditos, contarComissoes,
 	lerHistoricos, historicoDaParcela,
 	parcelasSemTipo, descreverTributosServicos,
 	TIPOS, GERA_CREDITO, CFOPS_DRAWBACK, PERMISSOES, num, inteiro, texto, sn, arred, dataIso, informado, cfopDigitos,
