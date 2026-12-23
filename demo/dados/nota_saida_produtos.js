@@ -18,6 +18,11 @@ const CODIGOS = PRODUTOS.map((p) => p.CODIGO);
 
 async function apagarRegras() {
   const T = (t) => u.T('publico', t);
+  const comissao = (await u.sql(`SELECT CODIGO id FROM ${u.T('principal', 'regras_comis')} WHERE DESCRICAO LIKE ?`, [`${PREFIXO}%`])).map((l) => l.id);
+  if (comissao.length) {
+    await u.sql(`DELETE FROM ${u.T('principal', 'itens_regra_comis')} WHERE REGRA IN (?)`, [comissao]);
+    await u.sql(`DELETE FROM ${u.T('principal', 'regras_comis')} WHERE CODIGO IN (?)`, [comissao]);
+  }
   for (const [tabela, itens] of [
     ['regras_icms', [['itens_regra_icms', 'REGRA'], ['itens_regra_icms_uf', 'REGRA']]],
     ['regras_ipi_ii', [['itens_regra_ipi_ii', 'REGRA'], ['itens_regra_ipi_ii_uf', 'REGRA_IPI_II_ID']]],
@@ -48,7 +53,9 @@ async function gerar(ctx = { avisos: [], contagem: {} }) {
   const cfop = await copiar('publico', 'regras_cfop', 'CODIGO = 23', { DESCRICAO: `${PREFIXO} venda a não contribuinte de outro estado`, CFOP: '108' }, 'CODIGO');
   const semCfop = Object.fromEntries([2, 3, 4, 5, 6, 7, 8].map((i) => [`CFOP0${i}`, 0]));
   await copiar('principal', 'transacoes', 'FILIAL = 1 AND CODIGO = 1', {
-    CODIGO: TRANSACAO, NOME: 'Venda interestadual com impostos', TRIBUT: 'S', TRANSF_IMPOSTOS: 'N', ATIVA: 'S', CFOP01: cfop, ...semCfop,
+    CODIGO: TRANSACAO, NOME: 'Venda interestadual com impostos', TRIBUT: 'S', TRANSF_IMPOSTOS: 'N', ATIVA: 'S', COMISSAO: 'S', CFOP01: cfop, ...semCfop,
+    // Situação do item: cortesia e garantia sem cobrança, tirando do estoque; repasse direto cobrado e comissionado, sem estoque
+    MOV_ESTOQUE_CORTESIA_PROD: 'S', MOV_ESTOQUE_GARANTIA_PROD: 'S', CUSTO_REPASSE_PROD: 'S', COMIS_REPASSE_PROD: 'S',
   }, 'ID');
 
   if (!(await u.sql(`SELECT CODIGO FROM ${u.T('publico', 'cad_clie')} WHERE CPF = ? LIMIT 1`, [CLIENTE_CPF])).length) {
@@ -88,6 +95,9 @@ async function gerar(ctx = { avisos: [], contagem: {} }) {
   });
   await u.inserir('publico', 'itens_regra_cofins', CODIGOS.map((p) => ({ PROD_SERV: 'P', COD_ITEM: p, REGRA: cofins, FILIAL: 0 })));
   await u.inserir('publico', 'itens_regra_cofins_uf', [{ REGRA_COFINS_ID: cofins, ITEM: 1, UF: '*' }]);
+  // Comissão de 5 % só destes produtos, para o atalho "Ver as comissões" depois de gravar
+  const comissao = (await u.sql(`INSERT INTO ${u.T('principal', 'regras_comis')} SET ?`, [{ DESCRICAO: `${PREFIXO} comissão de 5 %`, COMISSAO: 5, INCIDENCIA: 100, APLIC_PROD: 'E', SUBAPLIC_PROD: 'P', APLIC_SERV: 'N' }])).insertId;
+  await u.inserir('principal', 'itens_regra_comis', CODIGOS.map((p) => ({ TIPO: 'P', COD_ITEM: p, AUX: 0, REGRA: comissao })));
   ctx.contagem['nota de saída: produtos com impostos'] = PRODUTOS.length;
 }
 

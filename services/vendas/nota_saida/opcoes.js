@@ -77,6 +77,8 @@ async function opcoes({ filial = 0 } = {}, { req } = {}) {
 		cli_for: texto(t.CLI_FOR).toUpperCase() || 'C', tipo_pessoa: texto(t.TIPO_PESSOA).toUpperCase(),
 		produtos: sn(t.PRODUTOS), servicos: sn(t.SERVICOS), gera_financeiro: sn(t.GERA_FINANCEIRO), gera_credito: texto(t.GERA_CREDITO).toUpperCase() || 'NAO_GERAR',
 		referenciar: sn(t.REFERENCIAR), transmitir_automatico: sn(t.TRANSMITE_SEFAZ_AUTOMATICAMENTE), impostos_digitados: sn(t.TRANSF_IMPOSTOS),
+		// Efeito da cortesia, da garantia e do repasse direto no valor, no estoque e na comissão
+		situacoes: regras.situacoesDaTransacao(t),
 		plano: vinculo(planos, t.CENTRO_CUSTO), setor: vinculo(setores, t.SETOR), centro_custo: vinculo(centros, t.DEPART),
 		projeto: vinculo(projetos, t.PROJETO_ID), atividade: num(t.ATIVIDADE_ID) || null,
 		series: [1, 2, 3, 4, 5].map((n) => porCodigo.get(num(t[`SERIE${n}`]))).filter(Boolean),

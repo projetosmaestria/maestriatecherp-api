@@ -228,4 +228,20 @@ Ações em vários itens da tela de nota de saída, no lugar das 15 ações do m
 
 **Demo:** `demo/dados/nota_saida_produtos.js` (transação 906, cliente Letícia Prado Martins, produtos 9101 a 9103).
 
-**Faltam:** situação do item e comissões; composição padrão (`comp_nf`) automática; crédito presumido.
+## Situação do item e comissões (23/12/2026)
+
+Ações "Situação" dos produtos e serviços e "Comissões" do menu do desktop (`NF.pas`).
+
+- **Corpo:** `produtos[].situacao` e `servicos[].situacao`: `A` aprovado (padrão), `C` cortesia, `G` garantia, `D` repasse direto. Grava em `mvto_produtos.STATUS` e `mvto_servicos.STATUS`. Outra letra: 422.
+- **Efeito pela transação:** `CUSTO_*` (cobra), `MOV_ESTOQUE_*_PROD` (tira do estoque) e `COMIS_*` (gera comissão), separados para produtos e serviços. A tela mostra o efeito de cada opção antes de aplicar (`situacoes` nas opções e `efeito_situacao` na prévia).
+- **Item sem cobrança:** unitário e desconto zerados, sem imposto; fica fora do rateio do desconto geral e da conferência de custo e preço mínimo. Ao voltar a Aprovado, a tela devolve o preço que ele tinha.
+- **Item sem estoque:** gravado pela rotina única com a transação sem movimento (`ENT_SAI = 'X'`); dispensa lotes e saldo.
+- **Bloqueio de venda e crédito:** consideram só os itens aprovados. Nota sem nenhum item aprovado confere só o grupo do cliente (`soGrupo`), como o desktop.
+- **"Faturar itens com valor zero" (empresa):** desligado, recusa também a cortesia e a garantia sem cobrança, como o desktop.
+- **Em lote:** nos produtos marcados (ou em todos) e em todos os serviços. Trocar a transação refaz os valores pelas regras da nova.
+- **Comissões:** calculadas na gravação, sem edição antes. A resposta traz `comissoes` (quantidade com valor) e a tela abre o Gerenciador de comissões filtrado pela nota (072.01).
+- **Log:** as situações diferentes de Aprovado entram no histórico da nota.
+
+**Não testado:** transmissão real à SEFAZ de NF-e com item de valor zero.
+
+**Faltam:** composição padrão (`comp_nf`) automática; crédito presumido.
