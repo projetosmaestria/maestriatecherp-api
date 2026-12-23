@@ -335,6 +335,8 @@ const USOS = [
 	['principal', 'empresas', ['FORMA_PAGAMENTO_PRECODE_ID', 'FORMA_PAGAMENTO_MKX_ID', 'FORMA_PAGAMENTO_MAGENTO_ID'], 'integrações da empresa'],
 	['principal', 'integracao_anymarket', ['FORMA_PAGAMENTO_PEDIDO_ID'], 'integração AnyMarket'],
 	['principal', 'integracao_commerceplus', ['FORMA_PAGAMENTO_PEDIDO_ID'], 'integração Commerce Plus'],
+	['principal', 'integracao_distribuidor', ['FORMA_PAGAMENTO_PADRAO_ID'], 'integração API Distribuidor'],
+	['principal', 'integracao_distribuidor_pagamento', ['FORMA_PAGAMENTO_ID'], 'integração API Distribuidor'],
 	['principal', 'integracao_integracommerce', ['FORMA_PAGAMENTO_ID'], 'integração Integra Commerce'],
 	['principal', 'integracao_lojaintegrada', ['FORMA_PAGAMENTO_PEDIDO_ID'], 'integração Loja Integrada'],
 	['principal', 'integracao_magento2', ['FORMA_PAGAMENTO_PEDIDO_ID'], 'integração Magento'],
