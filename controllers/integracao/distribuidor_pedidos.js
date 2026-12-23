@@ -112,7 +112,7 @@ function paraTela(l) {
         ...l,
         id: n(l.id), empresa: n(l.empresa), numero: texto(l.numero), status: texto(l.status), integrador_nome: texto(l.integrador_nome), vendedor_email: texto(l.vendedor_email), forma_pagamento: n(l.forma_pagamento) || null, valor_total: l.valor_total === null ? null : Number(l.valor_total),
         tentativas: n(l.tentativas), pedido_id: n(l.pedido_id) || null, pedido_total: l.pedido_total === null || l.pedido_total === undefined ? null : Number(l.pedido_total),
-        cliente_nome: texto(l.cliente_nome) || 'Cliente do distribuidor', situacao_nome: pedidos.SITUACOES[l.situacao] || l.situacao,
+        cliente_nome: texto(l.cliente_nome) || 'Cliente do distribuidor', situacao_nome: l.situacao === 'P' && l.cancelado === 'S' ? 'Não importado' : pedidos.SITUACOES[l.situacao] || l.situacao,
         pedido_situacao_nome: l.pedido_situacao ? (filtrosTela.SITUACOES_SAX[l.pedido_situacao] || l.pedido_situacao) : '',
         tem_pendencia: temPendencia,
         pode_reprocessar: l.situacao !== 'I' && l.cancelado !== 'S',

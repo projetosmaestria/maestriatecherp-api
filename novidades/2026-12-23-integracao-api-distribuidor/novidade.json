@@ -1,0 +1,9 @@
+{
+  "titulo": "Integração API Distribuidor pelo SAX Web",
+  "descricao": "Agora a integração com a API Distribuidor pode ser feita pelo SAX Web, como no SAX desktop.\n\nOs pedidos do distribuidor entram no SAX a cada 5 minutos, como orçamento ou pedido, com o cliente, o integrador, a comissão, as parcelas e o endereço de entrega. Quando um pedido muda ou é cancelado no distribuidor, a lista avisa e você decide se atualiza o orçamento. Se quiser, o nome, o preço e o estoque dos produtos escolhidos vão do SAX para o distribuidor.\n\nOnde fica: Parâmetros e Configurações > Parâmetros > Loja de integrações > API Distribuidor (ative a integração e ela aparece no menu Integrações > API Distribuidor, com os pedidos importados). Os produtos enviados são marcados em Produtos > Mais ações > API Distribuidor.",
+  "modulo": 11,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-api-distribuidor/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
