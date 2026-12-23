@@ -1,4 +1,5 @@
 const tributacao = require('../../services/fiscal/tributacao');
+const ibscbsDigitado = require('../../services/fiscal/tributacao/ibscbs_digitado');
 
 /*
  * POST /fiscal/impostos — cálculo de impostos de uma operação (services/fiscal/tributacao; contrato em
@@ -8,6 +9,16 @@ const tributacao = require('../../services/fiscal/tributacao');
  * Respostas: 200 com o cálculo; 422 { message, erros: [...] } com todos os problemas da entrada; 404 empresa não
  * encontrada ou não liberada; 503 falha inesperada (ex.: banco indisponível).
  */
+/** CSTs e classificações tributárias para digitar o IBS/CBS do item. */
+module.exports.opcoesIbsCbs = async function (req, res) {
+	try {
+		res.json(await ibscbsDigitado.opcoes());
+	} catch (erro) {
+		console.error('[fiscal/impostos/ibscbs]', erro && erro.message ? erro.message : erro);
+		res.status(503).json({ message: 'Não foi possível carregar as tabelas do IBS/CBS. Tente novamente.' });
+	}
+};
+
 module.exports.calcular = async function (req, res) {
 	try {
 		const r = await tributacao.calcular(req.body, { req });

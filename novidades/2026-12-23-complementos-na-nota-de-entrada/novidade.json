@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de entrada: complementos, histórico e IBS/CBS",
+  "descricao": "No menu de cada produto, agora dá para informar o complemento e as observações do item e digitar o IBS/CBS. O IBS/CBS também pode ser digitado no serviço e, em Ações em lote, nos itens marcados.\nEm Pagamento, o botão Histórico define o texto de cada parcela ou de todas.\nCom o XML do fornecedor na nota, Comparar com a regra fiscal mostra, item a item, os impostos do XML que estão diferentes da regra.\nAo trazer um pedido de compra com rateio, a nota já sugere a mesma divisão nas parcelas.\nOnde fica: Compra e Estoque > Faturamentos > Nova nota de entrada.\nPermissões: 032.01 para a nota, 033.19 para digitar os impostos e 115.21 para ratear.",
+  "modulo": 2,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

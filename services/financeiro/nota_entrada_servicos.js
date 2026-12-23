@@ -93,7 +93,7 @@ function lerServicos(corpo, { transacao, cliFor, cadastro }) {
 		if (complemento.length > 255) erros.push(`${rotulo}: o complemento deve ter até 255 caracteres.`);
 		const digitado = servicoDigitado(s.tributos, rotulo);
 		erros.push(...digitado.erros);
-		if (digitado.digitados && transacao && letra(transacao.tribut) === 'N') erros.push(`${rotulo}: a transação não calcula tributos; retire os tributos digitados.`);
+		if (digitado.digitados && (digitado.digitados.iss || digitado.digitados.cofins) && transacao && letra(transacao.tribut) === 'N') erros.push(`${rotulo}: a transação não calcula tributos; retire os tributos digitados.`);
 		const natureza = texto(s.natureza_credito);
 		if (natureza && !NATUREZAS[natureza]) erros.push(`${rotulo}: natureza da base de crédito inválida (${natureza}).`);
 		const vinculo = pedidoNaNota.lerVinculo(s.pedido, rotulo);
