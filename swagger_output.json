@@ -91825,6 +91825,75 @@
         ]
       }
     },
+    "/tabela_preco_cadastro/{id}/recalculo/previa": {
+      "post": {
+        "tags": [
+          "Compra"
+        ],
+        "description": "Prévia (nada é gravado) da cópia de preços para outra tabela ou da atualização pela tabela base. Exige 024.03 e 009.22.<br><br>  <b>Corpo:</b> acao = copiar (desta para a tabela destino), base (esta tabela pela base dela) ou dependentes (as tabelas que dependem desta);  destino, descontos e niveis (só em copiar; os dois últimos valem true se omitidos); tabelas (só em dependentes: códigos escolhidos; omitido, todas);  filtro (aumentam, diminuem, novos, mesmo_preco, impedidos), localizar, offset, limit (até 200).<br>  <b>Resposta:</b> data (preço, LBV e promoção antes e depois de cada produto), total e resumo (contagens por tabela, segundo_plano, avisos).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filtro": {
+                  "example": "any"
+                },
+                "localizar": {
+                  "example": "any"
+                },
+                "limit": {
+                  "example": "any"
+                },
+                "offset": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/tabela_preco_cadastro/{id}/recalculo": {
+      "post": {
+        "tags": [
+          "Compra"
+        ],
+        "description": "Grava a cópia de preços ou a atualização pela tabela base (mesmo corpo da prévia: acao, destino, descontos, niveis, tabelas). Exige 024.03 e 009.22.<br><br> \t\tAté 1.000 produtos grava na hora, tudo ou nada; acima, responde 202 com segundo_plano e avisa pela notificação. Produto sem preço na origem mantém o preço atual.<br> \t\t422: destino que depende de outra tabela, tabela sem base, sem dependentes, preço que ficaria zerado ou nada a gravar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/tabela_preco_cadastro/{id}": {
       "get": {
         "tags": [
