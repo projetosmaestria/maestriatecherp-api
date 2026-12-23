@@ -222,7 +222,7 @@ async function motivosDeUso(id, op) {
  * apontamentos, entradas, pausas, movimento de estoque, separação ou lote/série não é excluída (409 com os motivos,
  * e nenhuma é excluída). O motivo (mínimo de 20 caracteres) é obrigatório, como no desktop, e vai para o log.
  * Sem uso, apaga a OP e os dependentes numa transação: operações (apontamento, operacao_producao), componentes
- * (ajuste_empenho, apon_perda), pedidos de origem (ped_prod), características (carac_prod) e etiquetas_producoes.
+ * (ajuste_empenho, apon_perda), pedidos de origem (ped_prod), características (carac_prod), imagens (fotos_producao) e etiquetas_producoes.
  * O pedido de venda não muda (só o vínculo com a produção é removido), como no desktop.
  */
 async function excluirOrdens(ids, { req, motivo } = {}) {
@@ -250,6 +250,7 @@ async function excluirOrdens(ids, { req, motivo } = {}) {
 		for (const tabela of ['apon_perda', 'ajuste_empenho', 'ped_prod', 'carac_prod', 'operacao_producao', 'apontamento']) {
 			await executar(dbProducao, `DELETE FROM ${tabela} WHERE PRODUCAO IN (:ids)`, r, transaction);
 		}
+		await require('./imagens_producao').excluirDasOrdens(ids, transaction);
 		await executar(dbProducao, 'DELETE FROM etiquetas_producoes WHERE PRODUCOES_ID IN (:ids)', r, transaction);
 		await executar(dbProducao, 'DELETE FROM producoes WHERE CODIGO IN (:ids)', r, transaction);
 	});

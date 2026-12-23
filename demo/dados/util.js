@@ -106,6 +106,13 @@ async function api(metodo, rota, corpo, { tolerar = false } = {}) {
   }
   return json;
 }
+/** POST multipart (arquivo): os cabeçalhos da API sem o Content-Type JSON. */
+async function apiForm(rota, form) {
+  const h = Object.fromEntries(Object.entries(cabecalhos).filter(([k]) => k.toLowerCase() !== 'content-type'));
+  const r = await fetch(API + rota, { method: 'POST', headers: h, body: form });
+  if (!r.ok) throw new Error(`POST ${rota} -> ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  return r.json();
+}
 const idDe = (resp, ...campos) => {
   for (const c of [...campos, 'codigo', 'id', 'ID', 'CODIGO']) {
     if (resp && resp[c] !== undefined) return Number(resp[c]);
@@ -119,5 +126,5 @@ async function fechar() { if (conexao) await conexao.end(); }
 module.exports = {
   PREFIXO, API, aleatorio, inteiro, escolher, chance, digitos, embaralhar, alguns,
   cpf, cnpj, celular, fixo, emailDe, semAcento, dia, db, T, sql, inserir, existeTabela,
-  prepararApi, api, idDe, falhas, fechar,
+  prepararApi, api, apiForm, idDe, falhas, fechar,
 };

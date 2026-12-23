@@ -1,0 +1,12 @@
+{
+  "titulo": "Orçamentos com validade e conferências antes de finalizar",
+  "descricao": "O orçamento agora mostra a validade e confere a situação do cliente e do estoque, para o problema aparecer antes de virar pedido.\n• Validade: o campo já vem com a data padrão da empresa. Mudar a data exige a permissão 017.66, e finalizar um orçamento vencido exige a 017.67.\n• Cliente bloqueado, sem crédito ou em atraso: o aviso aparece ao escolher o cliente e ao salvar. Ao finalizar, a venda é barrada se a empresa configurou assim, e quem tem a permissão Liberar venda (017.21) pode confirmar.\n• Estoque: a empresa define se o orçamento pode ser gravado ou finalizado sem estoque.\n• Carteira: sem a permissão 001.18, o vendedor não lança orçamento para cliente de outro vendedor.\nToda liberação fica no histórico do orçamento.\nOnde fica: Venda e Faturamento > Vendas > Orçamentos. As conferências do cliente valem também nas ordens de serviço.",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-orcamentos-de-venda/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

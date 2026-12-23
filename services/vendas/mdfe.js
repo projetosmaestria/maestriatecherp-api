@@ -6,6 +6,10 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtros = require('../../controllers/vendas/mdfe_filtros');
 const t = require('./mdfe_tabelas');
+const { UNIDADES_PESO } = require('./mdfe_cadastro/tabelas');
+const pagamento = require('./mdfe_cadastro/pagamento');
+const pagamentoFrete = require('./mdfe_cadastro/pagamento_frete');
+const sysnfMdfe = require('../fiscal/sysnf/mdfe');
 
 /*
  * Consulta de MDF-e (SAX desktop: _Shared/uConsMDFe.pas, "Gerenciador de Documentos Fiscais - (MDF-e)"),
@@ -17,8 +21,8 @@ const t = require('./mdfe_tabelas');
  *   - só se exclui MDF-e não transmitido ou rejeitado e sem protocolo (o desktop só barrava o autorizado e
  *     deixava excluir encerrado, cancelado, transmitido e denegado, com protocolo na SEFAZ);
  *   - listar não altera nada (o desktop tentava cancelar os denegados a cada atualização da lista).
- * Transmitir, consultar situação, cancelar, encerrar e imprimir o DAMDFE continuam no SAX desktop: precisam do
- * certificado e do ACBr, e o serviço do desktop usado pelo SAX Web ainda não tem operações de MDF-e.
+ * Transmitir, consultar na SEFAZ e o DAMDFE são pelo SysNF (services/fiscal/sysnf/mdfe.js), assim como encerrar e cancelar
+ * (mdfe_eventos.js). Recuperar o XML continua no SAX desktop.
  */
 
 /** Regra não atendida. tipo: 'invalido' | 'nao_encontrado' | 'nao_permitido' | 'sem_xml' | 'sem_acesso' | 'sem_tabela'. */
@@ -42,6 +46,8 @@ const FILHAS = [
 	{ tabela: 'cad_mdfe_mun_descarga', coluna: 'CODIGO_MDFE' },
 	{ tabela: 'mdfe_seguros', coluna: 'CODIGO_MDFE' },
 	{ tabela: 'xml_mdfe', coluna: 'FATUR' },
+	// Componentes e parcelas saem pela chave estrangeira
+	{ tabela: 'mdfe_pagamento', coluna: 'CODIGO_MDFE' },
 ];
 const ORDENACOES = {
 	codigo: 'm.codigo', numero: 'm.numero_mdfe', empresa: 'm.filial', data_emissao: 'm.data_emissao', situacao: 'm.situacao_mdfe',
@@ -166,7 +172,7 @@ async function listar(q, { permitido, condicaoFiliais = '' }) {
 	const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
 	const select = comBancos(`SELECT m.codigo, m.filial, ${filtros.EMPRESA} empresa, TRIM(s.NOME) serie_nome, TRIM(s.SERIE) serie, m.numero_mdfe numero,
 		m.data_emissao, m.hora_emissao, m.situacao_mdfe situacao, m.CANCELADA cancelada, m.ERRO_GRAV erro_gravacao,
-		m.veiculo_placa placa, m.total_peso_bruto peso_bruto, m.protocolo_mdfe > 0 tem_protocolo${colunasGrid.selectExtra(catalogo, extras)}`);
+		m.veiculo_placa placa, m.total_peso_bruto peso_bruto, m.protocolo_mdfe > 0 tem_protocolo, m.chave_mdfe chave_acesso${colunasGrid.selectExtra(catalogo, extras)}`);
 	const limite = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 	const pagina = limite > 0 ? ` LIMIT ${limite} OFFSET ${Math.max(parseInt(q.offset, 10) || 0, 0)}` : '';
 	const [total, linhas] = await Promise.all([contar(), consultar(`${select} ${de} ${where} ORDER BY ${ordenacao(q.ordem, extras)}${pagina}`, repl)]);
@@ -188,14 +194,16 @@ function ordenacao(ordemPedida, extras) {
 function paraTela(linha) {
 	const situacao = linha.situacao;
 	const temProtocolo = Number(linha.tem_protocolo) === 1;
+	const { chave_acesso: chave, ...dados } = linha;
 	return {
-		...linha,
+		...dados,
 		codigo: helper.verificarCodificarPk(linha.codigo),
 		data_emissao: dataIso(linha.data_emissao),
 		situacao_nome: t.SITUACOES[situacao] || situacao,
 		tem_protocolo: temProtocolo,
 		pode_excluir: t.EXCLUIVEIS.includes(situacao) && !temProtocolo,
 		pode_baixar_xml: t.COM_XML.includes(situacao),
+		...sysnfMdfe.acoes({ situacao, cancelada: linha.cancelada, chave, protocolo: temProtocolo ? 1 : 0 }),
 	};
 }
 
@@ -224,7 +232,7 @@ async function ler(id, { filialLiberada }) {
 			FROM mdfe_seguros ms LEFT JOIN seguradora sg ON sg.ID = ms.ID_SEGURADORA WHERE ms.CODIGO_MDFE = :codigo ORDER BY ms.ID`, { codigo })),
 		opcional(consultar('SELECT LENGTH(XML_NFE) > 0 autorizado, LENGTH(XML_PED_CANC) > 0 cancelamento FROM xml_mdfe WHERE FATUR = :codigo ORDER BY CODIGO DESC LIMIT 1', { codigo })),
 	]);
-	const tela = paraTela({ ...m, codigo: m.codigo, numero: m.numero_mdfe, situacao: m.situacao_mdfe, cancelada: m.CANCELADA, tem_protocolo: Number(m.protocolo_mdfe) > 0 });
+	const tela = paraTela({ ...m, codigo: m.codigo, numero: m.numero_mdfe, situacao: m.situacao_mdfe, cancelada: m.CANCELADA, tem_protocolo: Number(m.protocolo_mdfe) > 0, chave_acesso: m.chave_mdfe });
 	const nome = (mapa, valor) => mapa[valor] || mapa[Number(valor)] || '';
 	return {
 		codigo: tela.codigo,
@@ -238,7 +246,15 @@ async function ler(id, { filialLiberada }) {
 		situacao_nome: tela.situacao_nome,
 		cancelada: m.CANCELADA === 'S',
 		erro_gravacao: m.ERRO_GRAV === 'S',
+		tipo_emitente: Number(m.tipo_emitente) || null,
 		pode_excluir: tela.pode_excluir,
+		pode_transmitir: tela.pode_transmitir,
+		pode_consultar_sefaz: tela.pode_consultar_sefaz,
+		pode_damdfe: tela.pode_damdfe,
+		pode_encerrar: tela.pode_encerrar,
+		pode_cancelar: tela.pode_cancelar,
+		pode_recuperar_xml: tela.pode_recuperar_xml,
+		usa_sysnf: await sysnfMdfe.usaSysnf(m.filial),
 		xml: { autorizado: !!(xml[0] && Number(xml[0].autorizado) === 1) && tela.pode_baixar_xml, cancelamento: !!(xml[0] && Number(xml[0].cancelamento) === 1) },
 		transmissao: {
 			chave: (m.chave_mdfe || '').trim(), protocolo: Number(m.protocolo_mdfe) > 0 ? String(m.protocolo_mdfe) : '',
@@ -273,7 +289,7 @@ async function ler(id, { filialLiberada }) {
 			capacidade: Number(m.reboque_capacidade) || 0, carroceria: nome(t.CARROCERIAS, m.reboque_tipo_carroceria),
 		} : null,
 		carga: {
-			valor: Number(m.total_valor_total_carga) || 0, peso_bruto: Number(m.total_peso_bruto) || 0, unidade_peso: m.total_unidade === '02' ? 'TON' : 'KG',
+			valor: Number(m.total_valor_total_carga) || 0, peso_bruto: Number(m.total_peso_bruto) || 0, unidade_peso: (UNIDADES_PESO[m.total_unidade] || 'Kg').toUpperCase(),
 			quantidade_nfe: Number(m.total_nfe) || 0, quantidade_cte: Number(m.total_cte) || 0,
 			produto: (m.NOME_PRODUTO_PREDOMINANTE || '').trim(), ncm: (m.NCM_PRODUTO_PREDOMINANTE || '').trim(), lacre: (m.numero_lacre || '').trim(),
 			contratante: (m.NOME_CONTRATANTE || '').trim(), contratante_documento: (m.CPF_CNPJ_CONTRATANTE || '').trim(),
@@ -281,6 +297,27 @@ async function ler(id, { filialLiberada }) {
 		condutores, ciots, notas, seguros,
 		observacoes: [m.Observacoes, m.dados1, m.dados2, m.dados3, m.dados4, m.dados5].map((x) => (x || '').trim()).filter(Boolean),
 	};
+}
+
+/**
+ * MDF-e completo com o pagamento do frete: `pagamentos` são os informados no próprio MDF-e e `pagamento_origem`, de onde sai o
+ * que vai no XML ('MDFE', 'CTE' ou null). Separado de ler() porque só o detalhe precisa das consultas aos CT-e.
+ */
+async function detalhar(id, opcoes) {
+	const mdfe = await ler(id, opcoes);
+	const codigo = codigoReal(id);
+	const pagamentos = await pagamentoFrete.ler(consultar, codigo);
+	let doCte = [];
+	if (!pagamentos.length) {
+		const documentos = await consultar(`SELECT chave_mvto codigo, TRIM(chave_acesso) chave FROM cad_mdfe_xml
+			WHERE codigo_mdfe = :codigo AND (tipo_doc = 'CTE' OR SUBSTRING(TRIM(chave_acesso), 21, 2) = '57') ORDER BY codigo`, { codigo });
+		// Para no primeiro CT-e com parcelas e conta: basta um para a origem ser o CT-e
+		for (const doc of documentos) {
+			doCte = await pagamento.doMdfe(consultar, mdfe.filial, [{ ...doc, tipo: 'CTE' }]);
+			if (pagamentoFrete.origem([], doCte)) break;
+		}
+	}
+	return { ...mdfe, pagamentos, pagamento_origem: pagamentoFrete.origem(pagamentos, doCte) };
 }
 
 /** XML guardado do MDF-e (autorizado ou do cancelamento) para baixar: { nome, conteudo }. */
@@ -295,7 +332,7 @@ async function xml(id, tipo, opcoes) {
 		{ codigo: codigoReal(id) });
 	if (!x || !x.xml) {
 		throw new ErroMdfe('sem_xml', cancelamento ? 'Não há XML de cancelamento guardado para este MDF-e.'
-			: 'Não há XML guardado para este MDF-e. Recupere o XML pelo MaestriaTech desktop.');
+			: 'Não há XML guardado para este MDF-e. Use "Recuperar XML".');
 	}
 	const base = mdfe.transmissao.chave || `mdfe-${mdfe.numero}`;
 	return { nome: `${base}${cancelamento ? '-procEventoMDFe' : '-mdfe'}.xml`, conteudo: String(x.xml), mdfe };
@@ -303,7 +340,7 @@ async function xml(id, tipo, opcoes) {
 
 /**
  * Exclui os MDF-e informados, tudo ou nada: só não transmitidos ou rejeitados e sem protocolo, de empresas
- * liberadas ao usuário. Apaga junto condutores, CIOT, notas, trajeto, seguros e XML (como o desktop).
+ * liberadas ao usuário. Apaga junto condutores, CIOT, notas, trajeto, seguros e XML (como o desktop) e o pagamento do frete.
  * Devolve os registros excluídos (para o log).
  */
 async function excluir(ids, { filialLiberada }) {
@@ -336,4 +373,4 @@ async function excluir(ids, { filialLiberada }) {
 	return registros;
 }
 
-module.exports = { ErroMdfe, opcoesDaTela, listar, ler, xml, excluir, condicoesRapidas };
+module.exports = { ErroMdfe, opcoesDaTela, listar, ler, detalhar, xml, excluir, condicoesRapidas };

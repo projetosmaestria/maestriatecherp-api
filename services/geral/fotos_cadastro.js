@@ -228,4 +228,4 @@ function criar({ tabela, coluna, prefixo, noRegistro, log }) {
 	return { listar, renumerar, lista, imagem, incluir, alterar, remover, removerDoRegistro };
 }
 
-module.exports = { TAMANHO_MAXIMO, criar, nomeArquivo, arquivoDoDono, descricaoFoto, situacao, lerFormulario, campo, limparNome };
+module.exports = { TAMANHO_MAXIMO, criar, paraJpeg, nomeArquivo, arquivoDoDono, descricaoFoto, situacao, lerFormulario, campo, limparNome };

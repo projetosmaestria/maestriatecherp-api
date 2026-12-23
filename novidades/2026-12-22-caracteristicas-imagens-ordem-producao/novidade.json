@@ -1,0 +1,9 @@
+{
+  "titulo": "Características e imagens na ordem de produção",
+  "descricao": "A ordem de produção agora tem duas seções novas: Características e Imagens.\nCaracterísticas: a ordem nova já começa com as do cadastro do produto (comprimento, cor, material...). Você pode mudar o valor só naquela ordem, incluir outras e remover as que não servem.\nImagens: inclua desenhos, fotos e arquivos PDF, até 10 por ordem, para a produção consultar. As características e as imagens saem no relatório da ordem; o PDF anexado é apenas citado.\nOnde fica: PPCP > Ordens de produção, em Nova ordem, Editar ou na visualização.",
+  "modulo": 9,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-producao/",
+  "imagens": ["1.png", "2.png"]
+}

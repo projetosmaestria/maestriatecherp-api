@@ -18,6 +18,8 @@ const { QueryTypes } = require("sequelize");
 const db_financeiro = require("../../databases/sq_financeiro");
 const saldoContas = require("../../services/financeiro/saldo_contas");
 const agenciaBancaria = require("../../utils/agencia_bancaria");
+// Carregado no uso: o serviço abre a conexão do banco, que os testes do Open Finance não têm
+const chequeImpressao = () => require("../../services/financeiro/cheque_impressao");
 const consultar = (sql, replacements, transaction) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const P = () => bancoEmpresa.prefixo();
 const NAO_LIBERADA = "Conta movimento não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial e Contas do colaborador).";
@@ -453,6 +455,53 @@ const BUSCAS_CONTABEIS = {
 };
 
 /** GET /contas_movimento/busca/:tipo?texto=&offset=&limit= — conta contábil (analíticas ativas; com sinteticas=S, também as sintéticas) ou histórico contábil. */
+// Impressão de cheques (ConfigCheque.pas): texto do cheque, espaçamento, condensado e negrito da conta
+const ROTULOS_CHEQUE = { cheque_configuracao: "Texto do cheque", espacamento: "Linhas por polegada", condensado: "Condensado", negrito: "Negrito" };
+const chequeParaLog = (c) => ({ cheque_configuracao: c.configuracao.trim(), espacamento: c.espacamento, condensado: c.condensado ? "S" : "N", negrito: c.negrito ? "S" : "N" });
+const previaCheque = (texto) => (String(texto || "").trim() ? chequeImpressao().montar(texto, chequeImpressao().EXEMPLO) : { linhas: [], avisos: [] });
+
+/** GET /contas_movimento/:id/cheque: configuração, campos que podem ser usados e a prévia com um cheque de exemplo. */
+module.exports.cheque = async function (req, res) {
+    try {
+        const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+        if (!codigo || !(await contaLiberada(req, codigo))) return res.status(404).json({ message: NAO_LIBERADA });
+        const c = await chequeImpressao().ler(codigo);
+        const erros = chequeImpressao().conferir(c.configuracao);
+        return res.json({ ...c, campos: chequeImpressao().CAMPOS, erros, previa: previaCheque(c.configuracao), pode_alterar: await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId) });
+    } catch (erro) {
+        console.error("Configuração do cheque da conta:", erro);
+        return res.status(500).json({ message: "Erro ao consultar a configuração do cheque." });
+    }
+};
+
+/** POST /contas_movimento/cheque/previa: { configuracao } → linhas do cheque de exemplo, sem gravar. */
+module.exports.chequePrevia = function (req, res) {
+    const texto = String((req.body && req.body.configuracao) || "");
+    if (texto.length > chequeImpressao().LIMITE_TEXTO) return res.status(422).json({ message: chequeImpressao().conferir(texto)[0] });
+    return res.json({ ...previaCheque(texto), erros: chequeImpressao().conferir(texto) });
+};
+
+/** PUT /contas_movimento/:id/cheque (122.03): { configuracao, espacamento '6'|'8', condensado, negrito }. */
+module.exports.salvarCheque = async function (req, res) {
+    try {
+        if (!(await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId))) return semPermissao(res, "alterar contas movimento", "Alterar (122.03)");
+        const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+        if (!codigo || !(await contaLiberada(req, codigo))) return res.status(404).json({ message: NAO_LIBERADA });
+        const corpo = req.body || {};
+        const sim = (v) => v === true || v === "S" || v === 1 || v === "1";
+        const erros = chequeImpressao().conferir(corpo.configuracao);
+        if (!["6", "8"].includes(String(corpo.espacamento))) erros.push("Escolha 6 ou 8 linhas por polegada.");
+        if (erros.length) return res.status(422).json({ message: erros.join(" "), erros });
+        const antes = await chequeImpressao().ler(codigo);
+        const depois = await chequeImpressao().gravar(codigo, { configuracao: corpo.configuracao, espacamento: String(corpo.espacamento), condensado: sim(corpo.condensado), negrito: sim(corpo.negrito) });
+        await auditoria.registrar(req, { tabela: LOG.tabela, entidade: LOG.entidade, registroId: codigo, acao: "A", antes: chequeParaLog(antes), depois: chequeParaLog(depois), rotulos: ROTULOS_CHEQUE });
+        return res.json({ message: "Configuração do cheque gravada.", ...depois });
+    } catch (erro) {
+        console.error("Gravar a configuração do cheque da conta:", erro);
+        return res.status(500).json({ message: "Erro ao gravar a configuração do cheque." });
+    }
+};
+
 module.exports.buscaContabil = async function (req, res) {
     const b = BUSCAS_CONTABEIS[req.params.tipo];
     if (!b) return res.status(404).json({ message: "Busca não encontrada." });

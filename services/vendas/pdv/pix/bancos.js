@@ -77,6 +77,14 @@ function motivoDa(r) {
 	return String(j.detail || j.detalhe || j.title || j.error_description || j.message || j.mensagem || violacoes || (r.corpo || '').slice(0, 200)).trim();
 }
 
+/** Devedor da cobrança ({ cpf | cnpj, nome }), só com documento completo e nome; senão null (a cobrança sai sem ele). */
+function devedorValido(d) {
+	const documento = String((d && d.documento) || '').replace(/\D/g, '');
+	const nome = String((d && d.nome) || '').trim().slice(0, 200);
+	if (!nome || ![11, 14].includes(documento.length)) return null;
+	return { [documento.length === 11 ? 'cpf' : 'cnpj']: documento, nome };
+}
+
 const tokens = new Map();
 
 /**
@@ -131,11 +139,12 @@ function criarCliente(conf) {
 		provedor: conf.provedor,
 		nome: banco.nome,
 		/** Cria a cobrança imediata. Devolve { txid, status, location, copiaCola, criadaEm }. */
-		async criar(txid, { valor, expiracao, chave, solicitacao }) {
+		async criar(txid, { valor, expiracao, chave, solicitacao, devedor }) {
 			const j = await chamar('PUT', `/cob/${encodeURIComponent(txid)}`, {
 				calendario: { expiracao: Number(expiracao) || 600 },
 				valor: { original: Number(valor).toFixed(2) },
 				chave,
+				...(devedorValido(devedor) ? { devedor: devedorValido(devedor) } : {}),
 				...(solicitacao ? { solicitacaoPagador: String(solicitacao).slice(0, 140) } : {}),
 			});
 			return {
@@ -167,4 +176,4 @@ function interpretar(j) {
 	};
 }
 
-module.exports = { criarCliente, interpretar, enderecos, BANCOS, PROVEDOR_DO_BANCO, ESCOPOS, ErroPix, _tokens: tokens };
+module.exports = { criarCliente, devedorValido, interpretar, enderecos, BANCOS, PROVEDOR_DO_BANCO, ESCOPOS, ErroPix, _tokens: tokens };

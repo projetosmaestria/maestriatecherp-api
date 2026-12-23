@@ -6,6 +6,7 @@ const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const contasAcesso = require('../../services/financeiro/contas_acesso');
 const b = require('../../services/financeiro/baixa/banco');
 const cartoes = require('../../services/financeiro/cartoes_recebidos');
+const logAlteracao = require('../geral/log_alteracao');
 
 /*
  * Financeiro > Cartões recebidos > Movimento (159) e Conciliação (158) — Cartoes.pas do desktop. Só a parte HTTP
@@ -16,6 +17,7 @@ const cartoes = require('../../services/financeiro/cartoes_recebidos');
  *   GET    /cartoes_recebidos/filtros            catálogo do filtro avançado
  *   GET    /cartoes_recebidos/                   listagem com totais (filtros do desktop + avançado)
  *   GET    /cartoes_recebidos/:codigo            um lançamento com os títulos de origem e as ações
+ *   GET    /cartoes_recebidos/:codigo/historico  alterações do lançamento, dos vínculos e dos lotes da XKEY Conciliação
  *   POST   /cartoes_recebidos/conciliar          concilia os selecionados (158.02)
  *   POST   /cartoes_recebidos/:codigo/estornar   estorna a conciliação (158.03)
  *   PUT    /cartoes_recebidos/:codigo/nsu        altera o NSU (158.08)
@@ -110,6 +112,18 @@ module.exports.ver = rota(CONSULTA, 'carregar o lançamento de cartão', async (
 	const rec = await cartoes.ler(codigoDe(req.params.codigo), await acessoDe(req));
 	if (!rec) return res.status(404).json({ message: 'Lançamento de cartão não encontrado ou de uma conta não liberada para você.' });
 	res.json(rec);
+});
+
+// Segue também a permissão do Log de usuário (065.01), conferida em historicoAgrupado
+module.exports.historico = rota(CONSULTA, 'carregar o histórico do lançamento de cartão', async (req, res) => {
+	const rec = await cartoes.ler(codigoDe(req.params.codigo), await acessoDe(req));
+	if (!rec) return res.status(404).json({ message: 'Lançamento de cartão não encontrado ou de uma conta não liberada para você.' });
+	const x = await cartoes.rastroXkey(rec.codigo);
+	await logAlteracao.historicoAgrupado(req, res, [
+		{ tabela: LOG.tabela, parte: 'Cartão recebido', ids: [rec.codigo] },
+		{ tabela: 'conciliacao_manual_conciliadora', parte: 'Vínculo manual', ids: x.vinculos, resumos: x.pagamentos.map((p) => `(pagamento ${p})`) },
+		{ tabela: 'conciliacao_conciliadora', parte: 'Lote da MaestriaTech Conciliação', comCodigo: true, ids: x.lotes },
+	]);
 });
 
 module.exports.conciliar = rota(['conciliar'], 'conciliar os cartões', async (req, res) => {

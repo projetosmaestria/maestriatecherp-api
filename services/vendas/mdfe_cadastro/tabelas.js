@@ -49,6 +49,12 @@ const UNIDADES_PESO = { '00': 'M3', '01': 'Kg', '02': 'Ton', '03': 'Un', '04': '
 // responsavel_seguro (cbRespSeguro)
 const RESPONSAVEIS_SEGURO = { 1: 'Emitente', 2: 'Tomador do serviço' };
 
+// Pagamento do frete (mdfe_pagamento e filhas, só do SAX Web): as chaves são os valores dos enumerados do banco
+const FORMAS_PAGAMENTO = { A_VISTA: 'À vista', A_PRAZO: 'A prazo' };
+const RECEBIMENTOS_PAGAMENTO = { CONTA_BANCARIA: 'Conta bancária', PIX: 'PIX', INSTITUICAO_PAGAMENTO: 'Instituição de pagamento eletrônico do frete' };
+const COMPONENTES_PAGAMENTO = { FRETE: 'Frete', VALE_PEDAGIO: 'Vale-pedágio', IMPOSTOS: 'Impostos', DESPESAS: 'Despesas', OUTROS: 'Outros' };
+const ANTECIPACOES_PAGAMENTO = { NAO_PERMITE: 'Não permite', PERMITE: 'Permite', PERMITE_COM_CONFIRMACAO: 'Permite com confirmação' };
+
 // Só MDF-e não transmitido ou rejeitado, sem protocolo, pode ser alterado (o desktop só deixava o não transmitido)
 const EDITAVEIS = ['N', 'R'];
 // series.NUM_AUTO: 3 = número informado pelo usuário (não mexe no último número); 2 = sugerido e editável; os demais, automático
@@ -60,14 +66,18 @@ const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', '
 const TAMANHOS = {
 	rntrc: 8, codigo_porto: 16, placa: 8, renavam: 11, proprietario_nome: 100, documento: 20, ie: 20, rntrc_proprietario: 20, rntrc_reboque: 8,
 	pedagio_responsavel: 100, lacre: 60, observacoes: 300, dados: 300, contratante_nome: 100, contratante_documento: 18, produto: 50, ncm: 11,
-	condutor_nome: 100, ciot_responsavel: 100, ciot_numero: 12, apolice: 50, averbacao: 50,
+	condutor_nome: 100, ciot_responsavel: 100, ciot_numero: 12, apolice: 50, averbacao: 50, chave_pix: 60,
 };
-const LIMITES = { documentos: 2000, condutores: 10, ciots: 50, seguros: 20, trajeto: 25, municipios_descarga: 100, dados: 5 };
+const LIMITES = { documentos: 2000, condutores: 10, ciots: 50, seguros: 20, trajeto: 25, municipios_descarga: 100, dados: 5, pagamentos: 50, pagamento_componentes: 50 };
 
 /** Lista { valor, texto } para os selects da tela. */
 const opcoes = (d) => (d && d.ordem ? d.ordem.map((v) => ({ valor: v, texto: d.nomes[v] })) : Object.entries(d).map(([valor, texto]) => ({ valor: String(valor), texto })));
 
+/** Lista { valor, nome } do pagamento do frete. */
+const opcoesPagamento = (d) => Object.entries(d).map(([valor, nome]) => ({ valor, nome }));
+
 module.exports = {
+	FORMAS_PAGAMENTO, RECEBIMENTOS_PAGAMENTO, COMPONENTES_PAGAMENTO, ANTECIPACOES_PAGAMENTO, opcoesPagamento,
 	PERMISSAO, EMITENTES, DOCUMENTO_DO_EMITENTE, TRANSPORTADORES, UNIDADES_CARGA, MODAIS, CARROCERIAS, RODADOS, PROPRIETARIOS, EIXOS,
 	TIPOS_CARGA, TIPOS_CARGA_FRACIONADA, UNIDADES_PESO, RESPONSAVEIS_SEGURO, EDITAVEIS, NUMERACAO, UFS, TAMANHOS, LIMITES, opcoes, nomesDe,
 };

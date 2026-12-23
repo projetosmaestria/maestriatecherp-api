@@ -21,6 +21,7 @@ const acoesPagar = require('./contas_pagar_acoes');
  *   GET  /contas_receber/:id/juros?data=            102.01  juros e multa na data, com o mesmo cálculo da baixa; não grava
  *   GET  /contas_receber/:id/indice/simulacao       102.29  título em aberto corrigido mês a mês até o mês atual; não grava
  *   GET  /contas_receber/:id/indice                 102.30  cálculo gravado na baixa de um título recebido
+ *   GET  /contas_receber/:id/demonstrativo          102.29 (em aberto) / 102.30 (recebido)  do valor original ao total
  *   GET  /contas_receber/:id/atualizacao_monetaria  102.32  moeda, cotação e valor novo pela última cotação (?cotacao= para outra)
  *   POST /contas_receber/:id/atualizacao_monetaria  102.32  grava a cotação e o valor; com lancar, a diferença na conta
  *   GET e POST /contas_pagar/:id/atualizacao_monetaria      143.08  idem
@@ -153,6 +154,48 @@ async function verIndice(req, res) {
 	};
 }
 
+/**
+ * Demonstrativo da atualização (desktop: Relatório Analítico de Títulos, relatorioTituloAnalitico.fr3): do valor original
+ * ao total, com o índice mês a mês. Título em aberto: calculado até hoje, como a baixa (102.29); recebido: o que foi
+ * gravado na baixa (102.30). Não grava nada.
+ */
+async function demonstrativo(req, res) {
+	const linha = await linhaDaRota(req, res, 'R');
+	if (!linha) return null;
+	const recebido = titulo.baixado(linha);
+	await exigir(req, recebido ? PERMISSOES.ver : PERMISSOES.simular);
+	if (!(await indice.ligado())) throw recusa(409, 'A atualização de títulos por índice financeiro está desligada (Parâmetros do sistema > "Atualizar títulos por índice financeiro").');
+	const i = (await indice.doTitulos(null, [linha.CODIGO])).get(n(linha.CODIGO));
+	const hoje = b.agora().data;
+	let c; let jurosTitulo = r2(linha.JUROS); let multa = r2(linha.VALOR_MULTA); let dias = 0; let regra = null; let data = dataIso(linha.DATA_PGTO);
+	if (recebido) {
+		const g = await indice.gravado(linha.CODIGO);
+		c = g || { original: r2(linha.VALOR), corrigido: r2(linha.VALOR), meses: [], forma: i ? i.forma : 'SIMPLES' };
+	} else {
+		exigirAberto(linha);
+		if (!i) throw recusa(409, 'Este título não tem índice financeiro.');
+		data = hoje;
+		c = { ...indice.calcular({ ...i, ate: hoje }), forma: i.forma };
+		const tit = await titulo.ler(null, 'R', linha.CODIGO);
+		await indice.corrigir(null, [tit], hoje);
+		regra = (await juros.regras(null, [tit.tipo_recebimento])).get(n(tit.tipo_recebimento)) || null;
+		const s = juros.sugestao(tit, regra || {}, hoje);
+		jurosTitulo = s.juros; multa = s.multa; dias = s.dias_atraso;
+	}
+	const [nomes] = await b.consultar(`SELECT (SELECT TRIM(NOME) FROM ${b.PUB()}.cad_clie WHERE CODIGO = :cliente) AS cliente, (SELECT TRIM(CPF) FROM ${b.PUB()}.cad_clie WHERE CODIGO = :cliente) AS cliente_documento,
+		(SELECT TRIM(DESCRICAO) FROM ${b.PUB()}.projeto WHERE ID_PROJETO = :projeto AND :projeto > 0) AS projeto`, { cliente: n(linha.CLIENTE), projeto: n(linha.ID_PROJETO) });
+	const v = {
+		original: r2(c.original), correcao: r2(c.corrigido - c.original), corrigido: r2(c.corrigido), juros: jurosTitulo, multa, acrescimo: r2(linha.ACRESCIMO), custas: r2(linha.TARIFA_BANCARIA),
+		honorarios: r2(linha.VALOR_HONORARIO_CONTRATADO), desconto: r2(linha.DESCONTO),
+	};
+	return {
+		titulo: { ...cabecalho(linha), parcela: n(linha.PARCELA), filial: n(linha.FILIAL), cliente: (nomes && nomes.cliente) || '', cliente_documento: (nomes && nomes.cliente_documento) || '', projeto: (nomes && nomes.projeto) || '' },
+		recebido, data, dias_atraso: dias, indice: (i && i.nome) || '', forma: indice.FORMAS[c.forma] || '', meses: c.meses, valores: v,
+		total: r2(v.corrigido + v.juros + v.multa + v.acrescimo + v.custas + v.honorarios - v.desconto), valor_pago: recebido ? r2(linha.VALOR_PAGO) : null,
+		juros_dia: regra ? n(regra.juros) : null, percentual_multa: regra ? n(regra.multa) : null,
+	};
+}
+
 // ------------------------------------------------------------------------------------------------ atualização monetária
 
 /** Motivo que impede a atualização monetária do título (ou ''). `t`: linha da tabela em maiúsculas. */
@@ -249,6 +292,7 @@ module.exports = {
 	juros: rota('calcular os juros', 'R', calcularJuros),
 	simularIndice: rota('simular a atualização pelo índice', 'R', simularIndice),
 	verIndice: rota('consultar a atualização pelo índice', 'R', verIndice),
+	demonstrativo: rota('montar o demonstrativo da atualização', 'R', demonstrativo),
 	receber: { previa: rota('preparar a atualização monetária', 'R', previaMonetaria), gravar: rota('gravar a atualização monetária', 'R', gravarMonetaria) },
 	pagar: { previa: rota('preparar a atualização monetária', 'P', previaMonetaria), gravar: rota('gravar a atualização monetária', 'P', gravarMonetaria) },
 };

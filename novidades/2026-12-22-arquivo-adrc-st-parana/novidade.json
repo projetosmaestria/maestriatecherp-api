@@ -1,0 +1,13 @@
+{
+  "titulo": "Arquivo ADRC-ST do Paraná gerado no Ressarcimento de ST",
+  "descricao": "Empresas do Paraná agora geram no SAX Web o arquivo ADRC-ST, com que se pede a recuperação do ICMS ST das vendas para outros estados. Na apuração do mês, clique em Gerar arquivo: o sistema confere as regras do manual da Receita e mostra o que corrigir antes do envio.\n\nDepois de enviar o arquivo no portal da Receita Estadual, informe o protocolo e feche o mês. O valor e o protocolo vão para o SPED Fiscal, onde agora dá para informar também o inventário dos produtos com ST.\n\nO arquivo leva só as vendas para outros estados. Antes do primeiro envio, faça um teste no ambiente de testes do portal e confira o valor com o contador.\n\nOnde fica: Contábil e Escrita > SPED > Ressarcimento de ST.\n\nPermissão: 1066 - Ressarcimento de ST (Apurar gera o arquivo; Fechar informa o protocolo).",
+  "modulo": 4,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ressarcimento-de-st/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

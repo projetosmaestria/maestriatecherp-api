@@ -6,13 +6,14 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const rateioServico = require('../../services/financeiro/rateio');
+const detalhesPagamento = require('../../services/financeiro/baixa/detalhes_pagamento');
 
 /*
  * Prévia e "Mais ações" da listagem de Financeiro > Contas a pagar (as do menu da consulta de pagamentos do SAX
  * desktop, FINANCEIRO/PAGAR.pas), com as permissões do desktop (115 - Pagamentos - Lançamentos):
  *
  *   GET  /contas_pagar/:id/resumo        prévia: título, fornecedor, valores, situação, aprovação, origem, rateio e baixa
- *   GET  /contas_pagar/:id/baixa         120.08  detalhes da baixa: contas/caixa, cheques e créditos usados
+ *   GET  /contas_pagar/:id/baixa         120.08  detalhes da baixa: títulos pagos juntos, contas/caixa, cheques próprios e de terceiros e créditos
  *   GET  /contas_pagar/:id/agrupamento   115.06  títulos de origem e de destino de um agrupamento/desmembramento
  *   GET  /contas_pagar/:id/rateios       115.01  rateio do título (plano, centro, projeto, atividade); pode_alterar com 115.21
  *   PUT  /contas_pagar/:id/rateios       115.21  grava o rateio (services/financeiro/rateio.js)
@@ -128,32 +129,24 @@ module.exports.resumo = async function (req, res) {
 	}
 };
 
-/** GET /contas_pagar/:id/baixa — como MostraRecebPaga.pas (modo pagamento). */
+/** O usuário vê este outro título? (empresa, lista de fornecedores do colaborador, origem e aprovação, como a listagem) */
+async function vejo(req, x) {
+	if (!(await filiais.liberada(req, x.FILIAL)) || !(await fornecedorColaborador.liberado(req, x.FORNECEDOR))) return false;
+	const origem = await require('./contas_pagar').origemVisivel(req);
+	const daNota = n(x.CHAVE_MVTO) > 0;
+	if (!(origem === 'todos' || (origem === 'faturamento' && daNota) || (origem === 'manuais' && !daNota))) return false;
+	return x.LIBERADO_PAGAMENTO === 'S' || !(await require('../../utils/aprovacao_pagar').exige(req, x.FILIAL));
+}
+
+/** GET /contas_pagar/:id/baixa — detalhes da baixa, para a janela e o PDF (services/financeiro/baixa/detalhes_pagamento.js). */
 module.exports.baixa = async function (req, res) {
 	try {
 		if (!(await exigir(req, res, PERMISSOES.baixa))) return;
 		const t = await tituloDaRota(req, res);
 		if (!t) return;
-		if (!(n(t.VALOR_PAGO) > 0)) return res.status(409).json({ message: 'Este título ainda não foi pago.' });
-		const r = { codigo: t.CODIGO };
-		const [contas, creditos, cheques] = await Promise.all([
-			consultar(`SELECT mv.DATA_MVTO data, mv.VALOR valor, mv.CREDITO_DEBITO tipo, TRIM(CONVERT(CAST(mv.HISTORICO AS CHAR CHARACTER SET latin1) USING utf8)) historico, TRIM(cm.NOME) conta,
-				mv.CONCILIADO conciliado FROM ${FIN()}.contas_mvtos x JOIN ${FIN()}.mv_conta mv ON mv.CODIGO = x.MVTO_CONTA LEFT JOIN ${FIN()}.ct_mvto cm ON cm.CODIGO = mv.CONTA
-				WHERE x.CT_PAGAR_RECEB = :codigo AND x.PAGAR_RECEB = 'P' ORDER BY mv.DATA_MVTO, mv.CODIGO`, r),
-			consultar(`SELECT cf.DATA data, cf.VALOR valor, TRIM(CONVERT(CAST(cf.HISTORICO AS CHAR CHARACTER SET latin1) USING utf8)) historico FROM ${FIN()}.contas_cred x
-				JOIN ${FIN()}.cred_forn cf ON cf.CODIGO = x.CREDITO WHERE x.CT_PAGAR_RECEB = :codigo AND x.PAGAR_RECEB = 'P'`, r).catch(() => []),
-			consultar(`SELECT ce.NUMERO numero, ce.VALOR valor, ce.VENCIMENTO vencimento, TRIM(cm.NOME) conta FROM ${FIN()}.contas_cheques x
-				JOIN ${FIN()}.che_emit ce ON ce.CODIGO = x.CHEQ_EMIT_RECEB LEFT JOIN ${FIN()}.ct_mvto cm ON cm.CODIGO = ce.CONTA
-				WHERE x.CT_PAGAR_RECEB = :codigo AND x.PAGAR_RECEB = 'P' AND x.EMIT_RECEB = 'E'`, r).catch(() => []),
-		]);
-		const multa = r2(n(t.VALOR) - n(t.DESCONTO) - n(t.VALOR_PAGO) - n(t.JUROS));
-		res.json({
-			data_pagamento: dataIso(t.DATA_PGTO), valor: r2(t.VALOR), valor_pago: r2(t.VALOR_PAGO), juros: r2(t.JUROS), desconto: r2(t.DESCONTO),
-			multa: multa < 0 ? -multa : 0, caixa: n(t.COD_CAIXA) > 0,
-			contas: contas.map((c) => ({ data: dataIso(c.data), valor: r2(c.valor), tipo: c.tipo, historico: c.historico || '', conta: c.conta || '', conciliado: c.conciliado === 'S' })),
-			creditos: creditos.map((c) => ({ data: dataIso(c.data), valor: r2(c.valor), historico: c.historico || '' })),
-			cheques: cheques.map((c) => ({ numero: c.numero, valor: r2(c.valor), vencimento: dataIso(c.vencimento), conta: c.conta || '' })),
-		});
+		if (!pago(t)) return res.status(409).json({ message: 'Este título ainda não foi pago.' });
+		const d = await detalhesPagamento.montar(t, { visivel: (x) => vejo(req, x) });
+		res.json({ ...d, titulos: d.titulos.map((x) => ({ ...x, codigo: helper.verificarCodificarPk(x.codigo) })) });
 	} catch (erro) {
 		console.error('Baixa do contas a pagar:', erro);
 		res.status(500).json({ message: 'Erro ao consultar a baixa do título.' });

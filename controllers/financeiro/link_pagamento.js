@@ -4,6 +4,7 @@ const filiais = require('../../utils/filiais_usuario');
 const servico = require('../../services/financeiro/link_pagamento');
 const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
 const { ErroAgrupamento } = require('../../services/financeiro/agrupamento');
+const historicoCobranca = require('../../services/financeiro/cobranca/historico');
 const filtrosLink = require('./link_pagamento_filtros');
 
 /*
@@ -19,6 +20,7 @@ const PERMISSAO = {
 	enviar: { codigo: '1027.03', funcao: 'Enviar ao cliente (1027.03)', acao: 'enviar ao cliente' },
 	excluir: { codigo: '1027.04', funcao: 'Excluir (1027.04)', acao: 'excluir' },
 	cartao: { codigo: '1027.06', funcao: 'Informar cartão do pagamento (1027.06)', acao: 'informar o cartão do pagamento de' },
+	gerar: { codigo: '1027.07', funcao: 'Gerar link (1027.07)', acao: 'gerar' },
 };
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; 1027 - Links de pagamento';
 
@@ -26,7 +28,7 @@ const LOG = { tabela: 'ct_receb_linkpagamento', entidade: 'Link de pagamento' };
 const ROTULOS = { situacao: 'Situação', liquidacao: 'Liquidação', cartao: 'Cartão do pagamento', cliente: 'Cliente', titulo: 'Título', orcamento: 'Orçamento', valor: 'Valor cobrado', tipo: 'Tipo' };
 const descricao = (l) => `${l.slug}${l.nome_link ? ` - ${l.nome_link}` : ''}`;
 const paraLog = (l) => ({
-	situacao: servico.SITUACOES[l.status] || l.status, tipo: l.pix ? 'PIX Sicredi' : 'Link de pagamento', cliente: l.cliente_nome || '',
+	situacao: servico.SITUACOES[l.status] || l.status, tipo: servico.NOMES_SERVICO[l.servico || (l.pix ? 'pix' : 'gateway')], cliente: l.cliente_nome || '',
 	titulo: l.ct_receb_id ? String(l.ct_receb_id) : '', orcamento: l.orcamento_id ? String(l.orcamento_id) : '',
 	valor: l.valor_cobrado ?? l.valor_link ?? '',
 });
@@ -87,7 +89,7 @@ async function registrarEfetivacao(req, antes, resultado, logs) {
 }
 
 /**
- * POST /link_pagamento/:id/atualizar — consulta a situação no XKEY Pagamentos ou no PIX Sicredi e, se o link foi pago,
+ * POST /link_pagamento/:id/atualizar — consulta a situação no XKEY Pagamentos, no PIX Sicredi ou no BB Pay e, se o link foi pago,
  * já efetiva o pagamento (como o desktop). A efetivação pode voltar uma pendência (cartão ou dados dos títulos novos).
  */
 module.exports.atualizar = async function (req, res) {
@@ -156,8 +158,14 @@ module.exports.enviar = async function (req, res) {
 		if (await barrarSemPermissao(req, res, PERMISSAO.enviar)) return;
 		const detalhe = await detalheVisivel(req, idDa(req));
 		const link = await servico.lerLink(null, detalhe.id);
-		const r = await servico.exclusao.enviar(link, detalhe.cliente_celular, { clienteId: Number(detalhe.cliente) || null, destinatario: detalhe.cliente_nome || '', usuarioId: req.userId });
+		const telefone = req.body && req.body.telefone ? String(req.body.telefone).slice(0, 30) : detalhe.cliente_celular;
+		const r = await servico.exclusao.enviar(link, telefone, { clienteId: Number(detalhe.cliente) || null, destinatario: detalhe.cliente_nome || '', usuarioId: req.userId });
 		await servico.logDesktop(req, `LINK DE PAGAMENTO ${link.id} (SLUG ${link.slug}) ENVIADO PELO WHATSAPP (MaestriaTech Chat, ENVIO ${r.id}) PARA ${r.telefone}`);
+		// Histórico de cobrança do título, como o desktop
+		if (link.origem === 'RECEBER' && link.ct_receb_id > 0) {
+			await historicoCobranca.gravar(req, link.ct_receb_id, `Envio de whatsapp LINK DE PAGAMENTO | ${r.texto} | NA FILA DO MaestriaTech Chat (ENVIO ${r.id})`.replace(/"/g, "'"))
+				.catch((erro) => console.error('Link de pagamento: histórico de cobrança não gravado:', erro.message));
+		}
 		res.json({ message: 'Mensagem na fila de envio do MaestriaTech Chat (acompanhe em Integrações > Envios do MaestriaTech Chat).', telefone: r.telefone, envio: r.id });
 	} catch (erro) {
 		responderErro(res, erro, 'enviar o link de pagamento');
@@ -190,3 +198,6 @@ module.exports.delete = async function (req, res) {
 		responderErro(res, erro, 'excluir o(s) link(s) de pagamento');
 	}
 };
+
+// Peças usadas pela geração do link (link_pagamento_gerar.js)
+module.exports.interno = { PERMISSAO, LOG, ROTULOS, descricao, paraLog, barrarSemPermissao, responderErro };

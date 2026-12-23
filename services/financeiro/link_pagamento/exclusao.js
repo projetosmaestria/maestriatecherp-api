@@ -1,20 +1,21 @@
 const b = require('../baixa/banco');
 const xkeychat = require('../../integracao/xkeychat');
 const fila = require('../../integracao/xkeychat_fila');
-const pix = require('./pix_sicredi');
 const gateway = require('./gateway');
+const bbpay = require('./bbpay');
+const { consultarNoServico } = require('./efetivacao');
 const { ErroLink, T, n, lerLink, textoDoLink } = require('./comum');
 
 /*
  * Exclusão do link (TConsultaLinkPagamentoUtils.excluirLink) e envio ao cliente pelo WhatsApp.
  *
  * Exclusão: remove o link e as tabelas do agrupamento para o usuário poder gerar outro. Link pago não é excluído. Link
- * aguardando: confere antes no gateway/Sicredi se não foi pago agora (se a consulta falhar, segue, como o desktop). O link
+ * aguardando: confere antes no serviço do link se não foi pago agora (se a consulta falhar, segue, como o desktop). O link
  * continua existindo no gateway: se o cliente pagar um link excluído, o pagamento não é identificado pelo sistema.
  * Diferença (proteção a mais): PIX Sicredi aguardando que a API não consegue consultar (certificado fora do servidor da API)
  * e ainda dentro da validade não é excluído — o PIX pode ser pago até expirar.
  *
- * Envio: manda o texto do link (URL ou Pix Copia e Cola) ao celular do cliente pelo XKEYchat da empresa do link. O desktop
+ * Envio: manda a carta de cobrança da integração ou o texto do link (URL ou Pix Copia e Cola) ao celular do cliente pelo XKEYchat da empresa do link. O desktop
  * tenta XKEYchat V2, XKEYchat oficial e o XKEYchat antigo; a API envia pelo XKEYchat oficial (o mesmo das outras telas).
  */
 
@@ -24,7 +25,7 @@ async function conferirAntesDeExcluir(link) {
 	let novo = null;
 	let aviso = '';
 	try {
-		const r = link.pix ? await pix.consultar(link) : await gateway.consultar(link);
+		const r = await consultarNoServico(link);
 		novo = r.status;
 		aviso = r.aviso || '';
 		if (link.pix && !r.consultado && r.cobranca && r.cobranca.status === 'ATIVA') {
@@ -90,24 +91,49 @@ function telefoneWhatsApp(valor) {
 }
 
 /**
+ * Mensagem do envio. Link do XKEY Pagamentos ou do BB Pay de um título, com carta de cobrança escolhida na integração: vai o texto da
+ * carta (como o desktop); se a carta não traz o link, ele é acrescentado no fim. PIX Sicredi, orçamento e integração sem
+ * carta: só o endereço do link ou o Pix Copia e Cola. Devolve { texto } ou { texto, modelo } (modelo aprovado), com carta.
+ */
+async function mensagemDoLink(link) {
+	const doLink = textoDoLink(link);
+	const simples = { texto: doLink, cartaId: null };
+	if (link.pix || link.origem !== 'RECEBER' || !(link.ct_receb_id > 0)) return simples;
+	const parametros = await (link.bbpay ? bbpay : gateway).parametros(link.empresa_id);
+	if (!parametros || !(parametros.carta > 0)) return simples;
+	const carta = require('../cobranca/carta');
+	const modelo = await carta.modelo(parametros.carta);
+	if (!modelo || !modelo.ativo || !carta.FORMATOS_WHATSAPP.includes(modelo.formato) || !String(modelo.texto || '').trim()) return simples;
+	const [titulo] = await require('../../../controllers/financeiro/cobranca').titulosPorCodigo([link.ct_receb_id]);
+	if (!titulo) return simples;
+	const opcoes = modelo.canal_id ? { canal_id: modelo.canal_id } : {};
+	if (modelo.modelo_aprovado) {
+		return { texto: modelo.template_nome || doLink, cartaId: modelo.id, opcoes, modelo: { id: modelo.template_id, parametros: await carta.parametrosDoModelo(modelo, titulo) } };
+	}
+	const corpo = String(await carta.cartaDoTitulo(modelo, titulo)).replace(/\r\n/g, '\n').trim();
+	return { texto: corpo.includes(doLink) ? corpo : `${corpo}\n\n${doLink}`, cartaId: modelo.id, opcoes };
+}
+
+/**
  * Envia o link ao celular do cliente pelo XKEYchat (fila de envios: entra na hora e é enviado sem esperar; a situação fica
  * em Integrações > Envios do XKEYchat). Cliente com "Não receber mensagens por WhatsApp" não recebe (409).
- * Devolve { telefone, id } (id = envio na fila).
+ * Devolve { telefone, id, texto, carta } (id = envio na fila).
  */
 async function enviar(link, celular, { clienteId = null, destinatario = '', usuarioId = null } = {}) {
 	if (link.status !== 'WAITING') throw new ErroLink(409, 'Só é possível enviar um link aguardando pagamento.');
 	const telefone = telefoneWhatsApp(celular);
 	if (!telefone) throw new ErroLink(422, 'Cliente sem telefone celular válido no cadastro.');
-	const texto = textoDoLink(link);
-	if (!texto) throw new ErroLink(409, 'O link não tem endereço nem Pix Copia e Cola para enviar.');
+	if (!textoDoLink(link)) throw new ErroLink(409, 'O link não tem endereço nem Pix Copia e Cola para enviar.');
 	if (!(await xkeychat.ativo(link.empresa_id))) throw new ErroLink(409, 'O MaestriaTech Chat não está ativo para a empresa do link (Parâmetros > Integrações > MaestriaTech Chat).');
+	const mensagem = await mensagemDoLink(link);
 	const [r] = await fila.enfileirar([{
-		empresaId: link.empresa_id, origem: 'link_pagamento', registroTabela: 'link_pagamento', registroId: link.id, clienteId, destinatario, telefone, texto,
+		empresaId: link.empresa_id, origem: 'link_pagamento', registroTabela: 'link_pagamento', registroId: link.id, clienteId, destinatario, telefone, texto: mensagem.texto,
+		...(mensagem.modelo ? { modelo: mensagem.modelo } : {}), ...(mensagem.cartaId ? { cartaId: mensagem.cartaId, opcoes: mensagem.opcoes } : {}),
 	}], { usuarioId });
 	if (r.situacao === 'BLOQUEADO') throw new ErroLink(409, fila.MOTIVO_OPT_OUT);
 	if (r.situacao !== 'PENDENTE') throw new ErroLink(422, r.motivo || 'Não foi possível pôr a mensagem na fila.');
 	fila.processarAgora(r.ids);
-	return { telefone, id: r.id };
+	return { telefone, id: r.id, texto: mensagem.texto, carta: !!mensagem.cartaId };
 }
 
-module.exports = { excluir, enviar, telefoneWhatsApp, conferirAntesDeExcluir };
+module.exports = { excluir, enviar, mensagemDoLink, telefoneWhatsApp, conferirAntesDeExcluir };

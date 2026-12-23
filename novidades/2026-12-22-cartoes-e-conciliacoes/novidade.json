@@ -1,0 +1,13 @@
+{
+  "titulo": "Cartões e conciliações: prévia, Mais ações e histórico",
+  "descricao": "Em Cartões recebidos, Conciliação de cartões e Conciliação marketplace, clique na linha para ver tudo do registro ao lado da lista, com o histórico do que mudou. O botão ▾ de cada linha das duas conciliações traz as ações do pagamento ou da venda, e atalhos para abrir o título ou o cartão recebido.\nNa Conciliação marketplace, um parâmetro novo compara as tarifas do relatório com a comissão calculada para o pedido e avisa quando difere. A baixa continua permitida.\nOnde fica: Financeiro > Cartões recebidos, Conciliação de cartões e Conciliação marketplace. O parâmetro fica em Parâmetros do sistema > Financeiro: cartões e conciliações.\nPermissão: as mesmas de cada tela. O histórico pede Parâmetros > Log de usuário (065.01).",
+  "modulo": 3,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conciliacao-de-cartoes/",
+  "imagens": [
+    "1.jpg",
+    "2.jpg",
+    "3.jpg"
+  ]
+}

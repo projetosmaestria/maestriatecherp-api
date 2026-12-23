@@ -33,7 +33,12 @@ module.exports = {
 		${TIPO_VIDA} tipo_vida, ${AQUISICAO} dt_aquisicao, f.VIDA_ACUMULATIVA vida_acumulativa, f.CUSTO_HORA custo_hora,
 		${QTD_MAQUINAS()} qtd_maquinas, ${QTD_CONJUNTOS()} qtd_conjuntos, ${QTD_ETAPAS()} qtd_etapas, ${ativoSql('f', 'ferramentas')} ativo`,
 	joins: () => `LEFT JOIN ${PUBLICO}.cad_prod p ON p.CODIGO = f.PRODUTO`,
-	busca: { textos: ['p.DESCRICAO', 'f.REFERENCIA', 'p.NUM_ORIGINAL'], codigos: ['f.CODIGO', 'f.PRODUTO'] },
+	// O desktop procura pelo código do parâmetro COD_PROD_PRODUCAO; aqui valem todos eles, seja qual for o parâmetro
+	busca: {
+		textos: ['p.DESCRICAO', 'f.REFERENCIA', 'p.NUM_ORIGINAL', 'p.NUM_FABRICANTE', 'p.OUTRO_COD'],
+		codigos: ['f.CODIGO', 'f.PRODUTO'],
+		condicoes: () => [`EXISTS (SELECT 1 FROM ${PUBLICO}.cad_prod_referencia pr WHERE pr.LIG_COD_PRODUTO = f.PRODUTO AND pr.REFERENCIA LIKE :texto)`],
+	},
 	filtros: {
 		ativo: filtroAtivo('f', 'ferramentas'),
 		tipo_vida: (v) => (TIPOS_VIDA[v] ? ['UPPER(TRIM(f.TIPO_VIDA)) = UPPER(:tipo_vida)', { tipo_vida: v }] : null),

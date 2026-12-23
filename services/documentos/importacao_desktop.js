@@ -10,7 +10,7 @@ const ROTULOS = require('./marcadores_desktop.json');
  *   - o texto é gravado em latin1 com " trocado por ¤ e \ por ¥;
  *   - »XX[nnn] é um marcador (código de 2 a 4 caracteres, alguns com acento; nnn = largura, [000] = o valor como está);
  *     o MESMO código muda de sentido conforme a lista do tipo do documento: LIST_OUTROS (C, DV, OC, OV, PC) e LIST_OS
- *     (OS, PV, LT) — ex.: S0 é "Código do solicitante" em OUTROS e "Série do produto" em OS;
+ *     (OS, PV, LT) — e a ordem de produção (PR) tem os códigos dela —, ex.: S0 é "Código do solicitante" em OUTROS e "Série do produto" em OS;
  *   - uma linha só com »»[PROD] (ou [SERV], [PARC]...) faz a LINHA SEGUINTE do HTML se repetir para cada produto
  *     (serviço, parcela...);
  *   - na OS, »»[CHEC] + linha do check-list + »»[ITEN] + linha do item: para cada check-list, a linha dele e, abaixo, uma
@@ -23,7 +23,7 @@ const ROTULOS = require('./marcadores_desktop.json');
  * A largura fixa ([nnn] diferente de 000) não vale no HTML do SAX Web e é ignorada (aviso).
  */
 
-const LISTA_DO_TIPO_DOC = { C: 'OUTROS', DV: 'OUTROS', OC: 'OUTROS', OV: 'OUTROS', PC: 'OUTROS', OS: 'OS', PV: 'OS', LT: 'OS' };
+const LISTA_DO_TIPO_DOC = { C: 'OUTROS', DV: 'OUTROS', OC: 'OUTROS', OV: 'OUTROS', PC: 'OUTROS', OS: 'OS', PV: 'OS', LT: 'OS', PR: 'PR' };
 
 // Repetições do desktop com equivalente na web
 const REPETICOES = {
@@ -95,6 +95,9 @@ const SO_OUTROS = {
 const EM_BRANCO = {
 	OUTROS: { S0: 'Código do solicitante', S1: 'Nome do solicitante' },
 	OS: {},
+	// Custos, previsões e valores de venda que a ordem de produção do desktop troca por um espaço
+	PR: Object.fromEntries(['A6', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'C0', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'F0', 'F2', 'F7', 'G0', 'G6', 'G8', 'H1', 'H2', 'H3', 'H4', 'H7', 'H8', 'H9', 'I0', 'I1', 'I3', 'I4', 'I5', 'K0', 'L2', 'L9', 'M0', 'M1', 'M2', 'M3', 'M4']
+		.map((codigo) => [codigo, ROTULOS.PR[codigo]])),
 	todas: { XJK: 'Número do pedido do fornecedor, só no pedido de compra' },
 };
 // Séries de posição fixa do desktop (ProxCampo): Q00–Q39 classificações fiscais (código, código reduzido — o mesmo —, NCM
@@ -203,11 +206,52 @@ const NA_REPETICAO_OUTROS = { itens: { Ê9: 'item.total_tributos' } };
 const ESCOPOS_LISTA = new Set(Object.values(catalogo.LISTAS).map((l) => l.escopo));
 // Variáveis de lista também valem fora da repetição? Não: fora dela o código fica para revisão.
 
+// Ordem de produção (TIPO_DOC 'PR'): o desktop não usa LIST_OUTROS nem LIST_OS, os códigos são os do
+// ImprimirProducaoConf (u_consultaOrdemProducao.pas) e valem só para ela
+const SO_PR = {
+	A0: 'ordem.codigo', A1: 'ordem.lote', A2: 'ordem.inicio_completo', A3: 'ordem.previsao_completo', A4: 'ordem.codigo_producao', A5: 'ordem.termino_completo',
+	A7: 'ordem.quantidade', A8: 'ordem.perdido', A9: 'ordem.produzido', B0: 'ordem.tempo_previsto', B1: 'ordem.tempo_gasto', E0: 'ordem.observacoes',
+	F1: 'produto.codigo', F3: 'produto.codigo_barras', F4: 'produto.referencia', F5: 'produto.descricao', F6: 'produto.descricao_reduzida', F8: 'produto.aplicacao', F9: 'produto.marca',
+	G1: 'produto.mensagem', G2: 'produto.classificacao_codigo', G3: 'produto.ncm', G4: 'produto.local', G5: 'produto.unidade', G7: 'ordem.produzido', G9: 'produto.custo_medio',
+	H0: 'produto.ultimo_custo', H5: 'produto.custo_medio_total', H6: 'produto.ultimo_custo_total', I2: 'produto.garantia_meses',
+	R0: 'usuario.codigo', R1: 'usuario.nome', R2: 'usuario.apelido', R3: 'usuario.endereco', R4: 'usuario.bairro', R5: 'usuario.cep', R6: 'usuario.cidade', R7: 'usuario.uf',
+	R8: 'usuario.telefone', S0: 'usuario.celular', S1: 'usuario.email',
+};
+const REPETICOES_PR = {
+	COMP: 'componentes_op', OPER: 'operacoes_op', APON: 'apontamentos_op', CONT: 'pedidos_op', CARA: 'caracteristicas_op', RECU: 'recursos_op', MAQU: 'maquinas_op', TERC: 'operadores_op',
+};
+// [PROD] e [USUA] só avisam o desktop que a linha seguinte é do produto ou do usuário (um só em cada ordem): não repetem
+const SEM_REPETICAO_PR = ['PROD', 'USUA'];
+const NA_REPETICAO_PR = {
+	componentes_op: {
+		J0: 'material.item', J1: 'material.codigo_barras', J2: 'material.referencia', J3: 'material.descricao', J4: 'material.descricao_reduzida', J5: 'material.ultimo_custo',
+		J6: 'material.mensagem', J7: 'material.classificacao_codigo', J8: 'material.setor', J9: 'material.quantidade', K1: 'material.utilizado', K2: 'material.total', K3: 'material.perdido',
+		K4: 'material.devolvido', K5: 'material.substituido', K6: 'material.substituto_codigo', K7: 'material.substituto_descricao',
+	},
+	operacoes_op: {
+		N0: 'operacao.codigo', N1: 'operacao.descricao', N2: 'operacao.tempo_previsto', N3: 'operacao.tempo_gasto', N4: 'operacao.perdido', N5: 'operacao.produzido', N6: 'operacao.sequencia',
+	},
+	apontamentos_op: {
+		L0: 'apontamento.codigo', L1: 'apontamento.operacao', L3: 'apontamento.tempo_previsto', L4: 'apontamento.data_inicio', L5: 'apontamento.hora_inicio', L6: 'apontamento.data_termino',
+		L7: 'apontamento.hora_termino', L8: 'apontamento.tempo_gasto', M5: 'apontamento.produzido', M6: 'apontamento.perdido', M7: 'apontamento.quantidade',
+	},
+	pedidos_op: { U0: 'pedido.numero', U1: 'pedido.cliente_razao', U2: 'pedido.data', U3: 'pedido.total' },
+	caracteristicas_op: { Q0: 'caracteristica.item', Q1: 'caracteristica.codigo', Q2: 'caracteristica.descricao', Q3: 'caracteristica.valor' },
+	recursos_op: { T0: 'recurso.item', T1: 'recurso.codigo', T2: 'recurso.nome', T3: 'recurso.tempo_previsto' },
+	maquinas_op: { O1: 'maquina.codigo', O2: 'maquina.nome' },
+	operadores_op: { P0: 'operador.codigo', P1: 'operador.nome' },
+};
+// Repetição em que cada código da ordem vale (fora dela o marcador fica para revisar)
+const LISTA_DO_CODIGO_PR = Object.fromEntries(Object.entries(NA_REPETICAO_PR).flatMap(([lista, campos]) => Object.keys(campos).map((c) => [c, lista])));
+
 const MARCADOR = /»([^\s[\]»<>"'&;]{1,4})\[(\d{1,3})\]/g;
 const LINHA_REPETICAO = /^\s*»»\[([A-Z]+)\]\s*(.*)$/;
+// Na ordem de produção o desktop procura »[PROD] em qualquer ponto da linha e não imprime o resto dela
+const LINHA_REPETICAO_PR = /»\[([A-Z]{4})\]()/;
 
 /** Tabela de tradução da lista: { codigo: variavel } (fora das repetições). */
 function tabela(lista, tipoWeb) {
+	if (lista === 'PR') return { ...SO_PR };
 	return { ...COMUNS, ...SERIES_FIXAS, ...(lista === 'OS' ? SO_OS : SO_OUTROS), ...(tipoWeb === 'ordem_servico' ? SO_OS_ORDEM : {}) };
 }
 
@@ -239,6 +283,10 @@ function decodificar(texto) {
 function converter(textoDesktop, { tipoDoc, tipoWeb } = {}) {
 	const lista = LISTA_DO_TIPO_DOC[tipoDoc] || 'OUTROS';
 	const mapa = tabela(lista, tipoWeb);
+	const ordem = lista === 'PR';
+	const naRepeticao = ordem ? NA_REPETICAO_PR : NA_REPETICAO;
+	const repeticoes = ordem ? REPETICOES_PR : REPETICOES;
+	const linhaRepeticao = ordem ? LINHA_REPETICAO_PR : LINHA_REPETICAO;
 	const rotulos = ROTULOS[lista] || {};
 	const variaveis = tipoWeb ? catalogo.variaveis(tipoWeb) : null;
 	const pendentes = new Map();
@@ -261,12 +309,13 @@ function converter(textoDesktop, { tipoDoc, tipoWeb } = {}) {
 			saida += linha.slice(ultimo, m.index);
 			ultimo = m.index + inteiro.length;
 			if (Number(largura) > 0) avisos.add('A largura fixa dos marcadores ([010], [040]...) não vale no MaestriaTech: o valor sai inteiro. Ajuste a largura pelas colunas da tabela.');
-			let chave = (repeticao && ((lista === 'OUTROS' && (NA_REPETICAO_OUTROS[repeticao] || {})[codigo]) || NA_REPETICAO[repeticao][codigo])) || mapa[codigo];
+			let chave = (repeticao && ((lista === 'OUTROS' && (NA_REPETICAO_OUTROS[repeticao] || {})[codigo]) || naRepeticao[repeticao][codigo])) || mapa[codigo];
 			let motivo = '';
+			if (!chave && ordem && LISTA_DO_CODIGO_PR[codigo]) motivo = 'fora da linha repetida';
 			// Variável de lista fora da linha repetida, ou que não existe no tipo do documento: revisar
 			if (chave && ESCOPOS_LISTA.has(chave.split('.')[0]) && !repeticao) { motivo = 'fora da linha repetida'; chave = null; }
 			if (chave && variaveis && !variaveis[chave]) { motivo = 'não existe neste tipo de documento'; chave = null; }
-			if (!chave && repeticao && !motivo) motivo = 'sem equivalente no MaestriaTech';
+			if (!chave && repeticao && !motivo && !(ordem && EM_BRANCO.PR[codigo])) motivo = 'sem equivalente no MaestriaTech';
 			const emBranco = !chave && !motivo && ((EM_BRANCO[lista] || {})[codigo] || EM_BRANCO.todas[codigo]);
 			if (emBranco) {
 				avisos.add(`»${codigo} (${emBranco}) sai em branco na impressão do desktop deste documento e foi retirado.`);
@@ -287,12 +336,13 @@ function converter(textoDesktop, { tipoDoc, tipoWeb } = {}) {
 	const linhas = decodificar(textoDesktop).split(/\r?\n/);
 	const saida = [];
 	for (let i = 0; i < linhas.length; i++) {
-		const m = LINHA_REPETICAO.exec(linhas[i]);
+		const m = linhaRepeticao.exec(linhas[i]);
 		if (!m) { saida.push(traduzirLinha(linhas[i], null)); continue; }
 		const [, nome, resto] = m;
+		if (ordem && SEM_REPETICAO_PR.includes(nome)) continue;
 		const listasDoTipo = tipoWeb ? catalogo.listas(tipoWeb).map((l) => l.chave) : Object.keys(catalogo.LISTAS);
 		// Repetição sem equivalente neste tipo (ex.: check-lists fora da OS) fica para revisar
-		const repeticao = REPETICOES[nome] && listasDoTipo.includes(REPETICOES[nome]) ? REPETICOES[nome] : null;
+		const repeticao = repeticoes[nome] && listasDoTipo.includes(repeticoes[nome]) ? repeticoes[nome] : null;
 		if (resto.trim()) saida.push(traduzirLinha(resto, null));
 		let seguinte = i + 1 < linhas.length ? linhas[i + 1] : '';
 		i++;
@@ -325,7 +375,7 @@ function converter(textoDesktop, { tipoDoc, tipoWeb } = {}) {
 			continue;
 		}
 		// »»[CHEC] seguido direto de »»[ITEN]: os itens do check-list saem juntos em {{checklist.itens}}
-		const iten = LINHA_REPETICAO.exec(seguinte);
+		const iten = ordem ? null : LINHA_REPETICAO.exec(seguinte);
 		if (iten && iten[1] === 'ITEN' && i + 1 < linhas.length) {
 			pendente('»»[ITEN]', 'ITEN', 'os itens de cada check-list saem juntos na variável "Itens marcados" do check-list');
 			seguinte = linhas[i + 1];
@@ -361,5 +411,5 @@ function converter(textoDesktop, { tipoDoc, tipoWeb } = {}) {
 
 module.exports = {
 	converter, decodificar, textoDoBanco, tabela, LISTA_DO_TIPO_DOC, REPETICOES, FILHAS, NA_REPETICAO, NA_REPETICAO_OUTROS, COMUNS, SO_OUTROS, SO_OS, SO_OS_ORDEM,
-	SERIES_FIXAS, EM_BRANCO,
+	SERIES_FIXAS, EM_BRANCO, SO_PR, REPETICOES_PR, NA_REPETICAO_PR,
 };

@@ -363,6 +363,11 @@ async function montarFiltros(req, q, acesso) {
   }
 
   const inteiro = (v) => (v !== undefined && v !== "" && /^\d+$/.test(String(helper.verificarDecodificarPk(v))) ? Number(helper.verificarDecodificarPk(v)) : null);
+  // Só estes títulos (os marcados na tela): lista de códigos separados por vírgula
+  if (q.codigos !== undefined && q.codigos !== "") {
+    const codigos = String(q.codigos).split(",").map((c) => Number(helper.verificarDecodificarPk(c.trim()))).filter((c) => Number.isInteger(c) && c > 0);
+    condicoes.push({ codigo: { [Op.in]: codigos.length ? codigos : [-1] } });
+  }
   if (inteiro(q.cliente) !== null) condicoes.push({ cliente: inteiro(q.cliente) });
   if (inteiro(q.tipo_recebimento) !== null) condicoes.push({ tipo_recebimento: inteiro(q.tipo_recebimento) });
   if (inteiro(q.plano_financeiro) !== null) condicoes.push({ plano_financeiro: inteiro(q.plano_financeiro) });
@@ -418,6 +423,12 @@ async function montarFiltros(req, q, acesso) {
   return { where, aviso };
 }
 
+/** Ordenação pelos campos fixos da listagem (sem as colunas escolhidas), com o código como desempate. */
+function ordemFixa(campo, direcao) {
+  const coluna = campo === "cliente" ? `(SELECT c.NOME FROM ${PUB()}.cad_clie c WHERE c.CODIGO = ct_receb.CLIENTE)` : `ct_receb.${ORDEM_FIXA[campo] || "VENCIMENTO"}`;
+  return [[Sequelize.literal(coluna), direcao], [Sequelize.literal("ct_receb.CODIGO"), direcao]];
+}
+
 module.exports.index = async function (req, res) {
   try {
     const acesso = await acessoRecebimentos(req);
@@ -445,11 +456,7 @@ module.exports.index = async function (req, res) {
     const catalogoColunas = filtrosReceber.colunas();
     const extras = q.colunas ? colunasGrid.colunasValidas(catalogoColunas, q.colunas).filter((c) => catalogoColunas[c].sql) : [];
     const direcao = String(ordem).toLowerCase() === "desc" ? "DESC" : "ASC";
-    let ordenacao;
-    if (campo === "cliente") ordenacao = [[Sequelize.literal(`(SELECT c.NOME FROM ${PUB()}.cad_clie c WHERE c.CODIGO = ct_receb.CLIENTE)`), direcao]];
-    else if (extras.includes(campo)) ordenacao = [[Sequelize.literal(`\`col_${campo}\``), direcao]];
-    else ordenacao = [[Sequelize.literal(`ct_receb.${ORDEM_FIXA[campo] || "VENCIMENTO"}`), direcao]];
-    ordenacao.push([Sequelize.literal("ct_receb.CODIGO"), direcao]);
+    const ordenacao = extras.includes(campo) ? [[Sequelize.literal(`\`col_${campo}\``), direcao], [Sequelize.literal("ct_receb.CODIGO"), direcao]] : ordemFixa(campo, direcao);
 
     const opcoes = {
       where, order: ordenacao, raw: true,
@@ -1096,6 +1103,7 @@ module.exports.dataOuVazio = dataOuVazio;
 module.exports.parametroSistema = parametroSistema;
 // Filtros da listagem, rótulos do log e leitura para o log (reaproveitados pela alteração dinâmica)
 module.exports.montarFiltros = montarFiltros;
+module.exports.ordemFixa = ordemFixa;
 module.exports.LOG = LOG;
 module.exports.PERMISSAO_FATURAMENTO = PERMISSAO_FATURAMENTO;
 module.exports.parametroEmpresa = parametroEmpresa;

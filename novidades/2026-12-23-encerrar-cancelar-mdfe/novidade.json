@@ -1,0 +1,9 @@
+{
+  "titulo": "Encerrar e cancelar o MDF-e pelo SAX Web",
+  "descricao": "Agora dá para encerrar e cancelar o MDF-e pelo SAX Web. No encerramento, você confirma a data e a cidade em que a viagem terminou; no cancelamento, escreve a justificativa.\nO botão \"Encerrar por XML\" encerra um MDF-e autorizado que não está no SAX, a partir do arquivo dele.\nO cadastro ganhou a seção \"Pagamento do frete\", com responsável, composição do valor, parcelas e recebimento por conta, PIX ou instituição de pagamento. Sem pagamento informado, continua valendo o das parcelas do CT-e.\n\"Consultar na SEFAZ\" também avisa quando um MDF-e marcado como encerrado continua aberto na SEFAZ e o volta para autorizado, para você encerrar.\nOnde fica: Venda e Faturamento > Faturamento > MDF-e, em \"Mais ações\".\nPermissões: 033.20 para encerrar e 033.03 para cancelar.",
+  "modulo": 1,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-consulta-de-mdfe/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

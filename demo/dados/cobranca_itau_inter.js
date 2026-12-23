@@ -157,7 +157,7 @@ async function gerar(ctx = { avisos: [], contagem: {} }) {
 	return { itau: { tipo: itau.tipo, titulos: tItau }, inter: { tipo: inter.tipo, titulos: tInter } };
 }
 
-module.exports = { gerar, ITAU, INTER };
+module.exports = { gerar, certificado, ITAU, INTER };
 
 // Sozinho (demo já gerado): DEMO_API=http://localhost:3030 node demo/dados/cobranca_itau_inter.js
 if (require.main === module) {
