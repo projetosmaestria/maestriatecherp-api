@@ -385,6 +385,10 @@ const TELAS = {
 		const f = require('../contabil/sped_contribuicoes_lancamentos_filtros');
 		return { nome: 'Lançamentos do SPED PIS/COFINS', campos: f.campos(), permitido: f.permitido };
 	},
+	contabil_sped_estoque_abertura: () => {
+		const f = require('../contabil/sped_estoque_abertura_filtros');
+		return { nome: 'Estoque de abertura da CBS', campos: f.campos(), permitido: f.permitido };
+	},
 	contabil_sped_creditos: () => {
 		const f = require('../contabil/sped_creditos_filtros');
 		return { nome: 'Créditos de ICMS, ICMS ST e IPI do SPED', campos: f.campos(), permitido: f.permitido };
