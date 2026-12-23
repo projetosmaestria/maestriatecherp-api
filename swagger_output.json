@@ -47112,7 +47112,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Contas do Mercado Livre / Mercado Pago e lojas da Shopee (campo plataforma) das empresas liberadas para o usuário. Os acessos nunca são devolvidos. conexao_disponivel (Mercado Livre) e conexao_shopee indicam se o servidor tem o aplicativo da Xkey configurado. Permissão 465.01 ou 465.04.",
+        "description": "Contas do Mercado Livre, do Mercado Pago e do Pagar.me e lojas da Shopee (campo plataforma) das empresas liberadas para o usuário. Os acessos nunca são devolvidos. conexao_disponivel (Mercado Livre), conexao_shopee, conexao_pagarme e conexao_mercado_pago indicam se o servidor está configurado para conectar cada um. Permissão 465.01 ou 465.04.",
         "parameters": [
           {
             "name": "empresa",
@@ -47148,7 +47148,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cadastra à mão uma conta do Mercado Livre (sem OAuth: os movimentos vêm do arquivo importado). Corpo: empresa, numero (o do nome do arquivo reserve-release-<número>), apelido, conta_movimento (Mercado Pago), conta_saque, fornecedor, tipo_pagamento, tolerancia. A mesma conta em outra empresa: 409. Campos: 422. Permissão 465.04.",
+        "description": "Cadastra à mão uma conta do Mercado Livre ou do Mercado Pago (sem conexão: os movimentos vêm do arquivo importado). Corpo: plataforma (MERCADO_LIVRE, padrão, ou MERCADO_PAGO), empresa, numero (o do nome do arquivo reserve-release-<número>), apelido, conta_movimento (Mercado Pago), conta_saque, fornecedor, tipo_pagamento, tolerancia. A mesma conta em outra empresa: 409. Campos: 422. Permissão 465.04.",
         "parameters": [
           {
             "name": "body",
@@ -47244,6 +47244,105 @@
           },
           "404": {
             "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/conciliacao_marketplace/contas/credencial_desktop": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Diz se a empresa tem credencial do Pagar.me ou do Mercado Pago gravada pelo SAX desktop (existe: true ou false). O valor nunca é devolvido. Plataforma inválida: 422. Empresa não liberada: 404. Permissão 465.04.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "example": 1
+          },
+          {
+            "name": "plataforma",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "PAGAR.ME ou MERCADO_PAGO",
+            "example": "PAGAR.ME"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/conciliacao_marketplace/contas/conectar_chave": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Liga a conta do Pagar.me (chave secreta) ou do Mercado Pago (access token) para a conciliação. A credencial é conferida no serviço, gravada criptografada e nunca devolvida; usar_desktop = true usa a gravada pelo SAX desktop. Conectar de novo a mesma conta troca a credencial. Pagar.me com mais de um recebedor: 409 com detalhes.recebedores (envie recebedor). Credencial recusada ou conta em outra empresa: 409. Campos: 422. Servidor sem a liberação: 503. Permissão 465.04.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "plataforma": {
+                  "type": "string",
+                  "example": "PAGAR.ME"
+                },
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                },
+                "apelido": {
+                  "type": "string",
+                  "example": "Loja virtual"
+                },
+                "token": {
+                  "type": "string",
+                  "example": "sk_..."
+                },
+                "usar_desktop": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "recebedor": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          },
+          "409": {
+            "description": "Conflict"
           },
           "422": {
             "description": "Unprocessable Entity"
@@ -47396,7 +47495,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Busca na Shopee os repasses da loja liberados no período (pedidos, comissão, taxas, frete, desconto Pix e devolução) e o extrato da carteira (saques e ajustes) e grava os movimentos que ainda não existem, para a conciliação. Corpo: data_inicial e data_final (AAAA-MM-DD; padrão: últimos 7 dias; no máximo 92 dias). Conta que não é da Shopee ou loja desconectada: 409. Datas inválidas: 422. Recusa da Shopee: 409 (conectar de novo) ou 502. Permissão 465.02.",
+        "description": "Busca na Shopee os repasses da loja liberados no período (pedidos, comissão, taxas, frete, desconto Pix e devolução) e o extrato da carteira (saques e ajustes) e grava os movimentos que ainda não existem, para a conciliação. Corpo: data_inicial e data_final (AAAA-MM-DD; padrão: últimos 7 dias; no máximo 92 dias). Pagar.me: recebíveis pagos ao recebedor (até 92 dias). Mercado Pago: relatório de liberações (até 31 dias). Os dois respondem em etapas: com incompleto = true, repita a chamada com o mesmo período e o valor de continuar recebido. Conta do Mercado Livre, sem credencial ou desconectada: 409. Datas inválidas: 422. Recusa da Shopee: 409 (conectar de novo) ou 502. Permissão 465.02.",
         "parameters": [
           {
             "name": "id",
@@ -47473,7 +47572,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null0",
+        "description": "Vendas (movimentos agrupados pelo pedido do Mercado Livre) liberadas no período, com a situação (Conciliável, Diferença de valor, Sem pedido no SAX, Devolvida, Devolução parcial, Já baixada, Verificar no SAX, Outros créditos/débitos, Conciliada, Ignorada), o pedido, os títulos, as despesas e as ações possíveis; totais por situação e conferência dos arquivos. Com o parâmetro do sistema REGRAS_COMISSAO_MARKETPLACE = S (conferir_comissoes: true), cada venda com pedido traz <b>comissoes</b> { difere, itens: [{ tipo, rotulo, relatorio, calculado, diferenca, sem_lancamento, difere }] }: as tarifas do relatório comparadas com a comissão do pedido (só aviso). Permissão 465.01.",
         "parameters": [
           {
             "name": "id",
