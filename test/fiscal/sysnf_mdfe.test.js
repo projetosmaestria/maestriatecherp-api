@@ -20,6 +20,7 @@ jest.mock('../../services/fiscal/sysnf/banco', () => {
 	const norm = (s) => s.replace(/\s+/g, ' ');
 	const COLUNAS = ['codigo', 'situacao_mdfe', 'CANCELADA', 'chave_mdfe', 'protocolo_mdfe', 'ambiente_mdfe', 'emissao_mdfe', 'digest_value_mdfe', 'ult_motivo_mdfe', 'data_emissao', 'hora_emissao', 'data_transmissao', 'hora_transmissao', 'DATA_ENCERRAMENTO', 'HORA_ENCERRAMENTO'];
 	return {
+		emTransacao: jest.fn(async (t, rotina) => rotina('t')),
 		consultar: jest.fn(async (sql, repl) => {
 			const s = norm(sql);
 			const extra = mockDb.extra(s, repl);
@@ -31,7 +32,8 @@ jest.mock('../../services/fiscal/sysnf/banco', () => {
 			if (/SHOW COLUMNS FROM teste_principal\.cad_mdfe/.test(s)) return COLUNAS.map((Field) => ({ Field }));
 			if (/SELECT CODIGO FROM teste_principal\.xml_mdfe/.test(s)) return mockDb.xml ? [{ CODIGO: 1 }] : [];
 			if (/SELECT XML_NFE AS autorizado/.test(s)) return mockDb.xml ? [{ autorizado: mockDb.xml.XML_NFE, cancelamento: mockDb.xml.XML_PED_CANC }] : [];
-			if (/cad_mdfe_(condutor|ciot|trajeto|xml|mun_descarga)|mdfe_seguros/.test(s)) return [];
+			if (/cad_mdfe_(condutor|ciot|trajeto|xml|mun_descarga)|mdfe_seguros|FROM teste_principal\.mdfe_pagamento /.test(s)) return [];
+			if (/cad_mdfe WHERE codigo = :c FOR UPDATE$/.test(s)) return [{ ...mockDb.mdfe, ...mockDb.travada }];
 			throw new Error(`consulta não prevista: ${s.slice(0, 120)}`);
 		}),
 		executar: jest.fn(async (sql, repl) => {
@@ -112,7 +114,7 @@ beforeEach(() => {
 	mockPayload.erros = [];
 	Object.assign(mockDb, {
 		mdfe: { codigo: 9, filial: 1, serie: 26, numero_mdfe: 77, situacao_mdfe: 'N', CANCELADA: 'N', chave_mdfe: null, protocolo_mdfe: 0, ambiente_mdfe: 0, origem_serie: 'P', data_transmissao: '0000-00-00', hora_transmissao: '00:00:00' },
-		param: { FILIAL: 1, AMBIENTE: 0 }, xml: null, extra: () => undefined, falhaGravar: false,
+		param: { FILIAL: 1, AMBIENTE: 0 }, xml: null, travada: {}, extra: () => undefined, falhaGravar: false,
 		empresa: { FILIAL: 1, CNPJ: '11.222.333/0001-81', COD_CIDADE_IBGE: 4113700, SYSNF_URL: URL, SYSNF_TOKEN_EMITENTE: 'et_TESTE', SYSNF_TIPOS: 'nfse,nfce,nfe,cte,mdfe' },
 	});
 });
@@ -255,6 +257,37 @@ describe('consultar na SEFAZ', () => {
 		expect(mockDb.mdfe).toMatchObject({ situacao_mdfe: 'C', CANCELADA: 'S', protocolo_mdfe: PROT });
 	});
 
+	describe('encerrado só no SAX', () => {
+		const encerrado = (extra = {}) => { pendente({ situacao_mdfe: 'E', protocolo_mdfe: PROT, DATA_ENCERRAMENTO: '2026-12-20', HORA_ENCERRAMENTO: '10:00:00', ...extra }); mockDb.xml = { XML_NFE: XML }; };
+		const intacto = (extra = {}) => expect(mockDb.mdfe).toMatchObject({ situacao_mdfe: 'E', DATA_ENCERRAMENTO: '2026-12-20', HORA_ENCERRAMENTO: '10:00:00', ...extra });
+
+		test('100 sem o evento de encerramento: reabre, zera a data e avisa que precisa ser encerrado', async () => {
+			encerrado();
+			expect(mdfe.acoes({ situacao: 'E', chave: CHAVE }).pode_consultar_sefaz).toBe(true);
+			expect(await consultar([sefaz('100')])).toMatchObject({ situacao: 'A', atualizado: true, reaberto: true, mensagem: expect.stringMatching(/ABERTO na SEFAZ.*precisa ser encerrado/) });
+			expect(mockDb.mdfe).toMatchObject({ situacao_mdfe: 'A', DATA_ENCERRAMENTO: '0000-00-00', HORA_ENCERRAMENTO: '00:00:00', ult_motivo_mdfe: '(100) motivo', protocolo_mdfe: PROT });
+		});
+
+		test.each([
+			['132', sefaz('132')], ['100 com o evento de encerramento', sefaz('100', { eventos: [{ tipo_evento: '110112', protocolo: '5' }] })], ['999', sefaz('999')], ['217', sefaz('217')],
+			['autorizada sem o cStat', sefaz('', { situacao: 'autorizada' })],
+		])('%s: continua encerrado', async (nome, rota) => {
+			encerrado();
+			expect(await consultar([rota])).toMatchObject({ situacao: 'E', atualizado: false });
+			intacto();
+		});
+
+		test('cancelado nunca reabre, nem se foi cancelado durante a consulta', async () => {
+			encerrado({ CANCELADA: 'S' });
+			expect(await consultar([sefaz('100')])).toMatchObject({ situacao: 'C', atualizado: false });
+			intacto({ CANCELADA: 'S' });
+			encerrado({ CANCELADA: 'N' });
+			mockDb.travada = { CANCELADA: 'S' };
+			expect(await consultar([sefaz('100')])).toMatchObject({ situacao: 'E', atualizado: false });
+			intacto();
+		});
+	});
+
 	test('217: pendente volta a R; autorizado não muda', async () => {
 		pendente();
 		expect(await consultar([sefaz('217', { protocolo: '' })])).toMatchObject({ situacao: 'R', situacao_sefaz: 'nao_consta', atualizado: true });
@@ -320,9 +353,9 @@ describe('DAMDFE', () => {
 
 describe('o que a tela pode oferecer', () => {
 	test.each([
-		[{ situacao: 'N' }, [true, false, false]], [{ situacao: 'R', chave: CHAVE }, [true, true, false]], [{ situacao: 'R', protocolo: 1 }, [false, false, false]],
-		[{ situacao: 'P', chave: CHAVE }, [false, true, false]], [{ situacao: 'A', chave: CHAVE }, [false, true, true]], [{ situacao: 'E', chave: CHAVE }, [false, true, true]],
-		[{ situacao: 'N', cancelada: 'S' }, [false, false, false]],
+		[{ situacao: 'N' }, [true, false, false, false, false]], [{ situacao: 'R', chave: CHAVE }, [true, true, false, false, false]], [{ situacao: 'R', protocolo: 1 }, [false, false, false, false, false]],
+		[{ situacao: 'P', chave: CHAVE }, [false, true, false, false, false]], [{ situacao: 'A', chave: CHAVE }, [false, true, true, true, true]], [{ situacao: 'E', chave: CHAVE }, [false, true, true, false, false]],
+		[{ situacao: 'N', cancelada: 'S' }, [false, false, false, false, false]], [{ situacao: 'A', cancelada: 'S', chave: CHAVE }, [false, true, true, false, false]], [{ situacao: 'A' }, [false, false, false, false, false]],
 	])('%j', (m, esperado) => { expect(Object.values(mdfe.acoes(m))).toEqual(esperado); });
 });
 
