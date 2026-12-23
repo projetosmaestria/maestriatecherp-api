@@ -5133,6 +5133,33 @@
         "summary": "Consultar - Tipos de recebimento"
       }
     },
+    "/tipo_recebimento/{id}/impressao": {
+      "get": {
+        "tags": [
+          "Tipos de recebimento"
+        ],
+        "description": "Configuração de impressão de cobrança de um tipo de recebimento (exige a permissão 101.06): modelo (RECEBIMENTO, FATURAMENTO ou MATRICIAL), texto do recibo do pagador, ordem dos produtos, opções da matricial e a lista de variáveis de cada modelo. Em cada variável, web = false indica que só o SAX desktop a preenche. Responde 404 quando o tipo não existe ou é de uma empresa não liberada ao usuário.<br><br>Permissão do usuário de integração: <b>101.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Tipos de recebimento"
+      }
+    },
     "/tabela_precos/": {
       "get": {
         "tags": [

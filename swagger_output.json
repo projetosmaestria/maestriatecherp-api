@@ -34104,6 +34104,85 @@
         ]
       }
     },
+    "/tipo_recebimento/{id}/impressao": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Configuração de impressão de cobrança de um tipo de recebimento (exige a permissão 101.06): modelo (RECEBIMENTO, FATURAMENTO ou MATRICIAL), texto do recibo do pagador, ordem dos produtos, opções da matricial e a lista de variáveis de cada modelo. Em cada variável, web = false indica que só o SAX desktop a preenche. Responde 404 quando o tipo não existe ou é de uma empresa não liberada ao usuário.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Grava a configuração de impressão de cobrança (exige a permissão 101.06), usada pelo SAX Web e pelo SAX desktop.<br><br>\r  <b>Corpo da requisição:</b> modelo, texto, ordem_prod (I, C, B, R ou D), local_impressao (obrigatório na matricial), sexto_oitavo (S ou O), condensado e negrito (S ou N). Campo que não vem no corpo fica como está.<br><br>\r  Responde 422 com a lista dos campos inválidos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/tipo_recebimento/{id}/impressao/previa": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Mostra como o texto (modelo e texto no corpo) fica no recibo do pagador, com dados de exemplo e sem gravar (exige a permissão 101.06). Devolve as linhas em trechos (t = texto, b = negrito), a quantidade de linhas cortadas, o limite da área e as variáveis que só o SAX desktop preenche.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/tabela_precos/": {
       "get": {
         "tags": [
