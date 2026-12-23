@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de entrada: serviços",
+  "descricao": "A nota de entrada agora aceita serviços. Quando a transação permite, aparece o quadro Serviços, e a mesma nota pode ter produtos e serviços.\nOs impostos são calculados pelas regras fiscais. No menu de cada serviço dá para mudar o CFOP, o ISS, o PIS/COFINS/CSLL e a natureza da base de crédito, em um serviço ou em todos.\nEm Retenções, informe o INSS e o IRRF e marque o que deve ser descontado: o valor sai do total da nota e das parcelas.\nO botão Pedido de compra também traz os serviços do pedido, que recebe a baixa quando a nota é salva.\nOnde fica: Compra e Estoque > Faturamentos > Nova nota de entrada.\nPermissões: 032.01 para a nota e 033.19 para digitar os impostos.",
+  "modulo": 2,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

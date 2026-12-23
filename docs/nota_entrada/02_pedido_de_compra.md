@@ -28,5 +28,5 @@ Decisões 4 e 5 do [levantamento](01_levantamento.md): escolher um ou mais pedid
 ## Diferenças em relação ao desktop
 
 - O pedido nunca é apagado, mesmo em transação com `EXCLUIR_PEDIDO = 'S'`.
-- Produto com grade e serviço do pedido não vêm para a nota na web: a tela informa.
+- Produto com grade não vem para a nota na web: a tela informa. Os serviços do pedido vêm desde a [entrega 6](06_servicos.md).
 - O campo Vendedor da nota continua sendo o usuário que lança, não o comprador do pedido.

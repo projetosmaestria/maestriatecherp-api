@@ -375,13 +375,14 @@ const latin1 = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [
  * @param {Map} [opcoes.tributosProdutos] ITEM de mvto_produtos → impostos digitados por grupo ({ grupos }); os demais seguem a regra
  * @param {Map} [opcoes.tributosServicos] ITEM de mvto_servicos → impostos digitados no serviço (servico.tributos do corpo);
  *   sem ele, os serviços seguem a regra fiscal
+ * @param {object} [opcoes.valoresServicos] `{ inss, irrf }` retidos digitados na nota (R$); sem eles, a alíquota dos parâmetros
  * @param {boolean} [opcoes.somenteCalcular] não grava: devolve em `previsto` as colunas que seriam gravadas (itens,
  *   tributos e cabeçalho) para comparar com o que está na nota
  * @param {Map} [opcoes.importados] nota de entrada pelo XML: ITEM → `{ calcular: string[], valores: object }`
  * @returns {Promise<{ total: number, totais: object, avisos: string[], resultado: object }>}
  * @throws {ErroCalculo} 422 com a lista dos problemas do cálculo
  */
-async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false, importados = new Map(), tributosServicos = null, tributosProdutos = null } = {}) {
+async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false, importados = new Map(), tributosServicos = null, tributosProdutos = null, valoresServicos = null } = {}) {
 	if (!somenteCalcular) conexao(transaction);
 	const sx = espelho ? '_espelho' : '';
 	const T = { nf: `cad_nf${sx}`, produtos: `mvto_produtos${sx}`, servicos: `mvto_servicos${sx}`, tributos: `mvto_tributos${sx}` };
@@ -407,6 +408,7 @@ async function gravarTributos(codigo, { transaction, espelho = false, somenteCal
 	});
 
 	const entrada = entradaDaNota(nf, produtos, servicos, tributosServicos);
+	if (valoresServicos && entrada.servico) entrada.servico.valores = valoresServicos;
 	const somas = {
 		produtosBruto: produtos.reduce((s, l) => s + num(l.TOTAL), 0),
 		descontoProdutos: produtos.reduce((s, l) => s + num(l.VALOR_DESCONTO), 0),
