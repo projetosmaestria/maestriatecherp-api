@@ -1,0 +1,9 @@
+{
+  "titulo": "MDF-e: prévia, aviso de MDF-e em aberto e recuperação do XML",
+  "descricao": "Na lista de MDF-e, o clique na linha abre uma prévia com a transmissão, o veículo, os condutores, o percurso, a carga e os documentos. O duplo clique abre o registro.\nAo escolher o veículo no cadastro e antes de transmitir, o SAX Web avisa quando há outro MDF-e em aberto que pode fazer a SEFAZ recusar o novo, com o motivo e o botão \"Encerrar\".\n\"MDF-e em aberto na SEFAZ\" mostra tudo o que a SEFAZ ainda tem sem encerramento na empresa, inclusive o que foi emitido em outro sistema.\n\"Recuperar XML\" traz de volta o XML autorizado que não está guardado no SAX. Quando ele não é encontrado, você envia o arquivo original, que só é aceito se for o mesmo que a SEFAZ autorizou.\nOnde fica: Venda e Faturamento > Faturamento > MDF-e. A consulta e a recuperação pela SEFAZ valem para as empresas que emitem MDF-e pelo SysNF.\nPermissão: 033.20 para consultar os abertos na SEFAZ, encerrar e recuperar o XML.",
+  "modulo": 1,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-consulta-de-mdfe/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
