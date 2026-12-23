@@ -142,7 +142,7 @@ async function contexto(titulo, { lacos = false } = {}) {
 		n(titulo.chave_mvto) ? consultar(`SELECT nf.NUMERO_NF numero, TRIM(s.NOME) serie FROM ${PRI()}.cad_nf nf LEFT JOIN ${PRI()}.series s ON s.CODIGO = nf.SERIE
 			WHERE nf.CODIGO = :c`, { c: n(titulo.chave_mvto) }) : [[]],
 		consultar(`SELECT EMV emv FROM ${FIN()}.conta_receber_pix WHERE CONTA_RECEBER_ID = :c AND IFNULL(EMV, '') <> '' ORDER BY ID DESC LIMIT 1`, { c: n(titulo.codigo) }).catch(() => []),
-		consultar(`SELECT URL url FROM ${FIN()}.ct_receb_linkpagamento WHERE CT_RECEB_ID = :c ORDER BY ID LIMIT 1`, { c: n(titulo.codigo) }).catch(() => []),
+		consultar(`SELECT URL url FROM ${FIN()}.ct_receb_linkpagamento WHERE CT_RECEB_ID = :c ORDER BY (STATUS = 'WAITING') DESC, ID DESC LIMIT 1`, { c: n(titulo.codigo) }).catch(() => []),
 	]);
 	let vencidos = [];
 	let aVencer = [];

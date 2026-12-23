@@ -66,15 +66,32 @@ async function lerLink(t, id, { travar = false } = {}) {
 	};
 }
 
+const colunasLidas = new Map();
 /**
- * Linhas da tabela `log` do desktop com as mesmas mensagens que o SAX desktop grava (ação 5, como o CAD.LOG('5', ...) das
- * rotinas do link). Nunca interrompe a operação (a auditoria só registra o erro no console).
+ * Se a coluna existe na base da empresa (base que ainda não rodou o script do desktop fica sem as colunas novas).
+ * A resposta "existe" vale até reiniciar; a "não existe" é conferida de novo a cada 10 minutos.
  */
-async function logDesktop(req, mensagens) {
+async function temColuna(tabela, coluna) {
+	const banco = String(b.FIN()).replace(/`/g, ''); // FIN() vem com crases, para o SQL
+	const chave = `${banco}.${tabela}.${coluna}`.toUpperCase();
+	const guardada = colunasLidas.get(chave);
+	if (guardada && (guardada.existe || guardada.ate > Date.now())) return guardada.existe;
+	const [l] = await b.consultar(`SELECT COUNT(*) AS q FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = :tabela AND COLUMN_NAME = :coluna`,
+		{ banco, tabela, coluna }).catch(() => []);
+	const existe = n(l && l.q) > 0;
+	colunasLidas.set(chave, { existe, ate: Date.now() + 600000 });
+	return existe;
+}
+
+/**
+ * Linhas da tabela `log` do desktop com as mesmas mensagens que o SAX desktop grava: ação 5 (rotinas do link e falhas) ou
+ * 1 (link gerado). Nunca interrompe a operação (a auditoria só registra o erro no console).
+ */
+async function logDesktop(req, mensagens, acao = '5') {
 	const auditoria = require('../../../utils/auditoria');
 	for (const m of (Array.isArray(mensagens) ? mensagens : [mensagens]).filter(Boolean)) {
-		await auditoria.logDesktop(req || {}, '5', String(m).slice(0, 1000));
+		await auditoria.logDesktop(req || {}, acao, String(m).slice(0, 1000));
 	}
 }
 
-module.exports = { ErroLink, SITUACOES, METODOS, STATUS_ABERTOS, JANELA_SERVICO_DIAS, T, texto, n, ehPix, textoDoLink, lerLink, logDesktop };
+module.exports = { ErroLink, SITUACOES, METODOS, STATUS_ABERTOS, JANELA_SERVICO_DIAS, T, texto, n, ehPix, textoDoLink, lerLink, logDesktop, temColuna, _colunas: colunasLidas };

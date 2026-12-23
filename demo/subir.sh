@@ -18,6 +18,7 @@
 #  - Inter simulado na porta 3089 e Itaú simulado na porta 3088 (demo/inter_simulado.js e demo/itau_simulado.js; cobrança registrada)
 #  - Google simulado na porta 3087 (demo/google_agenda_simulado.js; OAuth e Calendar do Google Agenda da agenda)
 #  - Receita simulada na porta 3086 (demo/receita_cbs_simulada.js; créditos da CBS)
+#  - XKEY Pagamentos simulado na porta 3082 (demo/xkey_pagamentos_simulado.js; link de pagamento; a integração da empresa 1 aponta para ele)
 #  - Datafrete simulada na porta 3084 (demo/datafrete_simulado.js; cotação de fretes; a integração da empresa 1 aponta para ela)
 #  - PIX simulado na porta 3090 (demo/pix_simulado.js; cobrança PIX do SAX PDV no Sicredi, Sicoob, Inter e Itaú)
 #  - SysNF simulado na porta 3049 (demo/sysnf_simulado.js; NFC-e do SAX PDV, inclusive a contingência offline)
@@ -227,6 +228,13 @@ if [ -f "$RUN/pix.pid" ] && kill -0 "$(cat "$RUN/pix.pid")" 2>/dev/null; then
 fi
 nohup node "$(dirname "$0")/pix_simulado.js" "$PORTA_PIX" > "$RUN/pix.log" 2>&1 &
 echo $! > "$RUN/pix.pid"
+# --- XKEY Pagamentos simulado (link de pagamento: a API demo nunca chama o serviço de verdade) ---
+PORTA_XKEY_PAGAMENTOS="${PORTA_XKEY_PAGAMENTOS:-3082}"
+if [ -f "$RUN/xkey_pagamentos.pid" ] && kill -0 "$(cat "$RUN/xkey_pagamentos.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/xkey_pagamentos.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/xkey_pagamentos_simulado.js" "$PORTA_XKEY_PAGAMENTOS" > "$RUN/xkey_pagamentos.log" 2>&1 &
+echo $! > "$RUN/xkey_pagamentos.pid"
 # --- SysNF simulado (NFC-e do SAX PDV, com a rota da contingência; demo/dados/pdv.js aponta a empresa 1 para ele) ---
 PORTA_SYSNF="${PORTA_SYSNF:-3049}"
 if [ -f "$RUN/sysnf.pid" ] && kill -0 "$(cat "$RUN/sysnf.pid")" 2>/dev/null; then

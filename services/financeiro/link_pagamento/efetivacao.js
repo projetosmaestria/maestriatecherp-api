@@ -229,7 +229,7 @@ async function efetivarOrcamento(link, cartaoId, logs) {
 	if (!orc) throw new ErroLink(409, `Orçamento ${link.orcamento_id} não encontrado.`);
 	const [p] = await b.consultar(`SELECT TIPO_RECEBIMENTO_CREDITO_ORCAMENTO_ID AS tipo, PLANO_FINANCEIRO_CREDITO_ORCAMENTO_ID AS plano,
 			CENTRO_CUSTO_CREDITO_ORCAMENTO_ID AS centro, PROJETO_CREDITO_ORCAMENTO_ID AS projeto, ATIVIDADE_CREDITO_ORCAMENTO_ID AS atividade
-		FROM ${b.PRI()}.integracao_increazy WHERE EMPRESA_ID = :f ORDER BY ID DESC LIMIT 1`, { f: n(orc.filial) });
+		FROM ${b.PRI()}.integracao_increazy WHERE EMPRESA_ID = :f ORDER BY (ATIVOECOMMERCE = 'S') DESC, ID DESC LIMIT 1`, { f: n(orc.filial) });
 	if (!p) throw new ErroLink(409, `Parâmetros do XKEY Pagamentos não encontrados para a empresa ${orc.filial}.`);
 	if (!(n(p.tipo) > 0)) throw new ErroLink(409, 'O tipo de recebimento para crédito de orçamento não está configurado nos parâmetros do XKEY Pagamentos.');
 	const [cli] = await b.consultar(`SELECT TRIM(NOME) AS nome FROM ${b.PUB()}.cad_clie WHERE CODIGO = :c`, { c: n(orc.cliente) });

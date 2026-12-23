@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var link = require("../../controllers/financeiro/link_pagamento");
+var gerar = require("../../controllers/financeiro/link_pagamento_gerar");
 
 /* GET links de pagamento */
 router.get('/', verificarjwt, (req, res) => {
@@ -30,6 +31,14 @@ router.get('/filtros', verificarjwt, (req, res) => {
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Campos, operadores, opções das listas e filtros prontos do filtro avançado da listagem de links de pagamento.` */
     link.filtros(req, res);
+});
+
+/* GET empresas em que o link pode ser gerado (antes de /:id) */
+router.get('/ativa', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Empresas liberadas ao usuário em que dá para gerar link de pagamento: <code>{ ativa, titulos: [empresas], vendas: [empresas] }</code> (XKEY Pagamentos ligado ou tipo de recebimento com PIX Sicredi; em <code>vendas</code>, só as que têm o tipo de recebimento do crédito de orçamento). As telas mostram o item "Link de pagamento" só nessas empresas.` */
+    gerar.ativa(req, res);
 });
 
 /* GET detalhe */
@@ -61,7 +70,8 @@ router.post('/:id/efetivar', verificarjwt, (req, res) => {
 router.post('/:id/enviar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Envia o link (URL ou Pix Copia e Cola) ao celular do cliente pelo XKEYchat da empresa do link. Só link aguardando pagamento. Exige 1027.03 (Enviar ao cliente).` */
+    /* #swagger.description = `Envia o link ao celular do cliente pelo XKEYchat da empresa do link: o texto da carta de cobrança escolhida na integração XKEY Pagamentos (link de título) ou só a URL ou o Pix Copia e Cola. <code>telefone</code> no corpo vale no lugar do celular do cadastro. Grava o histórico de cobrança do título. Só link aguardando pagamento. Exige 1027.03 (Enviar ao cliente).` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { telefone: '(47) 99999-0000' } } */
     link.enviar(req, res);
 });
 

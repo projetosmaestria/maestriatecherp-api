@@ -8,6 +8,7 @@ var integracaoBalanca = require("../../controllers/parametro/integracao_balanca"
 var integracaoD4sign = require("../../controllers/parametro/integracao_d4sign");
 var integracaoDatafrete = require("../../controllers/parametro/integracao_datafrete");
 var integracaoNextop = require("../../controllers/parametro/integracao_nextop");
+var integracaoXkeyPagamentos = require("../../controllers/parametro/integracao_xkey_pagamentos");
 
 /* GET empresas (formato antigo: selects de empresa das telas, PDFs e aplicativo — não muda) */
 router.get('/', verificarjwt, (req, res) => {
@@ -175,6 +176,24 @@ router.post('/:id/integracao_datafrete/testar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Testa a Datafrete (1014.06 ou, na transição, 315.03) simulando o frete de uma caixa de 1 kg da empresa para o próprio CEP. Não grava nada. Campos do corpo (url, token, ordem) substituem os gravados no teste. Responde { ok, opcoes, transportadoras } ou { ok: false, motivo }.' */
 	integracaoDatafrete.testar(req, res);
+});
+
+/* Integração com o XKEY Pagamentos (Parâmetros e Configurações > Integrações > XKEY Pagamentos) */
+router.get('/:id/integracao_xkey_pagamentos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração do XKEY Pagamentos (links de pagamento) da empresa: tabela integracao_increazy do SAX desktop. Token e hash nunca são devolvidos: vêm só token_configurado e hash_configurado. Traz também as cartas de cobrança de WhatsApp da empresa (com tem_link = o texto traz o link) e os tipos de recebimento marcados para o link. Permissão 1014.01 (ou 315.01).' */
+	integracaoXkeyPagamentos.obter(req, res);
+});
+router.put('/:id/integracao_xkey_pagamentos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = `Grava a integração com o XKEY Pagamentos (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url (https), token, hash, carta (modelo de WhatsApp da empresa) e, para o título gerado pelo pagamento de um orçamento, tipo (tipo de recebimento antecipado), plano, centro, projeto e atividade.<br>
+	   Token e hash vazios mantêm os atuais. Para ligar: URL, token e hash. Responde 422 com a lista dos campos a revisar.` */
+	integracaoXkeyPagamentos.salvar(req, res);
+});
+router.post('/:id/integracao_xkey_pagamentos/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa o XKEY Pagamentos (1014.06 ou, na transição, 315.03) consultando a lista de links com o hash; não cria nada. O token só é conferido ao gerar um link. url e hash do corpo substituem os gravados; com url diferente da gravada, o hash precisa vir no corpo. Responde { ok, links } ou { ok: false, motivo }.' */
+	integracaoXkeyPagamentos.testar(req, res);
 });
 
 /* Integração com a Nextop (Parâmetros e Configurações > Integrações > Nextop) */
