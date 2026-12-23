@@ -49066,7 +49066,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Transações de saída de venda, prestação ou outra (com ou sem \"Gerar BI\", ativas e inativas) das empresas liberadas ao usuário: opções da lista própria de transações da variável calculada.",
+        "description": "Transações de saída de venda, prestação, devolução de compra ou outra (com ou sem \"Gerar BI\", ativas e inativas) das empresas liberadas ao usuário: opções da lista própria de transações da variável calculada.",
         "responses": {
           "200": {
             "description": "OK"

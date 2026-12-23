@@ -20,7 +20,7 @@ const { ErroDre } = calculo;
  * faturamento, frete ou, dos títulos baixados, juros, multas e descontos — sem transações) ou digitada no DRE Gerencial (ORIGEM 'D', valores gravados por modelo, mês e empresa).
  * Desde 26/11/2026 o cálculo é separado do identificador: pode haver várias variáveis do mesmo cálculo, cada uma com
  * as transações marcadas com "Gerar BI" (TRANSACOES_MODO 'B') ou com uma lista própria (TRANSACOES_MODO 'L', tabela
- * dre_variavel_transacao: saídas de venda, prestação ou outra). A calculada não passa a ser digitada.
+ * dre_variavel_transacao: saídas de venda, prestação, devolução de compra ou outra). A calculada não passa a ser digitada.
  * A consulta não é barrada: o editor de modelos lista as variáveis.
  */
 
@@ -155,7 +155,7 @@ async function validar(corpo, atual = null, req = null) {
 }
 
 /**
- * Lista própria da variável: pelo menos uma transação, cada uma existente e de saída de venda, prestação ou outra.
+ * Lista própria da variável: pelo menos uma transação, cada uma existente e de saída de venda, prestação, devolução ou outra.
  * Só as empresas liberadas ao usuário podem ser escolhidas; as já gravadas de empresas não liberadas ficam.
  */
 async function validarTransacoes(lista, atual, req, problemas) {
@@ -184,7 +184,7 @@ async function validarTransacoes(lista, atual, req, problemas) {
 		aConferir.forEach((p) => {
 			const t = achadas.find((a) => Number(a.filial) === p.filial && Number(a.codigo) === p.codigo);
 			if (!t) ruins.push(`${p.codigo} (empresa ${p.filial}): não existe`);
-			else if (t.ent_sai !== 'S' || !cmv.TIPOS_DA_LISTA[t.tipo]) ruins.push(`${p.codigo} - ${t.nome} (empresa ${p.filial}): só valem transações de saída de venda, prestação ou outra`);
+			else if (t.ent_sai !== 'S' || !cmv.TIPOS_DA_LISTA[t.tipo]) ruins.push(`${p.codigo} - ${t.nome} (empresa ${p.filial}): só valem transações de saída de venda, prestação, devolução de compra ou outra`);
 		});
 		if (ruins.length) problemas.push(`Transações que não podem entrar na variável: ${ruins.join('; ')}.`);
 	}
@@ -241,7 +241,7 @@ module.exports.calculaveis = async function (req, res) {
 
 /**
  * GET /dre_variavel/transacoes — opções da lista própria da variável calculada: transações de saída de venda,
- * prestação ou outra das empresas liberadas ao usuário (com ou sem "Gerar BI", ativas e inativas).
+ * prestação, devolução de compra ou outra das empresas liberadas ao usuário (com ou sem "Gerar BI", ativas e inativas).
  */
 module.exports.transacoesParaEscolha = async function (req, res) {
 	try {
