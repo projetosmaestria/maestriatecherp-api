@@ -1,0 +1,13 @@
+{
+  "titulo": "Tabelas de preços: copiar, atualizar pela base e atualizar dependentes",
+  "descricao": "Em \"Mais ações\" da tabela de preços há três opções novas. Todas mostram a prévia com o preço atual, o novo e a diferença antes de gravar.\n\"Copiar para outra tabela\" leva os preços, as promoções e as margens. Os descontos máximos e os níveis são opcionais.\n\"Atualizar pela tabela base\" recalcula os preços da tabela com o reajuste informado no cadastro.\n\"Atualizar dependentes\" faz o mesmo em todas as tabelas que usam a tabela aberta como base.\nAo mudar a tabela base ou o reajuste no cadastro, o SAX Web pergunta se você quer atualizar os preços na hora.\nProduto sem preço na origem mantém o preço que já tem.\nOnde fica: Compra e Estoque > Custos e preços > Tabelas de preços.\nPermissões: 024.03 (Alterar) e 009.22 (Preços/promoções do produto).",
+  "modulo": 2,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-tabelas-de-precos/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

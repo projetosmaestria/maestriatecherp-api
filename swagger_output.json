@@ -35712,7 +35712,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Prévia da nota de saída manual, sem gravar nada: número que a nota vai receber pela série, impostos e totais pelo serviço único de tributação, parcelas (as informadas ou as da forma de pagamento), bloqueio de venda do cliente, a lista completa dos problemas (os mesmos da gravação) e as permissões que faltam.<br><br>  Exige 031.01 (Saídas &gt; Acessar; 403 com o caminho). Empresa ou nota de origem/referenciada não liberada ao usuário: 404. Corpo igual ao de POST /faturamentos/saida.<br>  Resposta: <code>{ pode_gravar, erros: [], avisos: [], permissoes_faltando: [{ codigo, nome, acao }], numero: { numero, editavel, obrigatorio }, tipo, exportacao, transmitir_automatico, vendedores, itens: [{ numero, produto, cfop, quantidade, unitario, desconto, total, icms, st, ipi }], servicos: [{ numero, servico, quantidade, unitario, desconto, total, cfop, iss: { aliquota, base, valor, reter, retido, percentual_base }, pis, cofins, csll, reter_pis_cofins, totaliza_em_csll, ibscbs }], totais: { produtos, desconto, servicos, frete, seguro, outras_despesas, icms, st, ipi, iss, iss_retido, retencoes, adicional_financeiro, total }, parcelas: [{ parcela, valor, vencimento, tipo }], credito }</code>",
+        "description": "Prévia da nota de saída manual, sem gravar nada: número que a nota vai receber pela série, impostos e totais pelo serviço único de tributação, parcelas (as informadas ou as da forma de pagamento), bloqueio de venda do cliente, a lista completa dos problemas (os mesmos da gravação) e as permissões que faltam.<br><br> \t\tExige 031.01 (Saídas &gt; Acessar; 403 com o caminho). Empresa ou nota de origem/referenciada não liberada ao usuário: 404. Corpo igual ao de POST /faturamentos/saida.<br> \t\tResposta: <code>{ pode_gravar, erros: [], avisos: [], permissoes_faltando: [{ codigo, nome, acao }], numero: { numero, editavel, obrigatorio }, tipo, exportacao, transmitir_automatico, vendedores, itens: [{ numero, produto, cfop, quantidade, unitario, desconto, total, icms, st, ipi, tributos, difal }], servicos: [{ numero, servico, quantidade, unitario, desconto, total, cfop, iss: { aliquota, base, valor, reter, retido, percentual_base }, pis, cofins, csll, reter_pis_cofins, totaliza_em_csll, ibscbs }], totais: { produtos, desconto, servicos, frete, seguro, outras_despesas, icms, st, ipi, iss, iss_retido, retencoes, adicional_financeiro, total }, parcelas: [{ parcela, valor, vencimento, tipo, historico }], credito }</code>. Em cada item, <code>tributos</code> traz os impostos que estão valendo (origem, icms, ipi, pis_cofins), no formato de <code>tributos.grupos</code>, e <code>difal</code> a conta do DIFAL (null = o item não tem DIFAL): base do ICMS, base e tipo da base, alíquota interna e interestadual, valor e FCP do destino.",
         "parameters": [
           {
             "name": "body",
@@ -91825,6 +91825,75 @@
         ]
       }
     },
+    "/tabela_preco_cadastro/{id}/recalculo/previa": {
+      "post": {
+        "tags": [
+          "Compra"
+        ],
+        "description": "Prévia (nada é gravado) da cópia de preços para outra tabela ou da atualização pela tabela base. Exige 024.03 e 009.22.<br><br>  <b>Corpo:</b> acao = copiar (desta para a tabela destino), base (esta tabela pela base dela) ou dependentes (as tabelas que dependem desta);  destino, descontos e niveis (só em copiar; os dois últimos valem true se omitidos); tabelas (só em dependentes: códigos escolhidos; omitido, todas);  filtro (aumentam, diminuem, novos, mesmo_preco, impedidos), localizar, offset, limit (até 200).<br>  <b>Resposta:</b> data (preço, LBV e promoção antes e depois de cada produto), total e resumo (contagens por tabela, segundo_plano, avisos).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filtro": {
+                  "example": "any"
+                },
+                "localizar": {
+                  "example": "any"
+                },
+                "limit": {
+                  "example": "any"
+                },
+                "offset": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/tabela_preco_cadastro/{id}/recalculo": {
+      "post": {
+        "tags": [
+          "Compra"
+        ],
+        "description": "Grava a cópia de preços ou a atualização pela tabela base (mesmo corpo da prévia: acao, destino, descontos, niveis, tabelas). Exige 024.03 e 009.22.<br><br> \t\tAté 1.000 produtos grava na hora, tudo ou nada; acima, responde 202 com segundo_plano e avisa pela notificação. Produto sem preço na origem mantém o preço atual.<br> \t\t422: destino que depende de outra tabela, tabela sem base, sem dependentes, preço que ficaria zerado ou nada a gravar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/tabela_preco_cadastro/{id}": {
       "get": {
         "tags": [
@@ -95981,7 +96050,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Preço de venda de cada item para o cliente, como o desktop . Para cada produto: <code>unitario</code> (tabela ou promoção × índice do indexado × fator da unidade × fator do cliente + acréscimos do cliente e da forma − descontos embutidos), <code>desconto_perc</code> (descontos automáticos no campo de desconto do item), <code>preco_tabela</code>, <code>minimo_unitario</code>, <code>desconto_maximo_perc</code> e <code>desconto_maximo_fonte</code> (produto, forma, promocao, sem_forma, sem_preco), <code>origem</code> (linhas \"de onde veio o preço\") e <code>unidades</code> do produto ({ item, sigla, fator_val, fator_qtde, fracionavel, padrao }). Mais <code>permissoes</code> (alterar_unidade 017.65, alterar_unitario 017.61, abaixo_minimo 017.14, trocar_tabela 017.36), <code>liberacao_supervisor</code> (parâmetro DESCONTO_ACIMA_MAX_SUPERVISOR) e <code>casas</code>. Só consulta; exige 017.05 ou 017.06 (ou 031.01, da nota de saída manual).",
+        "description": "Preço de venda de cada item para o cliente, como o desktop . Para cada produto: <code>unitario</code> (tabela ou promoção × índice do indexado × fator da unidade × fator do cliente + acréscimos do cliente e da forma − descontos embutidos), <code>desconto_perc</code> (descontos automáticos no campo de desconto do item), <code>preco_tabela</code>, <code>minimo_unitario</code>, <code>desconto_maximo_perc</code> e <code>desconto_maximo_fonte</code> (produto, forma, promocao, sem_forma, sem_preco), <code>origem</code> (linhas \"de onde veio o preço\") e <code>unidades</code> do produto ({ id, item, sigla, fator_val, fator_qtde, fracionavel, padrao (de saída), entrada (padrão de entrada) }). Mais <code>permissoes</code> (alterar_unidade 017.65, alterar_unitario 017.61, abaixo_minimo 017.14, trocar_tabela 017.36), <code>liberacao_supervisor</code> (parâmetro DESCONTO_ACIMA_MAX_SUPERVISOR) e <code>casas</code>. Só consulta; exige 017.05 ou 017.06 (ou 031.01, da nota de saída manual).",
         "responses": {
           "default": {
             "description": ""
