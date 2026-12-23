@@ -18,7 +18,7 @@ const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTy
 
 // Campo da resposta → coluna de cad_orca (os nomes do formato antigo, models/vendas/pedido.js)
 const CAMPOS = {
-	id_interna: 'ID_INTERNA', contato: 'CONTATO', previsao_entrega: 'PREVISAO_ENTREGA', data_cadastro: 'DATA_CADASTRO', hora_cadastro: 'HORA_CADASTRO',
+	id_interna: 'ID_INTERNA', contato: 'CONTATO', previsao_entrega: 'PREVISAO_ENTREGA', data_validade: 'DATA_VALIDADE', data_cadastro: 'DATA_CADASTRO', hora_cadastro: 'HORA_CADASTRO',
 	complemento: 'COMPLEMENTO', frete: 'FRETE', valor_frete: 'VALOR_FRETE', valor_seguro: 'VALOR_SEGURO',
 	cotacao_datafrete_id: 'COTACAO_DATAFRETE_ID', valor_frete_api: 'VALOR_FRETE_API',
 	quantidade: 'QUANTIDADE', quantidade_fiscal: 'QUANTIDADE_FISCAL', especie: 'ESPECIE', marca: 'MARCA', numero: 'NUMERO',
@@ -46,7 +46,7 @@ const NUMEROS = new Set(['valor_frete', 'valor_frete_api', 'valor_seguro', 'quan
 	'per_desconto_servico', 'desconto_produto', 'desconto_servico', 'total_produtos', 'total_servico', 'total_geral', 'base_ipi', 'total_ipi', 'irrf',
 	'inss', 'pis_dest', 'confins_dest', 'csll_dest', 'base_icms_sub', 'valor_icms_sub', 'valor_icms_rec', 'base_fcp', 'valor_fcp', 'base_fcpst',
 	'valor_fcpst', 'base_issqn', 'issqn', 'issqn_retido']);
-const DATAS = new Set(['previsao_entrega', 'data_cadastro', 'data_inicio', 'data_termino']);
+const DATAS = new Set(['previsao_entrega', 'data_validade', 'data_cadastro', 'data_inicio', 'data_termino']);
 
 // Cadastros: [chave, tabela, banco, on (coluna de cad_orca), colunas { campo: coluna }, tem ATIVO]
 const CADASTROS = [

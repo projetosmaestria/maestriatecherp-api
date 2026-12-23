@@ -136,10 +136,10 @@ async function outrosDoGrupo(grupo, cliente, tr) {
 	}));
 }
 
-/** Exceções ativas da etapa "Finalizar pedido", com os itens das listas (vazio quando o banco não tem as tabelas). */
-async function excecoesDaEtapa(tr) {
+/** Exceções ativas da etapa (padrão: "Finalizar pedido"), com os itens das listas (vazio quando o banco não tem as tabelas). */
+async function excecoesDaEtapa(tr, etapa) {
 	try {
-		const colunas = await b.consultar(`SELECT * FROM ${b.PRI()}.regras_liberacao WHERE CODIGO <> 0 AND ATIVO = 'S' AND FIN_PEDIDO = 'S' ORDER BY CODIGO`, {}, tr);
+		const colunas = await b.consultar(`SELECT * FROM ${b.PRI()}.regras_liberacao WHERE CODIGO <> 0 AND ATIVO = 'S' AND ${regras.colunaExcecao(etapa)} = 'S' ORDER BY CODIGO`, {}, tr);
 		if (!colunas.length) return [];
 		const itens = await b.consultar(`SELECT REGRA, TIPO, COD_ITEM, AUX FROM ${b.PRI()}.itens_regra_liberacao WHERE REGRA IN (:codigos)`,
 			{ codigos: colunas.map((c) => c.CODIGO) }, tr);
@@ -202,37 +202,50 @@ async function contextoExcecoes(dados, entrada, tr) {
  *   aviso: só mostrar os motivos, sem barrar; excecao: código da exceção de bloqueio que liberou a venda.
  */
 async function conferirFaturamento(entrada, { transaction } = {}) {
+	const permuta = regras.motivoPermuta((entrada || {}).itens);
+	if (permuta) return { ...resultadoVazio(), bloqueado: true, recusado: true, motivos: [permuta] };
+	return conferirEtapa(entrada, { transaction, etapa: 'fin_pedido' });
+}
+
+const resultadoVazio = () => ({ bloqueado: false, motivos: [], aviso: false, excecao: null, permiteLiberacaoManual: false, recusado: false });
+
+/**
+ * A mesma conferência em outra etapa da venda (campos.MOMENTOS), sem a regra da permuta, que é só do faturamento.
+ * Orçamento: 'orcamento_inicio' (escolha do cliente, ainda sem itens), 'orcamento_fim' (gravar) e 'fin_orcamento'
+ * (finalizar). Entrada e resposta de conferirFaturamento.
+ */
+async function conferirEtapa(entrada, { transaction, etapa } = {}) {
 	const tr = transaction || null;
 	const e = entrada || {};
-	const resultado = { bloqueado: false, motivos: [], aviso: false, excecao: null, permiteLiberacaoManual: false, recusado: false };
-
-	const permuta = regras.motivoPermuta(e.itens);
-	if (permuta) return { ...resultado, bloqueado: true, recusado: true, motivos: [permuta] };
+	const resultado = resultadoVazio();
 
 	const p = await parametros(tr);
 	const cliente = num(e.cliente);
-	if (!p || !cliente || !regras.etapaLigada(p)) return resultado;
+	if (!p || !cliente || !regras.etapaLigada(p, etapa)) return resultado;
 	resultado.permiteLiberacaoManual = p.campos.liberacao_manual === 'S';
 	const exibirMotivos = p.campos.exibir_motivos === 'S';
 
 	// 1. Cliente (BloqueiaVenda) e as exceções que liberam cada item (LiberaVenda)
 	const dados = await dadosCliente(p, { cliente, pedido: e.pedido, pedidos: e.pedidos }, tr);
 	const avaliacao = regras.avaliarCliente(p, dados, { total: e.total, descontoProdutosPct: e.descontoProdutosPct, descontoServicosPct: e.descontoServicosPct });
-	const etapa = regras.momento(p, avaliacao.bloqueado);
+	const quando = regras.momento(p, avaliacao.bloqueado, etapa);
 	let barra = false;
 	let avisa = false;
-	if (etapa.exibe) {
-		const lista = await excecoesDaEtapa(tr);
+	if (quando.exibe) {
+		const lista = await excecoesDaEtapa(tr, etapa);
 		const ctx = await contextoExcecoes(dados, e, tr);
 		const vendedores = [...new Set((e.vendedores || []).map(num).filter(Boolean))];
-		const lib = regras.liberarPorExcecao(lista, ctx.base, { produtos: ctx.produtos, servicos: ctx.servicos, vendedores });
+		// Escolha do cliente, sem itens: o desktop procura a exceção com o produto zerado (só as que valem para todos)
+		const semItens = !ctx.produtos.length && !ctx.servicos.length && etapa !== 'fin_pedido';
+		const produtosCtx = semItens ? [{ codigo: 0, tabela: 0, fornecedores: [] }] : ctx.produtos;
+		const lib = regras.liberarPorExcecao(lista, { ...ctx.base, etapa }, { produtos: produtosCtx, servicos: ctx.servicos, vendedores });
 		if (lib.liberado) {
 			resultado.excecao = lib.excecao;
 		} else {
 			resultado.motivos.push(...(exibirMotivos ? avaliacao.motivos : ['Cliente bloqueado.']));
-			if (lib.produtos.length) resultado.motivos.push(`Nenhuma exceção de bloqueio libera a venda do(s) produto(s): ${lib.produtos.join(', ')}.`);
+			if (lib.produtos.length && !semItens) resultado.motivos.push(`Nenhuma exceção de bloqueio libera a venda do(s) produto(s): ${lib.produtos.join(', ')}.`);
 			if (lib.servicos.length) resultado.motivos.push(`Nenhuma exceção de bloqueio libera a venda do(s) serviço(s): ${lib.servicos.join(', ')}.`);
-			if (etapa.barra) barra = true; else avisa = true;
+			if (quando.barra) barra = true; else avisa = true;
 		}
 	}
 
@@ -240,7 +253,7 @@ async function conferirFaturamento(entrada, { transaction } = {}) {
 	const grupo = num(e.redeGrupo) || dados.cliente.redeGrupo;
 	if (p.bloqueio_grupo && grupo > 0) {
 		const g = regras.avaliarGrupo(p, await outrosDoGrupo(grupo, cliente, tr));
-		const etapaGrupo = regras.momento(p, g.bloqueado);
+		const etapaGrupo = regras.momento(p, g.bloqueado, etapa);
 		if (etapaGrupo.exibe) {
 			resultado.motivos.push(...(exibirMotivos ? g.motivos : [`Cliente(s) do mesmo grupo com pendência: ${g.clientes.map((c) => String(c).padStart(5, '0')).join(', ')}.`]));
 			if (etapaGrupo.barra) barra = true; else avisa = true;
@@ -252,4 +265,4 @@ async function conferirFaturamento(entrada, { transaction } = {}) {
 	return resultado;
 }
 
-module.exports = { conferirFaturamento, dadosCliente, outrosDoGrupo, excecoesDaEtapa, contextoExcecoes };
+module.exports = { conferirFaturamento, conferirEtapa, dadosCliente, outrosDoGrupo, excecoesDaEtapa, contextoExcecoes };
