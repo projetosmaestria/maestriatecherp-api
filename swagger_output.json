@@ -65346,6 +65346,127 @@
         ]
       }
     },
+    "/produto/{id}/compondo_lotes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Lotes de montagem abertos, sem pedido, em que o produto é componente, com o que falta montar. Exige 009.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/produto/{id}/compondo_pedidos": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Pedidos de venda a faturar em que o produto é componente, com a quantidade pendente. Exige 009.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/produto/{id}/estoque_inventariado": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Estoque fiscal (inventário + notas), custo médio fiscal e total do produto por empresa liberada. Exige 009.14; os custos, 009.11.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/produto/{id}/volumes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Volumes do produto (produtos_volumes): medidas em cm, peso em kg e empilhamento máximo. Exige 009.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Grava a lista de volumes { volumes: [{ id, altura, largura, profundidade, peso, empilhamento }] }. Volume com endereço no armazém não pode sair (409). Exige 009.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/produto/{id}/anexos": {
       "get": {
         "description": "",
@@ -96929,6 +97050,103 @@
         }
       }
     },
+    "/pedidos_venda/{id}/entrega": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Entrega gravada no pedido: { setor, data, hora, receptor }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Informa a entrega do pedido { data, hora (HH:MM), receptor }; receptor vazio desfaz a entrega. Exige 019.17.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/pedidos_venda/{id}/lotes_series": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Lotes/séries separados e movimentados dos produtos do orçamento, OS ou pedido (lotes_series_orca).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/pedidos_venda/{id}/reabrir": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Reabre o pedido faturado ou baixado (FI/FP/BM -> AI/AP), sem separação. Com nota fiscal válida, o faturado não reabre (409) e o baixado volta a faturado em parte (FP). Exige 019.14.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/pedidos_venda/{id}/link_pagamento": {
       "get": {
         "tags": [
@@ -97102,7 +97320,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Registra o envio do link online <code>{ canal: C (copiado) | W (WhatsApp Web), para }</code>. Exige 017.09/019.08.",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -97165,7 +97383,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Acessos ao link online do registro (data e hora, IP, navegador e ação: abriu ou baixou o PDF), os 200 mais recentes.",
         "parameters": [
           {
             "name": "id",
@@ -97635,7 +97853,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Inclui um adendo (o que copiar). 409 para adendo de adendo. Exige 017.12.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -97789,7 +98007,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Reenvia o lembrete aos signatários. D4Sign: POST /documents/{uuid}/resend { email, key_signer } para cada signatário que ainda não assinou (lidos em GET /documents/{uuid}/list); a D4Sign limita o intervalo entre reenvios (1, 5, 30 e depois 60 minutos). Exige 017.86.",
         "parameters": [
           {
             "name": "id",
@@ -97983,7 +98201,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "D4Sign: cofres da conta (GET /safes) e as pastas (GET /folders/{cofre}/find) do cofre pedido em ?cofre= ou, sem ele, do cofre padrão da empresa (Integrações > D4Sign) ou do primeiro. Resposta { cofres: [{ uuid, nome }], pastas: [{ uuid, nome }], cofre, pasta, cofre_padrao, pasta_padrao }. 409 sem a D4Sign ativa na empresa do registro. Exige 017.86.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -98069,7 +98287,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Consulta a situação da assinatura na plataforma (D4Sign GET /documents/{uuid}: 4 ou 5 → ASSINADO, 6 → CANCELADO). Com ASSINADO aplica o status automático da integração (STATUS_ASSINATURA_CONCLUIDA).",
         "parameters": [
           {
             "name": "id",
@@ -98201,7 +98419,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Cancela um pedido aprovado (AI/AP -> CA) sem nada faturado nem separado; grava a data do cancelamento. <code>motivo</code> obrigatório. Exige 019.25.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -98353,7 +98571,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Grava o laudo técnico { tecnico, data (aaaa-mm-dd), hora (hh:mm), descricao }: altera o existente ou inclui. Técnico obrigatório (cad_vend); 422 com a lista dos problemas. Exige 017.45; registra na auditoria do registro.",
         "parameters": [
           {
             "name": "id",

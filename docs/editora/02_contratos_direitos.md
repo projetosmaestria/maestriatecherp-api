@@ -59,6 +59,22 @@ contrato, a mesma do filtro.
 - Lotes de envio (064), Edições (009), Planos (405), Condição de parcelamento (406): continuam no desktop. São eles, o
   cadastro de contrato e o recebimento do desktop que aplicam os status dos Parâmetros gerais.
 
+## Revisão do banco e parâmetros (23/12/2026)
+
+Medido numa base com 12.800 itens apurados, com o cache do servidor já quente. Nenhum índice novo foi necessário: os
+existentes atendem, o problema era a subconsulta repetida por linha.
+
+| Consulta | Antes | Depois |
+|---|---|---|
+| Prévia da apuração | 9,6 s | 0,7 s |
+| Prévia da comissão | mais de 45 s, sem terminar | 8 a 9 s |
+| Relatório analítico agrupado | 10 s | 3,5 s |
+
+O resultado foi comparado com o da consulta antiga e é o mesmo.
+
+- `EXIGIR_EMPRESA = 'S'`: Relatórios de contrato abre com a empresa do login escolhida, se ela for liberada ao usuário.
+- Apuração, Comissão, Exportar e Parâmetros não leem parâmetros do sistema no desktop.
+
 ## Testes
 
 `test/editora/contratos_direitos.test.js` e `test/vendas/faturar_pedido_editora.test.js`. Base de demonstração:
