@@ -8,7 +8,13 @@ const { sqlUso } = require('../../services/financeiro/dre_bloco_variavel');
  * dre_modelo.CODIGO. Mantenha CAMPOS e COLUNAS alinhados ao incluir campos no cadastro.
  */
 
-const BLOCOS = (tipo) => `(SELECT COUNT(*) FROM dre_modelo_bloco b WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO${tipo ? ` AND b.TIPO = '${tipo}'` : ''})`;
+const BLOCOS = (tipo) => `(SELECT COUNT(*) FROM dre_modelo_bloco b WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO${tipo ? ` AND (b.TIPO = '${tipo}' OR (b.TIPO = 'misto' AND EXISTS (${NO_MISTO[tipo]()})))` : ''})`;
+// Bloco misto entra na contagem de cada parte que ele usa
+const NO_MISTO = {
+	contas: () => 'SELECT 1 FROM dre_modelo_bloco_conta x WHERE x.BLOCO_ID = b.CODIGO',
+	variavel: () => `SELECT 1 FROM ${sqlUso()} x WHERE x.BLOCO_ID = b.CODIGO`,
+	formula: () => 'SELECT 1 FROM dre_modelo_bloco_formula x WHERE x.BLOCO_ID = b.CODIGO',
+};
 const CONTAS = '(SELECT COUNT(DISTINCT c.PLANO_ID) FROM dre_modelo_bloco_conta c JOIN dre_modelo_bloco b ON b.CODIGO = c.BLOCO_ID WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO)';
 const VARIAVEIS = () => `(SELECT GROUP_CONCAT(DISTINCT v.NOME ORDER BY b.ORDEM SEPARATOR ', ') FROM dre_modelo_bloco b JOIN ${sqlUso()} u ON u.BLOCO_ID = b.CODIGO JOIN dre_variavel v ON v.CODIGO = u.VARIAVEL_ID WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO)`;
 const COM_VARIAVEL = (origem) => `IF(EXISTS (SELECT 1 FROM dre_modelo_bloco b JOIN ${sqlUso()} u ON u.BLOCO_ID = b.CODIGO JOIN dre_variavel v ON v.CODIGO = u.VARIAVEL_ID WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO AND v.ORIGEM = '${origem}'), 'S', 'N')`;
@@ -30,8 +36,9 @@ function campos() {
 		ativo: { rotulo: 'Cadastro ativo', grupo: 'Identificação', tipo: 'sn', sql: 'dre_modelo.ATIVO' },
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas', tipo: 'data', sql: 'DATE(dre_modelo.DATA_CADASTRO)' },
 		blocos: { rotulo: 'Quantidade de blocos', grupo: 'Estrutura', tipo: 'numero', sql: BLOCOS() },
-		blocos_contas: { rotulo: 'Blocos de contas', grupo: 'Estrutura', tipo: 'numero', sql: BLOCOS('contas') },
-		blocos_formula: { rotulo: 'Blocos de fórmula', grupo: 'Estrutura', tipo: 'numero', sql: BLOCOS('formula') },
+		blocos_contas: { rotulo: 'Blocos com contas', grupo: 'Estrutura', tipo: 'numero', sql: BLOCOS('contas') },
+		blocos_variavel: { rotulo: 'Blocos com variáveis', grupo: 'Estrutura', tipo: 'numero', sql: BLOCOS('variavel') },
+		blocos_formula: { rotulo: 'Blocos com fórmula', grupo: 'Estrutura', tipo: 'numero', sql: BLOCOS('formula') },
 		contas: { rotulo: 'Quantidade de contas do plano', grupo: 'Estrutura', tipo: 'numero', sql: CONTAS },
 		usa_calculada: { rotulo: 'Usa variável calculada pelo sistema (CMV)', grupo: 'Variáveis', tipo: 'sn', sql: COM_VARIAVEL('C') },
 		usa_digitada: { rotulo: 'Usa variável digitada no DRE', grupo: 'Variáveis', tipo: 'sn', sql: COM_VARIAVEL('D') },

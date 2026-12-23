@@ -58,7 +58,8 @@ router.get('/:id/apurar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `DRE Gerencial do modelo no período, mês a mês, com acumulado e % sobre a receita líquida. Exige 149.01.<br><br>
-        <b>Exemplo</b>: <code>GET /dre_modelo/1/apurar?de=2025-01&ate=2025-06&regime=competencia&situacao=todos&filial=1</code>` */
+        <b>Exemplo</b>: <code>GET /dre_modelo/1/apurar?de=2025-01&ate=2025-06&regime=competencia&situacao=todos&filial=1</code><br><br>
+        <b>Bloco misto</b>: composicao traz, por mês e com o sinal do bloco, o valor das contas, das variaveis e da formula, e referencias com cada bloco da fórmula.` */
     /* #swagger.parameters['de'] = { in: 'query', type: 'string', description: 'Mês inicial (AAAA-MM).', example: '2025-01' } */
     /* #swagger.parameters['ate'] = { in: 'query', type: 'string', description: 'Mês final (AAAA-MM); até 24 meses.', example: '2025-06' } */
     /* #swagger.parameters['regime'] = { in: 'query', type: 'string', description: 'competencia, pagamento (valor pago) ou vencimento. Padrão: o da empresa.', example: 'competencia' } */
@@ -85,7 +86,7 @@ router.get('/:id/filtros_padrao', verificarjwt, (req, res) => {
 router.get('/:id/titulos', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Títulos de contas a pagar e a receber que compõem a linha (bloco de contas) do DRE, com os mesmos filtros da apuração; paginado (limit/offset). Exige 149.01.` */
+    /* #swagger.description = `Títulos de contas a pagar e a receber que compõem a linha do DRE (bloco com contas; no bloco misto, só a parte das contas), com os mesmos filtros da apuração; paginado (limit/offset). Exige 149.01.` */
     /* #swagger.parameters['bloco'] = { in: 'query', type: 'integer', required: true, description: 'Ordem do bloco no modelo.', example: 1 } */
     /* #swagger.parameters['periodo'] = { in: 'query', type: 'string', description: 'Um mês do período (AAAA-MM); sem ele, o período inteiro.', example: '2025-06' } */
     dre_modelo.titulos(req, res);
@@ -103,7 +104,7 @@ router.put('/:id/valores', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Retorna os dados completos do modelo de DRE e a listagem estruturada de seus blocos (no bloco de variável, variaveis traz cada variável com o operador + ou -).` */
+    /* #swagger.description = `Retorna os dados completos do modelo de DRE e a listagem estruturada de seus blocos (contas, variaveis com o operador + ou - e formula; tipo misto quando o bloco usa mais de uma parte).` */
     dre_modelo.read(req, res);
 });
 
@@ -112,7 +113,7 @@ router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Atualiza um modelo de DRE e sincroniza seus blocos, contas e fórmulas.<br><br>
-        <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array, como no cadastro; no bloco de variável, variaveis: [{ variavel_id, operador }]), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).` */
+        <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array, como no cadastro; tipo misto junta contas, variaveis: [{ variavel_id, operador }] e formula), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).` */
     dre_modelo.update(req, res);
 });
 
@@ -121,7 +122,7 @@ router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Cria um novo modelo de DRE e seus respectivos blocos, contas e fórmulas no banco _financeiro.<br><br>
-        <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variaveis: [{ variavel_id, operador (+ soma, - subtrai) }] (uma ou mais, sem repetir; variavel_id sozinho continua aceito), formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).` */
+        <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula|misto; misto junta contas, variaveis e formula no mesmo bloco), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variaveis: [{ variavel_id, operador (+ soma, - subtrai) }] (uma ou mais, sem repetir; variavel_id sozinho continua aceito), formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).` */
     dre_modelo.create(req, res);
 });
 

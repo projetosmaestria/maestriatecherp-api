@@ -49260,7 +49260,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo modelo de DRE e seus respectivos blocos, contas e fórmulas no banco _financeiro.<br><br>  <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variaveis: [{ variavel_id, operador (+ soma, - subtrai) }] (uma ou mais, sem repetir; variavel_id sozinho continua aceito), formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).",
+        "description": "Cria um novo modelo de DRE e seus respectivos blocos, contas e fórmulas no banco _financeiro.<br><br>  <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula|misto; misto junta contas, variaveis e formula no mesmo bloco), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variaveis: [{ variavel_id, operador (+ soma, - subtrai) }] (uma ou mais, sem repetir; variavel_id sozinho continua aceito), formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).",
         "responses": {
           "default": {
             "description": ""
@@ -49355,7 +49355,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "DRE Gerencial do modelo no período, mês a mês, com acumulado e % sobre a receita líquida. Exige 149.01.<br><br>  <b>Exemplo</b>: <code>GET /dre_modelo/1/apurar?de=2025-01&ate=2025-06&regime=competencia&situacao=todos&filial=1</code>",
+        "description": "DRE Gerencial do modelo no período, mês a mês, com acumulado e % sobre a receita líquida. Exige 149.01.<br><br>  <b>Exemplo</b>: <code>GET /dre_modelo/1/apurar?de=2025-01&ate=2025-06&regime=competencia&situacao=todos&filial=1</code><br><br>  <b>Bloco misto</b>: composicao traz, por mês e com o sinal do bloco, o valor das contas, das variaveis e da formula, e referencias com cada bloco da fórmula.",
         "parameters": [
           {
             "name": "id",
@@ -49479,7 +49479,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Títulos de contas a pagar e a receber que compõem a linha (bloco de contas) do DRE, com os mesmos filtros da apuração; paginado (limit/offset). Exige 149.01.",
+        "description": "Títulos de contas a pagar e a receber que compõem a linha do DRE (bloco com contas; no bloco misto, só a parte das contas), com os mesmos filtros da apuração; paginado (limit/offset). Exige 149.01.",
         "parameters": [
           {
             "name": "id",
@@ -49573,7 +49573,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza um modelo de DRE e sincroniza seus blocos, contas e fórmulas.<br><br>  <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array, como no cadastro; no bloco de variável, variaveis: [{ variavel_id, operador }]), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).",
+        "description": "Atualiza um modelo de DRE e sincroniza seus blocos, contas e fórmulas.<br><br>  <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array, como no cadastro; tipo misto junta contas, variaveis: [{ variavel_id, operador }] e formula), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).",
         "parameters": [
           {
             "name": "id",
