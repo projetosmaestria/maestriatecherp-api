@@ -182,6 +182,9 @@ function validarEntrada(entrada) {
 	if (informado(serv.responsavel_retencao_iss) && !['P', 'T'].includes(String(serv.responsavel_retencao_iss).toUpperCase().charAt(0))) {
 		problemas.push('Responsável pela retenção do ISS inválido (use P = prestador ou T = tomador)');
 	}
+	const valoresServico = serv.valores;
+	if (informado(valoresServico) && (typeof valoresServico !== 'object' || Array.isArray(valoresServico))) problemas.push('Retenções do serviço inválidas (informe um objeto)');
+	else problemas.push(...validarValores(valoresServico, 'Serviço', ['inss', 'irrf']));
 	if (permuta) {
 		if (typeof permuta !== 'object') problemas.push('Permuta: informe um objeto');
 		else {
@@ -458,6 +461,7 @@ async function calcular(entradaRecebida, opcoes = {}) {
 		const subtrair = s.subtrair && typeof s.subtrair === 'object'
 			? Object.fromEntries(['iss', 'inss', 'irrf', 'csll'].filter((k) => sn(s.subtrair[k]) !== undefined).map((k) => [k, sn(s.subtrair[k])]))
 			: undefined;
+		const valores = Object.fromEntries(['inss', 'irrf'].filter((k) => s.valores && informado(s.valores[k])).map((k) => [k, lerNumero(s.valores[k])]));
 		const r = await calcularServicos(ctx, listaServicos.map(itemServico), {
 			transaction,
 			data,
@@ -472,6 +476,7 @@ async function calcular(entradaRecebida, opcoes = {}) {
 			municipioIncidenciaIss: Number(lerNumero(s.municipio_incidencia_iss)) || 0,
 			...(informado(s.responsavel_retencao_iss) ? { responsavelRetencaoIss: String(s.responsavel_retencao_iss).toUpperCase().charAt(0) } : {}),
 			...(subtrair ? { subtrair } : {}),
+			...(Object.keys(valores).length ? { valores } : {}),
 			...(semTributos || sn(s.tributos) === false ? { tributos: false } : {}),
 			itemListaServico: Number(lerNumero(s.item_lista_servico)) || 0,
 			nbs: Number(lerNumero(s.nbs)) || 0,
