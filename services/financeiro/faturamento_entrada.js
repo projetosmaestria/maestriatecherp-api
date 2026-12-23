@@ -11,6 +11,7 @@ const Produto = require('../../models/compra/produto');
 const unidadesEstoque = require('../estoque/unidades');
 const lotesEstoque = require('../estoque/lotes');
 const precos = require('../precos');
+const pedidoNaNota = require('../compra/pedido_na_nota');
 const tributacaoNota = require('../fiscal/tributacao/nota');
 const { ErroCalculo } = require('../fiscal/tributacao/contexto');
 const VendNf = require('../../models/financeiro/vend_nf');
@@ -36,6 +37,8 @@ const { chaveValida, dadosDaChave } = require('../../utils/leitura_comprovante')
  * Desde 22/12/2026 (docs/nota_entrada/01_levantamento.md, entrega 1): a compra atualiza último custo, última compra,
  * fornecedor do produto e custo médio (services/precos/nota_entrada.js), e a nota aceita a data de emissão e a chave da
  * NF-e do fornecedor.
+ * Entrega 2 (docs/nota_entrada/02_pedido_de_compra.md): itens[].pedido liga o item a um pedido de compra do fornecedor;
+ * a nota confere o saldo, dá baixa no pedido e avisa o preço diferente (services/compra/pedido_na_nota.js).
  */
 
 class ErroValidacao extends Error {
@@ -106,7 +109,7 @@ async function existe(Model, codigo, extra = {}) {
 }
 
 /** Lê e valida o corpo; devolve os dados prontos para gravar ou lança ErroValidacao com todos os problemas. */
-async function preparar(corpo) {
+async function preparar(corpo, { req, origemApp } = {}) {
     const erros = [];
     const filial = inteiro(corpo.filial);
     const serie = inteiro(corpo.serie);
@@ -180,7 +183,10 @@ async function preparar(corpo) {
             // Impostos digitados no item (decisão 3 da etapa 0); sem eles, a API calcula pela regra
             const digitado = bruto.tributos && typeof bruto.tributos === 'object' ? tributacaoNota.colunasDigitadas(bruto.tributos, `Item ${n}`) : { colunas: null, erros: [] };
             erros.push(...digitado.erros);
+            const vinculo = pedidoNaNota.lerVinculo(bruto.pedido, `Item ${n}`);
+            if (vinculo.erro) erros.push(vinculo.erro);
             itens.push({
+                pedido: vinculo.pedido,
                 produto, produtoId, quantidade, unitario, desconto: isNaN(desconto) ? 0 : desconto,
                 total: arred(totalBruto, 2), liquido: arred(liquido, 7), tributosDigitados: digitado.colunas,
                 // CFOP escolhido na tela (com ponto); sem ele, o da regra do item (services/fiscal/tributacao/nota.js)
@@ -223,6 +229,12 @@ async function preparar(corpo) {
                 item.unid = { item: 0, fatorQtde: 1, fatorVal: 1, sigla: item.unidade || 'UN' };
             }
         }
+    }
+
+    // Pedido de compra: situação, saldo e produto de cada item ligado (conferidos de novo na transação, com o pedido travado)
+    if (transacao && itens.length) {
+        const r = await pedidoNaNota.conferir({ itens, transacaoCodigo: transacao.codigo, filial, cliFor, fornecedor: codigoCliFor, origemApp }, { req });
+        erros.push(...r.erros);
     }
 
     // Lotes/séries (services/estoque/lotes.js; a rotina de estoque confere de novo e grava): produto com
@@ -336,7 +348,7 @@ async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }
  * Lança ErroValidacao (422) ou o erro do banco (a transação é desfeita).
  */
 async function gravar(corpo, { usuarioId, origemApp, req }) {
-    const dados = await preparar(corpo);
+    const dados = await preparar(corpo, { req, origemApp });
     const hoje = hojeLocal();
     // Impostos digitados: transação de impostos digitados (TRANSF_IMPOSTOS = 'S') ou permissão 033.19, como o desktop
     if (dados.itens.some((i) => i.tributosDigitados) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
@@ -382,7 +394,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     // Campos do cabeçalho (o model ignora o que não for coluna de cad_nf)
     const cabecalho = { ...corpo };
     const numeroInformado = corpo.numero_nf;
-    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas', 'chave_nfe', 'atualizar_custo_medio'].forEach((c) => delete cabecalho[c]);
+    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas', 'chave_nfe', 'atualizar_custo_medio', 'atualizar_situacao_pedido'].forEach((c) => delete cabecalho[c]);
     Object.assign(cabecalho, {
         filial: dados.filial, serie: dados.serie, transacao: dados.transacao.codigo, cli_for: dados.cliFor,
         codigo_cli_for: dados.codigoCliFor, data_cadastro: hoje.data, data_emissao: dados.documento.dataEmissao,
@@ -422,6 +434,12 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     }
 
     return db_principal.transaction(async (transaction) => {
+        // Pedidos de compra travados e conferidos de novo: outra nota pode ter levado o saldo enquanto esta era digitada
+        const compra = await pedidoNaNota.conferir({
+            itens: dados.itens, transacaoCodigo: dados.transacao.codigo, filial: dados.filial, cliFor: dados.cliFor, fornecedor: dados.codigoCliFor, origemApp,
+        }, { req, transaction });
+        if (compra.erros.length) throw new ErroValidacao(compra.erros);
+
         // Número da nota pela série (NUM_AUTO, REPETIR e série de terceiros por fornecedor), com a série travada até o fim
         // da transação: a mesma rotina do faturar pedido e da nota de saída manual (o antigo ULT_NF + 1 ignorava a série)
         let numeracao;
@@ -465,11 +483,20 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             await VendNf.create({ cod_nf: nf.codigo, vendedor: cabecalho.vendedor_id, seq: 1 }, { transaction });
         }
 
-        const avisos = [...dados.documento.avisos];
+        const avisos = [...dados.documento.avisos, ...compra.avisos];
+        const lotesGravados = new Map();
         for (let i = 0; i < dados.itens.length; i++) {
             const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0, despesas: dados.outrasDespesas ? dados.outrasDespesas.itens[i] : null });
             avisos.push(...g.avisos);
+            lotesGravados.set(dados.itens[i].numero, g.lotes);
         }
+
+        // Baixa nos pedidos de compra: quantidades, lotes conferidos e situação
+        const baixa = compra.baixas.length
+            ? await pedidoNaNota.baixar({ nota: nf.codigo, conferencia: compra, lotes: lotesGravados, atualizarSituacao: corpo.atualizar_situacao_pedido }, { transaction })
+            : { avisos: [], problemas: [], pedidos: [] };
+        if (baixa.problemas.length) throw new ErroValidacao(baixa.problemas);
+        avisos.push(...baixa.avisos);
 
         // Tributos da nota pela regra (ou digitados), relendo o que foi gravado: itens, mvto_tributos, IBS/CBS e os totais
         // de cad_nf, com o TOTAL_NF do cálculo (decisões 1 e 5 da etapa 0; os impostos do corpo não são gravados)
@@ -506,7 +533,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
 
         const parcelas = dados.geraFinanceiro ? await gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) : [];
         if (tributos) nf.total_nf = tributos.total;
-        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave };
+        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave, pedidos: baixa.pedidos };
     });
 }
 

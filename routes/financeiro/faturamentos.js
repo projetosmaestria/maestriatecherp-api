@@ -41,6 +41,30 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	faturamentos.filtros(req, res);
 });
 
+/* Nota de entrada: pedidos de compra do fornecedor (services/compra/pedido_na_nota.js) */
+router.get('/entrada/pedidos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Pedidos de compra do fornecedor que ainda podem entrar numa nota de entrada (só leitura; exige 032.01): aprovados ou faturados em parte, da empresa da nota ou sem empresa, com item a receber, dos mais recentes para os mais antigos. A transação precisa trabalhar com pedido (422 se não).` */
+	/* #swagger.parameters['filial'] = { in: 'query', type: 'integer', required: true, example: 1 } */
+	/* #swagger.parameters['fornecedor'] = { in: 'query', type: 'integer', required: true, example: 6 } */
+	/* #swagger.parameters['transacao'] = { in: 'query', type: 'integer', required: true, example: 2 } */
+	/* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Número do pedido, número no fornecedor ou identificação interna.' } */
+	/* #swagger.parameters['offset'] = { in: 'query', type: 'integer', example: 0 } */
+	/* #swagger.parameters['limit'] = { in: 'query', type: 'integer', example: 20 } */
+	faturamentos.pedidosCompra(req, res);
+});
+router.get('/entrada/pedidos/itens', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `O que os pedidos de compra escolhidos levam para a nota de entrada (só leitura; exige 032.01): <code>cabecalho</code> (setor, centro de custo, plano, projeto, frete, observações, forma de pagamento e vencimentos) e <code>itens</code> com a quantidade <code>disponivel</code>, o preço, o desconto proporcional e os lotes conferidos. Quando a transação confere a separação, o disponível é o que foi conferido no recebimento. Item que não pode vir tem <code>motivo</code> e disponível zero.` */
+	/* #swagger.parameters['pedidos'] = { in: 'query', type: 'string', required: true, description: 'Códigos dos pedidos, separados por vírgula (até 50).', example: '1201,1202' } */
+	/* #swagger.parameters['filial'] = { in: 'query', type: 'integer', required: true, example: 1 } */
+	/* #swagger.parameters['fornecedor'] = { in: 'query', type: 'integer', required: true, example: 6 } */
+	/* #swagger.parameters['transacao'] = { in: 'query', type: 'integer', required: true, example: 2 } */
+	faturamentos.pedidosCompraItens(req, res);
+});
+
 /* Nota de saída manual (etapa 2 do faturamento de saída; controllers/financeiro/nota_saida.js) */
 const notaSaida = require("../../controllers/financeiro/nota_saida");
 router.get('/saida/opcoes', verificarjwt, (req, res) => {
@@ -207,12 +231,15 @@ router.post('/', verificarjwt, (req, res) => {
             Se cli_for = 'F' e codigo_cli_for for informado, os dados de endereço são copiados automaticamente do cadastro do fornecedor.<br><br>
             Se serie for informado, o próximo número de nota (ult_nf + 1) é calculado e gravado automaticamente em numero_nf, e o campo ult_nf da série é incrementado; se o corpo trouxer contas_pagar (array de parcelas), essas parcelas são criadas/atualizadas em contas a pagar vinculadas a esta nota, e parcelas antigas além da maior parcela enviada são removidas; se vendedor_id for informado, é gravado um vínculo em vend_nf.<br><br>
             Transação de compra de entrada atualiza, na mesma gravação, o custo médio, o último custo, a última compra, o fornecedor do produto e os preços por tabela, pelas regras da transação; os produtos recalculados voltam em <code>custos_atualizados</code> e o que pede conferência em <code>avisos</code>.<br><br>
+            Item com <code>pedido</code> (<code>{ codigo, item }</code>) recebe um item de pedido de compra do fornecedor, em parte ou inteiro: o pedido recebe a baixa na mesma gravação e volta em <code>pedidos_compra</code>. Quantidade acima do saldo, ou do conferido no recebimento quando a transação confere a separação: 422. Preço diferente do pedido só avisa.<br><br>
             Chave da NF-e já lançada na mesma empresa: 409 com <code>campo: chave_nfe</code>.` */
         /* #swagger.parameters['contas_pagar'] = { in: 'body', type: 'array', description: 'Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos.', example: [{ parcela: 1, valor: 500.0, vencimento: '2026-08-15', documento: 'NF-' }] } */
         /* #swagger.parameters['vendedor_id'] = { in: 'body', type: 'integer', description: 'Código do vendedor. Se informado, gera automaticamente um registro em vend_nf vinculando o vendedor a esta nota.', example: 12 } */
         /* #swagger.parameters['data_emissao'] = { in: 'body', type: 'string', description: 'Data de emissão da nota do fornecedor (opcional; padrão: hoje), até hoje e até a data de entrada. Diferente de hoje, exige 032.02 na nota de entrada.', example: '2026-12-19' } */
         /* #swagger.parameters['chave_nfe'] = { in: 'body', type: 'string', description: 'Chave da NF-e do fornecedor (opcional), 44 dígitos, só em série de terceiros. O modelo e o número precisam ser os da nota.', example: '35261211222333000181550010000015321123456780' } */
         /* #swagger.parameters['atualizar_custo_medio'] = { in: 'body', type: 'string', description: 'S ou N: resposta da pergunta de atualizar o custo médio, quando a transação pergunta. Sem o campo, atualiza.', example: 'S' } */
+        /* #swagger.parameters['itens'] = { in: 'body', type: 'array', description: 'Itens da nota. pedido (opcional) liga o item ao pedido de compra: codigo do pedido e sequência do item nele.', example: [{ produto_id: 1, quantidade: 10, valor_unitario: 36.9, valor_desconto: 0, unidade: 'SC', pedido: { codigo: 1201, item: 1 } }] } */
+        /* #swagger.parameters['atualizar_situacao_pedido'] = { in: 'body', type: 'string', description: 'S ou N: resposta da pergunta de atualizar a situação do pedido, quando a transação pergunta. Sem o campo, atualiza.', example: 'S' } */
         /* #swagger.parameters['valor_outras_despesas'] = { in: 'body', type: 'number', description: 'Outras despesas acessórias da nota (opcional): somam no total da nota e são repartidas entre os itens pelo líquido de cada um.', example: 50.0 } */
         /* #swagger.parameters['composicao_despesas'] = { in: 'body', type: 'array', description: 'Composição das outras despesas (opcional): despesas ativas de GET /composicao_despesa com o valor de cada uma; a soma tem de bater com valor_outras_despesas. As aduaneiras somam na despesa aduaneira e as de IOF no IOF da nota.', example: [{ despesa: 1, valor: 30.0 }, { despesa: 3, valor: 20.0 }] } */
     faturamentos.create(req, res);
@@ -223,6 +250,7 @@ router.delete('/:id', verificarjwt, async (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Exclui uma ou mais notas de faturamento (códigos separados por vírgula em :id), tudo ou nada: junto com a nota saem os itens (com o estoque devolvido), tributos, vendedores, rejeições da NF-e, fotos, envios do WhatsApp e os títulos em aberto que ela gerou. A nota de compra que atualizou o custo dos produtos volta o custo e os preços de antes.<br><br>
+            O pedido (de venda ou de compra) ligado à nota volta a ter o saldo, a separação ou conferência, os lotes e a situação de antes.<br><br>
             Permissões: 033.09 (Excluir - Entrada) ou 033.04 (Excluir - Saída) e, para nota lançada antes de um balanço encerrado, 033.43 (403 com o caminho).<br>
             Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo médio alterado depois da nota, SPED, GNRE ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br>
             Com o armazém (WMS) ligado, o endereçamento das notas volta aos endereços na mesma transação; <code>avisos</code> (quando houver) traz o que foi desfeito e o que não pôde ser baixado do endereço.<br><br>

@@ -13,6 +13,7 @@ const helper = require("../../utils/helper.util");
 const FaturamentoService = require("../../services/financeiro/faturamento");
 const FaturamentoEntrada = require("../../services/financeiro/faturamento_entrada");
 const precos = require("../../services/precos");
+const pedidoNaNota = require("../../services/compra/pedido_na_nota");
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
 const WhatsappAprovacao = require("../../services/financeiro/whatsapp_aprovacao");
 const FaturamentoFotos = require("./faturamento_fotos");
@@ -654,6 +655,24 @@ function decodificarBlob(valor) {
 const PERMISSAO_NOTA_ENTRADA = '032.01'; // 032 - Nota fiscal - entrada > Acessar
 const CAMINHO_PERMISSAO_NOTA_ENTRADA = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 032 - Entradas';
 
+/** Pedidos de compra para a nota de entrada: só leitura, com a permissão da nota (032.01). */
+const consultaPedidoNaNota = (consulta) => async function (req, res) {
+    try {
+        if (!await helper.verificarPermissao(PERMISSAO_NOTA_ENTRADA, req.userId)) {
+            return res.status(403).json({
+                message: `Você não tem permissão para lançar notas de entrada.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_NOTA_ENTRADA} &gt; Marcar Acessar (032.01)</small>`
+            });
+        }
+        return res.json(await consulta(req));
+    } catch (erro) {
+        if (erro instanceof pedidoNaNota.ErroPedido) return res.status(erro.status).json({ message: erro.message });
+        console.error('Pedido de compra na nota de entrada:', erro);
+        return res.status(500).json({ message: 'Não foi possível consultar os pedidos de compra.' });
+    }
+};
+module.exports.pedidosCompra = consultaPedidoNaNota(pedidoNaNota.listar);
+module.exports.pedidosCompraItens = consultaPedidoNaNota(pedidoNaNota.itensParaNota);
+
 module.exports.create = async function (req, res) {
     try {
         // Nota de entrada (transação com ENT_SAI = 'E') exige a permissão 032.01
@@ -670,7 +689,7 @@ module.exports.create = async function (req, res) {
         const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
         if (origemApp) req.origemAuditoria = 'APP';
 
-        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos, tributos, custos, chave } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
+        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos, tributos, custos, chave, pedidos } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
 
         // Auditoria: inclusão da nota e de cada título gerado
         const plano = nf.get({ plain: true });
@@ -685,6 +704,7 @@ module.exports.create = async function (req, res) {
         });
         // Custos dos produtos alterados pela compra (é também de onde a exclusão da nota tira o custo de antes)
         for (const registro of precos.notaEntrada.auditorias(nf.codigo, nf.numero_nf, custos)) await auditoria.registrar(req, registro);
+        for (const registro of pedidoNaNota.auditorias(pedidos, `recebido na nota de entrada nº ${nf.numero_nf}`)) await auditoria.registrar(req, registro);
         for (const p of parcelas) {
             await auditoria.registrar(req, {
                 tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: p.codigo, acao: 'I',
@@ -728,6 +748,8 @@ module.exports.create = async function (req, res) {
             custos_atualizados: custos.filter((c) => c.medio).map((c) => ({
                 produto: c.produto, descricao: c.descricao, custo_medio_anterior: c.antes.custo_medio, custo_medio: c.depois.custo_medio,
             })),
+            // Pedidos de compra recebidos na nota, com a situação em que ficaram
+            pedidos_compra: (pedidos || []).map((p) => ({ pedido: p.pedido, situacao: p.depois.situacao })),
             // Avisos que não impedem a gravação: lote vencido na saída, validade diferente do lote já cadastrado e o
             // rastro da NF-e que precisa ser informado pelo SAX desktop (services/financeiro/rastreabilidade_nfe.js)
             avisos: avisos || [],

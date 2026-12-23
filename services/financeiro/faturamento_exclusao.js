@@ -9,6 +9,7 @@ const credito = require('./baixa/credito');
 const creditoFornecedor = require('./baixa/credito_fornecedor');
 const wms = require('../estoque/wms_nota');
 const precos = require('../precos');
+const pedidoNaNota = require('../compra/pedido_na_nota');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -420,6 +421,8 @@ async function excluir(notas, { req } = {}) {
             }
             // Pedido faturado nesta nota: volta as quantidades, os lotes, as parcelas e a situação (antes de apagar os vínculos)
             await estornoPedido.devolverPedidos(nota.codigo, transaction);
+            // Pedido de compra recebido nesta nota: volta o saldo, a conferência, os lotes e a situação
+            nota.pedidosCompra = await pedidoNaNota.devolver(nota.codigo, transaction);
             // Nota gerada por ordem de faturamento: sai da ordem, e a ordem sem notas volta para "em aberto"
             if (tabelas.has(nomeTabela('principal', 'fatur_ordem').toLowerCase())) await desligarDaOrdem(nota.codigo, transaction);
             if (tabelas.has(nomeTabela('principal', 'mvto_servico_ibscbs').toLowerCase())) {
@@ -492,6 +495,8 @@ async function auditar(req, notas, { logNf = LOG_NF_EXCLUSAO, descricaoNota = de
                 antes: p.antes, depois: p.depois, descricao: `${p.descricao || ''} - custos de antes do faturamento ${descricaoNota(nota)} excluído`,
             });
         }
+        // Pedidos de compra que voltaram a ter saldo
+        for (const registro of pedidoNaNota.auditorias(nota.pedidosCompra, `devolvido pela exclusão da nota de entrada ${descricaoNota(nota)}`)) await auditoria.registrar(req, registro);
         for (const titulo of nota.titulos) {
             const preservado = Number(titulo.preservar);
             await auditoria.registrar(req, {

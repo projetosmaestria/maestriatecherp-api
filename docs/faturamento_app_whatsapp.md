@@ -42,6 +42,7 @@ Corpo (campos existentes continuam valendo; novos em **negrito**):
   "data_emissao": "2026-10-25",      // **novo, opcional**: emissão da nota do fornecedor (padrão: hoje)
   "chave_nfe": "3526...",            // **novo, opcional**: chave da NF-e do fornecedor (44 dígitos)
   "atualizar_custo_medio": "S",      // **novo, opcional**: resposta da pergunta da transação (S/N)
+  "atualizar_situacao_pedido": "S",  // **novo, opcional**: resposta da pergunta da transação sobre o pedido de compra (S/N)
   "depart": 4,                       // centro de custo (opcional)
   "centro_custo": 210,               // plano financeiro
   "setor_id": 1,                     // setor de estoque dos itens
@@ -55,7 +56,8 @@ Corpo (campos existentes continuam valendo; novos em **negrito**):
   "origem": "APP",                   // **novo, opcional**: "APP" = lançado pelo aplicativo
   "itens": [                         // **novo, opcional** (ver compatibilidade)
     { "produto_id": 1001, "quantidade": 2, "valor_unitario": 50.00, "valor_desconto": 0,
-      "cfop": "1.102", "unidade": "UN" }
+      "cfop": "1.102", "unidade": "UN",
+      "pedido": { "codigo": 276, "item": 1 } }   // **novo, opcional**: item do pedido de compra recebido
   ],
   "valor_outras_despesas": 50.00,    // **novo, opcional**: outras despesas acessórias da nota
   "composicao_despesas": [           // **novo, opcional**: despesas que compõem as outras despesas
@@ -104,6 +106,10 @@ Regras:
   última compra, fornecedor do produto e preços por tabela, pelas regras da transação (`docs/nota_entrada/01_levantamento.md`).
   `atualizar_custo_medio: "N"` só vale quando a transação pergunta (`PERGUNTAR_ATUALIZAR_CUSTO_MEDIO = 'S'`). Os produtos
   recalculados voltam em `custos_atualizados`.
+- **Pedido de compra** (desde 22/12/2026): `itens[].pedido` dá baixa no item do pedido, na mesma transação; as regras estão em
+  `docs/nota_entrada/02_pedido_de_compra.md` (422 com o motivo). A resposta traz `pedidos_compra: [{ pedido, situacao }]`.
+  Transação que exige pedido: com `origem: "APP"` só avisa. Os pedidos e os itens a trazer vêm de
+  `GET /faturamentos/entrada/pedidos` e `GET /faturamentos/entrada/pedidos/itens`.
 - **Financeiro**: as parcelas de `contas_pagar` só são gravadas se a transação tiver `GERA_FINANCEIRO = 'S'`.
   Caso contrário são ignoradas e a resposta traz `financeiro_gerado: false`.
   Cada parcela: `valor > 0`, `vencimento` (AAAA-MM-DD) e `parcela` obrigatórios. Os demais campos (filial, fornecedor,
