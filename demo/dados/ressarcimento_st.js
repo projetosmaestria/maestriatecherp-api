@@ -99,15 +99,15 @@ function xmlDaCompra(chave, itens) {
 }
 
 /** Grava a nota e os itens a partir de uma nota modelo. */
-async function nota({ modelo, transacao, numero, data, cnpj, cabecalho, itens }) {
-  const [ja] = await u.sql(`SELECT CODIGO FROM ${u.T('principal', 'cad_nf')} WHERE FILIAL = 1 AND TRANSACAO = ? AND NUMERO_NF = ?`, [transacao, numero]);
+async function nota({ modelo, transacao, numero, data, cnpj, cabecalho, itens, filial = 1, uf = '41' }) {
+  const [ja] = await u.sql(`SELECT CODIGO FROM ${u.T('principal', 'cad_nf')} WHERE FILIAL = ? AND TRANSACAO = ? AND NUMERO_NF = ?`, [filial, transacao, numero]);
   if (ja) return null;
-  const base = `41${data.slice(2, 4)}${data.slice(5, 7)}${cnpj}55001${String(numero).padStart(9, '0')}1${String(numero).padStart(8, '0')}`;
+  const base = `${uf}${data.slice(2, 4)}${data.slice(5, 7)}${cnpj}55001${String(numero).padStart(9, '0')}1${String(numero).padStart(8, '0')}`;
   const chave = base + digitoChave(base);
   const soma = (campo) => r2(itens.reduce((s, i) => s + i[campo], 0));
   const [{ prox }] = await u.sql(`SELECT MAX(CODIGO) + 1 prox FROM ${u.T('principal', 'cad_nf')}`);
   await copiar('principal', 'cad_nf', `CODIGO = ${modelo}`, {
-    CODIGO: prox, NUMERO_NF: numero, CHAVE_NFE: chave, TRANSACAO: transacao, CFOP: itens[0].cfop, SITUACAO_NFE: 'A', CANCELADA: 'N', DATA_EMISSAO: data, DATA_SAIDA_ENTRADA: data, DATA_CADASTRO: `${data} 08:00:00`,
+    CODIGO: prox, FILIAL: filial, NUMERO_NF: numero, CHAVE_NFE: chave, TRANSACAO: transacao, CFOP: itens[0].cfop, SITUACAO_NFE: 'A', CANCELADA: 'N', DATA_EMISSAO: data, DATA_SAIDA_ENTRADA: data, DATA_CADASTRO: `${data} 08:00:00`,
     BASE_ICMS: soma('base'), VALOR_ICMS: soma('icms'), BASE_ICMS_SUB: soma('baseSt'), VALOR_ICMS_SUB: soma('st'), TOTAL_PRODUTOS: soma('total'), TOTAL_NF: r2(soma('total') + soma('st')), OBSERVACOES: 'Demo ressarcimento de ST', ...cabecalho,
   });
   for (const [k, i] of itens.entries()) {

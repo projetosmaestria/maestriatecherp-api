@@ -348,7 +348,10 @@ function saldosParaProxima(apuracao) {
 	const fcp = {};
 	for (const [uf, v] of Object.entries(apuracao.st || {})) if (v.transportar > 0) st[uf] = v.transportar;
 	for (const [uf, v] of Object.entries(apuracao.difal || {})) { if (v.transportarDifal > 0) difal[uf] = v.transportarDifal; if (v.transportarFcp > 0) fcp[uf] = v.transportarFcp; }
-	return { icms: (apuracao.icms || {}).transportar || 0, st, difal, fcp, ipi: apuracao.ipi ? apuracao.ipi.transportar : 0 };
+	const saldos = { icms: (apuracao.icms || {}).transportar || 0, st, difal, fcp, ipi: apuracao.ipi ? apuracao.ipi.transportar : 0 };
+	const sub = Object.entries(apuracao.subApuracoes || {}).filter(([, v]) => v.transportar > 0);
+	if (sub.length) saldos.subApuracoes = Object.fromEntries(sub.map(([ind, v]) => [ind, v.transportar]));
+	return saldos;
 }
 
 module.exports = { montar, coletar, vencimento, saldosParaProxima, DEVOLUCOES_ST };

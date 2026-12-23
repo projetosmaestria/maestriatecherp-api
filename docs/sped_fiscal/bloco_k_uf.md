@@ -33,7 +33,7 @@ desktop. Sem chamado: Refatoração.
 | 2 | Bloco K com saldos | API implementada em 22/12/2026 (ramo `tarefa/sped-bloco-k`; regras em `bloco_k.md`). O Ajuste SINIEF 31/24 só prorrogou prazo no RS |
 | 3 | Produção no bloco K | Implementada em 23/12/2026 (ramo `tarefa/sped-bloco-k-producao`; regras em `bloco_k.md`) |
 | 4 | 1400, 1100 e conta de energia | Implementada em 23/12/2026 (ramo `tarefa/sped-1400-1100-energia`; regras em `bloco_1.md`) |
-| 5 | SC | Pendente |
+| 5 | SC | Implementada em 23/12/2026 (ramo `tarefa/sped-regras-sc`; regras em `regras_uf.md`) |
 | 6 | RS e conta gráfica | Pendente |
 
 ## Achados do bloco K

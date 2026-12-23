@@ -75,7 +75,7 @@ async function lerAlvo(req, origem) {
 }
 
 // Opções aceitas da tela (o resto é ignorado), com os tipos conferidos
-const BOOLEANAS = ['apuracaoIpi', 'notasServico', 'regimeST', 'gerarC176', 'gerarC101', 'gerarC120', 'documentosReferenciados', 'creditoPresumido', 'denegadas', 'informarPisCofins', 'gerarCiap', 'gerarBlocoK'];
+const BOOLEANAS = ['apuracaoIpi', 'notasServico', 'regimeST', 'gerarC176', 'gerarC101', 'gerarC120', 'documentosReferenciados', 'creditoPresumido', 'denegadas', 'informarPisCofins', 'gerarCiap', 'gerarBlocoK', 'ttd478'];
 const LISTAS = ['ajustesApuracao', 'informacoesAdicionais', 'ajustesSt', 'ajustesDifal', 'ajustesIpi', 'documentosPapel', 'ufsSubstituto', 'exportacoes', 'valoresAgregados'];
 function lerOpcoes(bruto = {}) {
 	const o = {};
@@ -135,7 +135,7 @@ module.exports.opcoes = async function (req, res) {
 			],
 			geracoes_do_periodo: historico.linhas.map(resumoGeracao),
 			motivos_inventario: Object.entries(blocoH.MOTIVOS).map(([valor, t]) => ({ valor, texto: `${valor} - ${t}` })),
-			opcoes_geracao: opcoesTela.catalogo(),
+			opcoes_geracao: opcoesTela.catalogo(e ? texto(e.ESTADO).toUpperCase() : ''),
 			padroes: opcoesTela.padroes(parametros, ultima && ultima.OPCOES),
 			notas_exportacao: await notasExportacao(alvo.filial, dtFin),
 			espelho: await situacaoEspelho(alvo.filial, ano, mes),

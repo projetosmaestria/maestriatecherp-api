@@ -31,7 +31,7 @@ const ressarcimentoSt = require('./ressarcimentoSt');
  *   documentosReferenciados, creditoPresumido, denegadas, informarPisCofins, saldoCredorAnterior, saldosAnteriores,
  *   ajustesApuracao, informacoesAdicionais, ajustesSt, ajustesDifal, ufsSubstituto, codigosReceita, ajustesIpi,
  *   inventario, inventarioSt, motivoInventario, contaInventario, cstInventario, aliquotaInterna, documentosPapel, subApuracoes,
- *   exportacoes, valoresAgregados.
+ *   exportacoes, valoresAgregados, ttd478 (SC; sem a opção, vale o parâmetro sped_ttd_478).
  * Opcional (testes): ctx.leiaute, ctx.dados (espelho já lido), ctx.parametros, ctx.inventario, ctx.inutilizacoes, ctx.notasExportacao, ctx.municipios, ctx.ciap, ctx.estoque.
  */
 
@@ -49,7 +49,7 @@ function periodo(ano, mes) {
 
 // Parâmetros da empresa usados pelo bloco E, H e 1 (utils/parametros_catalogo.js, assunto sped_fiscal)
 const COLUNAS_EMPRESA = ['SPED_E116', 'SPED_E250', 'SPED_E316_DIFAL', 'SPED_E316_FCP', 'SPED_REG1926', 'SPED_PERFIL_EMPRESA'];
-const COLUNAS_PARAMETROS = ['sped_dia_venc_icms', 'sped_dia_venc_st', 'sped_dia_venc_difal', 'sped_cod_or_e116', 'sped_conta_inventario', 'sped_ajuste_ciap', 'sped_ajuste_ressarc_st', 'sped_bloco_k', 'sped_energia_classe', 'sped_energia_ligacao'];
+const COLUNAS_PARAMETROS = ['sped_dia_venc_icms', 'sped_dia_venc_st', 'sped_dia_venc_difal', 'sped_cod_or_e116', 'sped_conta_inventario', 'sped_ajuste_ciap', 'sped_ajuste_ressarc_st', 'sped_bloco_k', 'sped_energia_classe', 'sped_energia_ligacao', 'sped_ttd_478'];
 
 async function lerParametros(filial) {
 	const parametrosCliente = require('../../utils/parametros_cliente');
@@ -68,6 +68,7 @@ async function lerParametros(filial) {
 		ajusteCiap: texto(x.sped_ajuste_ciap).toUpperCase(), ajusteRessarcimentoSt: texto(x.sped_ajuste_ressarc_st).toUpperCase(),
 		blocoK: texto(x.sped_bloco_k).toUpperCase(),
 		energiaClasse: texto(x.sped_energia_classe).toUpperCase(), energiaLigacao: texto(x.sped_energia_ligacao).toUpperCase(),
+		ttd478: texto(x.sped_ttd_478).toUpperCase() === 'S',
 	};
 }
 
@@ -81,8 +82,9 @@ async function gerar(ctx) {
 	const { dtIni, dtFin } = periodo(ano, mes);
 	const lay = ctx.leiaute || await leiaute.doPeriodo(dtIni);
 	const base = { filial, dtIni, dtFin, codVer: lay.codVer, opcoes };
-	const dados = ctx.dados || await espelho.ler(base);
 	const parametros = ctx.parametros || await lerParametros(filial);
+	if (opcoes.ttd478 === undefined) opcoes.ttd478 = !!parametros.ttd478;
+	const dados = ctx.dados || await espelho.ler(base);
 	const perfil = texto(opcoes.perfil || parametros.perfil || 'A').toUpperCase();
 	const ref = new Referencias();
 	const c = blocoC.montar({ ...base, parametros }, dados, ref);
@@ -122,7 +124,7 @@ async function gerar(ctx) {
 		avisos: [...b0.avisos, ...c.avisos, ...d.avisos, ...g.avisos, ...st.avisos, ...e.avisos, ...h.avisos, ...k.avisos, ...um.avisos],
 		bloqueios: [...g.bloqueios, ...st.bloqueios, ...e.bloqueios, ...h.bloqueios, ...k.bloqueios, ...um.bloqueios],
 		resumo: { ...c.resumo, ...d.resumo, inventario: h.resumo, ciap: g.resumo, ressarcimentoSt: st.resumo, blocoK: k.resumo },
-		apuracao: e.apuracao,
+		apuracao: e.apuracao && Object.keys(um.apuracao).length ? { ...e.apuracao, subApuracoes: um.apuracao } : e.apuracao,
 		registros: [...b0.registros, ...cd, ...e.registros, ...g.registros, ...h.registros, ...k.registros, ...um.registros],
 		dados,
 	};

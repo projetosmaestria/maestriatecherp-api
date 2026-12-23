@@ -4,6 +4,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const { arredondar } = require('./formatar');
 const { vencimento } = require('./blocoE');
 const informados = require('./bloco1_informados');
+const { DESCRICAO_SUBAPURACAO } = require('./regrasUf');
 
 /*
  * SPED Fiscal: bloco 1 (outras informações), parte 2c da etapa 2 (docs/sped_fiscal/motor.md). Só leitura.
@@ -82,7 +83,7 @@ function documentosUtilizados(ctx, registrosC, inutilizacoes, avisos, bloqueios)
 }
 
 /** 1900–1926 */
-function subApuracoes(ctx, registrosCD, avisos, bloqueios) {
+function subApuracoes(ctx, registrosCD, avisos, bloqueios, apuracao = {}) {
 	const { dtIni, dtFin, opcoes = {}, parametros = {} } = ctx;
 	const c197 = [];
 	let doc = null;
@@ -115,7 +116,8 @@ function subApuracoes(ctx, registrosCD, avisos, bloqueios) {
 		const recolher = r2(v.VL_SLD_APURADO_OA - v.VL_TOT_DED);
 		v.VL_ICMS_RECOLHER_OA = recolher > 0 ? recolher : 0;
 		v.VL_SLD_CREDOR_TRANSP_OA = r2((saldo < 0 ? -saldo + v.VL_TOT_DED : 0) + (saldo >= 0 && recolher < 0 ? -recolher : 0));
-		const descr = texto(c.descricao);
+		apuracao[ind] = { debitos: v.VL_TOT_TRANSF_DEBITOS_OA, creditos: v.VL_TOT_TRANSF_CREDITOS_OA, recolher: v.VL_ICMS_RECOLHER_OA, transportar: v.VL_SLD_CREDOR_TRANSP_OA };
+		const descr = texto(c.descricao) || (DESCRICAO_SUBAPURACAO[ctx.ufPropria] || {})[ind];
 		if (!descr) avisos.push({ reg: '1900', chave: ind, mensagem: `apuração em separado ${ind} sem a norma legal que a exige: informe a descrição nas opções` });
 		saida.push({ REG: '1900', IND_APUR_ICMS: ind, DESCR_COMPL_OUT_APUR: descr || `Apuração em separado ${ind - 2} (ajustes de documentos fiscais)` },
 			{ REG: '1910', DT_INI: dtIni, DT_FIN: dtFin }, v);
@@ -146,7 +148,8 @@ async function montar(ctx, registrosCD, ref) {
 	const registrosC = registrosCD.filter((r) => r.REG[0] === 'C');
 	const inutilizacoes = (opcoes.documentosPapel || []).length ? (ctx.inutilizacoes || await lerInutilizacoes(ctx.filial, ctx.dtIni, ctx.dtFin)) : [];
 	const docs = documentosUtilizados({ ...ctx, opcoes }, registrosC, inutilizacoes, avisos, bloqueios);
-	const sub = subApuracoes({ ...ctx, opcoes }, registrosCD, avisos, bloqueios);
+	const apuracao = {};
+	const sub = subApuracoes({ ...ctx, opcoes }, registrosCD, avisos, bloqueios, apuracao);
 	const exp = await informados.exportacoes({ ...ctx, opcoes }, ref, avisos, bloqueios);
 	const va = await informados.valoresAgregados({ ...ctx, opcoes }, ref, bloqueios);
 	let doc = null;
@@ -158,7 +161,7 @@ async function montar(ctx, registrosCD, ref) {
 	for (const numero of semDeclaracao) avisos.push({ reg: '1100', chave: `nota ${numero}`, mensagem: 'nota de exportação do período sem a declaração informada: se a averbação foi neste mês, inclua em "Exportações averbadas no mês"' });
 	const r1010 = { REG: '1010', IND_EXP: exp.registros.length ? 'S' : 'N', IND_CCRF: 'N', IND_COMB: 'N', IND_USINA: 'N', IND_VA: va.length ? 'S' : 'N', IND_EE: 'N', IND_CART: 'N',
 		IND_FORM: docs.some((r) => r.REG === '1700') ? 'S' : 'N', IND_AER: 'N', IND_GIAF1: 'N', IND_GIAF3: 'N', IND_GIAF4: 'N', IND_REST_RESSARC: 'N' };
-	return { registros: [r1010, ...exp.registros, ...va, ...docs, ...sub], avisos, bloqueios };
+	return { registros: [r1010, ...exp.registros, ...va, ...docs, ...sub], avisos, bloqueios, apuracao };
 }
 
 module.exports = { montar, faixas, lerInutilizacoes, isoData };

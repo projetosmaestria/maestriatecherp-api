@@ -440,5 +440,5 @@ com a original); sino e auditoria gravados. `demo/gerar_dados.js` ainda não ger
 - Teste dourado com os TXT reais da engepad (jul–set/2026) e validação do arquivo no PVA.
 - Etapa 4: ajustes por UF (PR 1.603/PR020211 — sem ele o ressarcimento de ST do PR não entra no E110 —, SC TTD 478,
   RS), C101 de entrada, notas de crédito/débito de 2027 (COD_SIT 09/10). O bloco K está em `bloco_k.md`; 1100, 1400 e
-  energia, em `bloco_1.md`; 1250, C180–C186 e D101 ficaram fora (decisão 12). O bloco G (CIAP) está em
+  energia, em `bloco_1.md`; 1250, C180–C186 e D101 ficaram fora (decisão 12). As regras de SC (TTD 478) estão em `regras_uf.md`. O bloco G (CIAP) está em
   `ciap.md`; o 1601 saiu do escopo em 22/12/2026.

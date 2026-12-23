@@ -29,8 +29,8 @@ const CLASSES_INDUSTRIA = [
 	{ valor: '09', texto: '09 - Outros' },
 ];
 
-/** Catálogo das opções, por grupo, na ordem da tela. */
-function catalogo() {
+/** Catálogo das opções, por grupo, na ordem da tela. uf = estado da empresa (opções que só existem num estado). */
+function catalogo(uf) {
 	const motivos = Object.entries(blocoH.MOTIVOS).map(([valor, t]) => ({ valor, texto: `${valor} - ${t}` }));
 	return [
 		{ grupo: 'Arquivo', chave: 'perfil', rotulo: 'Perfil de apresentação', tipo: 'lista', valores: PERFIS,
@@ -51,6 +51,8 @@ function catalogo() {
 			explicacao: 'Gera o C110/C113 com as notas referenciadas (devoluções, complementos).' },
 		{ grupo: 'Documentos', chave: 'creditoPresumido', rotulo: 'Crédito presumido gravado nos itens', tipo: 'sn',
 			explicacao: 'Gera o C195/C197 com o crédito presumido gravado no item da nota (código de ajuste de 10 caracteres).' },
+		...(uf === 'SC' ? [{ grupo: 'Documentos', chave: 'ttd478', rotulo: 'Crédito presumido do TTD 478 (venda pela internet)', tipo: 'sn',
+			explicacao: 'Só para a empresa de Santa Catarina com o TTD 478. Calcula o crédito presumido das vendas de CFOP 6.108 e o estorno nas devoluções de CFOP 2.202 (C195/C197) e gera a apuração em separado (1900). O estorno do crédito das entradas é lançado nos ajustes da apuração do ICMS.' }] : []),
 		{ grupo: 'Documentos', chave: 'gerarC176', rotulo: 'Ressarcimento de ICMS ST nas saídas', tipo: 'sn',
 			explicacao: 'Leva o ressarcimento de ST do mês para o arquivo. Na empresa que calcula no SAX Web (SPED > Ressarcimento de ST, com o mês fechado), gera o C176 no RS e lança o crédito na apuração (E111) no PR e em SC. Nas demais, gera o C176 com o cálculo do SAX desktop, se houver.' },
 		{ grupo: 'Documentos', chave: 'regimeST', rotulo: 'Regime de substituição tributária do PR', tipo: 'sn',
@@ -104,6 +106,7 @@ function padroes(parametros = {}, ultimas = null) {
 		...OPCOES_PADRAO,
 		perfil: ['A', 'B', 'C'].includes(String(parametros.perfil || '').toUpperCase()) ? String(parametros.perfil).toUpperCase() : 'A',
 		clasEstabInd: '00',
+		ttd478: !!parametros.ttd478,
 		saldoCredorAnterior: null,
 		motivoInventario: '01',
 		contaInventario: parametros.contaInventario || null,

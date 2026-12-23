@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const ressarcimentoSt = require('./ressarcimentoSt');
+const regrasUf = require('./regrasUf');
 
 /*
  * SPED Fiscal: leitura do espelho fiscal do período para os blocos C e D (parte 2b da etapa 2, docs/sped_fiscal/motor.md).
@@ -255,6 +256,14 @@ async function ler(ctx) {
 		nota.dis = dis.get(Number(nota.CODIGO)) || [];
 		nota.referenciadas = referenciadas.get(Number(nota.CODIGO)) || [];
 	}
+	// Regras do estado: a devolução confere o CFOP da venda referenciada
+	const regras = ctx.opcoes && ctx.opcoes.ttd478 ? await regrasUf.ler(String(empresa.ESTADO || '').trim().toUpperCase(), dtIni, dtFin) : [];
+	if (regras.length) {
+		const cfopsRegra = new Set(regras.filter((r) => r.OPERACAO === 'DEVOLUCAO').map((r) => r.CFOP));
+		const refs = notas.filter((x) => x.itens.some((i) => cfopsRegra.has(String(i.CFOP || '').replace(/\D/g, '')))).flatMap((x) => x.referenciadas);
+		const cfops = await regrasUf.cfopsDasNotas([...new Set(refs.map((r) => Number(r.REFERENCIADO)))]);
+		for (const r of refs) r.CFOPS = cfops.get(Number(r.REFERENCIADO));
+	}
 	const comC176 = !ctx.opcoes || ctx.opcoes.gerarC176 !== false;
 	const st = comC176 ? await ressarcimentoSt.ler(filial, ano, mes) : null;
 	return {
@@ -263,6 +272,7 @@ async function ler(ctx) {
 		ctes: await lerCtes(filial, dtIni, dtFin),
 		creditos: await lerCreditos(filial),
 		beneficios: await lerBeneficios(),
+		regrasUf: regras,
 		// Um só sistema calcula por empresa: com o SAX Web, o cálculo do desktop não é lido
 		ressarcimentoSt: st,
 		recuperacao: comC176 && !st ? await lerRecuperacao(filial, ano, mes) : [],

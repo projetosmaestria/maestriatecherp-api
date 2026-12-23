@@ -1,5 +1,6 @@
 const { arredondar, algarismos } = require('./formatar');
 const ressarcimentoSt = require('./ressarcimentoSt');
+const regrasUf = require('./regrasUf');
 const moedaBr = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const { motivoExclusao, temItens, serieFiscal, MODELOS_C100, MODELOS_C500, MODELOS_D100, MODELOS_D500 } = require('./referencias');
 
@@ -377,7 +378,9 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 	}
 
 	// C110/C113: documentos referenciados
-	if (opcoes.documentosReferenciados && (nota.referenciadas || []).length) {
+	const daUf = regrasUf.ajustesDaNota({ nota, calculados, analiticos, uf: c100._uf, codSit: nota.sit.codSit, codVer }, ctx, dados, ref,
+		(item) => ref.item(`P${item.PRODUTO}`, unidadeDoc(item).unid) || '', avisos);
+	if ((opcoes.documentosReferenciados || daUf.devolucao) && (nota.referenciadas || []).length) {
 		const codInf = 'DOCREF';
 		ref.informacaoComplementar(codInf, 'Documento fiscal referenciado');
 		saida.push({ REG: 'C110', COD_INF: codInf, TXT_COMPL: '' });
@@ -443,9 +446,12 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 		}
 	}
 
+	// C195/C197 pelas regras do estado; o item tratado por elas não repete o crédito gravado nele
+	saida.push(...daUf.registros);
+
 	// C195/C197: crédito presumido gravado nos itens
 	if (opcoes.creditoPresumido) {
-		const comCredito = calculados.filter((v) => n(v.item.VALOR_CREDITO_PRESUMIDO) > 0 && texto(v.item.CODIGO_CREDITO_PRESUMIDO));
+		const comCredito = calculados.filter((v) => !daUf.itens.has(v.item) && n(v.item.VALOR_CREDITO_PRESUMIDO) > 0 && texto(v.item.CODIGO_CREDITO_PRESUMIDO));
 		const ajustes = [];
 		for (const v of comCredito) {
 			const codAj = texto(v.item.CODIGO_CREDITO_PRESUMIDO).toUpperCase();
@@ -625,6 +631,7 @@ function montar(ctx, dados, ref) {
 	const registros = [];
 	for (const nota of grupos.C100) montarC100(nota, c, d, ref, avisos, registros);
 	for (const nota of grupos.C500) montarC500(nota, c, d, ref, avisos, registros);
+	avisos.push(...regrasUf.conferir(c, dados, registros));
 	return { registros, avisos, resumo, grupos };
 }
 
