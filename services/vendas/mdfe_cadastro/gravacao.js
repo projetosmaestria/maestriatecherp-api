@@ -4,11 +4,14 @@ const transacoesVendedor = require('../../fiscal/tributacao/transacao_venda');
 const t = require('./tabelas');
 const r = require('./regras');
 const c = require('./consulta');
+const exigencias = require('./exigencias');
+const pagamento = require('./pagamento');
 
 /*
  * Gravação do MDF-e (btnGravarClick do SAX desktop, u_cadastroMDFE.pas), tudo numa transação: cad_mdfe e as filhas
  * (condutores, CIOT, documentos, percurso, cidades de descarregamento e seguros). Na alteração, as filhas são apagadas e
- * gravadas de novo, como no desktop. Não transmite: a transmissão continua no SAX desktop.
+ * gravadas de novo, como no desktop. Não transmite: a transmissão é pelo SysNF
+ * (services/fiscal/sysnf/mdfe.js).
  *
  * Diferente do desktop (correções):
  *   - alterar só MDF-e não transmitido ou rejeitado e sem protocolo, conferido de novo com o registro travado (o
@@ -80,6 +83,11 @@ async function conferirNoBanco(d, { req, atual, transaction }) {
 			if (!(erro instanceof c.ErroCadastroMdfe)) throw erro;
 			problemas.push(erro.message);
 		}
+	}
+	// Pagamento do frete: vem das parcelas do CT-e e da conta bancária delas (o que a transmissão manda em infPag)
+	const x = r.paraExigencias(d);
+	if (d.documentos.length && exigencias.transporteParaTerceiros(x)) {
+		problemas.push(...exigencias.conferirPagamento(x, await pagamento.doMdfe(b.consultar, d.filial, d.documentos, transaction)));
 	}
 	return { problemas, municipios, ufs, seguradoras, serie };
 }

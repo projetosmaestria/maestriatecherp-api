@@ -23,6 +23,7 @@ const auditoria = require('../../utils/auditoria');
 const transacoes = require('../../services/fiscal/tributacao/transacao_venda');
 const regras = require('../../services/vendas/mdfe_cadastro/regras');
 const gravacao = require('../../services/vendas/mdfe_cadastro/gravacao');
+const consulta = require('../../services/vendas/mdfe_cadastro/consulta');
 const controller = require('../../controllers/vendas/mdfe_cadastro');
 
 // Chave de acesso com o dígito verificador certo (modelo 55 ou 57)
@@ -54,6 +55,12 @@ const corpo = (extra = {}) => ({
 	...extra,
 });
 
+/** Prestador de serviço (carga de terceiros) com um CT-e, CIOT e NCM. */
+const prestador = (extra = {}) => ({
+	emitente: '1', documentos: [{ tipo: 'CTE', codigo: 0, chave: CTE1 }], carga: { ...corpo().carga, ncm: '85444900' },
+	ciots: [{ numero: '123456789012', responsavel: 'R', cpf_cnpj: '52998224725' }], ...extra,
+});
+
 describe('regras da tela', () => {
 	test('corpo completo: sem problemas, placa com hífen e CPF formatado', () => {
 		const { dados, problemas } = regras.normalizar(corpo());
@@ -77,10 +84,10 @@ describe('regras da tela', () => {
 		const ruim = `${NFE1.slice(0, 43)}${(Number(NFE1[43]) + 1) % 10}`;
 		expect(regras.normalizar(corpo({ documentos: [{ tipo: 'NFE', chave: ruim }] })).problemas[0]).toMatch(/inválida/);
 		// CT-e gravado como NF-e pelo desktop vira CT-e
-		const { dados, problemas } = regras.normalizar(corpo({ emitente: '1', documentos: [{ tipo: 'NFE', chave: CTE1 }] }));
+		const { dados, problemas } = regras.normalizar(corpo({ ...prestador(), documentos: [{ tipo: 'NFE', chave: CTE1 }] }));
 		expect(problemas).toEqual([]);
 		expect(dados.documentos[0].tipo).toBe('CTE');
-		expect(regras.normalizar(corpo({ emitente: '1' })).problemas).toEqual([expect.stringMatching(/só pode ter CT-e/)]);
+		expect(regras.normalizar(corpo(prestador({ documentos: [{ chave: NFE1 }] }))).problemas).toEqual([expect.stringMatching(/só pode ter CT-e/)]);
 		expect(regras.normalizar(corpo({ documentos: [{ chave: NFE1 }, { chave: NFE1 }] })).problemas).toEqual([expect.stringMatching(/repetido/)]);
 	});
 
@@ -121,6 +128,23 @@ describe('regras da tela', () => {
 		expect(problemas).toEqual(expect.arrayContaining([
 			'O condutor B está repetido.', 'O CPF do condutor C é inválido.', 'O 1º CIOT deve ter 12 dígitos.', 'A UF SP está repetida no percurso.', 'UF XX inválida no percurso.',
 		]));
+	});
+});
+
+describe('CIOT e NCM exigidos pela SEFAZ', () => {
+	const problemas = (extra) => regras.normalizar(corpo(extra)).problemas;
+	const semNcm = { ...corpo().carga, ncm: '' };
+
+	test('transporte para terceiros com um documento: CIOT e NCM; com dois, só o CIOT', () => {
+		expect(problemas(prestador())).toEqual([]);
+		expect(problemas(prestador({ ciots: [], carga: semNcm }))).toEqual([expect.stringMatching(/CIOT.*684/), expect.stringMatching(/NCM.*301/)]);
+		expect(problemas(prestador({ ciots: [], carga: semNcm, documentos: [{ chave: CTE1 }, { chave: chave('57', 8) }] }))).toEqual([expect.stringMatching(/684/)]);
+	});
+
+	test('carga própria em veículo próprio não exige nada; em veículo de terceiro, exige', () => {
+		expect(problemas({ carga: semNcm })).toEqual([]);
+		const terceiro = { veiculo: { ...corpo().veiculo, proprio: false, proprietario: { nome: 'Transportes X', cpf_cnpj: '11.222.333/0001-81', ie: 'ISENTO', uf: 'PR', tipo: '1' } } };
+		expect(problemas({ ...terceiro, carga: semNcm })).toEqual(expect.arrayContaining([expect.stringMatching(/684/), expect.stringMatching(/301/)]));
 	});
 });
 
@@ -184,6 +208,32 @@ describe('gravação', () => {
 			'INSERT INTO dp_principal.cad_mdfe', 'INSERT INTO dp_principal.cad_mdfe_condutor', 'INSERT INTO dp_principal.cad_mdfe_ciot',
 			'INSERT INTO dp_principal.cad_mdfe_xml', 'INSERT INTO dp_principal.cad_mdfe_trajeto',
 		]);
+	});
+
+	test('carga lotação de terceiros: exige as parcelas do CT-e e a conta com banco e agência', async () => {
+		const salvar = () => gravacao.salvar(corpo(prestador()), { req: {}, filialLiberada: liberada });
+		const recusa = (texto) => expect(salvar()).rejects.toMatchObject({ status: 422, detalhes: { erros: [expect.stringMatching(texto)] } });
+		await recusa(/302/);                                   // CT-e de terceiro: sem parcelas
+		quando(/FROM dp_principal.cad_cte C/, [{ ID_CTE: 12, NUMERO_CTE: 7, TOTAL_RECEBER: '890.00', NOME: 'Cliente', CPF: '1' }]);
+		await recusa(/302/);                                   // CT-e da empresa sem parcelas
+		quando(/FROM dp_principal.cte_parcelas P/, [{ PARCELA: 1, VALOR: '890.00', VENCIMENTO: '2027-01-10', BANCO: null, AGENCIA: null }]);
+		await recusa(/CT-e 7 está sem banco e agência/);
+		expect(sqls('inserir')).toEqual([]);
+		quando(/JOIN dp_financeiro.ct_mvto M ON M.CODIGO = E.CONTA_PADRAO_PIX/, [{ BANCO: '756-0', AGENCIA: '4321' }]);
+		await expect(salvar()).resolves.toMatchObject({ incluido: true });
+	});
+
+	test('carga própria não consulta o pagamento', async () => {
+		await gravacao.salvar(corpo(), { req: { userId: 3 }, filialLiberada: liberada });
+		expect(sqls('consultar').some((s) => /cte_parcelas/.test(s))).toBe(false);
+	});
+
+	test('MDF-e já gravado sem CIOT, NCM e pagamento continua abrindo', async () => {
+		quando(/FROM dp_principal.cad_mdfe m LEFT JOIN dp_principal.series/, [{
+			codigo: 40, filial: 1, serie: 21, serie_nome: 'MD', numero_mdfe: 90, transacao: 6, situacao_mdfe: 'A', protocolo_mdfe: 9, data_emissao: '2024-12-03', veiculo_placa: 'ABC-1D23',
+			possui_reboque: '0', tipo_emitente: '1', tipo_transporte: '1',
+		}]);
+		await expect(consulta.paraEdicao(40, { filialLiberada: liberada })).resolves.toMatchObject({ emitente: '1', ciots: [] });
 	});
 
 	test('problemas da tela e do banco voltam juntos (422) e nada é gravado', async () => {
