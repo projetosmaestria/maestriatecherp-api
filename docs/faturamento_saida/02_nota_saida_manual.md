@@ -199,6 +199,16 @@ As duas últimas estão no cálculo comum (`services/fiscal/tributacao`), não n
 - **Moeda nos títulos a receber:** a nota (manual ou pelo pedido) em moeda estrangeira gravava só a moeda no título. Agora grava também o índice (cotação) e o valor convertido (valor ÷ índice), como o desktop (`FuncoesVendas.pas` l. 8345-8359). Sem índice, os dois ficam nulos. O contas a pagar (destinatário fornecedor) continua sem moeda, como a nota de entrada da web.
 - **Conferido no demo pela API:** serviços (série SV), produto com lote, devolução de compra a fornecedor com contas a pagar e rateio (e a exclusão desfazendo a devolução e o rateio), complementar com nota referenciada (sem estoque), exportação com moeda e cliente com venda bloqueada (409 sem a 031.08; liberada pelo supervisor com o aviso na nota).
 
+## Composição padrão dos produtos (23/12/2026)
+
+Decisão 9: automática e sem telas (`services/vendas/nota_saida/composicao.js`).
+
+- **O que grava:** para cada item com estrutura (`com_prod`), os componentes do primeiro nível em `comp_nf` (`SEQUENCIA` = item da nota), com a quantidade da estrutura × a do item na unidade base, em 6 casas, como o `NF.pas`. A perda não entra.
+- **Para que serve:** registro lido pelos relatórios do desktop (notas fiscais e projetos). Não movimenta o estoque dos componentes nem cria lote de montagem.
+- **Quem não grava:** complementar (só valores), nota de débito e SAX PDV. O faturamento de pedido também não grava ainda (no desktop, o item em produção usa a `comp_orca` do pedido).
+- **Exclusão da nota:** apaga a `comp_nf` junto. Antes, a tabela era tratada como "nota complementar" e impedia excluir qualquer nota com produto composto, inclusive as do desktop.
+- **Fora desta etapa:** ver ou trocar a composição do item (017.34) e separar a composição (montagem no faturamento, `MONT_FATUR`).
+
 ## Serviços: tributos, CFOP e custo digitados (23/12/2026)
 
 Primeira entrega das ações do menu do desktop que faltavam na nota de saída (`NF.pas`: tributação do ISSQN e do Cofins, CFOP e custo do serviço).

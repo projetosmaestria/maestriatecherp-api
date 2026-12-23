@@ -12,6 +12,7 @@ const tetoGastos = require('../../financeiro/teto_gastos');
 const credito = require('../../financeiro/baixa/credito');
 const creditoFornecedor = require('../../financeiro/baixa/credito_fornecedor');
 const composicaoDespesa = require('../composicao_despesa');
+const { gravarComposicao } = require('./composicao');
 const auditoria = require('../../../utils/auditoria');
 const nucleoSaida = require('../nota_saida_nucleo');
 const { conferir, ErroNotaSaida, pode } = require('./conferencia');
@@ -306,6 +307,7 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 
 		const notaGravada = { codigo: chave, numero_nf: numero, dt_saida_entrada: c.dataEmissao };
 		avisos.push(...await gravarProdutos(t, { c, nf: notaGravada, req, hoje }));
+		await gravarComposicao(t, { c, nota: chave });
 		await gravarServicos(t, { c, nf: notaGravada, hoje });
 
 		let tributos;

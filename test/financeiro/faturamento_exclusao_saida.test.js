@@ -80,6 +80,16 @@ test('excluir: crédito do cliente pelo serviço, rateio, tabelas novas e a orig
 	expect(ordem(/DELETE FROM teste_principal\.cad_nf WHERE CODIGO/)).toBeLessThan(ordem(/SET DEVOLVIDA = 'N'/));
 });
 
+test('composição dos produtos (comp_nf): não impede a exclusão e sai junto com a nota', async () => {
+	mockBanco.tabelas = ['principal.comp_nf'];
+	let isolada;
+	jest.isolateModules(() => { isolada = require('../../services/financeiro/faturamento_exclusao'); });
+	expect(await isolada.motivosDaNota(nota({ situacao_nfe: 'N' }), [])).toEqual([]);
+	expect(executou(/FROM teste_principal\.comp_nf/)).toBe(false);
+	await isolada.excluir([nota({ cli_for: 'C', nf_devolvida: 0 })], { req: {} });
+	expect(executou(/DELETE FROM teste_principal\.comp_nf WHERE CHAVE_MVTO = :codigo/)).toBe(true);
+});
+
 test('crédito do cliente usado numa baixa: a exclusão não acontece (o erro do serviço sobe)', async () => {
 	mockBanco.tabelas = ['financeiro.cred_clie'];
 	mockBanco.credClie = [41];
