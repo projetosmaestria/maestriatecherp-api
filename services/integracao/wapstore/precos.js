@@ -66,6 +66,7 @@ async function enviar(conf, http, produtos, opcoes = {}) {
     const envio = linhas.length ? await itens.emLotes(http, 'products/price-batch', 'precos', linhas) : new Map();
     for (const l of linhas) {
         const motivo = envio.get(l.codigo);
+        if (motivo && !(lidos.get(l.codigo) || {}).wapstore) { resultado.set(l.codigo, { ok: true, nada: true, mensagem: 'produto ainda sem código na loja: o preço vai com o cadastro' }); continue; }
         resultado.set(l.codigo, motivo ? { ok: false, mensagem: `Não enviado: a loja recusou o preço: ${motivo}` } : { ok: true, mensagem: `${textos.get(l.codigo)} enviado` });
     }
     return resultado;

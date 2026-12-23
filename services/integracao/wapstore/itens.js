@@ -68,8 +68,9 @@ async function ler(conf, tipo, codigos = null) {
  */
 function identificador(conf, a, campo = 'IDENTIFICACAO_1') {
     if (conf.formatoProduto === 'SKU') {
+        // A variação sem Identificação 1 vai à loja com o código do SAX (catalogo.js)
         if (campo === 'WAPSTORE_ID') return a.wapstore ? { sku: String(a.wapstore) } : { problema: 'produto ainda sem código na loja', espera: true };
-        const sku = { CODIGO: String(a.codigo), IDENTIFICACAO_1: a.sku, IDENTIFICACAO_2: a.outro }[campo];
+        const sku = { CODIGO: String(a.codigo), IDENTIFICACAO_1: a.sku || (a.grade ? String(a.codigo) : ''), IDENTIFICACAO_2: a.outro }[campo];
         return sku ? { sku } : { problema: `sem ${campo === 'IDENTIFICACAO_2' ? 'Identificação 2' : 'Identificação 1'} no cadastro do produto (é o SKU da loja)` };
     }
     if (!a.wapstore) return { problema: 'produto ainda sem código na loja', espera: true };

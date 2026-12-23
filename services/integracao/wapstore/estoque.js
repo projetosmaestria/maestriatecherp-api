@@ -76,6 +76,8 @@ async function enviar(conf, http, produtos, opcoes = {}) {
     const envio = linhas.length ? await itens.emLotes(http, 'products/stock-batch', 'estoques', linhas) : new Map();
     for (const l of linhas) {
         const motivo = envio.get(l.codigo);
+        // Pelo SKU a loja pode já ter o produto; se não tem e o cadastro ainda não foi, o estoque vai depois dele
+        if (motivo && !(lidos.get(l.codigo) || {}).wapstore) { resultado.set(l.codigo, { ok: true, nada: true, mensagem: 'produto ainda sem código na loja: o estoque vai depois do cadastro' }); continue; }
         const alvo = l.corpo.sku ? `SKU ${l.corpo.sku}` : `código ${l.corpo.idProduto}`;
         resultado.set(l.codigo, motivo ? { ok: false, quantidade: l.corpo.estoque, mensagem: `Não enviado: a loja recusou o estoque do ${alvo}: ${motivo}` }
             : { ok: true, quantidade: l.corpo.estoque, mensagem: `estoque ${l.corpo.estoque} enviado (${alvo})` });

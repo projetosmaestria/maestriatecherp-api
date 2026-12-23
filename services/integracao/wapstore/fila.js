@@ -73,14 +73,16 @@ function situacao(p) {
     return 'com_erro';
 }
 
-/** A rotina pode tentar agora? (manual = sempre, exceto objeto que a integração não envia) */
-function podeTentar(p, { manual = false, agora = Date.now() } = {}) {
+/** A rotina pode tentar agora? manual = sempre, exceto objeto que a integração não envia; semEspera ("Enviar a fila") = sem o intervalo entre tentativas. */
+function podeTentar(p, { manual = false, semEspera = false, agora = Date.now() } = {}) {
     const s = situacao(p);
     if (s === 'nao_enviado') return false;
     if (manual) return true;
     if (s === 'esgotada') return false;
-    if (!texto(p.resultado)) return true;
+    if (semEspera || !texto(p.resultado)) return true;
     const c = lerJson(p.conteudo);
+    // Posta de novo na fila depois do último resultado: algo mudou no SAX
+    if (c.cadastro && texto(c.cadastro) !== texto(p.data_cadastro)) return true;
     const ultima = p.data_integracao ? Date.parse(`${texto(p.data_integracao).replace(' ', 'T')}`) : 0;
     const espera = c.aguardar ? 15 : ESPERAS_MINUTOS[Math.max(0, Math.min(ESPERAS_MINUTOS.length - 1, tentativasDe(p) - 1))];
     return !ultima || agora - ultima >= espera * 60000;
@@ -202,10 +204,10 @@ async function enviarGrupo(conf, http, objeto, linhas) {
 }
 
 /**
- * Processa a fila. opcoes: { empresaId, ids (escolhidas na tela), manual (tela: tenta também as esgotadas), req,
+ * Processa a fila. opcoes: { empresaId, ids (escolhidas na tela), manual (tela: tenta também as esgotadas), semEspera, req,
  * http (testes: conf → cliente), configuracoes (testes) }. Devolve { processadas, enviadas, erros, itens }.
  */
-async function processar({ empresaId = 0, ids = [], manual = false, req = null, http = null, configuracoes = null } = {}) {
+async function processar({ empresaId = 0, ids = [], manual = false, semEspera = false, req = null, http = null, configuracoes = null } = {}) {
     return comTrava(async () => {
         const filtros = ["API = 'WAPSTORE'", 'OBJETO IN (:objetos)'];
         const repl = { objetos: OBJETOS_WEB };
@@ -223,7 +225,7 @@ async function processar({ empresaId = 0, ids = [], manual = false, req = null, 
         };
         const grupos = new Map();
         for (const p of pendencias) {
-            if (!podeTentar(p, { manual })) continue;
+            if (!podeTentar(p, { manual, semEspera })) continue;
             const conf = await confDe(p.empresa);
             if (!conf || !conf.ativo || conf.processadoPor !== 'WEB') {
                 if (manual) {
@@ -240,7 +242,7 @@ async function processar({ empresaId = 0, ids = [], manual = false, req = null, 
         const clientes = new Map();
         const esgotadas = new Map();
         for (const g of ordem) {
-            if (!clientes.has(g.conf.empresaId)) clientes.set(g.conf.empresaId, http ? http(g.conf) : require('./cliente_http').criarCliente(g.conf, { origem: 'fila', insistir: manual }));
+            if (!clientes.has(g.conf.empresaId)) clientes.set(g.conf.empresaId, http ? http(g.conf) : require('./cliente_http').criarCliente(g.conf, { origem: 'fila', insistir: manual || semEspera }));
             const resultados = await enviarGrupo(g.conf, clientes.get(g.conf.empresaId), g.objeto, g.linhas);
             for (const { p, r } of resultados) {
                 resumo.processadas += 1;
@@ -263,7 +265,7 @@ async function inserir(empresaId, objeto, ids) {
     for (let k = 0; k < lista.length; k += 500) {
         await executar(`INSERT INTO ${B('principal')}.pendencias_integracao (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
             VALUES ${lista.slice(k, k + 500).map((id) => `(${id}, '${objeto}', 'WAPSTORE', NOW(), ${Number(empresaId)}, ${PRIORIDADES[objeto]}, '${id}', 0, '')`).join(', ')}
-            ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`);
+            ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO), RESULTADO = NULL, CONTEUDO_JSON = ''`);
     }
     return lista.length;
 }

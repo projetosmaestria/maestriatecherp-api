@@ -213,6 +213,7 @@ async function enviarGrade(conf, http, codigo, { incluir = false } = {}) {
         return { ok: true, mensagem: `a grade já está na loja: preço de ${produtos.length} variação(ões) na fila` };
     }
     if (!produtos.length) throw definitivo('nenhuma variação da grade está marcada para a Wapstore');
+    if (!existente && !a.sku) throw definitivo('sem Identificação 1 no cadastro da grade (é o SKU da loja)');
     // Valores da característica que ainda não têm código vão antes
     let lidos = await itens.ler(conf, 'produto', produtos);
     if ([...lidos.values()].some((p) => !p.atributo)) {
@@ -296,6 +297,7 @@ async function enviarKit(conf, http, codigo) {
     if (!a.integrar) return nada('kit desmarcado para a Wapstore: nada a enviar');
     const existente = a.wapstore > 0;
     if (existente && !conf.alterarProduto) return nada('o kit já está na loja e a integração não altera os que já estão lá');
+    if (!existente && !a.sku) throw definitivo('sem Identificação 1 no cadastro do kit (é o SKU da loja)');
     const cat = await categorias(conf, 'padronizado', k);
     if (!cat.principal) throw definitivo(SEM_CATEGORIA);
     const filhos = await consultar(`SELECT i.PROD_SERV AS produto, SUM(i.QUANTIDADE) AS quantidade, TRIM(p.DESCRICAO) AS nome, IFNULL(p.WAPSTORE_ID, 0) AS loja FROM ${B('publico')}.ite_padr i

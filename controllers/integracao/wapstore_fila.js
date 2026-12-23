@@ -104,7 +104,7 @@ module.exports.enviar = async function (req, res) {
         if (!empresa) return res.status(404).json({ message: NAO_LIBERADA });
         const conf = await confDaWeb(res, empresa);
         if (!conf) return;
-        const r = await fila.processar({ empresaId: empresa, req });
+        const r = await fila.processar({ empresaId: empresa, semEspera: true, req });
         if (r.ocupado) return res.status(409).json({ message: OCUPADA });
         res.json({ message: `${r.enviadas} enviada(s), ${r.erros} com erro${r.processadas ? '' : ' (nada a enviar agora)'}.`, ...r });
     } catch (erro) { erroInterno(res, 'enviar', erro, 'Erro ao enviar a fila da Wapstore.'); }
