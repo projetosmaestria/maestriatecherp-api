@@ -36885,6 +36885,80 @@
         ]
       }
     },
+    "/contas_receber/{id}/origem": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Pedido ou contrato que originou o título: { pedido, contrato, parcela, escola, mensagem, faturar: { pode, motivo } }. Sem origem, pedido vem nulo com a mensagem.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contas_receber/{id}/faturar": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia da nota de um título recebido (empresa com FATURAR_AO_RECEBER_PARCELA): ?transacao=&destinatario=CLIENTE|RESPONSAVEL. Devolve título, destinatários, transações, séries com o número, itens da parcela no valor recebido e pendencia (o que impede). 409 quando o título não pode ser faturado. Permissão 019.16.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "destinatario",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Gera a nota do título recebido: { transacao, serie, numero_nf, plano, destinatario: CLIENTE|RESPONSAVEL, observacoes, liberar_credito }. Nota no valor recebido, sem movimentar o estoque, sem gerar outro título e sem mudar a situação do pedido; o título fica ligado à nota. 422 com erros, 409 com codigo credito (liberação 017.21). Permissão 019.16.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
     "/contas_receber/{id}/resumo": {
       "get": {
         "description": "",
@@ -41386,6 +41460,53 @@
             "tokenApiSax": []
           }
         ]
+      }
+    },
+    "/contas_pagar/rateios/divergentes": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Títulos a pagar em que a soma do rateio não bate com o valor (diferença maior que 0,01, para mais ou para menos), pagos ou em aberto; os agrupados em outro título ficam fora. { total, limite: 300, data: [{ codigo, documento, fornecedor, valor, soma, diferenca, linhas, pago, motivo }] }; com motivo, o título não pode ser recalculado. Só os que o usuário vê. Permissão 115.21.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_pagar/rateios/recalcular": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Recalcula o rateio dos títulos escolhidos: { codigos: [..] } (até 300, tudo ou nada). O valor de cada linha volta a ser o percentual sobre o valor do título, com os centavos na última; o rateio da baixa não muda. 409 com impedem quando algum não pode ser recalculado. Permissão 115.21.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_pagar/{id}/rateios/recalculo": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Antes e depois do rateio do título pelo valor dele, sem gravar: { titulo, linhas: [{ valor, valor_novo, percentual }], soma, diferenca, muda, motivo }. Vale também para título pago. Permissão 115.21.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/contas_pagar/{id}/resumo": {
@@ -48638,6 +48759,19 @@
         }
       }
     },
+    "/baixa_titulos/recursos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "O que Recebimentos e Pagamentos mostram em Mais ações conforme a empresa: { contabil (módulo Contábil contratado), faturar_parcela (alguma empresa liberada fatura ao receber a parcela), escola (alguma empresa liberada é do sistema de ensino) }.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/baixa_titulos/credito": {
       "get": {
         "tags": [
@@ -48695,7 +48829,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lote contábil de uma baixa de pagamentos: ?cod_baixa=. Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.",
+        "description": "Lote contábil de uma baixa de pagamentos: ?cod_baixa= ou ?titulo= (título já pago). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.",
         "responses": {
           "default": {
             "description": ""
@@ -48706,33 +48840,10 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Grava o lote contábil da baixa: { cod_baixa, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "coreq": {
-                  "example": "any"
-                },
-                "recusar": {
-                  "example": "any"
-                }
-              }
-            }
-          }
-        ],
+        "description": "Grava o lote contábil da baixa: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.",
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "201": {
-            "description": "Created"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
+          "default": {
+            "description": ""
           }
         }
       }
@@ -48743,31 +48854,46 @@
           "Financeiro"
         ],
         "description": "Contas analíticas ativas do plano contábil para o lote da baixa: ?texto=&limit=&offset= (nome, código contábil ou reduzido). Permissão 115.07.",
-        "parameters": [
-          {
-            "name": "texto",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "busca",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "type": "string"
-          }
-        ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/baixa_titulos/receber/contabil": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Lote contábil de uma baixa de recebimentos: ?cod_baixa= ou ?titulo= (título já recebido). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_RECEBER e CONTAB_BAIXA_RECEBER) ou em título de locação com a integração imobiliária; senão a sugestão: competência, total, histórico, débito (conta contábil da conta movimento), títulos da baixa e os lotes já gravados. Permissão 102.08.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Grava o lote contábil da baixa de recebimentos: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa, mesmo com vários títulos). Com { recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 102.08.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/baixa_titulos/receber/contabil/contas": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Contas analíticas ativas do plano contábil para o lote da baixa de recebimentos: ?texto=&limit=&offset=. Permissão 102.08.",
+        "responses": {
+          "default": {
+            "description": ""
           }
         }
       }
@@ -48855,7 +48981,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos); recebimento antecipado com a nota de débito emitida responde 409 (estorne/cancele a nota antes) e a pendência não emitida é cancelada. A pagar: desfaz o título (e os originais do agrupamento), o crédito do fornecedor, os cheques emitidos/recebidos que nenhum outro título da baixa usa e o lote contábil aberto da baixa (lote encerrado bloqueia). Com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).",
+        "description": "Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos); recebimento antecipado com a nota de débito emitida responde 409 (estorne/cancele a nota antes) e a pendência não emitida é cancelada. A pagar: desfaz o título (e os originais do agrupamento), o crédito do fornecedor, os cheques emitidos/recebidos que nenhum outro título da baixa usa. Nos dois, o lote contábil aberto da baixa é excluído junto e o encerrado bloqueia (409). Com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).",
         "parameters": [
           {
             "name": "body",
