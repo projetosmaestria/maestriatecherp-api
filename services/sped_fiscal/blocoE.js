@@ -13,6 +13,7 @@ const { arredondar } = require('./formatar');
  *         E111 por 4º caractere (0 outros débitos, 1 estorno de créditos, 2 outros créditos, 3 estorno de débitos,
  *         4 deduções, 5 débito especial); VL_TOT_DED = C197 "60" + E111 "04"; DEB_ESP = C197 "70" + E111 "05"; saldo
  *         credor anterior da opção (ou do arquivo anterior guardado); E116 = VL_ICMS_RECOLHER + DEB_ESP.
+ *         O FCP somado ao ICMS e à ST do C190 entra nos débitos, e um aviso pede o ajuste quando a UF o recolhe à parte.
  *   E200  por UF do participante com ICMS ST no C190/C590, com C197 de 4º caractere 1 (UF do código) ou com inscrição de
  *         substituto informada (opção `ufsSubstituto`, como o 0015); E210 com devoluções (1.410/1.411/1.414/1.415/
  *         1.660–1.662 e 2.xxx), ressarcimentos (1.603/2.603, sem somar de novo em outros créditos), outros créditos,
@@ -52,7 +53,7 @@ function vencimento(dtIni, dia) {
  * Devolve { analiticos: [{ reg, cfop, icms, st, icmsUf, uf, indOper, codSit }], c197: [...], c101: [...], ipi: [...] }
  */
 function coletar(registros, ufPropria) {
-	const out = { analiticos: [], c197: [], c101: [], ipi: [] };
+	const out = { analiticos: [], c197: [], c101: [], ipi: [], fcpSaidas: 0, fcpStSaidas: 0 };
 	let doc = null;
 	for (const r of registros) {
 		if (['C100', 'C500', 'D100', 'D500'].includes(r.REG)) {
@@ -63,6 +64,8 @@ function coletar(registros, ufPropria) {
 		if (!doc || doc.cancelado || EXTEMPORANEOS.has(doc.codSit)) continue;
 		if (['C190', 'C590', 'D190', 'D590'].includes(r.REG)) {
 			out.analiticos.push({ reg: r.REG, cfop: texto(r.CFOP), icms: n(r.VL_ICMS), st: n(r.VL_ICMS_ST), icmsUf: n(r.VL_ICMS_UF), uf: doc.uf, indOper: doc.indOper, codSit: doc.codSit });
+		} else if (r.REG === 'C191' && doc.indOper === '1') {
+			out.fcpSaidas += n(r.VL_FCP_OP); out.fcpStSaidas += n(r.VL_FCP_ST);
 		} else if (r.REG === 'C197' || r.REG === 'D197') {
 			out.c197.push({ codAj: texto(r.COD_AJ).toUpperCase(), icms: n(r.VL_ICMS), indOper: doc.indOper });
 		} else if (r.REG === 'C101') {
@@ -188,6 +191,9 @@ function montar(ctx, registrosCD) {
 		}
 		registros.push({ REG: 'E115', COD_INF_ADIC: cod, VL_INF_ADIC: r2(i.valor), DESCR_COMPL_AJ: texto(i.descricao).slice(0, 255) });
 	}
+	const moeda = (v) => r2(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+	if (r2(d.fcpSaidas) > 0) avisos.push({ reg: 'E110', chave: '', mensagem: `os débitos do ICMS incluem R$ ${moeda(d.fcpSaidas)} de FCP das saídas: se o estado recolhe o FCP em guia separada, informe o estorno nos ajustes da apuração` });
+	if (r2(d.fcpStSaidas) > 0) avisos.push({ reg: 'E210', chave: '', mensagem: `o ICMS ST das saídas inclui R$ ${moeda(d.fcpStSaidas)} de FCP de ST: se o estado recolhe o FCP em guia separada, informe o estorno nos ajustes da ST` });
 	const codOrIcms = texto(parametros.codOrIcms || '000');
 	const e116 = [];
 	const recIcms = rec.icms || parametros.codRecIcms;

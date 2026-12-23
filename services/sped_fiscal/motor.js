@@ -86,6 +86,7 @@ async function gerar(ctx) {
 	const ufPropria = texto((dados.empresa || {}).ESTADO).toUpperCase();
 	const g = await blocoG.montar({ filial, dtIni, dtFin, ufPropria, empresa: dados.empresa || {}, opcoes, parametros, ciap: ctx.ciap }, ref, cd);
 	if (g.registros.length && !lay.registros.has('G110')) throw new leiaute.ErroLeiaute('O leiaute do SPED Fiscal no banco não tem o bloco G (CIAP): aplique de novo o scripts_banco/script_sped_leiaute.sql.');
+	if (!lay.registros.has('C191') && cd.some((r) => r.REG === 'C191')) throw new leiaute.ErroLeiaute('O leiaute do SPED Fiscal no banco não tem o registro C191 (FCP): aplique de novo o scripts_banco/script_sped_leiaute.sql.');
 	const st = ressarcimentoSt.montar({ ano, mes, opcoes, parametros }, dados, cd);
 	const automaticos = [g.ajuste, st.ajuste].filter(Boolean);
 	const opcoesE = automaticos.length ? { ...opcoes, ajustesApuracao: [...(opcoes.ajustesApuracao || []), ...automaticos] } : opcoes;

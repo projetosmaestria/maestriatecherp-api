@@ -55,7 +55,7 @@ describe('leiaute (semente e versões)', () => {
 		}
 		expect(def(L021, 'C197', 'IND_BENEFICIO').obrig).toBe('OC');
 		expect(def(L021, 'E111', 'IND_BENEFICIO').obrig).toBe('O');
-		expect(L020.registros.size).toBe(98);
+		expect(L020.registros.size).toBe(99);
 	});
 
 	test('atributos conferidos com o Guia (amostra)', () => {
@@ -65,6 +65,8 @@ describe('leiaute (semente e versões)', () => {
 		expect(def(L020, 'C100', 'COD_PART')).toMatchObject({ obrig: 'O', obrigSaida: 'O' });
 		expect(L020.registros.get('0205')).toMatchObject({ nivel: 3, pai: '0200' });
 		expect(L020.registros.get('C170')).toMatchObject({ nivel: 3, pai: 'C100' });
+		expect(L020.registros.get('C191')).toMatchObject({ nivel: 4, pai: 'C190' });
+		expect(L020.registros.get('C191').campos.map((c) => c.campo)).toEqual(['REG', 'VL_FCP_OP', 'VL_FCP_ST', 'VL_FCP_RET']);
 	});
 
 	test('montar rejeita numeração com buraco', () => {
