@@ -193,6 +193,8 @@ async function gerar(req, res) {
 		const filial = await empresaDoPedido(req, op);
 		const padroes = await padroesDoVendedor(Number(op.colaborador) || 0, filial);
 		const corpo = montarCorpo({ op, tipo, filial, padroes, produtos, servicos, hoje: new Date() });
+		// Confirmação do supervisor (itens sem estoque): a tela pergunta e manda de novo (controllers/vendas/pedido_venda_travas.js)
+		if (Array.isArray((req.body || {}).confirmacoes)) corpo.confirmacoes = req.body.confirmacoes;
 		let rotulo = '';
 		const r = await gravacao.criarPedido(req, corpo, {
 			// Com o parâmetro que permite um só pedido: trava a oportunidade e confere de novo (dois cliques ao mesmo tempo)
