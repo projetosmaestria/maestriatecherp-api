@@ -94,7 +94,7 @@ describe('geração', () => {
 		depois = '2026-12-01';
 		const r = await (await execucao.iniciar(req(), PEDIDO)).tarefa;
 		expect(r.regerar).toBe('2026-12-01');
-		expect(notificacao.criar.mock.calls[0][1].mensagem).toContain('gere de novo a partir de 12/2026');
+		expect(notificacao.criar.mock.calls[0][1].mensagem).toContain('O arquivo de 12/2026 partiu do saldo de créditos antigo');
 	});
 	test('com bloqueio termina com erro, sem arquivo e sem mexer no saldo', async () => {
 		validacao.validar.mockResolvedValue({ bloqueios: [{ grupo: 'Notas fiscais', mensagem: 'Falta algo.', quantidade: 2 }], avisos: [], resultado: resultado() });

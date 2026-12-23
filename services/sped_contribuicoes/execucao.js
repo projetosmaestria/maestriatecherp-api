@@ -138,7 +138,7 @@ async function processar(g) {
 		fs.writeFileSync(destino, conteudo);
 		const { PIS, COFINS } = r.resumo.apuracao;
 		const { regerar } = await geracao.concluir(g, { arquivo, nome, conteudo, linhas: r.qtdLinhas, regime: NOMES_REGIME[r.regime], pis: PIS.aPagar, cofins: COFINS.aPagar, saldos: r.saldos, totais: { registros: r.totais, resumo: resumir(r), avisos: v.avisos } });
-		const refazer = regerar ? ` O saldo de créditos mudou: gere de novo a partir de ${geracao.mesAno(regerar.slice(0, 4), regerar.slice(5, 7))}.` : '';
+		const refazer = regerar ? ` O arquivo de ${geracao.mesAno(regerar.slice(0, 4), regerar.slice(5, 7))} partiu do saldo de créditos antigo. Se o saldo mudou, gere de novo a partir dele.` : '';
 		await avisar(g, 'C', 'arquivo pronto', `Arquivo ${nome} gerado com ${r.qtdLinhas} linhas${v.avisos.length ? ` e ${v.avisos.length} aviso(s) para conferir` : ''}. Baixe em Contábil e Escrita > SPED > Gerar SPED PIS/COFINS.${refazer}`);
 		return { situacao: 'CONCLUIDA', arquivo, regerar };
 	} catch (erro) {
