@@ -37,9 +37,9 @@ const CAMINHO_1014 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; C
 const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
 const PERMISSOES = {
     consultar: { codigos: ['1014.01', '315.01'], caminho: `${CAMINHO_1014} &gt; Marcar Consultar (1014.01)` },
-    sincronizar: { codigos: ['433.36'], caminho: `${CAMINHO_433} &gt; Marcar Sincronizar Pedidos (433.36)` },
-    final: { codigos: ['433.96'], caminho: `${CAMINHO_433} &gt; Marcar Atualizar Status Pedidos (433.96)` },
-    descartar: { codigos: ['433.37'], caminho: `${CAMINHO_433} &gt; Marcar Excluir Pendências (433.37)` },
+    sincronizar: { codigos: ['433.36'], caminho: `${CAMINHO_433} &gt; Marcar Sincronizar Pedidos Wapstore (433.36)` },
+    final: { codigos: ['433.96'], caminho: `${CAMINHO_433} &gt; Marcar Atualizar Status Pedidos Wapstore (433.96)` },
+    descartar: { codigos: ['433.37'], caminho: `${CAMINHO_433} &gt; Marcar Excluir Pendências Wapstore (433.37)` },
 };
 const LOG = {
     tabela: 'pedido_wapstore', entidade: 'Wapstore: pedido da loja',

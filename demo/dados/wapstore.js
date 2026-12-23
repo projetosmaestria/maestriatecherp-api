@@ -56,12 +56,13 @@ async function gerar(ctx) {
   if (!ctx || !ctx.avisos) await u.prepararApi();
   const sim = require('../wapstore_simulado');
 
-  const tipos = await u.sql(`SELECT CODIGO codigo FROM ${T('financeiro', 'tip_rece')} WHERE FILIAL IN (0, 1) AND IFNULL(ATIVO, 'S') = 'S' ORDER BY (IFNULL(CARTAO, 'N') = 'S') DESC, CODIGO`);
+  const tipos = await u.sql(`SELECT CODIGO codigo, TRIM(NOME) nome FROM ${T('financeiro', 'tip_rece')} WHERE FILIAL IN (0, 1) AND IFNULL(ATIVO, 'S') = 'S' ORDER BY (IFNULL(CARTAO, 'N') = 'S') DESC, CODIGO`);
   const fornecedores = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_forn')} WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 3`);
   const produtos = await u.sql(`SELECT CODIGO c, TRIM(DESCRICAO) d, TRIM(NUM_ORIGINAL) sku FROM ${T('publico', 'cad_prod')} WHERE IFNULL(ATIVO, 'S') <> 'N' AND IFNULL(BLOQ_RECALC, 'N') <> 'S' AND IFNULL(GRADE, 0) = 0
     AND TRIM(IFNULL(NUM_ORIGINAL, '')) <> '' ORDER BY CODIGO LIMIT 5`);
   if (tipos.length < 2 || fornecedores.length < 3 || produtos.length < 5) { aviso(ctx, 'Wapstore: o demo precisa de 2 tipos de recebimento, 3 fornecedores e 5 produtos ativos'); return 0; }
-  const [cartao, outro] = tipos;
+  const [cartao] = tipos;
+  const outro = tipos.find((t) => t.nome === 'PIX') || tipos[1];
   const [setor] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'setores')} WHERE FILIAL IN (0, 1) AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 1`);
   const vendedores = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_vend')} WHERE CODIGO > 1 AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 2`);
   const [tabela] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'tab_precos')} WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 1`);

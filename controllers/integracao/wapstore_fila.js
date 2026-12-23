@@ -25,7 +25,7 @@ const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Co
 const PERMISSOES = {
     consultar: { codigos: ['1014.01', '315.01'], caminho: `${CAMINHO_1014} &gt; Marcar Consultar (1014.01)` },
     enviar: { codigos: ['433.35'], caminho: `${CAMINHO_433} &gt; Marcar Integrar Objetos Wapstore (433.35)` },
-    excluir: { codigos: ['433.37'], caminho: `${CAMINHO_433} &gt; Marcar Excluir Pendências (433.37)` },
+    excluir: { codigos: ['433.37'], caminho: `${CAMINHO_433} &gt; Marcar Excluir Pendências Wapstore (433.37)` },
     vincular: { codigos: ['1014.03', '315.03', '433.35'], caminho: `${CAMINHO_1014} &gt; Marcar Alterar (1014.03) — ou ${CAMINHO_433} &gt; Marcar Integrar Objetos Wapstore (433.35)` },
 };
 const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
