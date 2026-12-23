@@ -76,6 +76,18 @@ router.get('/entrada/pedidos/itens', verificarjwt, (req, res) => {
 	faturamentos.pedidosCompraItens(req, res);
 });
 
+/* Nota de entrada de cliente: nota de saída que está sendo devolvida (services/financeiro/nota_entrada_cliente.js) */
+router.get('/entrada/devolucao/:nota(\\d+)', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `O que uma nota de saída leva para a nota de entrada do cliente (devolução ou retorno; só leitura; exige 032.01): <code>nota</code> (número, série, empresa, cliente), <code>travar_valor</code> (a transação não deixa mudar o preço) e <code>itens</code> com a quantidade vendida, a já devolvida, o <code>saldo</code>, a unidade, o preço, o desconto proporcional ao saldo e os lotes ou séries da venda. Item que não pode vir tem <code>motivo</code> e saldo zero. Nota inexistente ou de empresa não liberada: 404; nota cancelada, de entrada, de outra empresa ou de outro cliente: 422.` */
+	/* #swagger.parameters['transacao'] = { in: 'query', type: 'integer', required: true, description: 'Transação da nota de entrada (de cliente).', example: 8 } */
+	/* #swagger.parameters['filial'] = { in: 'query', type: 'integer', example: 1 } */
+	/* #swagger.parameters['cliente'] = { in: 'query', type: 'integer', description: 'Cliente da nota de entrada; sem ele, vale o da nota de origem.', example: 2 } */
+	/* #swagger.parameters['serie'] = { in: 'query', type: 'integer', description: 'Série da nota de entrada: em série fiscal, a origem também precisa ser.', example: 1 } */
+	faturamentos.itensNotaOrigem(req, res);
+});
+
 /* Nota de saída manual (etapa 2 do faturamento de saída; controllers/financeiro/nota_saida.js) */
 const notaSaida = require("../../controllers/financeiro/nota_saida");
 router.get('/saida/opcoes', verificarjwt, (req, res) => {

@@ -11,7 +11,7 @@ jest.mock('../../services/estoque/movimento', () => ({}));
 jest.mock('../../services/financeiro/teto_gastos', () => ({}));
 jest.mock('../../services/fiscal/tributacao/nota', () => ({}));
 jest.mock('../../utils/helper.util', () => ({ verificarDecodificarPk: (v) => v }));
-const { conferirDocumento } = require('../../services/financeiro/faturamento_entrada');
+const { conferirDocumento, ordemDeCompra } = require('../../services/financeiro/faturamento_entrada');
 
 const HOJE = '2026-12-22';
 /** Chave fictícia com o dígito certo. */
@@ -42,4 +42,12 @@ test('chave: aceita com espaços, confere dígito, série, modelo e número; CNP
 	expect(conferir({ chave_nfe: c }, { serie: { origem: 'T', modelo: '01' } }).erros[0]).toMatch(/modelo 55/);
 	expect(conferir({ chave_nfe: c, numero_nf: 124 }).erros[0]).toMatch(/nota nº 123/);
 	expect(conferir({ chave_nfe: chave({ cnpj: '99888777000166' }) })).toMatchObject({ erros: [], avisos: [expect.stringMatching(/CNPJ/)] });
+});
+test('ordem de compra do item: opcional, até 15 caracteres e item até 6 números', () => {
+	expect(ordemDeCompra({}, 'Item 1')).toEqual({ colunas: null, erros: [] });
+	expect(ordemDeCompra({ ordem_compra: ' OC-778 ', item_ordem_compra: '3' }, 'Item 1')).toEqual({ colunas: { ORDEM_COMPRA: 'OC-778', ITEM_ORDEM_COMPRA: 3 }, erros: [] });
+	expect(ordemDeCompra({ ordem_compra: 'OC' }, 'Item 1').colunas).toEqual({ ORDEM_COMPRA: 'OC', ITEM_ORDEM_COMPRA: 0 });
+	expect(ordemDeCompra({ item_ordem_compra: 3 }, 'Item 1').erros[0]).toMatch(/informe a ordem/);
+	expect(ordemDeCompra({ ordem_compra: 'X'.repeat(16) }, 'Item 1').erros[0]).toMatch(/15/);
+	expect(ordemDeCompra({ ordem_compra: 'OC', item_ordem_compra: '1234567' }, 'Item 1').erros[0]).toMatch(/6 números/);
 });

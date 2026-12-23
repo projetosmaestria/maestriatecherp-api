@@ -22,6 +22,9 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const tetoGastos = require('./teto_gastos');
 const composicaoDespesa = require('../vendas/composicao_despesa');
 const balanco = require('../estoque/balanco');
+const clienteNaNota = require('./nota_entrada_cliente');
+const rateio = require('./rateio');
+const nucleoSaida = require('../vendas/nota_saida_nucleo');
 const { chaveValida, dadosDaChave } = require('../../utils/leitura_comprovante');
 
 /*
@@ -45,6 +48,8 @@ const { chaveValida, dadosDaChave } = require('../../utils/leitura_comprovante')
  * ao item dele, e a API tira do XML os impostos, a chave, o número e a emissão (services/compra/xml_nota/gravacao.js).
  * Entrega 4 (docs/nota_entrada/04_documentos_recebidos.md): a nota com a chave de um documento recebido marca o documento
  * como lançado; cancelado, denegado, desconhecido ou não realizado não entra (services/compra/documento_recebido/vinculo.js).
+ * Entrega 5 (docs/nota_entrada/05_cliente_e_lote.md): cli_for 'C' com transação de cliente (devolução de venda e retornos),
+ * com nota_devolvida, crédito e contas a receber (nota_entrada_cliente.js); itens[].ordem_compra e contas_pagar[].rateio.
  */
 
 class ErroValidacao extends Error {
@@ -64,6 +69,10 @@ class ErroPermissao extends Error {
 }
 const PERMISSAO_TRIBUTOS_DIGITADOS = { codigo: '033.19', nome: 'Alterar tributos do Faturamento' };
 
+const PERMISSAO_RATEIO = {
+    F: { codigo: '115.21', nome: 'Ratear', financeiro: 'Pagamentos &gt; Lançamentos/baixas &gt; 115 - Geral' },
+    C: { codigo: '102.33', nome: 'Ratear', financeiro: 'Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral' },
+};
 const PERMISSAO_DATA_EMISSAO = { codigo: '032.02', nome: 'Alterar Data de Emissão', entrada: true };
 
 /** Chave de acesso já lançada em outra nota da empresa (409). */
@@ -108,6 +117,18 @@ function conferirDocumento(corpo, { serie, fornecedor, hoje }) {
         }
     }
     return { dataEmissao, chave, erros, avisos };
+}
+
+/** Número do pedido e item da ordem de compra do cliente/fornecedor (xPed e nItemPed da NF-e). Pura: { colunas, erros }. */
+function ordemDeCompra(bruto, rotulo) {
+    const erros = [];
+    const ordem = String((bruto && bruto.ordem_compra) ?? '').trim();
+    const itemTexto = String((bruto && bruto.item_ordem_compra) ?? '').trim();
+    if (!ordem && !itemTexto) return { colunas: null, erros };
+    if (!ordem) erros.push(`${rotulo}: informe a ordem de compra do item ${itemTexto}.`);
+    if (ordem.length > 15) erros.push(`${rotulo}: a ordem de compra deve ter até 15 caracteres.`);
+    if (itemTexto && !/^\d{1,6}$/.test(itemTexto)) erros.push(`${rotulo}: o item da ordem de compra deve ter até 6 números.`);
+    return { colunas: { ORDEM_COMPRA: ordem, ITEM_ORDEM_COMPRA: Number(itemTexto) || 0 }, erros };
 }
 
 async function existe(Model, codigo, extra = {}) {
@@ -196,14 +217,18 @@ async function preparar(corpo, { req, origemApp, xml = null } = {}) {
             const tributosXml = !digitado.colunas && doXml.tributos ? doXml.tributos : null;
             const vinculo = pedidoNaNota.lerVinculo(bruto.pedido, `Item ${n}`);
             if (vinculo.erro) erros.push(vinculo.erro);
+            const ordem = ordemDeCompra(bruto, `Item ${n}`);
+            erros.push(...ordem.erros);
             itens.push({
                 pedido: vinculo.pedido,
                 produto, produtoId, quantidade, unitario, desconto: isNaN(desconto) ? 0 : desconto,
                 total: arred(totalBruto, 2), liquido: arred(liquido, 7), tributosDigitados: digitado.colunas || (tributosXml && tributosXml.colunas), tributosXml: !!tributosXml, doXml,
-                ...(doXml.x ? {
+                itemOrigem: inteiro(bruto.item_origem) || 0,
+                ...(doXml.x || ordem.colunas ? {
                     colunasSeExistirem: {
                         ...(tributosXml ? tributosXml.extras : {}),
-                        ...(doXml.x.pedido ? { ORDEM_COMPRA: doXml.x.pedido.slice(0, 15), ITEM_ORDEM_COMPRA: parseInt(doXml.x.item_pedido, 10) || 0 } : {}),
+                        ...(doXml.x && doXml.x.pedido ? { ORDEM_COMPRA: doXml.x.pedido.slice(0, 15), ITEM_ORDEM_COMPRA: parseInt(doXml.x.item_pedido, 10) || 0 } : {}),
+                        ...(ordem.colunas || {}),
                     },
                 } : {}),
                 // CFOP escolhido na tela (com ponto); sem ele, o da regra do item (services/fiscal/tributacao/nota.js)
@@ -284,8 +309,16 @@ async function preparar(corpo, { req, origemApp, xml = null } = {}) {
         erros.push(...await precos.bloqueio.conferir(itens.map((i) => i.produtoId)));
     }
 
-    // Parcelas (contas a pagar): só quando a transação gera financeiro
-    const geraFinanceiro = Boolean(transacao && String(transacao.gera_financeiro || '').toUpperCase() === 'S');
+    // Cliente na nota: transação de cliente, nota de origem com saldo e o que vai para o crédito ou o financeiro dele
+    let cliente = null;
+    if (transacao && filial && codigoCliFor) {
+        const r = await clienteNaNota.conferir({ corpo, filial, serie, transacaoCodigo, cliFor, cliente: codigoCliFor, itens }, { req });
+        erros.push(...r.erros);
+        cliente = r.contexto;
+    }
+
+    // Parcelas (contas a pagar; a receber na nota de cliente): só quando a transação gera financeiro. Devolução de cliente não tem
+    const geraFinanceiro = Boolean(transacao && String(transacao.gera_financeiro || '').toUpperCase() === 'S') && !(cliente && cliente.devolucaoVenda);
     const parcelasCorpo = Array.isArray(corpo.contas_pagar) ? corpo.contas_pagar : [];
     const parcelas = [];
     if (geraFinanceiro) {
@@ -295,7 +328,9 @@ async function preparar(corpo, { req, origemApp, xml = null } = {}) {
             const vencimento = dataIso(p && p.vencimento);
             if (!(valor > 0)) erros.push(`Parcela ${n}: informe o valor (maior que zero).`);
             if (!vencimento) erros.push(`Parcela ${n}: informe o vencimento.`);
-            parcelas.push({ ...p, valor: arred(valor), vencimento, parcela: inteiro(p && p.parcela) || n });
+            const linhasRateio = p && Array.isArray(p.rateio) && p.rateio.length ? p.rateio : null;
+            if (linhasRateio && valor > 0) erros.push(...rateio.normalizar(linhasRateio, arred(valor)).erros.map((e) => `Rateio da parcela ${n}: ${e}`));
+            parcelas.push({ ...p, valor: arred(valor), vencimento, parcela: inteiro(p && p.parcela) || n, rateio: linhasRateio });
         });
     }
 
@@ -316,7 +351,7 @@ async function preparar(corpo, { req, origemApp, xml = null } = {}) {
     }
 
     if (erros.length) throw new ErroValidacao(erros);
-    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice, outrasDespesas, documento };
+    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice, outrasDespesas, documento, cliente };
 }
 
 async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) {
@@ -387,6 +422,11 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         && !(await helper.verificarPermissao(PERMISSAO_DATA_EMISSAO.codigo, usuarioId))) {
         throw new ErroPermissao('alterar a data de emissão da nota de entrada', PERMISSAO_DATA_EMISSAO);
     }
+    // Rateio das parcelas: a mesma permissão de ratear o título depois
+    const permissaoRateio = PERMISSAO_RATEIO[dados.cliFor];
+    if (dados.parcelas.some((p) => p.rateio) && !(await helper.verificarPermissao(permissaoRateio.codigo, usuarioId))) {
+        throw new ErroPermissao('ratear as parcelas da nota', permissaoRateio);
+    }
     // Teto de gastos das parcelas de fornecedor (NF.pas: só com financeiro e CLI_FOR = 'F'); passar do teto exige 115.22
     if (dados.geraFinanceiro && dados.cliFor === 'F' && dados.parcelas.length) {
         await tetoGastos.exigir(req, dados.parcelas.map((p) => ({
@@ -421,7 +461,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     // Campos do cabeçalho (o model ignora o que não for coluna de cad_nf)
     const cabecalho = { ...corpo };
     const numeroInformado = corpo.numero_nf;
-    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas', 'chave_nfe', 'atualizar_custo_medio', 'atualizar_situacao_pedido', 'importacao_xml'].forEach((c) => delete cabecalho[c]);
+    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas', 'chave_nfe', 'atualizar_custo_medio', 'atualizar_situacao_pedido', 'importacao_xml', 'nota_devolvida'].forEach((c) => delete cabecalho[c]);
     Object.assign(cabecalho, {
         filial: dados.filial, serie: dados.serie, transacao: dados.transacao.codigo, cli_for: dados.cliFor,
         codigo_cli_for: dados.codigoCliFor, data_cadastro: hoje.data, data_emissao: dados.documento.dataEmissao,
@@ -459,8 +499,21 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             cep_cli_for: f.cep || '00000-000',
         });
     }
+    if (dados.cliente && dados.cliente.dest) Object.assign(cabecalho, clienteNaNota.enderecoDoCliente(dados.cliente.dest));
 
-    return db_principal.transaction(async (transaction) => {
+    const gravada = await db_principal.transaction(async (transaction) => {
+        // Nota de origem travada e conferida de novo: outra devolução pode ter levado o saldo
+        let { cliente } = dados;
+        if (cliente) {
+            const r = await clienteNaNota.conferir({
+                corpo, filial: dados.filial, serie: dados.serie, transacaoCodigo: dados.transacao.codigo, cliFor: dados.cliFor, cliente: dados.codigoCliFor, itens: dados.itens,
+            }, { req, transaction });
+            if (r.erros.length) throw new ErroValidacao(r.erros);
+            cliente = r.contexto;
+            // A devolução fica com os vendedores da venda (o estorno da comissão é deles)
+            if (cliente.vendedores.length) [cabecalho.vendedor_id] = cliente.vendedores;
+        }
+
         // Pedidos de compra travados e conferidos de novo: outra nota pode ter levado o saldo enquanto esta era digitada
         const compra = await pedidoNaNota.conferir({
             itens: dados.itens, transacaoCodigo: dados.transacao.codigo, filial: dados.filial, cliFor: dados.cliFor, fornecedor: dados.codigoCliFor, origemApp,
@@ -496,6 +549,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
 
         const nf = await Faturamento.create(cabecalho, { transaction });
         if (importacao) await xmlNaNota.gravarDocumento(importacao, nf.codigo, transaction);
+        if (cliente) await clienteNaNota.gravarCabecalho(nf.codigo, cliente, transaction);
 
         if (chave) {
             await db_principal.query(`UPDATE ${P()}_principal.cad_nf SET CHAVE_NFE = :chave WHERE CODIGO = :codigo`, {
@@ -514,7 +568,9 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             await composicaoDespesa.gravarNaNota(nf.codigo, o.despesas, { transaction });
         }
 
-        if (cabecalho.vendedor_id) {
+        if (cliente && cliente.vendedores.length) {
+            await nucleoSaida.gravarVendedores(transaction, nf.codigo, cliente.vendedores);
+        } else if (cabecalho.vendedor_id) {
             await VendNf.create({ cod_nf: nf.codigo, vendedor: cabecalho.vendedor_id, seq: 1 }, { transaction });
         }
 
@@ -575,10 +631,53 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         }, { transaction, usuario: Number(usuarioId) || 0 });
         avisos.push(...custos.avisos);
 
-        const parcelas = dados.geraFinanceiro ? await gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) : [];
+        const parcelas = dados.geraFinanceiro && !cliente ? await gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) : [];
         if (tributos) nf.total_nf = tributos.total;
-        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave, pedidos: baixa.pedidos, importacao };
+
+        // Cliente: contas a receber, crédito (ou título único) no total da nota, nota de origem devolvida e comissão
+        let receber = [];
+        let creditoCliente = null;
+        let comissoes = null;
+        if (cliente) {
+            const base = {
+                nota: nf.codigo, numero: numeracao.numero, serie: numeracao.serie, plano: dados.centroCusto || 0, filial: dados.filial, depart: cabecalho.depart,
+                vendedor: cabecalho.vendedor_id, empresa: cliente.empresa, hoje, c: cliente,
+            };
+            if (dados.geraFinanceiro && dados.parcelas.length) {
+                receber = await clienteNaNota.gravarReceber({
+                    ...base, historico: String(corpo.observacoes || '').slice(0, 200), projeto: inteiro(dados.parcelas[0].id_projeto) || 0,
+                    parcelas: dados.parcelas.map((p) => ({ parcela: p.parcela, valor: p.valor, vencimento: p.vencimento, tipo_recebimento: clienteNaNota.tipoDaParcela(p, cliente.dest) })),
+                }, transaction);
+            }
+            const total = arred(numero(nf.total_nf) || 0);
+            if (cliente.geraCredito !== 'NAO_GERAR' && total > 0) {
+                const g = await clienteNaNota.gravarCredito({ ...base, total }, transaction);
+                creditoCliente = g.credito;
+                receber.push(...g.receber);
+                parcelas.push(...g.pagar);
+            }
+            await clienteNaNota.ligarOrigem(nf.codigo, cliente, transaction);
+            if (cliente.devolucaoVenda || String(cliente.tr.COMISSAO || '').toUpperCase() === 'S') {
+                comissoes = (await nucleoSaida.gerarComissoes({ notas: [nf.codigo], req, transaction })).resultado;
+            }
+        }
+
+        // Rateio de cada parcela, na ordem em que os títulos foram gravados
+        const rateios = [];
+        const titulos = cliente ? receber : parcelas;
+        for (const [i, p] of dados.parcelas.entries()) {
+            if (!p.rateio || !titulos[i]) continue;
+            try {
+                rateios.push((await rateio.salvar(transaction, { tipo: cliente ? 'R' : 'P', codigo: titulos[i].codigo, linhas: p.rateio, usuario: Number(usuarioId) || 0 })).log);
+            } catch (e) {
+                if (!e || !e.status) throw e;
+                throw new ErroValidacao([`Rateio da parcela ${i + 1}: ${e.message}`]);
+            }
+        }
+        return { receber, creditoCliente, comissoes, rateios, cliente, nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave, pedidos: baixa.pedidos, importacao };
     });
+    await nucleoSaida.registrarLogsComissoes(req, gravada.comissoes);
+    return gravada;
 }
 
-module.exports = { gravar, gravarParcelas, conferirDocumento, ErroValidacao, ErroPermissao, ErroChaveRepetida, ErroNumeracao, ErroTetoGastos: tetoGastos.ErroTetoGastos };
+module.exports = { gravar, gravarParcelas, conferirDocumento, ordemDeCompra, ErroValidacao, ErroPermissao, ErroChaveRepetida, ErroNumeracao, ErroTetoGastos: tetoGastos.ErroTetoGastos };
