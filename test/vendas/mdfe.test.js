@@ -65,6 +65,27 @@ describe('filtros rápidos', () => {
 	});
 });
 
+describe('o que a tela pode oferecer', () => {
+	const CHAVE = '41261211222333000181580260000000771000123456';
+
+	test('lista: três booleanos por linha, sem devolver a chave a mais', async () => {
+		quando(/SELECT COUNT\(\*\) total/, [{ total: 3 }]);
+		quando(/SELECT m.codigo, m.filial/, [
+			{ codigo: 1, situacao: 'N', cancelada: 'N', tem_protocolo: 0, chave_acesso: null }, { codigo: 2, situacao: 'P', cancelada: 'N', tem_protocolo: 0, chave_acesso: CHAVE },
+			{ codigo: 3, situacao: 'E', cancelada: 'N', tem_protocolo: 1, chave_acesso: CHAVE },
+		]);
+		const r = await mdfes.listar({}, { permitido: () => true });
+		const linhas = r.registros || r.rows || r.data || r.dados;
+		expect(linhas.map((l) => [l.pode_transmitir, l.pode_consultar_sefaz, l.pode_damdfe])).toEqual([[true, false, false], [false, true, false], [false, true, true]]);
+		expect(linhas[1]).not.toHaveProperty('chave_acesso');
+	});
+
+	test('detalhe: os três booleanos e se a empresa usa o SysNF', async () => {
+		prepararMdfes([MDFE(4, { situacao_mdfe: 'A', protocolo_mdfe: 941, chave_mdfe: CHAVE })]);
+		await expect(mdfes.ler(4, liberada)).resolves.toMatchObject({ pode_transmitir: false, pode_consultar_sefaz: true, pode_damdfe: true, usa_sysnf: false });
+	});
+});
+
 describe('XML', () => {
 	test('só de MDF-e com protocolo (autorizado, encerrado, cancelado ou denegado)', async () => {
 		prepararMdfes([MDFE(1, { situacao_mdfe: 'R' }), MDFE(2, { situacao_mdfe: 'E', protocolo_mdfe: 941, chave_mdfe: '4123' })]);
