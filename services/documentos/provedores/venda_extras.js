@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const db_principal = require('../../../databases/sq_principal');
 const bancoEmpresa = require('../../../utils/banco_empresa');
+const { textoBanco } = require('../../../utils/texto_banco');
 
 /*
  * Modelos de documentos: o restante das variáveis da impressão de vendas do SAX desktop
@@ -131,7 +132,7 @@ async function carregar(codigo, v, { usuario = 0 } = {}) {
 		n(orca.caracteristica_peso) ? um('característica do peso', `SELECT TRIM(DESCRICAO) descricao FROM ${pub}.caracteristicas WHERE CODIGO = :c AND UTILIZADA_CALCULO_PESO = 'S'`, { c: n(orca.caracteristica_peso) }) : {},
 		n(orca.caracteristica_volume) ? um('característica do volume', `SELECT TRIM(DESCRICAO) descricao FROM ${pub}.caracteristicas WHERE CODIGO = :c AND UTILIZADA_CALCULO_VOLUME = 'S'`, { c: n(orca.caracteristica_volume) }) : {},
 		um('empresa', `SELECT ${col(emp, 'GARANTIA', 'TRIM(GARANTIA)', 'garantia')}, ${col(emp, 'OBSERVACOES', 'CONVERT(OBSERVACOES USING utf8)', 'observacoes')},
-			${col(emp, 'MENS_TEC', 'CONVERT(MENS_TEC USING utf8)', 'mens_tec')}, ${col(emp, 'DECIMAL_PROD_QTDE_VENDAS', 'DECIMAL_PROD_QTDE_VENDAS', 'decimais_quantidade')},
+			${col(emp, 'MENS_TEC', 'MENS_TEC', 'mens_tec')}, ${col(emp, 'DECIMAL_PROD_QTDE_VENDAS', 'DECIMAL_PROD_QTDE_VENDAS', 'decimais_quantidade')},
 			${col(emp, 'DECIMAL_PROD_UNIT_VENDAS', 'DECIMAL_PROD_UNIT_VENDAS', 'decimais_unitario')} FROM ${pri}.empresas WHERE FILIAL = :f`, { f: filial }),
 		seguro('vendedores', consultar(`SELECT ${CAMPOS_VENDEDOR(cv, 'cv')} FROM ${pri}.vend_orca vo JOIN ${pub}.cad_vend cv ON cv.CODIGO = vo.VENDEDOR
 			WHERE vo.ORCAMENTO = :c ORDER BY vo.SEQ`, { c: codigo })),
@@ -452,7 +453,7 @@ function montar(dados, b = {}, v = {}, { tipoWeb = '', hoje = '' } = {}) {
 	dados.parcela_servico_fixa = fixas(dados.parcelas_servico, 12, 'p', ['numero', 'valor', 'vencimento', 'tipo_recebimento']);
 
 	// Documento
-	const observacaoFixa = String(v.tipo) === '3' ? emp.mens_tec : emp.observacoes;
+	const observacaoFixa = String(v.tipo) === '3' ? textoBanco(emp.mens_tec) : emp.observacoes;
 	Object.assign(dados.documento, {
 		status_codigo: codigo(o.status), hora_previsao: t(o.hora_previsao).replace(/^00:00$/, ''), tabela: t(o.tabela), tabela_preco_codigo: codigo(o.tabela_preco_codigo),
 		tabela_preco: t(b.tabelaPreco && b.tabelaPreco.descricao), dados_complementares: t(o.dados_complementares), observacao_fixa: t(observacaoFixa),

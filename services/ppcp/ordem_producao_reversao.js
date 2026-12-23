@@ -211,7 +211,7 @@ async function motivosDeUso(id, op) {
 	if (numero(p.entradas)) motivos.push(`tem ${numero(p.entradas)} entrada(s) em operações`);
 	if (numero(p.paradas)) motivos.push(`tem ${numero(p.paradas)} pausa(s) apontada(s)`);
 	if (numero(p.movimentos)) motivos.push(`tem ${numero(p.movimentos)} movimento(s) de estoque (encerramento ou encerramento parcial)`);
-	if (numero(p.separado) > 0) motivos.push('tem estoque separado (estorne a separação no MaestriaTech desktop)');
+	if (numero(p.separado) > 0) motivos.push('tem estoque separado (retire a separação em Mais ações > Separar estoque > Limpar separação)');
 	if (numero(p.lotes)) motivos.push('movimentou lotes/séries');
 	if (numero(p.arvores)) motivos.push('faz parte de uma árvore de produção');
 	return motivos;

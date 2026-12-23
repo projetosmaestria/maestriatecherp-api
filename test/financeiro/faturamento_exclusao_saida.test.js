@@ -24,7 +24,7 @@ jest.mock('../../databases/sq_principal', () => ({
 }));
 jest.mock('../../services/estoque/movimento', () => ({ estornarVarios: jest.fn(async () => {}) }));
 jest.mock('../../services/estoque/locacao_serie', () => ({ desfazerNota: jest.fn(async () => {}) }));
-jest.mock('../../services/vendas/faturar_pedido/estorno', () => ({ devolverPedidos: jest.fn(async () => []), titulosResponsavelBaixados: jest.fn(async () => []) }));
+jest.mock('../../services/vendas/faturar_pedido/estorno', () => ({ devolverPedidos: jest.fn(async () => []), titulosResponsavelBaixados: jest.fn(async () => []), condicaoNotaDoTitulo: jest.requireActual('../../services/vendas/faturar_pedido/estorno').condicaoNotaDoTitulo }));
 jest.mock('../../services/financeiro/baixa/credito', () => ({ excluirDaNota: jest.fn(async () => []), usos: jest.fn(async () => new Map()) }));
 jest.mock('../../services/financeiro/baixa/credito_fornecedor', () => ({ lancar: jest.fn(async () => 1) }));
 
@@ -152,8 +152,10 @@ test('ordem de recebimentos: título recebido só é desligado e a baixa não im
 		{ codigo: 2, tipo: 'R', documento: 'C-2', pago: 1, valor_pago: 100, preservar: 1, recebimento: 0 },
 	]);
 	expect(contrato.join(' ')).toMatch(/parcela do contrato já recebido/);
-	// sem a tabela da ordem no banco, a condição é falsa
+	// sem a tabela da ordem no banco, só a nota gerada direto do título (vínculos com o pedido sem quantidade)
 	mockBanco.tabelas = [];
 	jest.isolateModules(() => { isolada = require('../../services/financeiro/faturamento_exclusao'); });
-	expect(await isolada.condicaoTituloRecebimento()).toBe('0');
+	const semOrdem = await isolada.condicaoTituloRecebimento('r');
+	expect(semOrdem).not.toMatch(/ordens_fatur/);
+	expect(semOrdem).toMatch(/itens_ped_fatur ipf ON ipf\.PEDIDO = pt\.ORCAMENTO[\s\S]*r\.CHAVE_MVTO/);
 });

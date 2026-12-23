@@ -539,12 +539,14 @@ async function converter(req, k, item, alvo, forma) {
 			const [dup] = await consultar(`SELECT 1 x FROM ${p}.pro_cota WHERE COTACAO = :codigo AND PRODUTO = :produto`, { codigo: k.codigo, produto: alvo.codigo }, transaction);
 			if (dup) throw Object.assign(new Error('dup'), { status: 422, message: `O produto ${alvo.codigo} - ${alvo.descricao} já está nesta cotação.` });
 			const aguardando = solicitacoes.length ? await consultar(`SELECT CODIGO codigo, DATE_FORMAT(DATA, '%Y-%m-%d') data, FILIAL filial, SOLICITANTE solicitante, DESCRICAO descricao,
-				QUANTIDADE quantidade, OBSERVACAO observacao, DATE_FORMAT(DATA_EXPEC_RECEB, '%Y-%m-%d') data_expec_receb, RETRABALHO_ID retrabalho_id
+				QUANTIDADE quantidade, OBSERVACAO observacao, DATE_FORMAT(DATA_EXPEC_RECEB, '%Y-%m-%d') data_expec_receb, RETRABALHO_ID retrabalho_id,
+				DATE_FORMAT(DATA_PREVISTA, '%Y-%m-%d') data_prevista, JUSTIFICATIVA_URGENCIA justificativa_urgencia
 				FROM ${p}.solic_compra_sem_cadastro WHERE CODIGO IN (:ids) AND SITUACAO = 'W' AND SOLIC_COMPRA = 0 AND PRODUTO = 0 FOR UPDATE`, { ids: solicitacoes }, transaction) : [];
 			for (const s of aguardando) {
 				// A solicitação normal (desktop) com a data, o solicitante e a quantidade pedidos; a original guarda o número dela
-				const [id] = await inserir(`INSERT INTO ${p}.solic_compra (DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, LIG_ID_COTACAO, RETRABALHO_ID)
-					VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:observacao USING latin1), 'W', 'M', :dataEsperada, :codigo, :retrabalho)`, {
+				const [id] = await inserir(`INSERT INTO ${p}.solic_compra (DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, DATA_PREVISTA, JUSTIFICATIVA_URGENCIA, LIG_ID_COTACAO, RETRABALHO_ID)
+					VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:observacao USING latin1), 'W', 'M', :dataEsperada, :dataPrevista, :justificativa, :codigo, :retrabalho)`, {
+					dataPrevista: s.data_prevista || null, justificativa: s.justificativa_urgencia || null,
 					retrabalho: s.retrabalho_id || null,
 					data: s.data, filial: s.filial, solicitante: s.solicitante, produto: alvo.codigo, quantidade: s.quantidade,
 					observacao: paraLatin1(`${regras.texto(s.observacao)} (solicitação sem cadastro N-${s.codigo}: ${regras.linha(s.descricao)})`).slice(0, 2000),

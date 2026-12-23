@@ -29,6 +29,7 @@ function campos() {
 		categoria: { rotulo: 'Categoria', grupo: 'Identificação', tipo: 'lista', sql: 'cad_pgru.CATEGORIA_PRODUTO_ID', semValor: '(COALESCE(cad_pgru.CATEGORIA_PRODUTO_ID, 0) = 0)' },
 		no_site: { rotulo: 'Enviado ao site (integrações)', grupo: 'Identificação', tipo: 'sn', sql: 'cad_pgru.NO_SITE' },
 		gerar_lote: { rotulo: 'Gera lote de produção', grupo: 'Produção', tipo: 'sn', sql: "COALESCE(cad_pgru.GERAR_LOTEPRODUCAO, 'N')" },
+		tempo_compra_dias: { rotulo: 'Tempo de compra', grupo: 'Compra', tipo: 'numero', unidade: 'dias', ajuda: 'Dias para comprar os produtos do grupo; vazio usa o padrão da empresa.', sql: 'cad_pgru.TEMPO_COMPRA_DIAS' },
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Identificação', tipo: 'data', sql: dataSql('cad_pgru.DATA_CADASTRO') },
 		produtos: { rotulo: 'Produtos do grupo', grupo: 'Uso', tipo: 'numero', sql: PRODUTOS },
 		produtos_ativos: { rotulo: 'Produtos ativos do grupo', grupo: 'Uso', tipo: 'numero', sql: PRODUTOS_ATIVOS },
@@ -54,6 +55,7 @@ function colunas() {
 		gerar_lote: { rotulo: 'Gera lote de produção', grupo: 'Produção', tipo: 'sn', sql: "COALESCE(cad_pgru.GERAR_LOTEPRODUCAO, 'N')" },
 		no_site: { rotulo: 'Site', grupo: 'Identificação', tipo: 'sn', sql: 'cad_pgru.NO_SITE' },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Identificação', tipo: 'data', sql: dataSql('cad_pgru.DATA_CADASTRO') },
+		tempo_compra_dias: { rotulo: 'Tempo de compra (dias)', grupo: 'Compra', tipo: 'numero', sql: 'cad_pgru.TEMPO_COMPRA_DIAS' },
 		produtos_ativos: { rotulo: 'Produtos ativos', grupo: 'Uso', tipo: 'contagem', sql: PRODUTOS_ATIVOS },
 		grades: { rotulo: 'Grades', grupo: 'Uso', tipo: 'contagem', sql: GRADES },
 	};

@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const financeiro = require('../../databases/sq_financeiro');
 const helper = require('../../utils/helper.util');
+const { textoBanco } = require('../../utils/texto_banco');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const receber = require('./contas_receber');
@@ -47,7 +48,7 @@ const dataIso = (v) => {
 	const t = v instanceof Date ? (Number.isNaN(v.getTime()) ? '' : v.toISOString()) : String(v);
 	return t.slice(0, 10) > '1900-01-01' ? t.slice(0, 10) : null;
 };
-const texto = (v) => (Buffer.isBuffer(v) ? v.toString('latin1') : String(v ?? '')).trim();
+const texto = (v) => textoBanco(v).trim();
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const agora = () => new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 

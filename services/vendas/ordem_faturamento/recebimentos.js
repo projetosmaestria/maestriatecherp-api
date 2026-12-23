@@ -96,8 +96,8 @@ async function ajustarRecebimento(d, ordem, titulo, { transaction = null, tr } =
 	const transacao = tr !== undefined ? tr : await dadosPedido.transacao(num(p.FILIAL), num(ordem.TRANSACAO), transaction).catch(() => null);
 	if (transacao) {
 		const nome = `${num(transacao.CODIGO)} - ${texto(transacao.NOME)}`;
-		if (produtos.length && !sn(transacao.PRODUTOS)) throw erro(422, `${parcela} tem produtos e a transação ${nome} não fatura produtos: escolha na ordem uma transação que fature produtos${servicos.length ? ' e serviços' : ''}.`);
-		if (servicos.length && !sn(transacao.SERVICOS)) throw erro(422, `${parcela} tem serviços e a transação ${nome} não fatura serviços: escolha na ordem uma transação que fature ${produtos.length ? 'produtos e ' : ''}serviços.`);
+		if (produtos.length && !sn(transacao.PRODUTOS)) throw erro(422, `${parcela} tem produtos e a transação ${nome} não fatura produtos: escolha uma transação que fature produtos${servicos.length ? ' e serviços' : ''}.`);
+		if (servicos.length && !sn(transacao.SERVICOS)) throw erro(422, `${parcela} tem serviços e a transação ${nome} não fatura serviços: escolha uma transação que fature ${produtos.length ? 'produtos e ' : ''}serviços.`);
 	}
 	const valor = fr.valorDoTitulo(titulo);
 	if (!(valor > 0)) throw erro(422, `O título ${texto(titulo.DOCUMENTO) || num(titulo.TITULO)} está sem valor.`);

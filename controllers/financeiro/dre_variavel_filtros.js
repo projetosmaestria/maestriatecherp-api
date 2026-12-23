@@ -1,4 +1,5 @@
 const { catalogoPublico } = require('../../utils/filtro_avancado');
+const { sqlUso } = require('../../services/financeiro/dre_bloco_variavel');
 
 /*
  * Filtro avançado e colunas da grid de Financeiro > Variáveis de DRE (controllers/financeiro/dre_variavel.js).
@@ -11,8 +12,8 @@ const CALCULOS = { cmv: 'Custo das mercadorias vendidas (CMV)', faturamento: 'Fa
 const MODOS = { B: 'Marcadas com Vendas/BI', L: 'Escolhidas na lista' };
 const CALCULO = "LOWER(IF(dre_variavel.ORIGEM = 'C', COALESCE(dre_variavel.CALCULO, dre_variavel.IDENTIFICADOR), ''))";
 const QTD_TRANSACOES = '(SELECT COUNT(*) FROM dre_variavel_transacao t WHERE t.VARIAVEL_ID = dre_variavel.CODIGO)';
-const MODELOS = '(SELECT COUNT(DISTINCT b.DRE_MODELO_ID) FROM dre_modelo_bloco b WHERE b.VARIAVEL_ID = dre_variavel.CODIGO)';
-const NOMES_MODELOS = "(SELECT GROUP_CONCAT(DISTINCT m.NOME ORDER BY m.NOME SEPARATOR ', ') FROM dre_modelo_bloco b JOIN dre_modelo m ON m.CODIGO = b.DRE_MODELO_ID WHERE b.VARIAVEL_ID = dre_variavel.CODIGO)";
+const MODELOS = () => `(SELECT COUNT(DISTINCT b.DRE_MODELO_ID) FROM dre_modelo_bloco b JOIN ${sqlUso()} u ON u.BLOCO_ID = b.CODIGO WHERE u.VARIAVEL_ID = dre_variavel.CODIGO)`;
+const NOMES_MODELOS = () => `(SELECT GROUP_CONCAT(DISTINCT m.NOME ORDER BY m.NOME SEPARATOR ', ') FROM dre_modelo_bloco b JOIN dre_modelo m ON m.CODIGO = b.DRE_MODELO_ID JOIN ${sqlUso()} u ON u.BLOCO_ID = b.CODIGO WHERE u.VARIAVEL_ID = dre_variavel.CODIGO)`;
 const VALORES = '(SELECT COUNT(*) FROM dre_variavel_valor x WHERE x.VARIAVEL_ID = dre_variavel.CODIGO)';
 
 /** Campos do filtro avançado. */
@@ -28,8 +29,8 @@ function campos() {
 		transacoes_modo: { rotulo: 'Transações consideradas', grupo: 'Cálculo', tipo: 'lista', sql: "IFNULL(dre_variavel.TRANSACOES_MODO, '')" },
 		qtd_transacoes: { rotulo: 'Quantidade de transações escolhidas', grupo: 'Cálculo', tipo: 'numero', sql: QTD_TRANSACOES },
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas', tipo: 'data', sql: 'DATE(dre_variavel.DATA_CADASTRO)' },
-		modelos: { rotulo: 'Quantidade de modelos que usam', grupo: 'Uso', tipo: 'numero', sql: MODELOS },
-		em_uso: { rotulo: 'Usada em algum modelo', grupo: 'Uso', tipo: 'sn', sql: `IF(${MODELOS} > 0, 'S', 'N')` },
+		modelos: { rotulo: 'Quantidade de modelos que usam', grupo: 'Uso', tipo: 'numero', sql: MODELOS() },
+		em_uso: { rotulo: 'Usada em algum modelo', grupo: 'Uso', tipo: 'sn', sql: `IF(${MODELOS()} > 0, 'S', 'N')` },
 		com_valores: { rotulo: 'Tem valores digitados no DRE', grupo: 'Uso', tipo: 'sn', sql: `IF(${VALORES} > 0, 'S', 'N')` },
 	};
 }
@@ -42,12 +43,12 @@ function colunas() {
 		codigo: { rotulo: 'Cód.', grupo: 'Identificação', tipo: 'codigo', padrao: true, dado: 'codigo', ordem: 'codigo' },
 		nome: { rotulo: 'Variável', grupo: 'Identificação', tipo: 'variavel', fixa: true, padrao: true, dado: 'nome', ordem: 'nome' },
 		origem: { rotulo: 'Origem', grupo: 'Identificação', tipo: 'origem', padrao: true, dado: 'origem', ordem: 'origem' },
-		modelos: { rotulo: 'Modelos', grupo: 'Uso', tipo: 'contagem', padrao: true, sql: MODELOS },
+		modelos: { rotulo: 'Modelos', grupo: 'Uso', tipo: 'contagem', padrao: true, sql: MODELOS() },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', padrao: true, dado: 'data_cadastro', ordem: 'data_cadastro' },
 		ativo: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'situacao', padrao: true, dado: 'ativo', ordem: 'ativo' },
 		calculo: { rotulo: 'Cálculo', grupo: 'Cálculo', tipo: 'texto', sql: `ELT(FIELD(${CALCULO}, 'cmv', 'faturamento', 'frete'), 'CMV', 'Faturamento', 'Frete')` },
 		transacoes_modo: { rotulo: 'Transações', grupo: 'Cálculo', tipo: 'texto', sql: `IF(dre_variavel.TRANSACOES_MODO = 'L', CONCAT('Lista (', ${QTD_TRANSACOES}, ')'), IF(dre_variavel.ORIGEM = 'C', 'Vendas/BI', NULL))` },
-		nomes_modelos: { rotulo: 'Usada nos modelos', grupo: 'Uso', tipo: 'texto', sql: NOMES_MODELOS },
+		nomes_modelos: { rotulo: 'Usada nos modelos', grupo: 'Uso', tipo: 'texto', sql: NOMES_MODELOS() },
 		valores: { rotulo: 'Valores digitados', grupo: 'Uso', tipo: 'contagem', sql: VALORES },
 		descricao: { rotulo: 'Descrição', grupo: 'Identificação', tipo: 'texto', dado: 'descricao', ordem: 'descricao' },
 	};

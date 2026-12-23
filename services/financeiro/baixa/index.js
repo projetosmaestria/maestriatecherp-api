@@ -18,6 +18,7 @@ const juros = require('./juros');
 const pagarFormas = require('./pagar_formas');
 // Lote contábil da baixa de pagamentos (contabil_lote; integração da estrutura contábil com a baixa)
 const pagarContabil = require('./pagar_contabil');
+const receberContabil = require('./receber_contabil');
 
 /*
  * Serviço único de baixa de títulos (contas a receber e a pagar). Regra do api/CLAUDE.md ("Baixa de títulos"):
@@ -727,8 +728,9 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null, resta
 			}
 		}
 
-		// Lote contábil da baixa: encerrado bloqueia; aberto é excluído junto (pagar_contabil.js)
-		const lotesContabeis = tipo === 'P' ? await pagarContabil.conferirNoEstorno(t, ident, [...vCaixa, ...vConta].map((v) => v.cod_baixa)) : [];
+		// Lote contábil da baixa: encerrado bloqueia; aberto é excluído junto (lote_contabil.js)
+		const contabil = tipo === 'P' ? pagarContabil : receberContabil;
+		const lotesContabeis = await contabil.conferirNoEstorno(t, ident, [...vCaixa, ...vConta].map((v) => v.cod_baixa), [tit.codigo]);
 
 		// Os originadores usam os mesmos lançamentos (mesmo COD_BAIXA): tiro os vínculos deles antes de excluir os lançamentos
 		if (grupoP) await titulo.desvincularOriginadores(t, { tipo: 'P', grupo: grupoP, codBaixas: [...vCaixa, ...vConta].map((v) => v.cod_baixa) });
@@ -749,7 +751,7 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null, resta
 		}
 		const creditosDesfeitos = await desfazerCreditoNoEstorno(t, tit, vCredito, efeitoCredito);
 		const chequesDesfeitos = await pagarFormas.desfazerChequesNoEstorno(t, efeitoCheques);
-		const lotesExcluidos = await pagarContabil.excluirNoEstorno(t, lotesContabeis);
+		const lotesExcluidos = await contabil.excluirNoEstorno(t, lotesContabeis);
 		await titulo.limparBaixa(t, tipo, tit.codigo);
 		if (grupoP) await titulo.limparOriginadoresPagar(t, grupoP);
 		if (restaurar) await titulo.restaurarAjustes(t, tipo, tit.codigo, restaurar);
@@ -925,6 +927,7 @@ async function baixarPeloRetornoBancario(t, { conta: contaId, codigo, data, valo
 
 module.exports = {
 	pagarContabil,
+	receberContabil,
 	banco: b, conta, titulo, caixa, credito: creditoCliente, creditoFornecedor, pagarFormas, ErroBaixa: b.ErroBaixa, receber,
 	totalDevido, normalizarPedido, conferirTitulos, conferirBaixaMultipla, conferirAceite, baixar, estornar, comissao,
 	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPeloExtrato, baixarPeloRetornoBancario,

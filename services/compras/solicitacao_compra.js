@@ -174,6 +174,8 @@ function paraLog(s) {
 		produto: s.descricao ? `${s.produto} - ${String(s.descricao).trim()}` : (s.produto ? String(s.produto) : ''),
 		quantidade: s.quantidade !== undefined && s.quantidade !== null ? Number(s.quantidade).toLocaleString('pt-BR', { maximumFractionDigits: 5 }) : '',
 		data_expec_receb: dataBr(s.data_expec_receb),
+		data_prevista: dataBr(s.data_prevista),
+		justificativa_urgencia: texto(s.justificativa_urgencia),
 		observacao: texto(s.observacao),
 		situacao: SITUACOES[s.situacao] || s.situacao || '',
 		motivo_rejeicao: texto(s.motivo_rejeicao),
@@ -183,7 +185,8 @@ function paraLog(s) {
 
 const ROTULOS_LOG = {
 	empresa: 'Empresa', solicitante: 'Solicitante', produto: 'Produto', quantidade: 'Quantidade',
-	data_expec_receb: 'Data esperada', observacao: 'Observação', situacao: 'Situação', motivo_rejeicao: 'Motivo da rejeição',
+	data_expec_receb: 'Data esperada', data_prevista: 'Data prevista (prazo normal de compra)', justificativa_urgencia: 'Justificativa da urgência',
+	observacao: 'Observação', situacao: 'Situação', motivo_rejeicao: 'Motivo da rejeição',
 	retrabalho: 'Retrabalho',
 };
 

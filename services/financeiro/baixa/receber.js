@@ -7,6 +7,7 @@ const credito = require('./credito');
 const cheque = require('./cheque');
 const cartao = require('./cartao');
 const juros = require('./juros');
+const contabil = require('./receber_contabil');
 const indice = require('../indice_titulo');
 const rateioTitulo = require('../rateio');
 const notaDebito = require('../../vendas/nota_debito_antecipacao/registro');
@@ -843,6 +844,14 @@ async function estornarNaTransacao({ codigo }, { simular = false, transaction = 
 		// Nota de débito da antecipação: emitida bloqueia o estorno; pendente ou dispensada é cancelada junto
 		const nd = antecipados.length ? await notaDebito.aoEstornarTitulos(t, titulos.map((x) => x.codigo), { simular, req }) : { erros: [] };
 		erros.push(...nd.erros);
+		// Lote contábil da baixa: encerrado bloqueia o estorno; aberto sai junto (lote_contabil.js)
+		let lotesContabeis = [];
+		try {
+			lotesContabeis = await contabil.conferirNoEstorno(t, identDe(base), [codBaixa, ...vCaixa.map((v) => v.cod_baixa), ...vConta.map((v) => v.cod_baixa)], titulos.map((x) => x.codigo));
+		} catch (e) {
+			if (!(e instanceof b.ErroBaixa)) throw e;
+			erros.push(e.message);
+		}
 		if (erros.length) throw new b.ErroBaixa(409, erros.join(' '), { erros });
 
 		const resumo = {
@@ -854,10 +863,12 @@ async function estornarNaTransacao({ codigo }, { simular = false, transaction = 
 			creditos: lancsCredito.map((v) => ({ codigo: Number(v.credito), cliente: v.cliente, tipo: v.tipo, valor: b.r2(v.valor) })),
 			antecipados: antecipados.map((x) => x.codigo),
 			originadores: originais.map((o) => ({ codigo: o.codigo, documento: o.documento, valor: b.r2(o.valor), valor_pago: b.r2(o.valor_pago), nota: o.chave_mvto })),
+			lotes_contabeis: lotesContabeis.map((l) => ({ id: l.id, total: b.r2(l.total) })),
 		};
 		if (simular) return resumo;
 
-		// Desfaz: caixa, conta, cheques, cartões, créditos e o título
+		// Desfaz: lote contábil, caixa, conta, cheques, cartões, créditos e o título
+		await contabil.excluirNoEstorno(t, lotesContabeis);
 		const desfeitos = { caixa: [], conta: [] };
 		for (const v of vCaixa) await titulo.desvincularCaixa(t, v.id);
 		for (const lanc of [...new Set(vCaixa.map((v) => Number(v.lancamento)))]) {

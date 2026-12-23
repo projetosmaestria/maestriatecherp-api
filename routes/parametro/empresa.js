@@ -7,6 +7,7 @@ var integracaoProjuris = require("../../controllers/parametro/integracao_projuri
 var integracaoBalanca = require("../../controllers/parametro/integracao_balanca");
 var integracaoD4sign = require("../../controllers/parametro/integracao_d4sign");
 var integracaoDatafrete = require("../../controllers/parametro/integracao_datafrete");
+var integracaoQive = require("../../controllers/parametro/integracao_qive");
 var integracaoNextop = require("../../controllers/parametro/integracao_nextop");
 var integracaoXkeyPagamentos = require("../../controllers/parametro/integracao_xkey_pagamentos");
 var integracaoBbpay = require("../../controllers/parametro/integracao_bbpay");
@@ -213,6 +214,24 @@ router.post('/:id/integracao_bbpay/testar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Testa o BB Pay (1014.06 ou, na transição, 315.03) pedindo um token ao banco; não cria nada. A App Key, o convênio e o certificado só são conferidos ao gerar um link. url_token, client_id, client_secret e escopos do corpo substituem os gravados; com url_token diferente da gravada, as credenciais precisam vir no corpo. Responde { ok } ou { ok: false, motivo }.' */
 	integracaoBbpay.testar(req, res);
+});
+
+/* Integração com a Qive (Parâmetros e Configurações > Integrações > Qive) */
+router.get('/:id/integracao_qive', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração da Qive (captura de notas fiscais) da empresa: tabela integracao_qive do SAX desktop (1014.01 ou 315.01). O API ID e a API KEY nunca são devolvidos: vêm só api_id_configurado e chave_configurada.' */
+	integracaoQive.obter(req, res);
+});
+router.put('/:id/integracao_qive', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = `Grava a integração com a Qive (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), homologacao (S/N), api_id e api_key.<br>
+	   API ID ou API KEY vazios mantêm os atuais. Para ligar, os dois são obrigatórios. Responde 422 com a lista dos campos a revisar e 409 quando a busca de documentos recebidos na SEFAZ da empresa é feita pelo SAX Web (duas buscas no mesmo CNPJ causam o bloqueio 656).` */
+	integracaoQive.salvar(req, res);
+});
+router.post('/:id/integracao_qive/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa a Qive (1014.06 ou, na transição, 315.03) com uma consulta de uma nota recebida hoje. Não grava nada. Campos do corpo (homologacao, api_id, api_key) substituem os gravados no teste. Responde { ok, ambiente } ou { ok: false, motivo }.' */
+	integracaoQive.testar(req, res);
 });
 
 /* Integração com a Nextop (Parâmetros e Configurações > Integrações > Nextop) */

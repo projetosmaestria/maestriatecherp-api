@@ -221,6 +221,13 @@ describe('encerrar: custo pela quantidade que entra', () => {
 		expect(mockEstado.historicos[0]).toMatchObject({ QUANTIDADE: 3.2, VALOR_UNITARIO: 25.86538 });
 	});
 
+	test('parcial + produzido menor que a OP: entra só o produzido que falta, não a quantidade da OP (decisão 7 de 22/12/2026)', async () => {
+		cenario({ produzido: 4.8, parcial: 2 });
+		const r = await encerrar();
+		expect(entradaAcabado()).toMatchObject({ quantidade: 2.8 });
+		expect(r.custoAcabado).toEqual({ consumido: 134.5, quantidade: 4.8, unitario: 28.02083 });
+	});
+
 	test('parciais já cobriram a OP: sem entrada, sem custo e sem divisão por zero', async () => {
 		cenario({ produzido: 5.2, parcial: 5.2 });
 		const r = await encerrar();

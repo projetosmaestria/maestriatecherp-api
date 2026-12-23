@@ -5,6 +5,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const calculo = require('./dre_calculo');
 const cmv = require('./dre_cmv');
+const blocoVariavel = require('./dre_bloco_variavel');
 
 const { ErroDre } = calculo;
 
@@ -45,7 +46,10 @@ async function planos() {
 	return consultarPrincipal(`SELECT CODIGO, TRIM(COD_CONTABIL) COD_CONTABIL, TRIM(NOME) NOME, ATIVO, TIPO, RECEITA_DESPESA FROM plano_financeiro ORDER BY COD_CONTABIL`, {});
 }
 
-/** Modelo com os blocos, as contas (código interno do plano), as fórmulas e a variável de cada bloco. */
+/**
+ * Modelo com os blocos, as contas (código interno do plano), as fórmulas e as variáveis de cada bloco ("variaveis", com o
+ * operador + ou -). Os campos variavel_* do bloco são os da primeira variável (formato de quando só havia uma).
+ */
 async function carregarModelo(codigo) {
 	const [modelo] = await consultarFin(`SELECT CODIGO codigo, NOME nome, DESCRICAO descricao, ATIVO ativo FROM ${FIN()}.dre_modelo WHERE CODIGO = :codigo`, { codigo });
 	if (!modelo) throw new ErroDre('nao_encontrado', `Modelo de DRE ${codigo} não encontrado.`);
@@ -59,8 +63,9 @@ async function carregarModelo(codigo) {
 		consultarFin(`SELECT BLOCO_ID bloco, PLANO_ID plano FROM ${FIN()}.dre_modelo_bloco_conta WHERE BLOCO_ID IN (:ids) ORDER BY CODIGO`, { ids }),
 		consultarFin(`SELECT BLOCO_ID bloco, BLOCO_ORDEM bloco_ordem, OPERADOR operador FROM ${FIN()}.dre_modelo_bloco_formula WHERE BLOCO_ID IN (:ids) ORDER BY CODIGO`, { ids }),
 	]) : [[], []];
+	const variaveisPorBloco = await variaveisDosBlocos(blocos);
 	// Transações da lista própria das variáveis calculadas (TRANSACOES_MODO = 'L')
-	const comLista = [...new Set(blocos.filter((b) => b.variavel_transacoes_modo === 'L').map((b) => Number(b.variavel_id)))];
+	const comLista = [...new Set([].concat(...variaveisPorBloco.values()).filter((v) => v.variavel_transacoes_modo === 'L').map((v) => Number(v.variavel_id)))];
 	const daLista = comLista.length
 		? await consultarFin(`SELECT VARIAVEL_ID variavel, FILIAL filial, TRANSACAO codigo FROM ${FIN()}.dre_variavel_transacao WHERE VARIAVEL_ID IN (:ids) ORDER BY FILIAL, TRANSACAO`, { ids: comLista })
 		: [];
@@ -71,12 +76,36 @@ async function carregarModelo(codigo) {
 		base_percentual: b.base_percentual === 'S',
 		contas: contas.filter((c) => c.bloco === b.codigo).map((c) => Number(c.plano)),
 		formula: formulas.filter((f) => f.bloco === b.codigo).map((f) => ({ bloco_ordem: Number(f.bloco_ordem), operador: f.operador === '-' ? '-' : '+' })),
-		variavel_transacoes: b.variavel_transacoes_modo === 'L'
-			? daLista.filter((t) => Number(t.variavel) === Number(b.variavel_id)).map((t) => ({ filial: Number(t.filial), codigo: Number(t.codigo) }))
-			: null,
+		variaveis: (variaveisPorBloco.get(b.codigo) || []).map((v) => ({
+			...v,
+			variavel_transacoes: v.variavel_transacoes_modo === 'L'
+				? daLista.filter((t) => Number(t.variavel) === Number(v.variavel_id)).map((t) => ({ filial: Number(t.filial), codigo: Number(t.codigo) }))
+				: null,
+		})),
 	}));
 	return modelo;
 }
+
+/** Variáveis de cada bloco (código do bloco -> lista). Bloco sem linhas na tabela nova usa a coluna antiga VARIAVEL_ID. */
+async function variaveisDosBlocos(blocos) {
+	const deVariavel = blocos.filter((b) => b.tipo === 'variavel');
+	const gravadas = await blocoVariavel.lerGravadas(deVariavel.map((b) => b.codigo));
+	const ids = [...new Set(gravadas.map((g) => Number(g.variavel)))];
+	const cadastro = ids.length ? await consultarFin(`SELECT CODIGO variavel_id, IDENTIFICADOR variavel_identificador, NOME variavel_nome, ORIGEM variavel_origem,
+			ATIVO variavel_ativo, CALCULO variavel_calculo, TRANSACOES_MODO variavel_transacoes_modo
+		FROM ${FIN()}.dre_variavel WHERE CODIGO IN (:ids)`, { ids }) : [];
+	const porCodigo = new Map(cadastro.map((v) => [Number(v.variavel_id), v]));
+	return new Map(deVariavel.map((b) => {
+		const doBloco = gravadas.filter((g) => Number(g.bloco) === Number(b.codigo) && porCodigo.has(Number(g.variavel)))
+			.map((g) => ({ ...porCodigo.get(Number(g.variavel)), operador: g.operador === '-' ? '-' : '+' }));
+		if (doBloco.length || !b.variavel_id) return [b.codigo, doBloco];
+		const { variavel_id, variavel_identificador, variavel_nome, variavel_origem, variavel_ativo, variavel_calculo, variavel_transacoes_modo } = b;
+		return [b.codigo, [{ variavel_id, variavel_identificador, variavel_nome, variavel_origem, variavel_ativo, variavel_calculo, variavel_transacoes_modo, operador: '+' }]];
+	}));
+}
+
+/** Variáveis de todos os blocos do modelo (a mesma pode estar em mais de um bloco). */
+const variaveisDoModelo = (modelo) => [].concat(...modelo.blocos.filter((b) => b.tipo === 'variavel').map((b) => b.variaveis));
 
 // ---------------------------------------------------------------------------------------------------------------
 // Títulos (contas a pagar e a receber)
@@ -302,7 +331,7 @@ async function regimePadrao() {
 
 /**
  * Apura o modelo: { modelo, filtros, periodos, base, linhas, cmv, avisos }.
- * Cada linha: ordem, nome, tipo, sinal, destaque, editavel (variável digitada), valores/brutos/percentuais por
+ * Cada linha: ordem, nome, tipo, sinal, destaque, variaveis, editavel (tem variável digitada), valores/brutos/percentuais por
  * período, acumulado e % do acumulado.
  */
 async function apurar(req, codigo, query) {
@@ -320,7 +349,7 @@ async function apurar(req, codigo, query) {
 
 	// CMV, faturamento e frete saem da mesma consulta das notas: calcula uma vez para as variáveis que seguem o
 	// "Gerar BI" (e o filtro de transações da tela) e uma vez por lista própria diferente
-	const calculadas = modelo.blocos.filter((b) => b.tipo === 'variavel' && variavelCalculada(b));
+	const calculadas = variaveisDoModelo(modelo).filter(variavelCalculada);
 	const custo = calculadas.some((b) => !comListaPropria(b)) ? await cmv.calcular(req, filtros) : null;
 	const custosLista = new Map();
 	const listas = [];
@@ -333,7 +362,8 @@ async function apurar(req, codigo, query) {
 			const r = custosLista.get(chave);
 			listas.push({ variavel: b.variavel_id, nome: b.variavel_nome, calculo: calculoDe(b), transacoes: r.transacoes, totais: r.totais, devolucoes_sem_origem: r.devolucoes_sem_origem || 0 });
 		}
-		if (!transacoes.length) avisos.push(`A variável "${b.variavel_nome}" usa uma lista própria de transações, mas a lista está vazia; ela fica zerada.`);
+		const vazia = `A variável "${b.variavel_nome}" usa uma lista própria de transações, mas a lista está vazia; ela fica zerada.`;
+		if (!transacoes.length && !avisos.includes(vazia)) avisos.push(vazia);
 	}
 	// Devoluções sem a nota de venda de origem: as variáveis com lista própria não sabem a qual venda pertencem
 	const semOrigem = Math.max(0, ...listas.map((l) => l.devolucoes_sem_origem));
@@ -342,6 +372,13 @@ async function apurar(req, codigo, query) {
 	}
 	const digitados = await valoresDigitados(modelo.codigo, filtros.periodos, filtros.filial);
 
+	// Valor da variável no período, antes da operação (+/-) e do sinal do bloco
+	const valorDaVariavel = (v, p) => {
+		if (!variavelCalculada(v)) return (digitados[v.variavel_id] || {})[p] || 0;
+		const campo = cmv.CAMPO_DA_VARIAVEL[calculoDe(v)];
+		const fonte = comListaPropria(v) ? custosLista.get(v.chave_lista) : custo;
+		return fonte && fonte.periodos[p] && campo ? fonte.periodos[p][campo] : 0;
+	};
 	const brutosPorPeriodo = {};
 	filtros.periodos.forEach((p) => {
 		const brutos = {};
@@ -350,21 +387,21 @@ async function apurar(req, codigo, query) {
 			if (b.tipo === 'contas') {
 				brutos[b.ordem] = Math.round((planosPorBloco.get(b.ordem) || []).reduce((s, id) => s + (doPeriodo.get(id) || 0), 0) * 100) / 100;
 			} else if (b.tipo === 'variavel') {
-				if (variavelCalculada(b)) {
-					const campo = cmv.CAMPO_DA_VARIAVEL[calculoDe(b)];
-					const fonte = comListaPropria(b) ? custosLista.get(b.chave_lista) : custo;
-					brutos[b.ordem] = fonte && fonte.periodos[p] && campo ? fonte.periodos[p][campo] : 0;
-				}
-				else brutos[b.ordem] = (digitados[b.variavel_id] || {})[p] || 0;
+				brutos[b.ordem] = Math.round(b.variaveis.reduce((s, v) => s + (v.operador === '-' ? -1 : 1) * valorDaVariavel(v, p), 0) * 100) / 100;
 			}
 		});
 		brutosPorPeriodo[p] = brutos;
 	});
 
-	modelo.blocos.forEach((b) => {
-		if (b.tipo === 'variavel' && b.variavel_origem === 'C' && !variavelCalculada(b)) {
-			avisos.push(`A variável "${b.variavel_nome}" está marcada como calculada pelo sistema, mas o sistema não sabe calcular "${calculoDe(b) || b.variavel_identificador}"; ela fica zerada.`);
+	variaveisDoModelo(modelo).forEach((v) => {
+		if (v.variavel_origem === 'C' && !variavelCalculada(v)) {
+			const aviso = `A variável "${v.variavel_nome}" está marcada como calculada pelo sistema, mas o sistema não sabe calcular "${calculoDe(v) || v.variavel_identificador}"; ela fica zerada.`;
+			if (!avisos.includes(aviso)) avisos.push(aviso);
 		}
+	});
+	const variavelParaTela = (v) => ({
+		codigo: v.variavel_id, identificador: v.variavel_identificador, nome: v.variavel_nome, origem: v.variavel_origem, ativo: v.variavel_ativo,
+		calculo: variavelCalculada(v) ? calculoDe(v) : null, lista_propria: !!comListaPropria(v),
 	});
 
 	const { base, linhas } = calculo.montarLinhas(modelo.blocos, filtros.periodos, brutosPorPeriodo);
@@ -380,8 +417,13 @@ async function apurar(req, codigo, query) {
 			formula: l.formula, contas: l.contas,
 			// Contas do plano financeiro que compõem a linha, em árvore (só nos blocos de contas)
 			arvore: l.tipo === 'contas' ? calculo.arvoreDoBloco(l, todosPlanos, saldos, filtros.periodos, l.brutos, { exibirZeradas: filtros.exibirZeradas }) : null,
-			variavel: l.tipo === 'variavel' ? { codigo: l.variavel_id, identificador: l.variavel_identificador, nome: l.variavel_nome, origem: l.variavel_origem, ativo: l.variavel_ativo, calculo: variavelCalculada(l) ? calculoDe(l) : null, lista_propria: comListaPropria(l) } : null,
-			editavel: l.tipo === 'variavel' && !variavelCalculada(l),
+			// Variáveis do bloco, com o valor de cada uma antes da operação; "variavel" é a primeira (formato antigo)
+			variaveis: l.tipo === 'variavel' ? l.variaveis.map((v) => ({
+				...variavelParaTela(v), operador: v.operador, editavel: !variavelCalculada(v),
+				valores: Object.fromEntries(filtros.periodos.map((p) => [p, valorDaVariavel(v, p)])),
+			})) : null,
+			variavel: l.tipo === 'variavel' && l.variaveis.length ? variavelParaTela(l.variaveis[0]) : null,
+			editavel: l.tipo === 'variavel' && l.variaveis.some((v) => !variavelCalculada(v)),
 			valores: l.valores, brutos: l.brutos, percentuais: l.percentuais, acumulado: l.acumulado, percentual_acumulado: l.percentual_acumulado,
 		})),
 		cmv: custo,
@@ -506,7 +548,7 @@ async function gravarValores(req, codigo, body) {
 	const modelo = await carregarModelo(codigo);
 	const filial = parseInt(body && body.filial, 10) > 0 ? parseInt(body.filial, 10) : 0;
 	if (filial && !await filiais.liberada(req, filial)) throw new ErroDre('proibido', `A empresa ${filial} não está liberada para você.`);
-	const permitidas = new Map(modelo.blocos.filter((b) => b.tipo === 'variavel' && !variavelCalculada(b)).map((b) => [Number(b.variavel_id), b]));
+	const permitidas = new Map(variaveisDoModelo(modelo).filter((v) => !variavelCalculada(v)).map((v) => [Number(v.variavel_id), v]));
 	const problemas = [];
 	const itens = [];
 	(Array.isArray(body && body.valores) ? body.valores : []).forEach((v) => {

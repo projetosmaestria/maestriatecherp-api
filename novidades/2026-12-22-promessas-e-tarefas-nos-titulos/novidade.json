@@ -1,0 +1,9 @@
+{
+  "titulo": "Promessas do cliente e tarefas nos títulos",
+  "descricao": "Registre a data em que o cliente prometeu pagar e veja, na mesma janela, as promessas anotadas nos títulos dele. Em Recebimentos, o filtro pronto \"Promessa vencida\" mostra quem não cumpriu o combinado.\nCrie também tarefas ligadas a um recebimento ou pagamento, com responsável e prazo, para um título ou para vários marcados de uma vez. Elas aparecem na prévia do título e em Minhas tarefas, agora também no menu do Financeiro.\nOnde fica: Mais ações de Financeiro > Recebimentos, Cobranças e Pagamentos (Promessas do cliente também em Clientes) e o botão Tarefa no topo da listagem.\nPermissão: Clientes > 001 - Cadastro: Promessas (001.30, 001.31 e 001.32); Recebimentos > 102 - Geral: Adicionar Tarefa (102.28); Pagamentos > 115 - Geral: Adicionar Tarefa (115.19).",
+  "modulo": 3,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-contas-a-receber/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

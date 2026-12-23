@@ -4191,6 +4191,118 @@
         ]
       }
     },
+    "/cliente/{id}/promessas": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Promessas de pagamento do cliente, da data prometida maior para a menor: <code>{ cliente, promessa_atual, data: [{ id, promessa, descricao, data, usuario, vencida }], titulos: { bloqueado, mensagem, data: [{ id, codigo, documento, promessa, historico, data, usuario, vencida, em_aberto }] }, pode_incluir, aviso_incluir, pode_excluir, aviso_excluir }</code>.<br><br>   A promessa atual é a de data maior. <code>titulos</code> traz as promessas dos históricos de cobrança dos títulos do cliente (até 100, só leitura): exige 102.06 e segue as empresas liberadas e a visibilidade do contas a receber.<br><br>Exige 001.30 (403); cliente de outro vendedor: 001.22.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Inclui uma promessa de pagamento do cliente: <code>{ promessa: 'AAAA-MM-DD', descricao }</code>, as duas obrigatórias; a data não pode ser passada (422). Exige 001.30 e 001.31 (403). Registrado no histórico do cliente.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "promessa": {
+                  "example": "any"
+                },
+                "descricao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/promessas/{promessa}": {
+      "delete": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Exclui uma promessa de pagamento do cliente. Exige 001.30 e 001.32 (403); 404 se a promessa não é do cliente. Registrado no histórico do cliente.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "promessa",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/cliente/{id}/contatos_efetuados": {
       "get": {
         "description": "",
@@ -7980,29 +8092,6 @@
         "description": "Lista as tarefas, subtarefas e marcos dos projetos — Projetos > Tarefas e Minhas tarefas.<br><br>  Sem a permissão 1045.07 (Ver todos os projetos), só aparecem os projetos de que o usuário participa (responsável do projeto, interessado do projeto, ou responsável, auxiliar, interessado ou criador de alguma tarefa).<br><br>  Cada linha traz a tarefa com <code>nome_projeto</code>, <code>nome_atividade</code>, <code>nome_responsavel</code>, <code>auxiliares</code> (nomes), <code>nivel</code> (1 a 3), <code>qtd_subtarefas</code>, <code>aguardando</code> (S/N), <code>atrasada</code> (S/N), <code>dias_atraso</code>, <code>pode_alterar</code> e <code>pode_concluir</code>.<br><br>  Tarefas do CRM (oportunidade; lead na etapa 4): com a 190.01 aparecem as das oportunidades de empresas liberadas ao usuário; o participante (responsável, auxiliar, interessado ou quem criou) sempre vê as dele. Exige 1045.01 ou 190.01. Cada linha traz também <code>origem</code> (P projeto, O oportunidade, L lead), <code>origem_texto</code>, <code>crm_tipo</code>, <code>crm_id</code>, <code>nome_crm</code> e <code>crm_link</code>.<br><br>  <b>Exemplo</b> — minhas tarefas abertas: <code>GET /projeto_tarefa?minhas=1&situacao=abertas</code>; tarefas de uma oportunidade: <code>GET /projeto_tarefa?crm_tipo=O&crm_id=15</code> (403 sem 190.01, 404 se a oportunidade não existe ou é de empresa não liberada)",
         "parameters": [
           {
-            "name": "lead",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "oportunidade,",
-            "in": "query"
-          },
-          {
-            "name": "lead,",
-            "in": "query"
-          },
-          {
-            "name": "crm_tipo,",
-            "in": "query"
-          },
-          {
-            "name": "crm_id",
-            "in": "query",
-            "type": "integer",
-            "description": "Código do registro do CRM (com crm_tipo)."
-          },
-          {
             "name": "projeto_id",
             "in": "query",
             "type": "integer"
@@ -8051,13 +8140,31 @@
             "name": "crm_tipo",
             "in": "query",
             "type": "string",
-            "description": "O oportunidade (L lead, etapa 4): só as tarefas desse registro do CRM, com crm_id."
+            "description": "O oportunidade, L lead, R recebimento ou G pagamento: só as tarefas desse registro do CRM, com crm_id."
+          },
+          {
+            "name": "crm_id",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do registro do CRM (com crm_tipo)."
           },
           {
             "name": "oportunidade",
             "in": "query",
             "type": "integer",
             "description": "Atalho para crm_tipo=O&crm_id=N."
+          },
+          {
+            "name": "recebimento",
+            "in": "query",
+            "type": "integer",
+            "description": "Tarefas de um título a receber (crm_tipo=R): exige 102.01 e o título visível."
+          },
+          {
+            "name": "pagamento",
+            "in": "query",
+            "type": "integer",
+            "description": "Tarefas de um título a pagar (crm_tipo=G): exige 115.01 e o título visível."
           },
           {
             "name": "atividade_id",
@@ -8176,7 +8283,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Cria uma tarefa, subtarefa ou marco.<br><br>  <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id <b>ou</b> oportunidade (ou crm_tipo + crm_id), atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>  Tarefa de projeto: exige 1045.02 (403) e participar do projeto (ou 1045.07). Tarefa da oportunidade: exige 190.03 (403) e a oportunidade de empresa liberada (404); só o básico (título, descrição, responsável, auxiliares e interessados, prazo, prioridade, situação, subtarefas): atividade, marco, predecessoras, horas e portal do cliente respondem 422, assim como projeto e oportunidade juntos ou nenhum dos dois. Subtarefa herda o dono da tarefa-mãe. 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.",
+        "description": "Cria uma tarefa, subtarefa ou marco.<br><br>  <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id <b>ou</b> oportunidade, lead, recebimento ou pagamento (ou crm_tipo + crm_id), atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>  Tarefa de projeto: exige 1045.02 (403) e participar do projeto (ou 1045.07). Tarefa da oportunidade: exige 190.03 (403) e a oportunidade de empresa liberada (404); só o básico (título, descrição, responsável, auxiliares e interessados, prazo, prioridade, situação, subtarefas): atividade, marco, predecessoras, horas e portal do cliente respondem 422, assim como projeto e oportunidade juntos ou nenhum dos dois. Tarefa de título segue as mesmas regras, com 102.28 (recebimento) ou 115.19 (pagamento). Subtarefa herda o dono da tarefa-mãe. 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.",
         "responses": {
           "200": {
             "description": "OK"
@@ -8259,7 +8366,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Tarefas de uma oportunidade (tipo O; lead na etapa 4) para a prévia e o card da tela: <code>{ registro: { tipo, id, descricao, empresa, rotulo, link }, total, tarefas_abertas, tarefas_atrasadas, proxima_tarefa: { codigo, titulo, prazo } | null, pode_criar, nova_tarefa }</code>. A próxima é a aberta de menor prazo (sem prazo por último), depois a de maior prioridade.<br><br>  Exige 190.01 (403); 404 se a oportunidade não existe ou é de empresa não liberada; 422 se a base ainda não tem as colunas do CRM.<br><br>  <b>Exemplo</b>: <code>GET /projeto_tarefa/crm/O/15/resumo</code>",
+        "description": "Tarefas de um registro (tipo O oportunidade, L lead, R título a receber ou G título a pagar) para a prévia e o card da tela: <code>{ registro: { tipo, id, descricao, empresa, rotulo, link }, total, tarefas_abertas, tarefas_atrasadas, proxima_tarefa: { codigo, titulo, prazo } | null, pode_criar, nova_tarefa }</code>. A próxima é a aberta de menor prazo (sem prazo por último), depois a de maior prioridade.<br><br>  Exige 190.01 na oportunidade, 191.01 no lead, 102.01 no recebimento e 115.01 no pagamento (403); 404 se o registro não existe ou o usuário não o vê; 422 se a base ainda não tem as colunas do CRM.<br><br>  <b>Exemplo</b>: <code>GET /projeto_tarefa/crm/O/15/resumo</code>",
         "parameters": [
           {
             "name": "tipo",
@@ -8617,12 +8724,69 @@
         ]
       }
     },
+    "/projeto_tarefa/titulos": {
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Cria uma tarefa para cada título a receber ou a pagar marcado (até 100), com o mesmo responsável, prazo e prioridade.<br><br>  <b>Corpo:</b> <code>{ tipo: 'R' (recebimento) ou 'G' (pagamento), titulos: [códigos], responsavel_id, inicio_previsto, fim_previsto, prioridade, titulo, descricao, historico }</code>. Sem titulo, usa \"Recebimento\" ou \"Pagamento\" e o documento; a descrição recebe o texto informado e o histórico do título (historico: false tira o histórico).<br><br>  Exige 102.01 e 102.28, ou 115.01 e 115.19 (403). Tudo ou nada: 404 com um título que o usuário não vê, 422 com dado inválido ou mais de 100 títulos. Resposta 201: <code>{ message, tarefas: [códigos] }</code>.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "example": "any"
+                },
+                "titulos": {
+                  "example": "any"
+                },
+                "titulo": {
+                  "example": "any"
+                },
+                "descricao": {
+                  "example": "any"
+                },
+                "historico": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/projeto_tarefa/{id}/situacao": {
       "put": {
         "tags": [
           "Geral"
         ],
-        "description": "Muda só a situação: <code>{ situacao, versao }</code>. Mesmas regras da alteração (concluir e cancelar não valem para o auxiliar; não conclui com subtarefa aberta).",
+        "description": "Muda só a situação: <code>{ situacao, versao }</code>. Mesmas regras da alteração (concluir e cancelar não valem para o auxiliar; não conclui com subtarefa aberta). Na tarefa de título, o responsável muda a situação mesmo sem a 102.28 ou a 115.19.",
         "parameters": [
           {
             "name": "id",
@@ -37044,6 +37208,80 @@
         ]
       }
     },
+    "/contas_receber/{id}/origem": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Pedido ou contrato que originou o título: { pedido, contrato, parcela, escola, mensagem, faturar: { pode, motivo } }. Sem origem, pedido vem nulo com a mensagem.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contas_receber/{id}/faturar": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia da nota de um título recebido (empresa com FATURAR_AO_RECEBER_PARCELA): ?transacao=&destinatario=CLIENTE|RESPONSAVEL. Devolve título, destinatários, transações, séries com o número, itens da parcela no valor recebido e pendencia (o que impede). 409 quando o título não pode ser faturado. Permissão 019.16.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "destinatario",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
     "/contas_receber/{id}/resumo": {
       "get": {
         "description": "",
@@ -37570,7 +37808,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null2",
+        "description": "Dados do comprovante de pagamento de um título recebido: os títulos do cliente recebidos na mesma baixa, juros, desconto, formas de pagamento, troco e parcelas ainda em aberto. Títulos de empresa não liberada ficam de fora e parcial volta true. 409 se ainda não foi recebido. Exige 142.02.",
         "parameters": [
           {
             "name": "id",
@@ -37802,6 +38040,12 @@
             "name": "baixar_boleto",
             "in": "query",
             "description": "S = confirma a baixa no banco dos boletos registrados dos títulos",
+            "type": "string"
+          },
+          {
+            "name": "tarefas",
+            "in": "query",
+            "description": "1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)",
             "type": "string"
           }
         ],
@@ -41797,6 +42041,53 @@
         ]
       }
     },
+    "/contas_pagar/rateios/divergentes": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Títulos a pagar em que a soma do rateio não bate com o valor (diferença maior que 0,01, para mais ou para menos), pagos ou em aberto; os agrupados em outro título ficam fora. { total, limite: 300, data: [{ codigo, documento, fornecedor, valor, soma, diferenca, linhas, pago, motivo }] }; com motivo, o título não pode ser recalculado. Só os que o usuário vê. Permissão 115.21.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_pagar/rateios/recalcular": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Recalcula o rateio dos títulos escolhidos: { codigos: [..] } (até 300, tudo ou nada). O valor de cada linha volta a ser o percentual sobre o valor do título, com os centavos na última; o rateio da baixa não muda. 409 com impedem quando algum não pode ser recalculado. Permissão 115.21.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_pagar/{id}/rateios/recalculo": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Antes e depois do rateio do título pelo valor dele, sem gravar: { titulo, linhas: [{ valor, valor_novo, percentual }], soma, diferenca, muda, motivo }. Vale também para título pago. Permissão 115.21.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contas_pagar/{id}/resumo": {
       "get": {
         "description": "",
@@ -42214,6 +42505,12 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "type": "string"
+          },
+          {
+            "name": "tarefas",
+            "in": "query",
+            "description": "1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)",
             "type": "string"
           }
         ],
@@ -48301,8 +48598,8 @@
         ],
         "description": "Campos, operadores e filtros prontos do filtro avançado de Variáveis de DRE.",
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -48523,7 +48820,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo modelo de DRE e seus respectivos blocos, contas e fórmulas no banco _financeiro.<br><br>  <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variavel_id, formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).",
+        "description": "Cria um novo modelo de DRE e seus respectivos blocos, contas e fórmulas no banco _financeiro.<br><br>  <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variaveis: [{ variavel_id, operador (+ soma, - subtrai) }] (uma ou mais, sem repetir; variavel_id sozinho continua aceito), formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).",
         "responses": {
           "default": {
             "description": ""
@@ -48836,7 +49133,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza um modelo de DRE e sincroniza seus blocos, contas e fórmulas.<br><br>  <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).",
+        "description": "Atualiza um modelo de DRE e sincroniza seus blocos, contas e fórmulas.<br><br>  <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array, como no cadastro; no bloco de variável, variaveis: [{ variavel_id, operador }]), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).",
         "parameters": [
           {
             "name": "id",
@@ -49350,6 +49647,19 @@
         }
       }
     },
+    "/baixa_titulos/recursos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "O que Recebimentos e Pagamentos mostram em Mais ações conforme a empresa: { contabil (módulo Contábil contratado), faturar_parcela (alguma empresa liberada fatura ao receber a parcela), escola (alguma empresa liberada é do sistema de ensino) }.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/baixa_titulos/credito": {
       "get": {
         "tags": [
@@ -49407,7 +49717,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lote contábil de uma baixa de pagamentos: ?cod_baixa=. Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.",
+        "description": "Lote contábil de uma baixa de pagamentos: ?cod_baixa= ou ?titulo= (título já pago). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.",
         "responses": {
           "default": {
             "description": ""
@@ -49418,33 +49728,10 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Grava o lote contábil da baixa: { cod_baixa, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "coreq": {
-                  "example": "any"
-                },
-                "recusar": {
-                  "example": "any"
-                }
-              }
-            }
-          }
-        ],
+        "description": "Grava o lote contábil da baixa: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.",
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "201": {
-            "description": "Created"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
+          "default": {
+            "description": ""
           }
         }
       }
@@ -49455,31 +49742,46 @@
           "Financeiro"
         ],
         "description": "Contas analíticas ativas do plano contábil para o lote da baixa: ?texto=&limit=&offset= (nome, código contábil ou reduzido). Permissão 115.07.",
-        "parameters": [
-          {
-            "name": "texto",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "busca",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "type": "string"
-          }
-        ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/baixa_titulos/receber/contabil": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Lote contábil de uma baixa de recebimentos: ?cod_baixa= ou ?titulo= (título já recebido). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_RECEBER e CONTAB_BAIXA_RECEBER) ou em título de locação com a integração imobiliária; senão a sugestão: competência, total, histórico, débito (conta contábil da conta movimento), títulos da baixa e os lotes já gravados. Permissão 102.08.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Grava o lote contábil da baixa de recebimentos: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa, mesmo com vários títulos). Com { recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 102.08.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/baixa_titulos/receber/contabil/contas": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Contas analíticas ativas do plano contábil para o lote da baixa de recebimentos: ?texto=&limit=&offset=. Permissão 102.08.",
+        "responses": {
+          "default": {
+            "description": ""
           }
         }
       }
@@ -49567,7 +49869,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos); recebimento antecipado com a nota de débito emitida responde 409 (estorne/cancele a nota antes) e a pendência não emitida é cancelada. A pagar: desfaz o título (e os originais do agrupamento), o crédito do fornecedor, os cheques emitidos/recebidos que nenhum outro título da baixa usa e o lote contábil aberto da baixa (lote encerrado bloqueia). Com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).",
+        "description": "Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos); recebimento antecipado com a nota de débito emitida responde 409 (estorne/cancele a nota antes) e a pendência não emitida é cancelada. A pagar: desfaz o título (e os originais do agrupamento), o crédito do fornecedor, os cheques emitidos/recebidos que nenhum outro título da baixa usa. Nos dois, o lote contábil aberto da baixa é excluído junto e o encerrado bloqueia (409). Com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).",
         "parameters": [
           {
             "name": "body",
@@ -51558,6 +51860,97 @@
         "responses": {
           "404": {
             "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_qive": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração da Qive (captura de notas fiscais) da empresa: tabela integracao_qive do SAX desktop (1014.01 ou 315.01). O API ID e a API KEY nunca são devolvidos: vêm só api_id_configurado e chave_configurada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com a Qive (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), homologacao (S/N), api_id e api_key.<br> \t API ID ou API KEY vazios mantêm os atuais. Para ligar, os dois são obrigatórios. Responde 422 com a lista dos campos a revisar e 409 quando a busca de documentos recebidos na SEFAZ da empresa é feita pelo SAX Web (duas buscas no mesmo CNPJ causam o bloqueio 656).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_qive/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa a Qive (1014.06 ou, na transição, 315.03) com uma consulta de uma nota recebida hoje. Não grava nada. Campos do corpo (homologacao, api_id, api_key) substituem os gravados no teste. Responde { ok, ambiente } ou { ok: false, motivo }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "homologacao": {
+                  "example": "any"
+                },
+                "api_id": {
+                  "example": "any"
+                },
+                "api_key": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -54976,7 +55369,7 @@
         "tags": [
           "Lotes e séries"
         ],
-        "description": "produto (obrigatório), setor (saldo do setor; sem ele, de todos), com_saldo=1 (só lotes com saldo). Ordem FEFO: validade mais próxima primeiro, sem validade no fim. Devolve vencido e dias_para_vencer.",
+        "description": "produto (obrigatório), setor (saldo do setor; sem ele, de todos), com_saldo=1 (só lotes com saldo). Ordem FEFO: validade mais próxima primeiro, sem validade no fim. Devolve vencido e dias_para_vencer. Com o setor e orcamento (pedido) ou producao (ordem de produção, com o item do empenho em item), saldo é o disponível para ele: desconta o separado em outros pedidos e em outras ordens abertas (saldo_setor e reservado_outros trazem as partes; na ordem, os pedidos só entram com separacao=1, e separado é o que ela já separou para o item).",
         "parameters": [
           {
             "name": "produto",
@@ -54995,6 +55388,21 @@
           },
           {
             "name": "orcamento",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "producao",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "item",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "separacao",
             "in": "query",
             "type": "string"
           }
@@ -62142,7 +62550,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Lista as solicitações de compra. Produtos e serviços juntos (cada linha com <code>tipo</code> P|S e <code>chave</code> P-1|S-1). Filtros: <code>tipo</code> (P, S ou todos), <code>servico</code>, <code>situacao</code> calculada (W aguardando, C em compra, A atendida, R rejeitada; lista, <code>pendentes</code> = W,C ou <code>todas</code>; padrão pendentes), <code>filial</code>, <code>solicitante</code>, <code>produto</code>, <code>em_cotacao</code> (S|N), <code>data_inicio</code>/<code>data_fim</code> (data da solicitação), <code>texto</code> (número, produto, referência, solicitante, observação, cotação), <code>avancado</code>, <code>colunas</code>, <code>somente_total=1</code>, <code>ordem</code>, <code>offset</code>, <code>limit</code> (até 100; -1 = todas). Visão por grupo: <code>agrupar=grupo</code> devolve os grupos (do produto ou do serviço) com as contagens por situação e <code>grupo</code> (ex.: <code>P:12</code>, <code>P:0</code> sem grupo, <code>S:3</code>) filtra as solicitações de um grupo. Cada linha traz <code>situacao_calculada</code>, <code>compra</code> (orçamento/pedido: número, tipo, situação, fornecedor, previsão de entrega, recebido X de Y), <code>atendimento</code> (nota e data) e os textos <code>linha_situacao</code>/<code>aviso_compra</code>. Só empresas liberadas ao usuário. Exige 343.01.",
+        "description": "Lista as solicitações de compra. Produtos e serviços juntos (cada linha com <code>tipo</code> P|S e <code>chave</code> P-1|S-1). Filtros: <code>tipo</code> (P, S ou todos), <code>servico</code>, <code>situacao</code> calculada (W aguardando, C em compra, A atendida, R rejeitada; lista, <code>pendentes</code> = W,C ou <code>todas</code>; padrão pendentes), <code>filial</code>, <code>solicitante</code>, <code>produto</code>, <code>em_cotacao</code> (S|N), <code>urgente=S</code> (data esperada anterior à prevista), <code>data_inicio</code>/<code>data_fim</code> (data da solicitação), <code>texto</code> (número, produto, referência, solicitante, observação, cotação), <code>avancado</code>, <code>colunas</code>, <code>somente_total=1</code>, <code>ordem</code>, <code>offset</code>, <code>limit</code> (até 100; -1 = todas). Visão por grupo: <code>agrupar=grupo</code> devolve os grupos (do produto ou do serviço) com as contagens por situação e <code>grupo</code> (ex.: <code>P:12</code>, <code>P:0</code> sem grupo, <code>S:3</code>) filtra as solicitações de um grupo. Cada linha traz <code>situacao_calculada</code>, <code>compra</code> (orçamento/pedido: número, tipo, situação, fornecedor, previsão de entrega, recebido X de Y), <code>atendimento</code> (nota e data) e os textos <code>linha_situacao</code>/<code>aviso_compra</code>, além de <code>data_prevista</code>, <code>urgente</code> e <code>justificativa_urgencia</code>. Só empresas liberadas ao usuário. Exige 343.01.",
         "responses": {
           "500": {
             "description": "Internal Server Error"
@@ -62159,7 +62567,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Inclui solicitações aguardando: <code>{ filial, solicitante, itens: [{ tipo: 'P', produto, quantidade, data_expec_receb, observacao } | { tipo: 'S', servico (ou descricao_livre), quantidade, unidade, escopo, local_execucao, setor, centro_custo, data_desejada, observacao, anexos_novos: [{ nome, conteudo (base64), enviar_fornecedor }] }] }</code> — cada item vira uma solicitação (serviço com escopo de no mínimo 20 caracteres; anexos até 5 de 5 MB). Observação obrigatória; solicitante diferente do usuário exige 343.07. <code>retrabalho_id</code> (opcional) liga todas as solicitações da inclusão a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Exige 343.02. 422 com a lista de problemas.",
+        "description": "Inclui solicitações aguardando: <code>{ filial, solicitante, itens: [{ tipo: 'P', produto, quantidade, data_expec_receb, justificativa_urgencia, observacao } | { tipo: 'S', servico (ou descricao_livre), quantidade, unidade, escopo, local_execucao, setor, centro_custo, data_desejada, observacao, anexos_novos: [{ nome, conteudo (base64), enviar_fornecedor }] }] }</code> — cada item vira uma solicitação (serviço com escopo de no mínimo 20 caracteres; anexos até 5 de 5 MB). Observação obrigatória. Data esperada anterior à prevista (<code>GET /solicitacoes_compra/previsao</code>) é urgência: <code>justificativa_urgencia</code> obrigatória (até 500 caracteres; 422 se vier vazia; se o campo não vier, a solicitação é aceita como urgente sem justificativa). Solicitante diferente do usuário exige 343.07. <code>retrabalho_id</code> (opcional) liga todas as solicitações da inclusão a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Exige 343.02. 422 com a lista de problemas.",
         "parameters": [
           {
             "name": "body",
@@ -62399,6 +62807,39 @@
         }
       }
     },
+    "/solicitacoes_compra/previsao": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Data prevista da compra a partir de hoje, pelos dias (corridos) do produto, do grupo do produto ou do parâmetro da empresa, nesta ordem: <code>filial</code>, <code>produtos</code> (1,2,3) e <code>grupos</code> (0,5; para produto sem cadastro, 0 = sem grupo). Devolve <code>{ hoje, produtos: { 1: { dias, origem: produto|grupo|parametro, texto, data } }, grupos }</code>; sem nenhum prazo, <code>data</code> nula. Data esperada anterior à prevista é urgência e exige <code>justificativa_urgencia</code>. Exige 343.01 ou 343.02.",
+        "parameters": [
+          {
+            "name": "produtos",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "grupos",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/solicitacoes_compra/aguardando": {
       "get": {
         "tags": [
@@ -62442,7 +62883,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "null0",
+        "description": "null1",
         "parameters": [
           {
             "name": "body",
@@ -62786,7 +63227,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Altera a solicitação de produto sem cadastro: <code>{ filial, solicitante, sem_cadastro: { descricao, unidade, grupo, especificacao, link_referencia }, quantidade, data_expec_receb, observacao, anexos_novos, anexos_remover: [ids], anexos_enviar: { id: 'S'|'N' } }</code>. Só aguardando, fora de cotação e sem produto (409). Exige 343.03.",
+        "description": "Altera a solicitação de produto sem cadastro: <code>{ filial, solicitante, sem_cadastro: { descricao, unidade, grupo, especificacao, link_referencia }, quantidade, data_expec_receb, justificativa_urgencia, observacao, anexos_novos, anexos_remover: [ids], anexos_enviar: { id: 'S'|'N' } }</code>. Só aguardando, fora de cotação e sem produto (409). A data prevista é a da inclusão; trocar o grupo a recalcula. Exige 343.03.",
         "parameters": [
           {
             "name": "id",
@@ -62800,6 +63241,9 @@
             "schema": {
               "type": "object",
               "properties": {
+                "justificativa_urgencia": {
+                  "example": "any"
+                },
                 "anexos_remover": {
                   "example": "any"
                 },
@@ -62991,7 +63435,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Altera <code>{ filial, solicitante, produto, quantidade, data_expec_receb, observacao }</code>. Só aguardando e sem cotação (409). Exige 343.03.",
+        "description": "Altera <code>{ filial, solicitante, produto, quantidade, data_expec_receb, justificativa_urgencia, observacao }</code>. Só aguardando e sem cotação (409). A data prevista é a da inclusão; trocar o produto a recalcula. Data esperada anterior a ela exige a justificativa (422). Exige 343.03.",
         "parameters": [
           {
             "name": "id",
@@ -63006,6 +63450,9 @@
               "type": "object",
               "properties": {
                 "produto": {
+                  "example": "any"
+                },
+                "justificativa_urgencia": {
                   "example": "any"
                 }
               }
@@ -63206,7 +63653,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Gera uma solicitação de compra aguardando por item: <code>{ filial, data_expec_receb, observacao, itens: [{ produto, quantidade (unidade de compra) }] }</code>. Exige 060.01 e 343.02.",
+        "description": "Gera uma solicitação de compra aguardando por item: <code>{ filial, data_expec_receb, justificativa_urgencia, observacao, itens: [{ produto, quantidade (unidade de compra) }] }</code>. Sem data esperada, cada produto fica com a prevista dele (dias para compra); data anterior à prevista de algum produto exige a justificativa (422). Exige 060.01 e 343.02.",
         "parameters": [
           {
             "name": "body",
@@ -63221,6 +63668,9 @@
                   "example": "any"
                 },
                 "data_expec_receb": {
+                  "example": "any"
+                },
+                "justificativa_urgencia": {
                   "example": "any"
                 }
               }
@@ -112901,6 +113351,181 @@
         }
       }
     },
+    "/ordens_producao/{id}/encerramento_parcial": {
+      "get": {
+        "summary": "Encerramento parcial da ordem de produção: apontamentos da última operação que vão entrar no estoque, setor e custo",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PPCP"
+        ]
+      },
+      "post": {
+        "summary": "Encerra parcialmente a ordem de produção: entrada do produto acabado já apontado, sem baixar os componentes",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "setor_acabado": {
+                  "type": "number",
+                  "example": 1
+                },
+                "apontamentos": {
+                  "type": "array",
+                  "example": [
+                    10
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "lotes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "apontamento": {
+                        "type": "number",
+                        "example": 10
+                      },
+                      "lotes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "lote": {
+                              "type": "string",
+                              "example": "L1"
+                            },
+                            "validade": {
+                              "type": "string",
+                              "example": "2027-12-31"
+                            },
+                            "quantidade": {
+                              "type": "number",
+                              "example": 5
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Ordem encerrada, sem produção a encerrar, já completa (encerrar_ordem) ou em balanço"
+          },
+          "422": {
+            "description": "Falta o setor ou os lotes (lotes_necessarios)"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PPCP"
+        ]
+      }
+    },
+    "/ordens_producao/{id}/encerramento_parcial/estorno": {
+      "get": {
+        "summary": "Último encerramento parcial da ordem de produção (o que o estorno desfaz)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PPCP"
+        ]
+      },
+      "post": {
+        "summary": "Estorna o último encerramento parcial da ordem de produção",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "apontamento": {
+                  "type": "number",
+                  "example": 10
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Ordem encerrada, sem encerramento parcial, com lotes gravados pelo SAX desktop ou em balanço"
+          },
+          "422": {
+            "description": "Estoque insuficiente no setor ou no lote"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PPCP"
+        ]
+      }
+    },
     "/ordens_producao/{id}/empenho": {
       "get": {
         "description": "",
@@ -113202,6 +113827,118 @@
         ]
       }
     },
+    "/ordens_producao/{id}/separacao": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Componentes da ordem aberta que controlam lote/série, com o previsto, o setor do empenho (setor_liberado = o usuário tem acesso) e os lotes já separados. 409 se a ordem está encerrada. Permissão 424.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Grava a separação dos componentes enviados (lista de lotes vazia retira a do componente; os não enviados ficam como estão). Reserva os lotes: eles deixam de estar disponíveis para outras ordens e para a separação de pedidos; o estoque não muda. Tudo ou nada: 422 com os problemas (sem saldo disponível, acima do previsto, setor sem acesso) e 409 com a ordem encerrada. Permissão 424.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "componentes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "produto": {
+                        "type": "number",
+                        "example": 222
+                      },
+                      "lotes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "lote_serie_id": {
+                              "type": "number",
+                              "example": 2
+                            },
+                            "quantidade": {
+                              "type": "number",
+                              "example": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Retira toda a separação de estoque da ordem aberta (os lotes voltam a ficar disponíveis). 409 se a ordem está encerrada ou não tem separação. Permissão 424.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/ordens_producao/{id}/relatorio": {
       "get": {
         "description": "",
@@ -113403,6 +114140,9 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "403": {
             "description": "Forbidden"
           },

@@ -1,0 +1,13 @@
+{
+  "titulo": "Contabilidade, nota do recebimento e rateios nos títulos",
+  "descricao": "Em Recebimentos, gere o lote contábil da baixa e a nota de uma parcela recebida de pedido ou contrato, no valor que entrou. Logo depois da baixa, a tela já oferece as duas coisas. O menu também abre o contrato que originou o título.\nEm Pagamentos, gere o lote contábil de um título já pago e corrija os rateios que não fecham com o valor: um por um, vendo antes e depois, ou vários de uma vez pelo botão Recalcular rateios.\nOnde fica: Financeiro > Recebimentos e Financeiro > Pagamentos, em Mais ações.\nQuando aparece: a contabilidade, com o módulo Contábil contratado; a nota do recebimento, com \"Faturar ao receber a parcela\" ligado em Parâmetros da empresa.\nPermissão: Recebimentos: Baixar (102.08); Pagamentos: Baixar (115.07) e Ratear (115.21); nota do recebimento: Pedidos > Faturar (019.16).",
+  "modulo": 3,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-contas-a-receber/",
+  "imagens": [
+    "1.jpg",
+    "2.jpg",
+    "3.jpg"
+  ]
+}

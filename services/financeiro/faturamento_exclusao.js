@@ -61,7 +61,7 @@ const VINCULOS_NOTA = [
     ['principal', 'comp_nf', 'CHAVE_MVTO', 'nota complementar'],
     ['principal', 'fatur_refer', 'REFERENCIADO', 'referenciada por outra nota'],
     ['principal', 'cad_nf', 'NF_DEVOLVIDA', 'devolução lançada para esta nota', "CANCELADA <> 'S'"],
-    ['principal', 'contabil_lote_mvto', 'CHAVE_MVTO', 'contabilização'],
+    ['principal', 'contabil_lote_mvto', 'CHAVE_MVTO', 'contabilização', "TIPO_LANCAMENTO NOT IN ('R', 'P')"], // R e P: a chave é o título, não a nota
     ['principal', 'mvto_cte', 'CHAVE_MVTO', 'conhecimento de transporte (CT-e)'],
     ['principal', 'cad_mdfe_xml', 'chave_mvto', 'MDF-e'],
     ['principal', 'gnre', 'NOTA_FISCAL_ID', 'GNRE'],
@@ -186,14 +186,17 @@ async function condicaoTituloPreservado(apelido = '') {
  * Título recebido que uma ordem de faturamento de recebimentos ligou à nota (docs/ordem_faturamento/03_recebimentos_cancelar.md):
  * a parcela do título está numa ordem de recebimentos. Ele existia antes da nota e já foi baixado: ao excluir, estornar ou
  * cancelar a nota, só perde a ligação (CHAVE_MVTO = 0), como os títulos da condição de parcelamento no CancelarFatur do
- * desktop (FuncoesVendas.pas l. 12260-12275), e a baixa não impede. '0' quando o banco não tem a ordem de faturamento.
+ * desktop (FuncoesVendas.pas l. 12260-12275), e a baixa não impede.
+ * Vale também para a nota gerada direto do título (Recebimentos > Gerar faturamento, services/vendas/faturar_recebimento.js),
+ * que não tem ordem: os vínculos dela com o pedido (itens_ped_fatur) não têm quantidade nenhuma.
  */
 async function condicaoTituloRecebimento(apelido = '') {
     const tabelas = await existentes();
-    if (!tabelas.has(nomeTabela('principal', 'ordens_fatur').toLowerCase())) return '0';
-    const a = apelido ? `${apelido}.` : '';
-    return `(IFNULL(${a}PARCELA_ID, 0) > 0 AND ${a}PARCELA_ID IN (SELECT po_rec.CODIGO FROM ${P()}_principal.par_orca po_rec
-        JOIN ${P()}_principal.ordens_fatur of_rec ON of_rec.CODIGO = po_rec.ORDEM_FATUR WHERE of_rec.ORDEM_FATURAMENTO_RECEBIMENTO = 'S'))`;
+    const a = apelido ? `${apelido}.` : `${P()}_financeiro.ct_receb.`;
+    const semOrdem = estornoPedido.condicaoNotaDoTitulo(a);
+    if (!tabelas.has(nomeTabela('principal', 'ordens_fatur').toLowerCase())) return `(IFNULL(${a}PARCELA_ID, 0) > 0 AND ${semOrdem})`;
+    return `(IFNULL(${a}PARCELA_ID, 0) > 0 AND (${semOrdem} OR ${a}PARCELA_ID IN (SELECT po_rec.CODIGO FROM ${P()}_principal.par_orca po_rec
+        JOIN ${P()}_principal.ordens_fatur of_rec ON of_rec.CODIGO = po_rec.ORDEM_FATUR WHERE of_rec.ORDEM_FATURAMENTO_RECEBIMENTO = 'S')))`;
 }
 
 async function titulosDaNota(codigo) {

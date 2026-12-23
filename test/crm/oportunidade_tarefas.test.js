@@ -236,7 +236,7 @@ describe('um só dono e só o básico (decisões 8 e 10)', () => {
 		const res = resposta();
 		await tarefa.update(req({ params: { id: '40' }, body: { titulo: 'Ligar', oportunidade: 16 } }), res);
 		expect(res.statusCode).toBe(422);
-		expect(res.corpo.erros).toContain('A tarefa não muda de dono (projeto ou oportunidade)');
+		expect(res.corpo.erros).toContain('A tarefa não muda de dono (projeto, oportunidade, lead ou título)');
 	});
 });
 

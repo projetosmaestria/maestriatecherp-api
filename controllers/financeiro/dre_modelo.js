@@ -11,6 +11,7 @@ const calculo = require('../../services/financeiro/dre_calculo');
 const dre = require('../../services/financeiro/dre');
 const listagem = require('../../services/financeiro/dre_listagem');
 const filtrosModelo = require('./dre_modelo_filtros');
+const blocoVariavel = require('../../services/financeiro/dre_bloco_variavel');
 const filtrosPadrao = require('../../services/financeiro/dre_filtros_padrao');
 
 const { ErroDre } = calculo;
@@ -55,6 +56,13 @@ const LOG = {
 	rotulos: { nome: 'Nome do modelo', descricao: 'Descrição / finalidade', ativo: 'Cadastro ativo', blocos: 'Estrutura e blocos do DRE', ...filtrosPadrao.ROTULOS_LOG },
 };
 
+/** Variáveis do bloco no texto do histórico: "variável cmv" ou "variáveis +faturamento -frete". */
+function textoVariaveis(variaveis) {
+	const nome = (v) => v.variavel_identificador || v.variavel_id;
+	if (variaveis.length === 1 && variaveis[0].operador === '+') return `variável ${nome(variaveis[0])}`;
+	return `variáveis ${variaveis.map((v) => `${v.operador}${nome(v)}`).join(' ')}`;
+}
+
 /** Modelo com os blocos em texto (um por linha da estrutura) e os filtros padrão (com os nomes), para comparar antes e depois. */
 async function modeloParaLog(codigo) {
 	try {
@@ -66,7 +74,7 @@ async function modeloParaLog(codigo) {
 			blocos: modelo.blocos.map((b) => {
 				let detalhe = '';
 				if (b.tipo === 'contas') detalhe = 'contas ' + b.contas.map((c) => (planos.get(c) ? planos.get(c).COD_CONTABIL : c)).join(', ');
-				else if (b.tipo === 'variavel') detalhe = `variável ${b.variavel_identificador || b.variavel_id}`;
+				else if (b.tipo === 'variavel') detalhe = textoVariaveis(b.variaveis);
 				else detalhe = b.formula.map((f) => `${f.operador}${f.bloco_ordem}`).join(' ');
 				const marcas = [`sinal ${b.sinal}`, b.destaque ? 'destaque' : '', b.base_percentual ? 'base do %' : ''].filter(Boolean).join(', ');
 				return `${b.ordem}. ${b.nome} (${calculo.TIPOS_BLOCO[b.tipo] || b.tipo}, ${marcas}) ${detalhe}`.trim();
@@ -92,7 +100,8 @@ async function prepararBlocos(blocos) {
 	const planos = await dre.planos();
 	const porCodigo = new Map(planos.map((p) => [Number(p.CODIGO), p]));
 	const porContabil = new Map(planos.map((p) => [String(p.COD_CONTABIL), p]));
-	const idsVariaveis = [...new Set(blocos.filter((b) => b && b.tipo === 'variavel').map((b) => parseInt(b.variavel_id, 10)).filter((v) => v > 0))];
+	const idsVariaveis = [...new Set(blocos.filter((b) => b && b.tipo === 'variavel').flatMap((b) => blocoVariavel.lerDoBloco(b).map((v) => v.variavel_id)).filter((v) => v > 0))];
+	const aceitaVarias = await blocoVariavel.temTabela();
 	const variaveis = idsVariaveis.length ? await DreVariavel.findAll({ where: { codigo: { [Op.in]: idsVariaveis } } }) : [];
 	const existentes = new Set(variaveis.map((v) => Number(v.codigo)));
 	if (blocos.filter((b) => b && (b.base_percentual === true || b.base_percentual === 'S')).length > 1) problemas.push('Marque só um bloco como base do percentual.');
@@ -112,8 +121,11 @@ async function prepararBlocos(blocos) {
 			});
 			if (faltando.length) problemas.push(`Bloco ${ordem}: conta(s) que não existem no plano financeiro: ${faltando.join(', ')}.`);
 		}
-		const variavelId = tipo === 'variavel' ? parseInt(b.variavel_id, 10) || null : null;
-		if (variavelId && !existentes.has(variavelId)) problemas.push(`Bloco ${ordem}: a variável escolhida não existe mais.`);
+		const doBloco = tipo === 'variavel' ? blocoVariavel.lerDoBloco(b).filter((v) => v.variavel_id) : [];
+		if (doBloco.some((v) => !existentes.has(v.variavel_id))) problemas.push(`Bloco ${ordem}: ${doBloco.length > 1 ? 'uma das variáveis escolhidas' : 'a variável escolhida'} não existe mais.`);
+		if (!aceitaVarias && (doBloco.length > 1 || doBloco.some((v) => v.operador === '-'))) {
+			problemas.push(`Bloco ${ordem}: para usar mais de uma variável ou subtrair, o banco de dados precisa ser atualizado (abra o MaestriaTech desktop para aplicar a atualização).`);
+		}
 		return {
 			ordem,
 			nome: String(b.nome || '').trim().slice(0, 150),
@@ -121,7 +133,9 @@ async function prepararBlocos(blocos) {
 			sinal: b.sinal === '-' ? '-' : '+',
 			destaque: b.destaque === true || b.destaque === 'S' ? 'S' : 'N',
 			base_percentual: b.base_percentual === true || b.base_percentual === 'S' ? 'S' : 'N',
-			variavel_id: variavelId,
+			// Primeira variável também na coluna antiga (base ou API sem a tabela de variáveis do bloco)
+			variavel_id: doBloco.length ? doBloco[0].variavel_id : null,
+			variaveis: doBloco,
 			contas: [...new Set(contas)],
 			formula: tipo === 'formula' && Array.isArray(b.formula)
 				? b.formula.map((f) => ({ bloco_ordem: parseInt(f.bloco_ordem, 10), operador: f.operador === '-' ? '-' : '+' })) : [],
@@ -135,19 +149,20 @@ async function prepararBlocos(blocos) {
 }
 
 async function gravarBlocos(codigo, blocos, transaction) {
-	await DreModeloBloco.destroy({ where: { dre_modelo_id: codigo }, transaction }); // contas e fórmulas vão junto (CASCADE)
+	await DreModeloBloco.destroy({ where: { dre_modelo_id: codigo }, transaction }); // contas, fórmulas e variáveis vão junto (CASCADE)
 	for (const b of blocos) {
 		const bloco = await DreModeloBloco.create({
 			dre_modelo_id: codigo, ordem: b.ordem, nome: b.nome, tipo: b.tipo, sinal: b.sinal,
 			destaque: b.destaque, base_percentual: b.base_percentual, variavel_id: b.variavel_id,
 		}, { transaction });
 		if (b.contas.length) await DreModeloBlocoConta.bulkCreate(b.contas.map((plano) => ({ bloco_id: bloco.codigo, plano_id: plano })), { transaction });
+		await blocoVariavel.gravar(bloco.codigo, b.variaveis, transaction);
 		if (b.formula.length) await DreModeloBlocoFormula.bulkCreate(b.formula.map((f) => ({ bloco_id: bloco.codigo, ...f })), { transaction });
 	}
 }
 
 /**
- * Modelo no formato da tela: blocos com as contas (código, código contábil, nome, ativa) e a variável, e os filtros
+ * Modelo no formato da tela: blocos com as contas (código, código contábil, nome, ativa) e as variáveis, e os filtros
  * padrão do DRE com os nomes (filtros_padrao null e filtros_padrao_disponivel false em base sem as colunas).
  */
 async function modeloParaTela(req, codigo) {
@@ -163,6 +178,10 @@ async function modeloParaTela(req, codigo) {
 			codigo: b.codigo, ordem: b.ordem, nome: b.nome, tipo: b.tipo, sinal: b.sinal || '+', destaque: b.destaque, base_percentual: b.base_percentual,
 			variavel_id: b.variavel_id || null, variavel_identificador: b.variavel_identificador || null, variavel_nome: b.variavel_nome || null,
 			variavel_ativo: b.variavel_ativo || null, variavel_origem: b.variavel_origem || null,
+			variaveis: b.variaveis.map((v) => ({
+				variavel_id: v.variavel_id, operador: v.operador, identificador: v.variavel_identificador || null, nome: v.variavel_nome || null,
+				ativo: v.variavel_ativo === 'N' ? 'N' : 'S', origem: v.variavel_origem || null,
+			})),
 			contas: b.contas,
 			contas_detalhe: b.contas.map((c) => {
 				const p = planos.get(c);
@@ -178,6 +197,7 @@ const codigoDe = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;
 /** GET /dre_modelo — listagem (texto, ativo, avancado, somente_total, colunas, ordem, offset, limit). */
 module.exports.index = async function (req, res) {
 	try {
+		await blocoVariavel.temTabela();
 		await filtrosPadrao.temColunas(); // a coluna e o campo "Filtros padrão" só entram no catálogo com as colunas no banco
 		res.json(await listagem.listar(DreModelo, req.query, { filtros: filtrosModelo, textos: ['codigo', 'nome', 'descricao'], ordenacoes: ORDENACOES }));
 	} catch (erro) {
@@ -187,7 +207,7 @@ module.exports.index = async function (req, res) {
 
 /** GET /dre_modelo/filtros — catálogo do filtro avançado. */
 module.exports.filtros = async (req, res) => {
-	await filtrosPadrao.temColunas().catch(() => false);
+	await Promise.all([filtrosPadrao.temColunas(), blocoVariavel.temTabela()]).catch(() => false);
 	return filtrosModelo.catalogo(req, res);
 };
 

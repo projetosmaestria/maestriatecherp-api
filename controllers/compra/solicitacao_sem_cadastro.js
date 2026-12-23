@@ -7,6 +7,8 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const base = require('../../services/compras/solicitacao_compra');
 const regras = require('../../services/compras/item_sem_cadastro');
+const tempo = require('../../services/compras/tempo_compra');
+const { previsoes } = require('./solicitacao_previsao');
 const c = require('./solicitacao_compra');
 
 /*
@@ -53,6 +55,7 @@ const CAMPOS = () => `
 	n.DESCRICAO AS descricao, n.UNIDADE AS unidade, n.GRUPO AS grupo, ${nomeUtf('TRIM(g.NOME)')} AS grupo_nome, n.ESPECIFICACAO AS especificacao,
 	n.LINK_REFERENCIA AS link_referencia, n.QUANTIDADE AS quantidade,
 	IF(n.DATA_EXPEC_RECEB > '1900-01-01', DATE_FORMAT(n.DATA_EXPEC_RECEB, '%Y-%m-%d'), NULL) AS data_expec_receb, n.OBSERVACAO AS observacao,
+	DATE_FORMAT(n.DATA_PREVISTA, '%Y-%m-%d') AS data_prevista, n.JUSTIFICATIVA_URGENCIA AS justificativa_urgencia,
 	n.RETRABALHO_ID AS retrabalho_id, ${nomeUtf(require('../../services/ppcp/retrabalho_vinculos').SQL.texto('n'))} AS retrabalho_texto,
 	n.SITUACAO AS situacao, NULLIF(TRIM(n.MOTIVO_REJEICAO), '') AS motivo_rejeicao, n.LIG_ID_COTACAO AS cotacao_ligada,
 	IF(${SQL_EM_COTACAO('n')}, n.LIG_ID_COTACAO, 0) AS cotacao_ativa,
@@ -85,6 +88,7 @@ function formatar(l) {
 		produto_cadastrado_descricao: undefined, solic_compra: undefined,
 		situacao_nome: base.SITUACOES[l.situacao] || l.situacao,
 		geracao: 'M', geracao_nome: base.GERACOES.M,
+		urgente: tempo.urgente(l.data_expec_receb, l.data_prevista), justificativa_urgencia: l.justificativa_urgencia || '',
 		data_vencida: !!(l.situacao === 'W' && l.data_expec_receb && l.data_expec_receb < c.hoje()),
 		qtd_anexos: Number(l.qtd_anexos) || 0,
 	};
@@ -130,13 +134,14 @@ function bloqueioAlteracao(s) {
 
 /**
  * Valida as linhas de produto sem cadastro do corpo do POST /solicitacoes_compra. Devolve { erros, itens } com os anexos
- * lidos (anexos_novos: [{ nome, conteudo, enviar_fornecedor }]).
+ * lidos (anexos_novos: [{ nome, conteudo, enviar_fornecedor }]). A data prevista é a do grupo ou a do parâmetro da empresa.
  */
-async function validarSemCadastro(brutos, { varios = false } = {}) {
+async function validarSemCadastro(brutos, { varios = false, filial = 0 } = {}) {
 	const erros = [];
 	const lista = Array.isArray(brutos) ? brutos : [];
 	const grupos = [...new Set(lista.map((b) => base.inteiro(((b && b.sem_cadastro) || b || {}).grupo)).filter(Boolean))];
 	const existentes = grupos.length ? new Set((await consultar(`SELECT CODIGO c FROM ${PUB()}.cad_pgru WHERE CODIGO IN (:g)`, { g: grupos })).map((x) => Number(x.c))) : new Set();
+	const prever = lista.length ? await previsoes({ filial, grupos, hoje: c.hoje() }) : null;
 	const itens = lista.map((b, n) => {
 		const rotulo = varios ? `Produto sem cadastro ${n + 1}` : 'Produto sem cadastro';
 		const r = regras.validarSolicitacao(b, { rotulo, hoje: c.hoje() });
@@ -144,7 +149,10 @@ async function validarSemCadastro(brutos, { varios = false } = {}) {
 		if (r.item.grupo && !existentes.has(r.item.grupo)) erros.push(`${rotulo}: grupo ${r.item.grupo} não encontrado.`);
 		const anexos = regras.lerAnexos(b && b.anexos_novos, { rotulo: `Anexos (${rotulo.toLowerCase()})` });
 		erros.push(...anexos.erros);
-		return { ...r.item, anexos: anexos.anexos };
+		const prevista = prever.grupo(r.item.grupo).data;
+		const u = tempo.validarUrgencia({ dataEsperada: r.item.data_expec_receb, dataPrevista: prevista, informada: b ? b.justificativa_urgencia : undefined, rotulo });
+		if (u.erro) erros.push(u.erro);
+		return { ...r.item, data_prevista: prevista, justificativa_urgencia: u.justificativa, anexos: anexos.anexos };
 	});
 	return { erros, itens };
 }
@@ -162,8 +170,9 @@ async function inserirSemCadastro(cab, itens, usuario, transaction) {
 	const criadas = [];
 	for (const i of itens) {
 		const [id] = await inserir(`INSERT INTO ${PRI()}.solic_compra_sem_cadastro (DATA, FILIAL, SOLICITANTE, DESCRICAO, UNIDADE, GRUPO, ESPECIFICACAO, LINK_REFERENCIA,
-				QUANTIDADE, OBSERVACAO, DATA_EXPEC_RECEB, SITUACAO, RETRABALHO_ID, CRIADO_POR, CRIADO_EM)
-			VALUES (:data, :filial, :solicitante, :descricao, :unidade, :grupo, :especificacao, :link, :quantidade, :observacao, :dataEsperada, 'W', :retrabalho, :usuario, :agora)`, {
+				QUANTIDADE, OBSERVACAO, DATA_EXPEC_RECEB, DATA_PREVISTA, JUSTIFICATIVA_URGENCIA, SITUACAO, RETRABALHO_ID, CRIADO_POR, CRIADO_EM)
+			VALUES (:data, :filial, :solicitante, :descricao, :unidade, :grupo, :especificacao, :link, :quantidade, :observacao, :dataEsperada, :dataPrevista, :justificativa, 'W', :retrabalho, :usuario, :agora)`, {
+			dataPrevista: i.data_prevista, justificativa: i.justificativa_urgencia,
 			retrabalho: cab.retrabalho_id,
 			data: c.hoje(), filial: cab.filial, solicitante: cab.solicitante, descricao: i.descricao, unidade: i.unidade, grupo: i.grupo, especificacao: i.especificacao,
 			link: i.link_referencia, quantidade: i.quantidade, observacao: i.observacao, dataEsperada: i.data_expec_receb, usuario, agora: agora(),
@@ -262,7 +271,7 @@ async function responderAnexo(res, codigo, anexoId, baixar) {
 
 /**
  * PUT /solicitacoes_compra/sem_cadastro/:id — { filial, solicitante, sem_cadastro: { descricao, unidade, grupo,
- * especificacao, link_referencia }, quantidade, data_expec_receb, observacao, anexos_novos, anexos_remover: [ids],
+ * especificacao, link_referencia }, quantidade, data_expec_receb, justificativa_urgencia, observacao, anexos_novos, anexos_remover: [ids],
  * anexos_enviar: { id: 'S'|'N' } }. Só aguardando, fora de cotação e sem produto (409); outro solicitante, 343.07.
  */
 async function alterar(req, res) {
@@ -282,6 +291,11 @@ async function alterar(req, res) {
 			const [g] = await consultar(`SELECT 1 x FROM ${PUB()}.cad_pgru WHERE CODIGO = :g`, { g: r.item.grupo });
 			if (!g) erros.push(`Produto sem cadastro: grupo ${r.item.grupo} não encontrado.`);
 		}
+		// A data prevista é a gravada na inclusão; só trocar o grupo a recalcula
+		const prevista = r.item.grupo === antes.grupo ? antes.data_prevista || null
+			: (await previsoes({ filial: cab.filial, grupos: [r.item.grupo], hoje: c.hoje() })).grupo(r.item.grupo).data;
+		const u = tempo.validarUrgencia({ dataEsperada: r.item.data_expec_receb, dataPrevista: prevista, informada: corpo.justificativa_urgencia, atual: antes.justificativa_urgencia, rotulo: 'Produto sem cadastro' });
+		if (u.erro) erros.push(u.erro);
 		const anexosAntes = (await anexosDe([codigo])).get(codigo) || [];
 		const remover = (Array.isArray(corpo.anexos_remover) ? corpo.anexos_remover : []).map(Number).filter((id) => anexosAntes.some((a) => a.id === id));
 		const lidos = regras.lerAnexos(corpo.anexos_novos, { existentes: anexosAntes.length - remover.length });
@@ -296,8 +310,8 @@ async function alterar(req, res) {
 			if (!atual || atual.s !== 'W' || Number(atual.sc) > 0 || (antes.em_cotacao && Number(atual.k) > 0)) throw Object.assign(new Error('mudou'), { status: 409 });
 			await executar(`UPDATE ${PRI()}.solic_compra_sem_cadastro SET FILIAL = :filial, SOLICITANTE = :solicitante, DESCRICAO = :descricao, UNIDADE = :unidade, GRUPO = :grupo,
 				ESPECIFICACAO = :especificacao, LINK_REFERENCIA = :link, QUANTIDADE = :quantidade, OBSERVACAO = :observacao, DATA_EXPEC_RECEB = :dataEsperada,
-				RETRABALHO_ID = :retrabalho, LIG_ID_COTACAO = IF(:emCotacao, LIG_ID_COTACAO, 0), ALTERADO_POR = :usuario, ALTERADO_EM = :agora WHERE CODIGO = :codigo`, {
-				retrabalho: cab.retrabalho_id, codigo, filial: cab.filial, solicitante: cab.solicitante, descricao: i.descricao, unidade: i.unidade, grupo: i.grupo, especificacao: i.especificacao,
+				DATA_PREVISTA = :dataPrevista, JUSTIFICATIVA_URGENCIA = :justificativa, RETRABALHO_ID = :retrabalho, LIG_ID_COTACAO = IF(:emCotacao, LIG_ID_COTACAO, 0), ALTERADO_POR = :usuario, ALTERADO_EM = :agora WHERE CODIGO = :codigo`, {
+				dataPrevista: prevista, justificativa: u.justificativa, retrabalho: cab.retrabalho_id, codigo, filial: cab.filial, solicitante: cab.solicitante, descricao: i.descricao, unidade: i.unidade, grupo: i.grupo, especificacao: i.especificacao,
 				link: i.link_referencia, quantidade: i.quantidade, observacao: i.observacao, dataEsperada: i.data_expec_receb, emCotacao: antes.em_cotacao ? 1 : 0, usuario, agora: agora(),
 			}, transaction);
 			if (remover.length) await executar(`DELETE FROM ${PRI()}.compra_sem_cadastro_anexo WHERE ORIGEM = 'S' AND ORIGEM_ID = :codigo AND ID IN (:remover)`, { codigo, remover }, transaction);
@@ -350,8 +364,9 @@ async function associar(req, res) {
 		await db_principal.transaction(async (transaction) => {
 			const [atual] = await consultar(`SELECT SITUACAO s, SOLIC_COMPRA sc, LIG_ID_COTACAO k FROM ${PRI()}.solic_compra_sem_cadastro WHERE CODIGO = :codigo FOR UPDATE`, { codigo: s.codigo }, transaction);
 			if (!atual || atual.s !== 'W' || Number(atual.sc) > 0 || (s.em_cotacao && Number(atual.k) > 0)) throw Object.assign(new Error('mudou'), { status: 409 });
-			[nova] = await inserir(`INSERT INTO ${PRI()}.solic_compra (DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, LIG_ID_COTACAO, RETRABALHO_ID)
-				VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:observacao USING latin1), 'W', 'M', :dataEsperada, 0, :retrabalho)`, {
+			[nova] = await inserir(`INSERT INTO ${PRI()}.solic_compra (DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, DATA_PREVISTA, JUSTIFICATIVA_URGENCIA, LIG_ID_COTACAO, RETRABALHO_ID)
+				VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:observacao USING latin1), 'W', 'M', :dataEsperada, :dataPrevista, :justificativa, 0, :retrabalho)`, {
+				dataPrevista: s.data_prevista || null, justificativa: s.justificativa_urgencia || null,
 				retrabalho: s.retrabalho_id || null,
 				data: s.data, filial: s.filial, solicitante: s.solicitante, produto: codigo, quantidade: s.quantidade, dataEsperada: s.data_expec_receb || null,
 				observacao: c.paraLatin1(`${regras.texto(s.observacao)} (solicitação sem cadastro ${s.numero}: ${regras.linha(s.descricao)})`).slice(0, 2000),

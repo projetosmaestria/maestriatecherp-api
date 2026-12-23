@@ -20,6 +20,8 @@ const { ErroEstoque } = require('./erro');
  *       vencido vem em primeiro (é o que vence antes)
  *   await saldosNoSetor(produto, setor, t, { semVencidos, dataReferencia, travar })   idem na consulta; travar = leitura
  *       com FOR UPDATE (escolha dentro da transação, depois da trava do produto no setor: services/estoque/montagem.js)
+ *       producao, item = ordem de produção (e o item do empenho) que vai usar os lotes: `saldo` desconta o separado para
+ *       outras ordens abertas (e outros itens dela) e vem com saldo_setor, outras e ordens
  *   await recusarSeControla(produtos, fluxo)                  422 "faça pelo SAX desktop" quando algum produto controla lote
  *       (fluxos da web que ainda não informam lotes e não passam pela rotina)
  *
@@ -28,8 +30,10 @@ const { ErroEstoque } = require('./erro');
 
 const PRI = () => `${bancoEmpresa.prefixo()}_principal`;
 const PUB = () => `${bancoEmpresa.prefixo()}_publico`;
+const PROD = () => `${bancoEmpresa.prefixo()}_producao`;
 const consultar = (sql, replacements = {}) => principal.query(sql, { type: QueryTypes.SELECT, replacements });
 const numero = (v) => Number(v) || 0;
+const arred = (v) => Math.round(numero(v) * 1e7) / 1e7;
 const VALIDADE = (t = 'ls') => `IF(${t}.DATA_VALID > '1900-01-01', DATE_FORMAT(${t}.DATA_VALID, '%Y-%m-%d'), NULL)`;
 const FABRICACAO = (t = 'ls') => `IF(${t}.DATA_FABRIC > '1900-01-01', DATE_FORMAT(${t}.DATA_FABRIC, '%Y-%m-%d'), NULL)`;
 
@@ -101,7 +105,8 @@ function sugerirFifo(lotes, quantidade) {
 
 /**
  * Lotes do produto com saldo no setor (sem filtro de empresa: o setor já foi conferido pelo chamador), ordem do código.
- * opcoes: semVencidos (sem os vencidos em dataReferencia, padrão hoje) e travar (FOR UPDATE, dentro da transação).
+ * opcoes: semVencidos (sem os vencidos em dataReferencia, padrão hoje), travar (FOR UPDATE, dentro da transação) e
+ * producao/item (desconta o separado para outras ordens de produção; o lote todo separado fica na lista com saldo 0).
  */
 async function saldosNoSetor(produto, setor, transaction = null, opcoes = {}) {
 	const replacements = { produto: numero(produto), setor: numero(setor) };
@@ -113,7 +118,22 @@ async function saldosNoSetor(produto, setor, transaction = null, opcoes = {}) {
 	const linhas = await principal.query(`SELECT ls.CODIGO id, TRIM(ls.LOTE) lote, TRIM(ls.SERIE) serie, ${VALIDADE()} validade, lss.ESTOQUE saldo
 		FROM ${PUB()}.lotes_series ls JOIN ${PRI()}.lote_serie_setor lss ON lss.LOTE_SERIE = ls.CODIGO AND lss.SETOR = :setor
 		WHERE ls.PRODUTO = :produto AND lss.ESTOQUE > 0${semVencidos} ORDER BY ls.CODIGO${opcoes.travar && transaction ? ' FOR UPDATE' : ''}`, { type: QueryTypes.SELECT, replacements, transaction });
-	return linhas.map((l) => ({ ...l, id: numero(l.id), saldo: numero(l.saldo) }));
+	const lista = linhas.map((l) => ({ ...l, id: numero(l.id), saldo: numero(l.saldo) }));
+	if (!opcoes.producao || !lista.length) return lista;
+	const reservas = await reservasDasProducoes({ setor, producao: opcoes.producao, item: opcoes.item, ids: lista.map((l) => l.id) }, transaction);
+	return lista.map((l) => {
+		const r = reservas.get(l.id) || { reservado: 0, outras: 0, ordens: '' };
+		return { ...l, saldo: Math.max(0, arred(l.saldo - r.reservado)), saldo_setor: l.saldo, outras: r.outras, ordens: r.ordens };
+	});
+}
+
+/** Lotes separados para as ordens de produção abertas no setor (lotes.sqlReservaProducoes): Map lote → { reservado, outras, ordens }. */
+async function reservasDasProducoes({ setor, producao = 0, item = -1, ids }, transaction = null) {
+	const { sqlReservaProducoes } = require('./lotes');
+	const linhas = await principal.query(sqlReservaProducoes(PRI(), PROD()), {
+		type: QueryTypes.SELECT, replacements: { setor: numero(setor), producao: numero(producao), item: item === undefined || item === null ? -1 : numero(item), ids }, transaction,
+	});
+	return new Map(linhas.map((r) => [numero(r.lote_serie), { reservado: numero(r.reservado), outras: numero(r.outras), ordens: String(r.ordens || '') }]));
 }
 
 /** Parâmetros do sistema: tipo do controle (L/S/A) e se a validade do lote é obrigatória. */
@@ -124,10 +144,17 @@ async function configuracao() {
 	return { tipo: ['L', 'S', 'A'].includes(tipo) ? tipo : 'L', exigirValidade: String((p && p.v) || 'N').toUpperCase() === 'S' };
 }
 
-async function saldos(req, { produto, setor = 0, somenteComSaldo = false, orcamento = 0 } = {}) {
+/**
+ * orcamento (separação do pedido) ou producao (ordem de produção), com o setor: `saldo` passa a ser o disponível para ele
+ * (saldo do setor menos o separado para os outros). Na ordem: item = o item do empenho; separacao = também desconta o
+ * separado em pedidos de venda (janela Separar estoque) e devolve em `separado` o que a ordem já separou para o item.
+ */
+async function saldos(req, { produto, setor = 0, somenteComSaldo = false, orcamento = 0, producao = 0, item = -1, separacao = false } = {}) {
 	produto = numero(produto);
 	setor = numero(setor);
 	orcamento = numero(orcamento);
+	producao = numero(producao);
+	const reserva = !!setor && !!(orcamento || producao);
 	if (!produto) throw new ErroEstoque(422, 'Informe o produto.');
 	const [p] = await consultar(`SELECT CODIGO, TRIM(DESCRICAO) DESCRICAO, CONTR_LOTE_SERIE FROM ${PUB()}.cad_prod WHERE CODIGO = :produto`, { produto });
 	if (!p) throw new ErroEstoque(404, `Produto ${produto} não encontrado.`);
@@ -143,12 +170,22 @@ async function saldos(req, { produto, setor = 0, somenteComSaldo = false, orcame
 			ON lss.LOTE_SERIE = ls.CODIGO
 		WHERE ls.PRODUTO = :produto
 		GROUP BY ls.CODIGO ${somenteComSaldo ? 'HAVING saldo > 0' : ''}`, { produto, setor });
-	// Separação do pedido de venda: reservado pelos outros pedidos em aberto do setor (regra do desktop, lotes.sqlReservaPedidos)
+	// Reservado pelos outros pedidos em aberto do setor (regra do desktop, lotes.sqlReservaPedidos) e pelas ordens de produção
 	const reservado = new Map();
-	if (orcamento && setor && linhas.length) {
-		const { sqlReservaPedidos } = require('./lotes');
-		const reservas = await consultar(sqlReservaPedidos(PRI()), { setor, orcamento, ids: linhas.map((l) => numero(l.id)) });
-		reservas.forEach((r) => reservado.set(numero(r.lote_serie), Math.max(0, numero(r.reservado))));
+	const separado = new Map();
+	if (reserva && linhas.length) {
+		const ids = linhas.map((l) => numero(l.id));
+		if (orcamento || separacao) {
+			const { sqlReservaPedidos } = require('./lotes');
+			const reservas = await consultar(sqlReservaPedidos(PRI()), { setor, orcamento, ids });
+			reservas.forEach((r) => reservado.set(numero(r.lote_serie), Math.max(0, numero(r.reservado))));
+		}
+		(await reservasDasProducoes({ setor, producao, item, ids })).forEach((r, id) => reservado.set(id, (reservado.get(id) || 0) + r.reservado));
+		if (producao) {
+			(await consultar(`SELECT LOTE_SERIE lote, SUM(QTDE_SEPARADA) quantidade FROM ${PRI()}.lotes_series_orca
+				WHERE LIG_ID_PRODUCAO = :producao AND SEQUENCIA = :item AND LOTE_SERIE IN (:ids) GROUP BY LOTE_SERIE`, { producao, item: numero(item), ids }))
+				.forEach((s) => separado.set(numero(s.lote), numero(s.quantidade)));
+		}
 	}
 	const hoje = hojeIso();
 	const lotes = ordenarFefo(linhas.map((l) => {
@@ -157,12 +194,13 @@ async function saldos(req, { produto, setor = 0, somenteComSaldo = false, orcame
 		return {
 			id: numero(l.id), lote: l.lote || '', serie: l.serie || '', fornecedor: numero(l.fornecedor), fornecedor_nome: l.fornecedor_nome || '',
 			fabricacao: l.fabricacao, validade: l.validade, ativo: l.ativo,
-			// Com o pedido informado, "saldo" é o disponível para ele (saldo do setor menos o separado em outros pedidos)
-			saldo: orcamento ? Math.max(0, Math.round((numero(l.saldo) - res) * 1e7) / 1e7) : numero(l.saldo),
-			...(orcamento ? { saldo_setor: numero(l.saldo), reservado_outros: res } : {}),
+			// Com o pedido ou a ordem, "saldo" é o disponível para ele (saldo do setor menos o separado para os outros)
+			saldo: reserva ? Math.max(0, Math.round((numero(l.saldo) - res) * 1e7) / 1e7) : numero(l.saldo),
+			...(reserva ? { saldo_setor: numero(l.saldo), reservado_outros: res } : {}),
+			...(producao ? { separado: separado.get(numero(l.id)) || 0 } : {}),
 			saldo_geral: numero(l.saldo_geral), dias_para_vencer: dias, vencido: dias !== null && dias < 0,
 		};
-	})).filter((l) => !(orcamento && somenteComSaldo && !(l.saldo > 0)));
+	})).filter((l) => !(reserva && somenteComSaldo && !(l.saldo > 0)));
 	return {
 		produto: { codigo: numero(p.CODIGO), descricao: p.DESCRICAO || '', controla: String(p.CONTR_LOTE_SERIE || '').toUpperCase() === 'S' },
 		...(await configuracao().then((c) => ({ tipo_controle: c.tipo, exigir_validade: c.exigirValidade }))), setor, lotes,

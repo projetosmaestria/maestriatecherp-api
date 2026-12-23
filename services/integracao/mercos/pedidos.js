@@ -558,13 +558,16 @@ async function solicitacoesDeCompra(conf, codigo, m) {
     const { getEstoqueReal } = require('../../compras/setor');
     const v = vendas();
     const quando = v.agora();
+    const filial = n(m.cab.FILIAL) || conf.empresaId;
+    // Data esperada pelos dias para compra (produto, grupo ou parâmetro da empresa), como na tela de solicitações
+    const prever = await require('../../../controllers/compra/solicitacao_previsao').previsoes({ filial, produtos: m.produtos.map((p) => p.produto), hoje: String(quando.data).slice(0, 10) });
     for (const p of m.produtos) {
         const saldo = Number(await getEstoqueReal(p.produto, m.cab.SETOR, m.cab.FILIAL, 'S')) || 0;
         if (saldo - p.quantidade > 0) continue;
         const quantidade = saldo <= 0 ? p.quantidade : Math.abs(saldo - p.quantidade) + 1;
-        await executar(`INSERT INTO ${B('principal')}.solic_compra (DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, LIG_ID_COTACAO)
-            VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:obs USING latin1), 'W', 'A', NULL, 0)`, {
-            data: quando.data, filial: n(m.cab.FILIAL) || conf.empresaId, solicitante: n(m.cab.VENDEDOR), produto: p.produto, quantidade,
+        await executar(`INSERT INTO ${B('principal')}.solic_compra (DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, DATA_PREVISTA, LIG_ID_COTACAO)
+            VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:obs USING latin1), 'W', 'A', :prevista, :prevista, 0)`, {
+            prevista: prever.produto(p.produto).data, data: quando.data, filial, solicitante: n(m.cab.VENDEDOR), produto: p.produto, quantidade,
             obs: v.paraLatin1(`Solicitação gerada pela integração Mercos. Pedido ${codigo}`),
         });
     }

@@ -177,6 +177,22 @@ router.post('/:id/atualizacao_monetaria', verificarjwt, (req, res) => {
 });
 
 /* Prévia e "Mais ações" da listagem (controllers/financeiro/contas_receber_acoes.js) */
+const faturarTitulo = require('../../controllers/financeiro/contas_receber_faturar');
+router.get('/:id/origem', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Pedido ou contrato que originou o título: { pedido, contrato, parcela, escola, mensagem, faturar: { pode, motivo } }. Sem origem, pedido vem nulo com a mensagem.' */
+	faturarTitulo.origem(req, res);
+});
+router.get('/:id/faturar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Prévia da nota de um título recebido (empresa com FATURAR_AO_RECEBER_PARCELA): ?transacao=&destinatario=CLIENTE|RESPONSAVEL. Devolve título, destinatários, transações, séries com o número, itens da parcela no valor recebido e pendencia (o que impede). 409 quando o título não pode ser faturado. Permissão 019.16.' */
+	faturarTitulo.previa(req, res);
+});
+router.post('/:id/faturar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Gera a nota do título recebido: { transacao, serie, numero_nf, plano, destinatario: CLIENTE|RESPONSAVEL, observacoes, liberar_credito }. Nota no valor recebido, sem movimentar o estoque, sem gerar outro título e sem mudar a situação do pedido; o título fica ligado à nota. 422 com erros, 409 com codigo credito (liberação 017.21). Permissão 019.16.' */
+	faturarTitulo.faturar(req, res);
+});
 router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
 router.get('/:id/baixa', verificarjwt, (req, res) => acoes.baixa(req, res));
 router.get('/:id/agrupamento', verificarjwt, (req, res) => acoes.agrupamento(req, res));
@@ -297,6 +313,7 @@ router.delete('/:id', verificarjwt, async (req, res) => {
             agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.<br><br>
             <b>Boleto registrado no banco</b> (registro pela API do banco ainda não baixado): exige também 102.34 (Baixar boleto manualmente no sistema do banco). Sem <code>baixar_boleto=S</code>, responde 409 com <code>confirmar_boleto: true</code> e a lista <code>boletos</code> para a tela confirmar. Com ele, a baixa do boleto, registrado pelo SAX desktop ou pelo SAX Web, é pedida ao banco antes da exclusão; se o banco recusar ou não responder, 409 com o motivo e nada é excluído. Só o boleto do SAX Web cobrado por arquivo de remessa é baixado depois, na próxima remessa. Boleto de um tipo sem a cobrança pelo SAX Web, por arquivo de remessa ou sem a identificação do banco impede a exclusão (409).` */
         /* #swagger.parameters['baixar_boleto'] = { in: 'query', description: 'S = confirma a baixa no banco dos boletos registrados dos títulos', type: 'string' } */
+        /* #swagger.parameters['tarefas'] = { in: 'query', description: '1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)', type: 'string' } */
     contas_receber.delete(req, res);
 });
 
