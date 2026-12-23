@@ -161,17 +161,10 @@ module.exports.relatorio = async function (req, res) {
 		const op = await consulta.lerOrdem(id);
 		if (!op) return consulta.interno.naoEncontrada(res, req.params.id);
 
-		const DESCRICAO = 'SAX Web - Ordem de produção';
-		const [anterior] = await consultar(dbPrincipal, `SELECT COUNT(*) qtd FROM impressao_relatorios
-			WHERE MODULO = 'PCP' AND REGISTRO_ID = :registro AND FILTRO_ID = 'codigo' AND (DESCRICAO_RELATORIO = :descricao OR DESCRICAO_RELATORIO LIKE '%rdem de Produ%')`,
-		{ registro: String(id), descricao: DESCRICAO }).catch(() => [{ qtd: 0 }]);
-		const reimpressao = numero(anterior.qtd) > 0;
-		if (reimpressao && !(await helper.verificarPermissao('424.10', req.userId))) {
-			return res.status(403).json({ message: `O relatório desta ordem de produção já foi emitido.<br><br>${mensagem('424.10')}` });
-		}
-		await executar(dbPrincipal, `INSERT INTO impressao_relatorios (USUARIO_ID, MODULO, DESCRICAO_RELATORIO, FR3_ID, DATA_IMPRESSAO, COMPUTADOR, REGISTRO_ID, FILTRO_ID)
-			VALUES (:usuario, 'PCP', :descricao, 0, NOW(), 'SAX Web', :registro, 'codigo')`, { usuario: Number(req.userId) || 0, descricao: DESCRICAO, registro: String(id) })
-			.catch((e) => console.error('Relatório da OP: não foi possível registrar a emissão', e.message));
+		const emissao = require('../../services/ppcp/emissao_ordem');
+		const { reimpressao, negado } = await emissao.conferir(req, id);
+		if (negado) return res.status(403).json({ message: negado });
+		await emissao.registrar(req, id);
 
 		const [operacoes, componentes, pedidos, [empresa], caracteristicas, imagens] = await Promise.all([
 			consulta.interno.lerOperacoes(id), consulta.interno.lerComponentes(id), consulta.interno.lerPedidos(id),
