@@ -174,4 +174,8 @@ async function enviarAutomatico(id, opcoes = {}) {
 	}
 }
 
-module.exports = { previa, enviar, enviarAutomatico, assunto };
+module.exports = {
+	previa, enviar, enviarAutomatico, assunto,
+	// comuns ao e-mail da nota (nota_email.js)
+	lerParametros, separar, validos, escapar, dataIso, EMAIL_VALIDO, MAXIMO, CAMINHO_CONTA,
+};

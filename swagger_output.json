@@ -35971,18 +35971,35 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Arquivo XML da NF-e (xml_fatur) para baixar: só NF-e autorizada, denegada ou cancelada de série própria. ?tipo=cancelamento devolve o XML do cancelamento. Exige 033.20 (403 com o caminho); sem XML guardado, 422.",
+        "description": "Arquivo XML da NF-e, NFC-e ou NFS-e (xml_fatur) para baixar: só nota autorizada, denegada ou cancelada de série própria. ?tipo=cancelamento devolve o XML do cancelamento. Exige 033.20 (403 com o caminho); sem XML guardado, 422 com codigo xml_nao_guardado (use POST /faturamentos/:id/recuperar_xml).",
+        "produces": [
+          "application/xml; charset=utf-8"
+        ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string"
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "403": {
             "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -36019,7 +36036,44 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Envia o XML da NF-e autorizada por e-mail, pelo servidor de e-mail da empresa da nota (Empresa > E-mail no SAX desktop), e grava a data do envio (DATA_ENVIO_EMAIL_NFE) com log. Corpo: { para: &quot;a@b.com; c@d.com&quot;, mensagem }. Exige 033.20 (403); dados inválidos ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.",
+        "description": "Envia por e-mail a NF-e, NFC-e ou NFS-e autorizada: o XML e, se a empresa anexa o PDF e emite o documento pelo SysNF, o DANFE, DANFCE ou DANFSE. Sai pela conta de e-mail da empresa da nota e grava a data do envio com log. Corpo: { para: &quot;a@b.com; c@d.com&quot;, mensagem }. Resposta: { message, enviado_para, data_envio, pdf, aviso (quando o PDF não foi anexado) }. Exige 033.20 (403); dados inválidos, nota sem XML ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "para": {
+                  "example": "any"
+                },
+                "mensagem": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia do envio da nota por e-mail: { pode, impedimentos, tipo (nfe|nfce|nfse), documento, numero, serie, ambiente, participante, para (e-mails \t sugeridos), destinatarios [{ papel, nome, emails, origem }], envio_anterior (data ou vazio), remetente, pdf (DANFE, DANFCE, DANFSE ou vazio quando vai só o XML), limites }. \t Exige 033.20.",
         "parameters": [
           {
             "name": "id",
@@ -36029,6 +36083,9 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "403": {
             "description": "Forbidden"
           }
@@ -49066,7 +49123,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Transações de saída de venda, prestação ou outra (com ou sem \"Gerar BI\", ativas e inativas) das empresas liberadas ao usuário: opções da lista própria de transações da variável calculada.",
+        "description": "Transações de saída de venda, prestação, devolução de compra ou outra (com ou sem \"Gerar BI\", ativas e inativas) das empresas liberadas ao usuário: opções da lista própria de transações da variável calculada.",
         "responses": {
           "200": {
             "description": "OK"
@@ -127319,6 +127376,393 @@
           },
           "503": {
             "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Itens do estoque de abertura da CBS de uma pessoa jurídica (raiz do CNPJ), com a sugestão ou a conferência, no padrão das listagens. Responde <code>{ total, totais: { estoque, base, credito }, data }</code>. É preciso ter todas as empresas do CNPJ liberadas. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Qualquer empresa da pessoa jurídica."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Só os itens desta empresa."
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Descrição ou código do produto, ou o começo do NCM."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "CONFERIR, SUGERIDO ou CONFERIDO."
+          },
+          {
+            "name": "descricao_estoque",
+            "in": "query",
+            "type": "string",
+            "description": "Descrição do estoque (campo 13 do F150), ou FORA para os que não vão no arquivo."
+          },
+          {
+            "name": "com_direito",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON) com os campos de /contabil_sped_estoque_abertura/filtros."
+          },
+          {
+            "name": "memoria",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = com o nome do fornecedor em cada nota de compra (memória de cálculo)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = só a contagem."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "JSON [{ campo, ordem }]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 50, até 1000; -1 = todos (exportação)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Catálogo do filtro avançado dos itens do estoque de abertura. Permissão 383.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Listas da tela (pessoas jurídicas, regimes com as descrições aceitas, motivos, meses do arquivo). Com a empresa, também o estoque gravado (regime, situação, inventários, avisos e totais por descrição, com o crédito), as empresas sem o inventário encerrado de 31/12/2026 (sem_inventario) e o regime sugerido. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Qualquer empresa da pessoa jurídica."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/calcular": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Calcula a sugestão a partir do inventário encerrado de 31/12/2026 de cada empresa do CNPJ e das compras. Mantém os itens já conferidos se a quantidade, o custo e o regime não mudaram. 422 sem o inventário ou no Simples; 409 com o estoque fechado. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "regime": {
+                  "type": "string",
+                  "example": "CUMULATIVO"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/conferir": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Confere itens, todos ou nenhum: os de <code>codigos</code> ou, com <code>filtros</code> (os mesmos da listagem), todos os filtrados. Em <code>mudanca</code> só vai o que muda; vazia, aceita a sugestão. Valores e custos são de um item por vez. 422 com o motivo por produto; 409 com o estoque fechado. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    10,
+                    11
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "mudanca": {
+                  "type": "object",
+                  "properties": {
+                    "com_direito": {
+                      "type": "string",
+                      "example": "S"
+                    },
+                    "descricao_estoque": {
+                      "type": "string",
+                      "example": "CUMULATIVO_NACIONAL"
+                    },
+                    "motivo": {
+                      "type": "string",
+                      "example": "OUTRO"
+                    },
+                    "observacao": {
+                      "type": "string",
+                      "example": "Nota conferida"
+                    },
+                    "valor_sem_direito": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "custo_insumos": {
+                      "type": "number",
+                      "example": 12.5
+                    },
+                    "valor_pis": {
+                      "type": "number",
+                      "example": 21
+                    },
+                    "valor_cofins": {
+                      "type": "number",
+                      "example": 96.5
+                    },
+                    "aliquota_pis": {
+                      "type": "number",
+                      "example": 2.1
+                    },
+                    "aliquota_cofins": {
+                      "type": "number",
+                      "example": 9.65
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/devolucoes": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Soma ao valor sem direito o que foi devolvido ao fornecedor de 01/01/2027 até a data, nas compras que cobrem o estoque. Pode ser repetido: refaz a conta inteira. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ate": {
+                  "type": "string",
+                  "example": "2027-03-31"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/fechar": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Fecha o estoque de abertura com o mês do arquivo (01 a 06/2027). 409 se ainda há itens para conferir. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "2027-03"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/reabrir": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Reabre o estoque fechado. 409 depois que o arquivo foi transmitido. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Um item com a memória de cálculo: quantidade, custo, valores e as notas de compra que cobrem o estoque. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/recuperar_xml": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Recupera o XML da NF-e, NFC-e ou NFS-e que não está guardado no SAX: do SysNF ou do arquivo enviado (NF-e e NFC-e). O arquivo só é guardado \t se for desta nota, com a assinatura íntegra e o conteúdo que a SEFAZ autorizou. Corpo { arquivo: texto do XML (opcional) }. 200 { gravado, origem \t (guardado|arquivo|sysnf), protocolo, mensagem }; 404 ou 503 com codigo xml_nao_encontrado: só o arquivo resolve (xml_indisponivel na NFS-e); 409 nota sem autorização; \t 422 série de terceiros ou arquivo recusado (codigo arquivo_invalido). Exige 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "arquivo": {
+                  "type": "string",
+                  "example": "<nfeProc>...</nfeProc>"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
           }
         }
       }

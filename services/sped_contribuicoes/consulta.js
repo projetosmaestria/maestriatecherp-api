@@ -292,4 +292,4 @@ async function lerCadastros(req, filial) {
 	};
 }
 
-module.exports = { pessoasJuridicas, opcoes, tabelas, listarGeracoes, geracaoLiberada, lerGeracao, listarLancamentos, lerLancamento, lerCadastros };
+module.exports = { comAvancado, ordenacao, pagina, curinga, pessoasJuridicas, opcoes, tabelas, listarGeracoes, geracaoLiberada, lerGeracao, listarLancamentos, lerLancamento, lerCadastros };
