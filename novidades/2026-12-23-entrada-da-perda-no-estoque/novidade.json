@@ -1,0 +1,9 @@
+{
+  "titulo": "Sucata e retalho da produção entram no estoque",
+  "descricao": "Ao encerrar a ordem de produção, a perda registrada com um produto destino (sucata, retalho ou o produto em que ela se transformou) agora entra no estoque desse produto. Antes, ela ficava só no registro.\nEntram todas as perdas registradas no ajuste de empenho, na quantidade exata, no setor do produto acabado e sem custo: o custo do produto acabado não muda. A janela Encerrar mostra essas entradas antes de você confirmar.\nO estorno do encerramento retira o que entrou. As ordens já encerradas não mudam.\nSe o produto destino controla lote ou série, informe o lote ao registrar a perda.\nOnde fica: PPCP > Ajuste de empenho > Motivos de perda, para registrar a perda, e PPCP > Ordens de produção > Mais ações > Encerrar ordem.\nPermissões: 1038.04 para registrar a perda e 424.06 para encerrar.",
+  "modulo": 9,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ajuste-de-empenho/",
+  "imagens": ["1.png", "2.png"]
+}

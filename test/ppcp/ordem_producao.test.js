@@ -210,6 +210,15 @@ describe('validar: criação', () => {
 		expect(validar(entrada({ previsao: '2026-11-05 08:00' }), dados()).problemas[0]).toMatch(/antes do início/);
 	});
 
+	test('características: sem envio, as do produto; enviadas, as conferidas', () => {
+		const doProduto = [{ caracteristica: 1, descricao: 'Comprimento', unidade: 'MM', tipo: 'NUMERO', valor: 6000 }];
+		const cad = { caracteristicasProduto: doProduto, caracteristicas: new Map([[1, { descricao: 'Comprimento', unidade: 'MM', tipo: 'NUMERO' }]]) };
+		expect(validar(entrada(), dados(cad)).plano.caracteristicas).toEqual(doProduto);
+		expect(validar(entrada({ caracteristicas: [] }), dados(cad)).plano.caracteristicas).toEqual([]);
+		expect(validar(entrada({ caracteristicas: [{ caracteristica: 1, valor: '2,5' }] }), dados(cad)).plano.caracteristicas[0].valor).toBe(2.5);
+		expect(validar(entrada({ caracteristicas: [{ caracteristica: 8, valor: 1 }] }), dados(cad)).problemas.join()).toMatch(/código 8 não encontrado/);
+	});
+
 	test('referência gravada só com "Buscar o produto na produção por" = Referência (4)', () => {
 		expect(validar(entrada(), dados()).plano.referencia).toBeUndefined();
 		expect(validar(entrada(), dados({ referencia: 33, parametros: { ...dados().parametros, codProdProducao: 4 } })).plano.referencia).toBe(33);
@@ -235,6 +244,7 @@ describe('validar: alteração', () => {
 		expect(r.plano).toMatchObject({ codProducao: '0001125', lote: 'L1', quantidade: 2 });
 		expect(r.plano.operacoes.map((o) => o.id)).toEqual([1, 2]);
 		expect(r.plano.componentes.map((c) => c.custo)).toEqual([8, 8]);
+		expect(r.plano.caracteristicas).toBeUndefined(); // sem envio, as gravadas ficam
 	});
 
 	test('o produto não muda', () => {

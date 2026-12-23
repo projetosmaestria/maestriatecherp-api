@@ -1,4 +1,5 @@
 const { catalogoPublico } = require('../../utils/filtro_avancado');
+const { BB_SQL } = require('../../services/financeiro/link_pagamento/comum');
 
 /*
  * Filtro avançado e colunas da grid de Financeiro > Recebimentos > Links de pagamento
@@ -26,7 +27,7 @@ const LIQUIDACOES = {
 };
 const SITUACOES = { WAITING: 'Aguardando', SUCCESS: 'Pago', CANCELED: 'Cancelado' };
 const METODOS = { PIX: 'PIX', CREDITO: 'Cartão de crédito', DEBITO: 'Cartão de débito', BOLETO: 'Boleto', NENHUM: 'Não informado' };
-const TIPO = "IF(L.APP = 'SICREDI' OR IFNULL(L.PIX_ID, 0) > 0, 'pix', 'gateway')";
+const TIPO = `IF(L.APP = 'SICREDI' OR IFNULL(L.PIX_ID, 0) > 0, 'pix', IF(${BB_SQL}, 'bbpay', 'gateway'))`;
 const CLIENTE = 'COALESCE(CR.NOME, CO.NOME)';
 
 /** Campos do filtro avançado. */
@@ -34,7 +35,7 @@ function campos() {
 	return {
 		situacao: { rotulo: 'Situação', grupo: 'Link', tipo: 'lista', valorTexto: true, sql: 'L.STATUS' },
 		liquidacao: { rotulo: 'Liquidação', grupo: 'Link', tipo: 'lista', valorTexto: true, sql: LIQUIDACAO },
-		tipo: { rotulo: 'Tipo (PIX Sicredi ou link)', grupo: 'Link', tipo: 'lista', valorTexto: true, sql: TIPO },
+		tipo: { rotulo: 'Tipo (serviço do link)', grupo: 'Link', tipo: 'lista', valorTexto: true, sql: TIPO },
 		origem: { rotulo: 'Origem', grupo: 'Link', tipo: 'lista', valorTexto: true, sql: 'L.ORIGEM' },
 		metodo: { rotulo: 'Método do pagamento', grupo: 'Pagamento', tipo: 'lista', valorTexto: true, sql: 'L.METODO' },
 		agrupamento: { rotulo: 'Agrupa vários títulos', grupo: 'Link', tipo: 'sn', sql: 'L.AGRUPAMENTO' },
@@ -90,6 +91,7 @@ const ATALHOS = [
 	{ nome: 'Pagos aguardando liquidação', definicao: { op: 'E', itens: [{ campo: 'liquidacao', operador: 'em', valor: ['pendente', 'erro'] }] } },
 	{ nome: 'Aguardando há mais de 5 dias', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['WAITING'] }, { campo: 'criado_em', operador: 'mais_de_dias', valor: 5 }] } },
 	{ nome: 'PIX Sicredi', definicao: { op: 'E', itens: [{ campo: 'tipo', operador: 'em', valor: ['pix'] }] } },
+	{ nome: 'BB Pay', definicao: { op: 'E', itens: [{ campo: 'tipo', operador: 'em', valor: ['bbpay'] }] } },
 	{ nome: 'Pagos com cartão', definicao: { op: 'E', itens: [{ campo: 'metodo', operador: 'em', valor: ['CREDITO', 'DEBITO'] }] } },
 	{ nome: 'Links com agrupamento de títulos', definicao: { op: 'E', itens: [{ campo: 'agrupamento', operador: 'sim' }] } },
 ];
@@ -107,7 +109,7 @@ async function catalogo(req, res) {
 		const listas = {
 			situacao: opcoes(SITUACOES),
 			liquidacao: opcoes(LIQUIDACOES),
-			tipo: [{ valor: 'pix', texto: 'PIX Sicredi' }, { valor: 'gateway', texto: 'Link de pagamento (XKEY Pagamentos)' }],
+			tipo: [{ valor: 'pix', texto: 'PIX Sicredi' }, { valor: 'gateway', texto: 'Link de pagamento (XKEY Pagamentos)' }, { valor: 'bbpay', texto: 'BB Pay' }],
 			origem: [{ valor: 'RECEBER', texto: 'Contas a receber' }, { valor: 'ORCAMENTO', texto: 'Orçamento/pedido' }],
 			metodo: opcoes(METODOS),
 		};
@@ -119,4 +121,4 @@ async function catalogo(req, res) {
 	}
 }
 
-module.exports = { LIQUIDACAO, LIQUIDACOES, SITUACOES, METODOS, campos, colunas, permitido, catalogo };
+module.exports = { TIPO, LIQUIDACAO, LIQUIDACOES, SITUACOES, METODOS, campos, colunas, permitido, catalogo };

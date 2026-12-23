@@ -15,6 +15,7 @@ jest.mock('../../utils/helper.util', () => ({
 	verificarPermissao: jest.fn(), verificarDecodificarPk: (v) => v, ehSupervisor: (v) => v === 'S' || v === true,
 }));
 jest.mock('../../utils/banco_empresa', () => ({ ...jest.requireActual('../../utils/banco_empresa'), prefixo: () => 'teste', porEmpresa: () => () => ({}) }));
+jest.mock('../../utils/filiais_usuario', () => ({ permitidas: jest.fn(async () => [1]) }));
 jest.mock('../../services/vendas/bloqueio_venda/conferencia', () => ({ conferirEtapa: jest.fn() }));
 jest.mock('../../controllers/compra/movimentacao_estoque', () => ({ estoqueReal: { lerFormula: jest.fn(), calcularPosicao: jest.fn() } }));
 
@@ -173,4 +174,100 @@ test('cliente de outra carteira: a resposta não traz a situação financeira', 
 	await travas.situacaoCliente({ ...req, query: { cliente: 7 } }, res);
 	expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ permitido: false, avisos: [] }));
 	expect(conferirEtapa).not.toHaveBeenCalled();
+});
+
+describe('custo zerado e margem mínima (ao finalizar)', () => {
+	const prepara = ({ custoZerado = 'S', minima = 0, custo = 60, gravados = [], acrescimo = 0 } = {}) => {
+		quando(/information_schema/, (r) => (r.tabela === 'empresas' ? [{ c: 'CUSTO_ZERADO' }, { c: 'MARGEM_MIN' }] : [{ c: 'VERIFICAR_PRAZOS_ORCAMENTOS_OS' }]));
+		quando(/CUSTO_ZERADO, MARGEM_MIN/, [{ CUSTO_ZERADO: custoZerado, MARGEM_MIN: minima }]);
+		quando(/CUSTO_MEDIO cm, ULT_CUSTO/, [{ c: 10, cm: custo, uc: custo, ix: 'N' }]);
+		quando(/unid_prod/, [{ p: 10, item: 1, sigla: 'UN', fq: 1, ps: 'S' }, { p: 10, item: 2, sigla: 'CX', fq: 12, ps: 'N' }]);
+		quando(/FROM teste_principal\.pro_orca/, gravados);
+		quando(/PERC_ACRESC/, [{ a: acrescimo }]);
+	};
+	const item = (extra = {}) => ({ sequencia: 1, produto: 10, quantidade: 1, bruto: 100, desconto: 0, ...extra });
+	const roda = async (produtos, corpo = {}, codigo = 0) => {
+		const conf = travas.nova(corpo); const erros = [];
+		await travas.custoMargem(req, conf, { codigo, cab: { FILIAL: 1, CLIENTE: 7, FORMA_PAGAMENTO: 0 }, produtos }, erros);
+		return { conf, erros };
+	};
+
+	test('fórmula do desktop', () => {
+		expect(travas.margemBruta({ liquido: 100, custo: 60 })).toBe(40);
+		expect(travas.margemBruta({ liquido: 100, custo: 60, acrescimo: 20 })).toBe(25);
+		expect(travas.margemBruta({ liquido: 0, custo: 60 })).toBe(100);
+	});
+	test('custo zero: barra com N; com S pede a confirmação e registra', async () => {
+		prepara({ custoZerado: 'N', custo: 0 });
+		expect((await roda([item()])).erros.join(' ')).toMatch(/custo médio zero/);
+		prepara({ custoZerado: '', custo: 0 });
+		expect((await roda([item()])).conf.confirmar.map((c) => c.chave)).toEqual(['custo']);
+		expect((await roda([item()], { confirmacoes: ['custo'] })).conf.log[0]).toMatch(/custo médio zero \(10\)/);
+	});
+	test('item gravado com custo zero usa o custo do cadastro; item reprovado não conta', async () => {
+		prepara({ custoZerado: 'N', gravados: [{ s: 1, p: 10, iu: 1, fq: 1, cm: 0, ap: 'A' }] });
+		expect((await roda([item()], {}, 5)).erros).toEqual([]);
+		prepara({ custoZerado: 'N', custo: 0, gravados: [{ s: 1, p: 10, iu: 1, fq: 1, cm: 0, ap: 'R' }] });
+		expect((await roda([item()], {}, 5)).erros).toEqual([]);
+	});
+	test('margem: sem a 017.38 barra sem mostrar a margem; com ela pede a confirmação', async () => {
+		prepara({ minima: 45 });
+		const { erros } = await roda([item()]);
+		expect(erros[0]).toMatch(/45,00%.*017\.38/);
+		expect(erros[0]).not.toMatch(/40,00/);
+		permitidas = ['017.38'];
+		const r = await roda([item()]);
+		expect(r.erros).toEqual([]);
+		expect(r.conf.confirmar[0]).toMatchObject({ chave: 'margem', motivos: [expect.stringMatching(/40,00%/)] });
+		prepara({ minima: 40 });
+		expect((await roda([item()])).conf.confirmar).toEqual([]);
+	});
+	test('unidade trocada: custo do cadastro × fator da unidade nova', async () => {
+		prepara({ minima: 10, custo: 10, gravados: [{ s: 1, p: 10, iu: 1, fq: 1, cm: 10, ap: 'A' }] });
+		const { erros } = await roda([item({ unidade: { item: 2, sigla: 'CX', fq: 12 } })], {}, 5);
+		expect(erros[0]).toMatch(/017\.38/);
+	});
+	test('sem produtos (só serviços) não confere', async () => {
+		prepara({ custoZerado: 'N', custo: 0, minima: 90 });
+		expect((await roda([])).erros).toEqual([]);
+	});
+});
+
+describe('unidade do produto (017.65)', () => {
+	const roda = async (item, gravados) => { const e = []; await travas.unidade(req, { produtos: [{ sequencia: 1, produto: 10, unidade: { item, sigla: 'X' } }], gravados }, e); return e; };
+	beforeEach(() => quando(/unid_prod/, [{ p: 10, item: 1, sigla: 'UN', fq: 1, ps: 'S' }, { p: 10, item: 2, sigla: 'CX', fq: 12, ps: 'N' }]));
+	test('a padrão ou a gravada não pede; outra exige a permissão', async () => {
+		expect(await roda(1)).toEqual([]);
+		expect(await roda(2, [{ sequencia: 1, produto: 10, itemUnid: 2 }])).toEqual([]);
+		expect((await roda(2))[0]).toMatch(/017\.65/);
+		expect((await roda(1, [{ sequencia: 1, produto: 10, itemUnid: 2 }]))[0]).toMatch(/017\.65/);
+		permitidas = ['017.65'];
+		expect(await roda(2)).toEqual([]);
+	});
+});
+
+describe('cliente com orçamento vencido (017.71)', () => {
+	const dados = { cliente: 7, hoje: '2026-12-22' };
+	const prepara = (parametro, vencidos) => {
+		quando(/information_schema/, [{ c: 'VERIFICAR_PRAZOS_ORCAMENTOS_OS' }]);
+		quando(/SELECT VERIFICAR_PRAZOS/, [{ VERIFICAR_PRAZOS_ORCAMENTOS_OS: parametro }]);
+		quando(/DATA_VALIDADE < :hoje/, vencidos);
+	};
+	const um = [{ c: 90, f: 1, v: '2026-12-01' }];
+	test('só com o parâmetro ligado, orçamento vencido e sem a permissão', async () => {
+		prepara('N', um);
+		expect(await travas.clienteVencido(req, dados)).toBe('');
+		prepara('S', []);
+		expect(await travas.clienteVencido(req, dados)).toBe('');
+		prepara('S', um);
+		expect(await travas.clienteVencido(req, dados)).toMatch(/nº 90, vencido em 01\/12\/2026.*017\.71/);
+		permitidas = ['017.71'];
+		expect(await travas.clienteVencido(req, dados)).toBe('');
+	});
+	test('não mostra o número do orçamento de empresa não liberada', async () => {
+		prepara('S', [{ c: 90, f: 2, v: '2026-12-01' }]);
+		const m = await travas.clienteVencido(req, dados);
+		expect(m).toMatch(/vencido/);
+		expect(m).not.toMatch(/90/);
+	});
 });

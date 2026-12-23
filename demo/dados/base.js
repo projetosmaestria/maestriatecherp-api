@@ -93,6 +93,8 @@ async function gerar(ctx) {
   await u.sql('SET FOREIGN_KEY_CHECKS = 0');
   await tipoRece(1, { CONTA: 1, MOVIMENTO_CONTA: 'S', DATA_CADASTRO: '2020-03-02' });
   await tipoRece(2, { CONTA: 4, JUROS: 0.033, MULTA: 2, DIAS_MULTA: 1, TARIFA_BANCARIA: 2.9, INTEGRACAO_BB_ATIVO: 'S', PROTESTAR: 'S', DATA_CADASTRO: '2020-03-02' });
+  // Configuração de impressão de cobrança: texto no recibo do pagador do boleto, com os dados da nota
+  await tipoRece(2, { TIPO_IMPR: 'A', TIPO_IMPRESSAO_ACBR: 'FATURAMENTO', CONFIGURACAO: ['<b>Obrigado pela preferência, »A1[000]!</b>', 'Boleto referente à nota »H9[000], emitida em »I2[000].', '', '<b>Produtos</b>', '»PROD[1]', '»D2[000]   »D6[040]                               »E5[012]', '', 'Dúvidas: »M6[000] ou »M8[000]'].join('\r\n') });
   await tipoRece(3, { CONTA: 9, MOVIMENTO_CONTA: 'S', NO_SITE: 'S', DATA_CADASTRO: '2021-06-14' });
   await tipoRece(4, { CONTA: 13, CONTA_CARTAO: 13, DIAS_PARA_COMPENSACAO: 30, NO_SITE: 'S', DATA_CADASTRO: '2020-03-02' });
   await tipoRece(5, { CONTA: 13, CONTA_CARTAO: 13, DIAS_PARA_COMPENSACAO: 1, DATA_CADASTRO: '2020-03-02' });

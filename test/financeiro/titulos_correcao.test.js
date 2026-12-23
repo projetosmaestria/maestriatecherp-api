@@ -182,3 +182,43 @@ describe('juros e índice', () => {
 		expect((await chamar(c.verIndice)).corpo).toMatchObject({ titulo: { valor_pago: 1000 }, calculo: null });
 	});
 });
+
+describe('demonstrativo da atualização', () => {
+	const indice = require('../../services/financeiro/indice_titulo');
+	const juros = require('../../services/financeiro/baixa/juros');
+	const titulo = require('../../services/financeiro/baixa/titulo');
+	const MESES = [{ mes: '11/2026', percentual: 1 }];
+	afterEach(() => jest.restoreAllMocks());
+	const preparar = () => {
+		jest.spyOn(indice, 'ligado').mockResolvedValue(true);
+		jest.spyOn(indice, 'doTitulos').mockResolvedValue(new Map([[10, { nome: 'IGPM', forma: 'SIMPLES' }]]));
+	};
+	test('em aberto: do original ao total, com honorários e desconto', async () => {
+		preparar();
+		Object.assign(linha, { VALOR_HONORARIO_CONTRATADO: 50, DESCONTO: 5, ACRESCIMO: 0 });
+		jest.spyOn(indice, 'calcular').mockReturnValue({ original: 1000, corrigido: 1010, meses: MESES });
+		jest.spyOn(indice, 'corrigir').mockResolvedValue(undefined);
+		jest.spyOn(titulo, 'ler').mockResolvedValue({ tipo_recebimento: 2 });
+		jest.spyOn(juros, 'regras').mockResolvedValue(new Map([[2, { juros: 0.03, multa: 2 }]]));
+		jest.spyOn(juros, 'sugestao').mockReturnValue({ juros: 9.7, multa: 20.2, dias_atraso: 32 });
+		const r = await chamar(c.demonstrativo);
+		expect(r.statusCode).toBe(200);
+		expect(r.corpo).toMatchObject({ recebido: false, indice: 'IGPM', dias_atraso: 32, total: 1084.9, valores: { original: 1000, correcao: 10, corrigido: 1010, honorarios: 50 } });
+		expect(helper.verificarPermissao).toHaveBeenCalledWith('102.29', 5);
+	});
+	test('recebido: usa o que foi gravado na baixa (102.30)', async () => {
+		preparar();
+		Object.assign(linha, { VALOR_PAGO: 1040, DATA_PGTO: '2026-12-10', JUROS: 10, VALOR_MULTA: 20 });
+		jest.spyOn(indice, 'gravado').mockResolvedValue({ original: 1000, corrigido: 1010, meses: MESES, forma: 'SIMPLES' });
+		const r = await chamar(c.demonstrativo);
+		expect(r.corpo).toMatchObject({ recebido: true, data: '2026-12-10', total: 1040, valor_pago: 1040, juros_dia: null });
+		expect(helper.verificarPermissao).toHaveBeenCalledWith('102.30', 5);
+	});
+	test('índice desligado ou título sem índice: 409', async () => {
+		jest.spyOn(indice, 'ligado').mockResolvedValue(false);
+		jest.spyOn(indice, 'doTitulos').mockResolvedValue(new Map());
+		expect((await chamar(c.demonstrativo)).statusCode).toBe(409);
+		indice.ligado.mockResolvedValue(true);
+		expect(await chamar(c.demonstrativo)).toMatchObject({ statusCode: 409, corpo: { message: expect.stringMatching(/não tem índice/) } });
+	});
+});

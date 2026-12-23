@@ -187,6 +187,23 @@ async function conciliadoPelaXkey(codigo, t = null) {
 	}
 }
 
+/** O que liga o lançamento à XKEY Conciliação, para o histórico: vínculos manuais, pagamentos e lotes (inclusive estornados). */
+async function rastroXkey(codigo) {
+	try {
+		const itens = await b.consultar(`SELECT CONCILIACAO_CONCILIADORA_ID AS lote, REGISTRO_CONCILIADORA_ID AS pagamento
+			FROM ${b.PRI()}.item_conciliacao_conciliadora WHERE MOVIMENTO_CARTAO_ID = :codigo`, { codigo });
+		const vinculos = await b.consultar(`SELECT ID AS id, CONCILIADORA_ID AS pagamento
+			FROM ${b.PRI()}.conciliacao_manual_conciliadora WHERE MOVIMENTO_CARTAO_ID = :codigo`, { codigo });
+		return {
+			vinculos: vinculos.map((v) => Number(v.id)), lotes: [...new Set(itens.map((i) => Number(i.lote)))],
+			pagamentos: [...new Set([...itens, ...vinculos].map((x) => String(x.pagamento || '').trim()).filter(Boolean))],
+		};
+	} catch (erro) {
+		if (/doesn't exist/i.test(erro.message)) return { vinculos: [], pagamentos: [], lotes: [] };
+		throw erro;
+	}
+}
+
 /**
  * Um lançamento (com `travar`, SELECT ... FOR UPDATE na transação), com os títulos de origem e as ações.
  * null quando não existe ou a conta não é visível ao usuário.
@@ -243,4 +260,4 @@ async function opcoes(acesso) {
 	};
 }
 
-module.exports = { LIMITE_LISTA, LIMITE_EXPORTACAO, condicoes, listar, ler, titulosDe, cartoes, opcoes, conciliadoPelaXkey, contasVisiveis };
+module.exports = { LIMITE_LISTA, LIMITE_EXPORTACAO, condicoes, listar, ler, titulosDe, cartoes, opcoes, conciliadoPelaXkey, rastroXkey, contasVisiveis };

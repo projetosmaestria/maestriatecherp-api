@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var tipo_receb = require("../../controllers/financeiro/tipo_recebimento");
+var impressao = require("../../controllers/financeiro/tipo_recebimento_impressao");
 
 /* GET tipos recebimento */
 router.get('/', verificarjwt, (req, res) => {
@@ -31,6 +32,30 @@ router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Retorna os dados gerais e financeiros de um tipo de pagamento/recebimento pelo código, com os nomes da filial, das contas e dos lançamentos de juros, multa e desconto. A configuração de cobrança bancária (layouts, integrações, credenciais) não é devolvida. Responde 404 quando o código não existe.` */
 	tipo_receb.read(req, res);
+});
+
+/* Configuração de impressão de cobrança */
+router.get('/:id/impressao', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Configuração de impressão de cobrança de um tipo de recebimento (exige a permissão 101.06): modelo (RECEBIMENTO, FATURAMENTO ou MATRICIAL), texto do recibo do pagador, ordem dos produtos, opções da matricial e a lista de variáveis de cada modelo. Em cada variável, web = false indica que só o SAX desktop a preenche. Responde 404 quando o tipo não existe ou é de uma empresa não liberada ao usuário.` */
+	impressao.read(req, res);
+});
+
+router.put('/:id/impressao', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Grava a configuração de impressão de cobrança (exige a permissão 101.06), usada pelo SAX Web e pelo SAX desktop.<br><br>
+            <b>Corpo da requisição:</b> modelo, texto, ordem_prod (I, C, B, R ou D), local_impressao (obrigatório na matricial), sexto_oitavo (S ou O), condensado e negrito (S ou N). Campo que não vem no corpo fica como está.<br><br>
+            Responde 422 com a lista dos campos inválidos.` */
+	impressao.update(req, res);
+});
+
+router.post('/:id/impressao/previa', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Mostra como o texto (modelo e texto no corpo) fica no recibo do pagador, com dados de exemplo e sem gravar (exige a permissão 101.06). Devolve as linhas em trechos (t = texto, b = negrito), a quantidade de linhas cortadas, o limite da área e as variáveis que só o SAX desktop preenche.` */
+	impressao.previa(req, res);
 });
 
 /* PUT tipo recebimento */

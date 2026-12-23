@@ -14,6 +14,7 @@ const { mensagem } = require('../../middlewares/permissao_ppcp');
  * (Visualiza todas as produções), só as ordens do próprio usuário. OP fora disso responde 404.
  *
  *   GET /ordens_producao/lista              listagem (filtros rápidos, avancado, colunas, somente_total)
+ *   GET /ordens_producao/planilha_diaria    Planilha diária de controle (ordens_producao_planilha.js)             424.04
  *   GET /ordens_producao/:id/resumo         prévia e visualização
  *   GET /ordens_producao/:id/operacoes      operações (apontamento + operacao_producao)       400.01
  *   GET /ordens_producao/:id/componentes    componentes / empenho (ajuste_empenho)
@@ -87,6 +88,7 @@ function filtrosRapidos(q) {
 	if (/^\d{4}-\d{2}-\d{2}$/.test(String(q.data_final || ''))) { where.push('p.INICIO <= :df'); repl.df = `${q.data_final} 23:59:59`; }
 	return { where, repl };
 }
+module.exports.filtrosRapidos = filtrosRapidos;
 
 /** GET /ordens_producao/lista */
 module.exports.lista = async function (req, res) {

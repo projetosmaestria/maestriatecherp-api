@@ -1,0 +1,29 @@
+/*** SAX WEB: script_bbpay.sql ***/
+
+/***COLUNA CERTIFICADO_CIFRADO EM INTEGRACAO_BBPAY***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`integracao_bbpay` ADD COLUMN `CERTIFICADO_CIFRADO` MEDIUMTEXT NULL DEFAULT NULL COMMENT 'Certificado (.crt em PEM) cifrado enviado pelo SAX Web';
+
+/***COLUNA CERTIFICADO_CHAVE_CIFRADA EM INTEGRACAO_BBPAY***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`integracao_bbpay` ADD COLUMN `CERTIFICADO_CHAVE_CIFRADA` TEXT NULL DEFAULT NULL COMMENT 'Chave privada (.key) do certificado cifrada';
+
+/***COLUNA CERTIFICADO_TITULAR EM INTEGRACAO_BBPAY***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`integracao_bbpay` ADD COLUMN `CERTIFICADO_TITULAR` VARCHAR(150) NULL DEFAULT NULL COMMENT 'Titular lido do certificado';
+
+/***COLUNA CERTIFICADO_DOCUMENTO EM INTEGRACAO_BBPAY***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`integracao_bbpay` ADD COLUMN `CERTIFICADO_DOCUMENTO` VARCHAR(14) NULL DEFAULT NULL COMMENT 'CNPJ lido do certificado';
+
+/***COLUNA CERTIFICADO_VALIDADE EM INTEGRACAO_BBPAY***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`integracao_bbpay` ADD COLUMN `CERTIFICADO_VALIDADE` DATETIME NULL DEFAULT NULL COMMENT 'Validade do certificado';
+
+/***COLUNA NUMERO_CONVENIO EM CT_RECEB_LINKPAGAMENTO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_financeiro`.`ct_receb_linkpagamento` ADD COLUMN `NUMERO_CONVENIO` INT(10) NULL DEFAULT NULL COMMENT 'Convenio do BB Pay usado na geracao do link';
+
+/***COLUNA TIPO_RECEBIMENTO_ID EM CT_RECEB_LINKPAGAMENTO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_financeiro`.`ct_receb_linkpagamento` ADD COLUMN `TIPO_RECEBIMENTO_ID` INT(10) NULL DEFAULT NULL COMMENT 'Tipo de recebimento usado na geracao do link (BB Pay)';

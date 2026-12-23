@@ -197,6 +197,7 @@ async function gerar(req, res) {
 		if (Array.isArray((req.body || {}).confirmacoes)) corpo.confirmacoes = req.body.confirmacoes;
 		let rotulo = '';
 		const r = await gravacao.criarPedido(req, corpo, {
+			unidadeLivre: true,
 			// Com o parâmetro que permite um só pedido: trava a oportunidade e confere de novo (dois cliques ao mesmo tempo)
 			antesDeGravar: async (transaction) => {
 				await consultar(`SELECT ID_OPORTUNIDADE FROM ${PRI}.crm_oportunidade WHERE ID_OPORTUNIDADE = :id FOR UPDATE`, { id: op.codigo }, transaction);
