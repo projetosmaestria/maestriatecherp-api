@@ -33,8 +33,11 @@ function numero(v) {
 	return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
 }
 
+/** Unidade a mostrar: a de contagem (UN, UND) não diz nada em característica de texto ("Preto fosco UND"). */
+const unidadeDe = (l) => { const un = String(l.unidade || '').trim(); return l.tipo === 'TEXTO' && /^UND?$/i.test(un) ? '' : un; };
+
 const paraTela = (l) => ({
-	caracteristica: Number(l.codigo), descricao: String(l.descricao || '').trim(), unidade: String(l.unidade || '').trim(), tipo: l.tipo === 'TEXTO' ? 'TEXTO' : 'NUMERO',
+	caracteristica: Number(l.codigo), descricao: String(l.descricao || '').trim(), unidade: unidadeDe(l), tipo: l.tipo === 'TEXTO' ? 'TEXTO' : 'NUMERO',
 	valor: l.tipo === 'TEXTO' ? String(l.valor ?? '').trim() : (Number.isNaN(numero(l.valor)) ? 0 : arred7(numero(l.valor))),
 });
 
@@ -85,7 +88,7 @@ function validar(entrada, mapa, { comTexto = true } = {}) {
 			const valor = String(e.valor ?? '').trim();
 			if (!comTexto) problemas.push(`${nome}: características do tipo texto dependem de uma atualização do banco de dados. Avise o suporte.`);
 			if (valor.length > LIMITE_TEXTO) problemas.push(`${nome}: o valor vai até ${LIMITE_TEXTO} caracteres.`);
-			lista.push({ caracteristica: Number(e.caracteristica), descricao: c.descricao, unidade: c.unidade, tipo: 'TEXTO', valor });
+			lista.push({ caracteristica: Number(e.caracteristica), descricao: c.descricao, unidade: unidadeDe({ ...c, tipo: 'TEXTO' }), tipo: 'TEXTO', valor });
 			return;
 		}
 		const vazio = e.valor === null || e.valor === undefined || String(e.valor).trim() === '';
@@ -120,7 +123,7 @@ async function buscar(q) {
 	const [{ total }] = await consultar(`SELECT COUNT(*) total FROM ${PUB()}.caracteristicas ${onde}`, repl);
 	const data = await consultar(`SELECT CODIGO codigo, TRIM(DESCRICAO) descricao, TRIM(UNIDADE) unidade, COALESCE(TIPO, 'NUMERO') tipo
 		FROM ${PUB()}.caracteristicas ${onde} ORDER BY DESCRICAO, CODIGO LIMIT ${limit} OFFSET ${offset}`, repl);
-	return { total: Number(total), data };
+	return { total: Number(total), data: data.map((l) => ({ ...l, unidade: unidadeDe(l) })) };
 }
 
 module.exports = { LIMITE_TEXTO, numero, descreverValor, doProduto, daOrdem, cadastro, validar, gravar, buscar, temTexto };
