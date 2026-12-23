@@ -35217,12 +35217,20 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria uma nova nota de faturamento (tabela faturamentos). Data de cadastro, hora de saída/entrada e situacao_nfe ('N') são preenchidas automaticamente.<br><br>  Se cli_for = 'F' e codigo_cli_for for informado, os dados de endereço são copiados automaticamente do cadastro do fornecedor.<br><br>  Se serie for informado, o próximo número de nota (ult_nf + 1) é calculado e gravado automaticamente em numero_nf, e o campo ult_nf da série é incrementado; se o corpo trouxer contas_pagar </code>) recebe um item de pedido de compra do fornecedor, em parte ou inteiro: o pedido recebe a baixa na mesma gravação e volta em <code>pedidos_compra</code>. Quantidade acima do saldo, ou do conferido no recebimento quando a transação confere a separação: 422. Preço diferente do pedido só avisa.<br><br>  Transação de cliente (devolução de venda e retornos): envie <code>cli_for: 'C'</code> e, em <code>nota_devolvida</code>, a nota de saída que está voltando (obrigatória quando a transação exige a nota de origem). A quantidade não pode passar do saldo a devolver, os impostos são os da nota de origem e, conforme a transação, a nota gera crédito ou débito (<code>credito_cliente</code>) ou contas a receber (<code>contas_receber</code>).<br><br>  Transação de entrada que aceita serviços: envie <code>servicos</code>, com produtos ou sozinhos. O serviço também pode receber um serviço de pedido de compra (<code>pedido</code>), com as mesmas regras do item. Os impostos saem da regra ou do que for digitado em <code>tributos</code>",
+        "description": "Cria uma nova nota de faturamento (tabela faturamentos). Data de cadastro, hora de saída/entrada e situacao_nfe ('N') são preenchidas automaticamente.<br><br>  Se cli_for = 'F' e codigo_cli_for for informado, os dados de endereço são copiados automaticamente do cadastro do fornecedor.<br><br>  Se serie for informado, o próximo número de nota (ult_nf + 1) é calculado e gravado automaticamente em numero_nf, e o campo ult_nf da série é incrementado; se o corpo trouxer contas_pagar (array de parcelas), essas parcelas são criadas/atualizadas em contas a pagar vinculadas a esta nota, e parcelas antigas além da maior parcela enviada são removidas; se vendedor_id for informado, é gravado um vínculo em vend_nf.<br><br>  Transação de compra de entrada atualiza, na mesma gravação, o custo médio, o último custo, a última compra, o fornecedor do produto e os preços por tabela, pelas regras da transação; os produtos recalculados voltam em <code>custos_atualizados</code> e o que pede conferência em <code>avisos</code>.<br><br>  Item com <code>pedido</code> (<code>{ codigo, item }</code>) recebe um item de pedido de compra do fornecedor, em parte ou inteiro: o pedido recebe a baixa na mesma gravação e volta em <code>pedidos_compra</code>. Quantidade acima do saldo, ou do conferido no recebimento quando a transação confere a separação: 422. Preço diferente do pedido só avisa.<br><br>  Transação de cliente (devolução de venda e retornos): envie <code>cli_for: 'C'</code> e, em <code>nota_devolvida</code>, a nota de saída que está voltando (obrigatória quando a transação exige a nota de origem). A quantidade não pode passar do saldo a devolver, os impostos são os da nota de origem e, conforme a transação, a nota gera crédito ou débito (<code>credito_cliente</code>) ou contas a receber (<code>contas_receber</code>).<br><br>  Transação de entrada que aceita serviços: envie <code>servicos</code>, com produtos ou sozinhos. O serviço também pode receber um serviço de pedido de compra (<code>pedido</code>), com as mesmas regras do item. Os impostos saem da regra ou do que for digitado em <code>tributos</code> (exige 033.19). O imposto retido só sai do total e das parcelas quando marcado em <code>retencoes</code>. A resposta traz <code>servicos_gravados</code>.<br><br>  Chave da NF-e já lançada na mesma empresa: 409 com <code>campo: chave_nfe</code>.",
         "parameters": [
           {
             "name": "servicos",
             "in": "body",
-            "description": "Serviços da nota de entrada de fornecedor (opcional). quantidade, valor_unitario e desconto com até 2 casas; cfop com 4 dígitos começando com 1, 2 ou 3; complemento com até 255 caracteres; natureza_credito (03, 05, 06, 07, 13, 14 ou 15) só vale quando a transação pede a natureza da base de crédito. tributos (opcional): iss { aliquota, reter, percentual_base } e pis_cofins { cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll, reter }.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "transacao": {
+                  "example": "any"
+                }
+              }
+            },
+            "description": "Serviços da nota de entrada de fornecedor (opcional). quantidade, valor_unitario e desconto com até 2 casas; cfop com 4 dígitos começando com 1, 2 ou 3; complemento com até 255 caracteres; natureza_credito (03, 05, 06, 07, 13, 14 ou 15) só vale quando a transação pede a natureza da base de crédito. tributos (opcional): iss (aliquota, reter, percentual_base) e pis_cofins (cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll, reter).",
             "example": [
               {
                 "servico": 8,
@@ -35237,11 +35245,7 @@
                   "item": 1
                 }
               }
-            ],
-            "schema": {
-              "type": "object",
-              "properties": {}
-            }
+            ]
           },
           {
             "name": "retencoes",
@@ -35411,7 +35415,12 @@
             "description": ""
           }
         },
-        "security": []
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/faturamentos/filtros": {
