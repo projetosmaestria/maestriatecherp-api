@@ -10,6 +10,8 @@
 //   POST /api/v1/emitir                               emissão normal (autoriza, rejeita ou fica sem resposta)
 //   POST /api/v1/nfce/contingencia                    XML assinado na estação (rota nova; idempotente pela chave)
 //   GET  /api/v1/nfce/:chave/xml                      nfeProc
+//   GET  /api/v1/{nfe,nfce}/:chave/pdf e /api/v1/nfse/chave/:chave/pdf   PDF de exemplo
+//   GET  /api/v1/nfe/:chave/xml e /api/v1/nfse/chave/:chave/xml          o que os testes guardaram em /_simular/xml (404 sem ele)
 //   GET  /api/v1/consultar?numero=&serie=&cnpj=       { chave_acesso }
 //   GET  /api/v1/consultar-sefaz?chave=               situação na "SEFAZ" (217 quando não consta)
 //   POST /api/v1/cancelar/:numero                     cancelamento
@@ -17,6 +19,7 @@
 // Controle dos testes:
 //   POST /_simular/configurar { modo: autorizar|rejeitar|pendente, contingencia: true|false (false = rota nova não existe) }
 //   GET  /_simular/estado      notas e chamadas
+//   POST /_simular/xml { chave, xml }   XML devolvido para a chave
 //   POST /_simular/limpar
 const http = require('http');
 const crypto = require('crypto');
@@ -68,10 +71,23 @@ function conferirAssinatura(xml) {
 	return erros;
 }
 
+/** PDF mínimo de uma página com um texto. */
+function pdfExemplo(texto) {
+	const desenho = `BT /F1 12 Tf 50 780 Td (${String(texto).replace(/[()\\]/g, '')}) Tj ET`;
+	const objetos = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>',
+		`<</Length ${desenho.length}>>stream\n${desenho}\nendstream`, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'];
+	let pdf = '%PDF-1.4\n';
+	const posicoes = objetos.map((o, i) => { const p = pdf.length; pdf += `${i + 1} 0 obj${o}endobj\n`; return p; });
+	const inicio = pdf.length;
+	pdf += `xref\n0 6\n0000000000 65535 f \n${posicoes.map((p) => `${String(p).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${inicio}\n%%EOF`;
+	return Buffer.from(pdf, 'latin1');
+}
+
 function criar() {
 	const notas = new Map(); // chave → { chave, numero, serie, cnpj, situacao, xml, contingencia }
 	const chamadas = [];
 	const inutilizadas = new Set();
+	const xmls = new Map(); // chave → XML informado pelo teste
 	const conf = { modo: 'autorizar', contingencia: true };
 	let protocolo = 141260000012345;
 
@@ -103,7 +119,8 @@ function criar() {
 			let m;
 			if (p === '/_simular/configurar') { Object.assign(conf, j); return json(200, conf); }
 			if (p === '/_simular/estado') return json(200, { conf, notas: [...notas.values()].map(({ xml, ...n }) => n), chamadas });
-			if (p === '/_simular/limpar') { notas.clear(); inutilizadas.clear(); chamadas.length = 0; return json(200, {}); }
+			if (p === '/_simular/limpar') { notas.clear(); inutilizadas.clear(); xmls.clear(); chamadas.length = 0; return json(200, {}); }
+			if (p === '/_simular/xml') { xmls.set(String(j.chave), String(j.xml || '')); return json(200, {}); }
 			if (!req.headers['x-api-key']) return json(401, { sucesso: false, erro: 'X-API-Key ausente' });
 
 			if ((m = p.match(/^\/api\/v1\/emitentes\/(\d+)\/nfce$/))) return json(200, { sucesso: true, ambiente: 'homologacao' });
@@ -148,6 +165,15 @@ function criar() {
 				if (conf.modo === 'pendente') { n.situacao = 'pendente'; notas.set(chave, n); return json(202, { sucesso: true, situacao: 'pendente', chave_acesso: chave }); }
 				n.situacao = 'autorizada'; notas.set(chave, n);
 				return json(200, { sucesso: true, situacao: 'autorizada', chave_acesso: chave, protocolo: n.protocolo, cStat: '100', mensagem: 'Autorizado o uso da NF-e', xml: nfeProc(n) });
+			}
+			if ((m = p.match(/^\/api\/v1\/(?:nfe|nfce|nfse\/chave)\/(\d{44}|\d{50})\/pdf$/))) {
+				res.writeHead(200, { 'content-type': 'application/pdf' });
+				return res.end(pdfExemplo(`Documento de exemplo ${m[1]}`));
+			}
+			if ((m = p.match(/^\/api\/v1\/(?:nfe|nfce|nfse\/chave)\/(\d{44}|\d{50})\/xml$/)) && (xmls.has(m[1]) || !p.includes('/nfce/'))) {
+				if (!xmls.get(m[1])) return json(404, { sucesso: false, codigo: 'nao_encontrada', erro: 'Documento não encontrado' });
+				res.writeHead(200, { 'content-type': 'application/xml' });
+				return res.end(xmls.get(m[1]));
 			}
 			if ((m = p.match(/^\/api\/v1\/nfce\/(\d{44})\/xml$/))) {
 				const n = notas.get(m[1]);

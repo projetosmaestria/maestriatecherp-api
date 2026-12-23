@@ -1,0 +1,9 @@
+{
+  "titulo": "Faturamentos: recuperar o XML e enviar NFC-e e NFS-e por e-mail",
+  "descricao": "O XML da nota não está no SAX? Use \"Recuperar XML\". O SAX Web busca o arquivo no SysNF e, se não achar, pede o XML original da NF-e ou da NFC-e. O arquivo só é guardado se for igual ao que a SEFAZ autorizou.\nO envio por e-mail agora vale também para a NFC-e e a NFS-e. Vão o XML e o PDF da nota, quando a empresa emite pelo SysNF. A janela já sugere os destinatários e avisa se a nota foi enviada antes.\nO XML da NFS-e também pode ser baixado.\nÉ preciso a permissão \"Nota Fiscal Eletrônica (NF-e)\", em 033 - Gerenciador de faturamentos.\nOnde fica: Venda e Faturamento > Faturamento > Faturamentos, no menu \"Mais ações\" de cada nota.",
+  "modulo": 1,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png"]
+}

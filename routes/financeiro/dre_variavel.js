@@ -33,7 +33,7 @@ router.get('/calculaveis', verificarjwt, (req, res) => {
 router.get('/transacoes', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Transações de saída de venda, prestação ou outra (com ou sem "Gerar BI", ativas e inativas) das empresas liberadas ao usuário: opções da lista própria de transações da variável calculada.` */
+    /* #swagger.description = `Transações de saída de venda, prestação, devolução de compra ou outra (com ou sem "Gerar BI", ativas e inativas) das empresas liberadas ao usuário: opções da lista própria de transações da variável calculada.` */
     dre_variavel.transacoesParaEscolha(req, res);
 });
 
