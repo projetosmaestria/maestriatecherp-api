@@ -57,6 +57,10 @@ const TELAS = {
 		const f = require('../integracao/tray_filtros');
 		return { nome: 'Pedidos da Tray', campos: f.campos(), permitido: f.permitido };
 	},
+	wapstore_pedidos: () => {
+		const f = require('../integracao/wapstore_filtros');
+		return { nome: 'Pedidos da Wapstore', campos: f.campos(), permitido: f.permitido };
+	},
 	commerceplus_pedidos: () => {
 		const f = require('../integracao/commerceplus_filtros');
 		return { nome: 'Pedidos da Commerceplus', campos: f.campos(), permitido: f.permitido };

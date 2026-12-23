@@ -11,6 +11,7 @@
 #  - SIS eCommerce simulada na porta 3085 (demo/sisecommerce_simulado.js; a integração da empresa 1 aponta para ela)
 #  - API do distribuidor simulada na porta 3077 (demo/distribuidor_simulado.js; a integração da empresa 1 aponta para ela)
 #  - Commerceplus simulada na porta 3079 e FTP fictício das fotos na 3080 (demo/commerceplus_simulado.js; a integração da empresa 1 aponta para eles)
+#  - Wapstore simulada na porta 3107 (demo/wapstore_simulado.js; a integração da empresa 1 aponta para ela)
 #  - Demander simulada na porta 3083 (demo/demander_simulado.js; a integração Demander da empresa 1 aponta para ela)
 #  - AnyMarket simulada na porta 3104 (demo/anymarket_simulado.js; a integração AnyMarket da empresa 1 aponta para ela)
 #  - Xkey Marketplace (Plug4Market) simulada na porta 3093 (demo/plug4market_simulado.js; a integração da empresa 1 aponta para ela)
@@ -134,6 +135,15 @@ nohup node "$(dirname "$0")/tray_simulado.js" "$PORTA_TRAY" "$PORTA_TRAY_FTP" > 
 echo $! > "$RUN/tray.pid"
 # Chave fictícia SÓ do demo para cifrar o acesso da loja gravado na base demo (nunca use em servidor real)
 TRAY_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-tray').digest('hex'))")"
+# --- Wapstore simulada (nenhum teste chama a loja de verdade; a integração da empresa 1 do demo aponta para cá) ---
+PORTA_WAPSTORE="${PORTA_WAPSTORE:-3107}"
+if [ -f "$RUN/wapstore.pid" ] && kill -0 "$(cat "$RUN/wapstore.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/wapstore.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/wapstore_simulado.js" "$PORTA_WAPSTORE" > "$RUN/wapstore.log" 2>&1 &
+echo $! > "$RUN/wapstore.pid"
+# Chave fictícia SÓ do demo para cifrar o acesso da loja gravado na base demo (nunca use em servidor real)
+WAPSTORE_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-wapstore').digest('hex'))")"
 # --- Demander simulada (nenhum teste chama a Demander de verdade; a integração da empresa 1 do demo aponta para cá) ---
 PORTA_DEMANDER="${PORTA_DEMANDER:-3083}"
 if [ -f "$RUN/demander.pid" ] && kill -0 "$(cat "$RUN/demander.pid")" 2>/dev/null; then
@@ -298,6 +308,7 @@ SISECOMMERCE_LIBERADO= SISECOMMERCE_AGENDADO= SISECOMMERCE_CHAVE_CRIPTOGRAFIA="$
 DISTRIBUIDOR_LIBERADO= DISTRIBUIDOR_AGENDADO= DISTRIBUIDOR_CHAVE_CRIPTOGRAFIA="$DISTRIBUIDOR_CHAVE_DEMO" \
 COMMERCEPLUS_LIBERADO= COMMERCEPLUS_AGENDADO= COMMERCEPLUS_CHAVE_CRIPTOGRAFIA="$COMMERCEPLUS_CHAVE_DEMO" COMMERCEPLUS_URL_FOTOS="http://localhost:$PORTA_API" \
 TRAY_LIBERADO= TRAY_AGENDADO= TRAY_CHAVE_CRIPTOGRAFIA="$TRAY_CHAVE_DEMO" TRAY_CONSUMER_KEY=aplicativo-ficticio-demo TRAY_CONSUMER_SECRET=segredo-ficticio-tray TRAY_URL_FOTOS="http://localhost:$PORTA_API" \
+WAPSTORE_LIBERADO= WAPSTORE_AGENDADO= WAPSTORE_CHAVE_CRIPTOGRAFIA="$WAPSTORE_CHAVE_DEMO" \
 DEMANDER_LIBERADO= DEMANDER_AGENDADO= DEMANDER_CHAVE_CRIPTOGRAFIA="$DEMANDER_CHAVE_DEMO" \
 MERCOS_LIBERADO= MERCOS_AGENDADO= MERCOS_CHAVE_CRIPTOGRAFIA="$MERCOS_CHAVE_DEMO" \
 ANYMARKET_LIBERADO= ANYMARKET_AGENDADO= ANYMARKET_CHAVE_CRIPTOGRAFIA="$ANYMARKET_CHAVE_DEMO" ANYMARKET_URL_FOTOS="http://localhost:$PORTA_API" \

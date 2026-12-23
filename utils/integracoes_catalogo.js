@@ -72,7 +72,12 @@ const INTEGRACOES = [
         caminhoDesktop: MENU + 'Magento 2', permissoes: ['1014.01', '315.01', '433.69'],
     },
     desktop('vtex', 'VTEX', 'lojas', 'Plataforma VTEX: catálogo, estoque, preços e pedidos.', '#f71963', [tab('integracao_vtex')], MENU + 'VTEX'),
-    desktop('wapstore', 'Wapstore', 'lojas', 'Loja virtual Wapstore.', '#5a2ca0', [tab('integracao_wapstore')], MENU + 'Wapstore/CorpEM'),
+    {
+        chave: 'wapstore', nome: 'Wapstore', bloco: 'lojas', logo: 'wapstore', cor: '#5a2ca0', nivel: 'empresa', web: 'refeita',
+        descricao: 'Loja virtual Wapstore: pedidos da loja no MaestriaTech; cadastro, fotos, estoque e preços do MaestriaTech na loja; nota, rastreio e postagem reversa de volta à loja.',
+        flag: [tab('integracao_wapstore')], tela: 'param/integracoes/wapstore', icone: 'fa-shopping-bag',
+        caminhoDesktop: MENU + 'Wapstore/CorpEM', permissoes: ['1014.01', '315.01', '433.36'],
+    },
     {
         chave: 'commerceplus', nome: 'Commerceplus', bloco: 'lojas', logo: 'commerceplus', cor: '#0077b6', nivel: 'empresa', web: 'refeita',
         descricao: 'Loja virtual Commerceplus: pedidos e orçamentos da loja no MaestriaTech; cadastro, fotos, estoque e preços do MaestriaTech na loja; nota e rastreio de volta à loja.',

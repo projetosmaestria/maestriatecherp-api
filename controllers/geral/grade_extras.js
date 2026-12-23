@@ -336,6 +336,7 @@ module.exports.fotoEnviar = async function (req, res) {
 			await require('../../services/integracao/anymarket/enfileirar').fotosGrade(g.codigo);
 			await require('../../services/integracao/commerceplus/enfileirar').grade(g.codigo);
 			await require('../../services/integracao/tray/enfileirar').grade(g.codigo);
+			await require('../../services/integracao/wapstore/enfileirar').grade(g.codigo);
 			res.json(await listarFotos(g.codigo));
 		} catch (erro) {
 			if (gravado && cfg) { try { fs.unlinkSync(path.join(cfg.pasta, gravado)); } catch (e) { /* já não existe */ } }
@@ -364,6 +365,7 @@ module.exports.fotoOrdenar = async function (req, res) {
 		await require('../../services/integracao/anymarket/enfileirar').fotosGrade(g.codigo);
 		await require('../../services/integracao/commerceplus/enfileirar').grade(g.codigo);
 		await require('../../services/integracao/tray/enfileirar').grade(g.codigo);
+		await require('../../services/integracao/wapstore/enfileirar').grade(g.codigo);
 		res.json(await listarFotos(g.codigo));
 	} catch (erro) { erro500(res, erro); }
 };
@@ -389,6 +391,7 @@ module.exports.fotoRemover = async function (req, res) {
 		await require('../../services/integracao/anymarket/enfileirar').fotosGrade(g.codigo);
 		await require('../../services/integracao/commerceplus/enfileirar').grade(g.codigo);
 		await require('../../services/integracao/tray/enfileirar').grade(g.codigo);
+		await require('../../services/integracao/wapstore/enfileirar').grade(g.codigo);
 		res.json(await listarFotos(g.codigo));
 	} catch (erro) { erro500(res, erro); }
 };
