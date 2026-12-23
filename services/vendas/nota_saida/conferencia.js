@@ -190,6 +190,7 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 		if (p.desconto < 0) erros.push(`${rotulo}: desconto inválido.`);
 		const bruto = arred(p.quantidade * p.unitario, 2);
 		if (p.desconto > bruto + 0.004) erros.push(`${rotulo}: o desconto é maior que o valor do item.`);
+		erros.push(...regras.conferirCreditoPresumido(rotulo, p.creditoPresumido));
 		if (p.custo !== null) {
 			if (p.custo < 0) erros.push(`${rotulo}: custo inválido.`);
 			exigir(PERMISSOES.custo, 'alterar o custo dos produtos da nota');

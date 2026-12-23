@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de saída: crédito presumido nos produtos",
+  "descricao": "Na nota de saída, você pode informar o crédito presumido do ICMS de cada produto: o código do benefício fiscal, o percentual e o valor.\nUse \"Crédito presumido\" no menu ao lado do produto. Para vários de uma vez, marque os produtos e use \"Aplicar aos marcados\"; cada um recebe o mesmo valor.\nO valor não é calculado: confirme com a contabilidade. Ele vai para a NF-e e o SPED Fiscal e não muda o total da nota.\nA tela confere o tamanho do código (8 ou 10 letras e números) antes de aplicar, para a NF-e não ser rejeitada por isso.\nOnde fica: Faturamentos > Nota de saída, em Venda e Faturamento ou no Financeiro.",
+  "modulo": 1,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-nota-de-saida/",
+  "imagens": ["1.png", "2.png"]
+}
