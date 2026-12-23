@@ -16650,6 +16650,19 @@
                           "example": false
                         }
                       }
+                    },
+                    "valores": {
+                      "type": "object",
+                      "properties": {
+                        "inss": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "irrf": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
                     }
                   }
                 },
