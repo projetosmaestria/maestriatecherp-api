@@ -317,7 +317,8 @@ function paraLogSolicitacao(s) {
 		descricao: linha(s.descricao), unidade: linha(s.unidade), grupo: nome(s.grupo, s.grupo_nome), especificacao: texto(s.especificacao),
 		link_referencia: texto(s.link_referencia),
 		quantidade: s.quantidade !== undefined && s.quantidade !== null ? qtdBr(s.quantidade) : '',
-		data_expec_receb: dataBr(s.data_expec_receb), observacao: texto(s.observacao),
+		data_expec_receb: dataBr(s.data_expec_receb), data_prevista: dataBr(s.data_prevista), justificativa_urgencia: texto(s.justificativa_urgencia),
+		observacao: texto(s.observacao),
 		situacao: { W: 'Aguardando', A: 'Atendida', R: 'Rejeitada' }[s.situacao] || s.situacao || '',
 		motivo_rejeicao: texto(s.motivo_rejeicao),
 		retrabalho: s.retrabalho_texto || '',
@@ -329,6 +330,7 @@ function paraLogSolicitacao(s) {
 const ROTULOS_SOLICITACAO = {
 	empresa: 'Empresa', solicitante: 'Solicitante', descricao: 'Descrição (produto sem cadastro)', unidade: 'Unidade', grupo: 'Grupo',
 	especificacao: 'Especificação', link_referencia: 'Link de referência', quantidade: 'Quantidade', data_expec_receb: 'Data esperada',
+	data_prevista: 'Data prevista (prazo normal de compra)', justificativa_urgencia: 'Justificativa da urgência',
 	observacao: 'Observação', situacao: 'Situação', motivo_rejeicao: 'Motivo da rejeição', retrabalho: 'Retrabalho', produto: 'Produto do cadastro', anexos: 'Anexos',
 };
 

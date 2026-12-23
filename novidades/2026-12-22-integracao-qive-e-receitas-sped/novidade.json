@@ -1,0 +1,9 @@
+{
+  "titulo": "Qive e Receitas SPED na configuração da empresa",
+  "descricao": "A integração com a Qive, que captura as notas emitidas contra a empresa, agora é ligada e testada no SAX Web: informe o API ID e a API KEY e use Testar conexão antes de salvar. No menu Mais ações de Empresas, Receitas SPED Fiscal abre direto nos dados do SPED da empresa.\nOnde fica: Parâmetros e Configurações > Integrações > Qive, e Parâmetros e Configurações > Empresas.\nPermissão: Aba Venda e Faturamento > Supervisor > 1014 - Parâmetros das integrações (Qive) e 315 - Empresas (Receitas SPED).",
+  "modulo": 11,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-qive/",
+  "imagens": ["1.jpg", "2.jpg"]
+}

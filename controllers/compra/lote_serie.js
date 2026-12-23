@@ -45,6 +45,9 @@ module.exports.saldos = async function (req, res) {
 		res.json(await consultas.saldos(req, {
 			produto, setor: req.query.setor, somenteComSaldo: ['1', 'S', 'true'].includes(String(req.query.com_saldo || '')),
 			orcamento: req.query.orcamento ? helper.verificarDecodificarPk(req.query.orcamento) : 0,
+			// producao, item e separacao (com setor): ordem de produção — o saldo desconta o separado para outras ordens
+			producao: req.query.producao ? helper.verificarDecodificarPk(req.query.producao) : 0,
+			item: req.query.item === undefined || req.query.item === '' ? -1 : req.query.item, separacao: String(req.query.separacao || '') === '1',
 		}));
 	} catch (e) {
 		erro(res, e, 'os lotes do produto');

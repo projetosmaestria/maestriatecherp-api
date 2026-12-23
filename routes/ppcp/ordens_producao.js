@@ -86,6 +86,30 @@ router.get('/:id/encerramento', verificarjwt, exigir('424.06'), (req, res) => {
     require('../../controllers/ppcp/ordens_producao_encerramento').previaHttp(req, res);
 });
 
+// Encerramento parcial (424.08) e estorno do último encerramento parcial (424.09): services/ppcp/encerramento_parcial.js
+router.get('/:id/encerramento_parcial', verificarjwt, exigir('424.08'), (req, res) => {
+	/* #swagger.summary = 'Encerramento parcial da ordem de produção: apontamentos da última operação que vão entrar no estoque, setor e custo' */
+	acoes.parcialPrevia(req, res);
+});
+router.post('/:id/encerramento_parcial', verificarjwt, exigir('424.08'), (req, res) => {
+	/* #swagger.summary = 'Encerra parcialmente a ordem de produção: entrada do produto acabado já apontado, sem baixar os componentes'
+	   #swagger.parameters['body'] = { in: 'body', schema: { setor_acabado: 1, apontamentos: [10], lotes: [{ apontamento: 10, lotes: [{ lote: 'L1', validade: '2027-12-31', quantidade: 5 }] }] } }
+	   #swagger.responses[409] = { description: 'Ordem encerrada, sem produção a encerrar, já completa (encerrar_ordem) ou em balanço' }
+	   #swagger.responses[422] = { description: 'Falta o setor ou os lotes (lotes_necessarios)' } */
+	acoes.parcialEncerrar(req, res);
+});
+router.get('/:id/encerramento_parcial/estorno', verificarjwt, exigir('424.09'), (req, res) => {
+	/* #swagger.summary = 'Último encerramento parcial da ordem de produção (o que o estorno desfaz)' */
+	acoes.parcialEstornoPrevia(req, res);
+});
+router.post('/:id/encerramento_parcial/estorno', verificarjwt, exigir('424.09'), (req, res) => {
+	/* #swagger.summary = 'Estorna o último encerramento parcial da ordem de produção'
+	   #swagger.parameters['body'] = { in: 'body', schema: { apontamento: 10 } }
+	   #swagger.responses[409] = { description: 'Ordem encerrada, sem encerramento parcial, com lotes gravados pelo SAX desktop ou em balanço' }
+	   #swagger.responses[422] = { description: 'Estoque insuficiente no setor ou no lote' } */
+	acoes.parcialEstornar(req, res);
+});
+
 // PPCP > Ajuste de empenho (1038): empenho da OP sem encerrar, pelo serviço único services/ppcp/ajuste_empenho.js
 const empenho = require("../../controllers/ppcp/ajuste_empenho");
 router.get('/:id/empenho', verificarjwt, exigir('1038.01'), empenho.ler);
@@ -97,6 +121,24 @@ router.put('/:id/empenho/componentes/:item', verificarjwt, exigir('1038.03'), em
 router.delete('/:id/empenho/componentes/:item', verificarjwt, exigir('1038.03'), empenho.excluirComponente);
 router.post('/:id/empenho/perdas', verificarjwt, exigir('1038.04'), empenho.registrarPerda);
 router.delete('/:id/empenho/perdas/:item', verificarjwt, exigir('1038.04'), empenho.removerPerda);
+// Separar estoque (424.05): reserva dos lotes/séries dos componentes da ordem aberta (services/ppcp/separacao_estoque.js)
+const separacao = require("../../controllers/ppcp/separacao_estoque");
+router.get('/:id/separacao', verificarjwt, exigir('424.05'), (req, res) => {
+    // #swagger.tags = ['PPCP']
+    // #swagger.description = 'Componentes da ordem aberta que controlam lote/série, com o previsto, o setor do empenho (setor_liberado = o usuário tem acesso) e os lotes já separados. 409 se a ordem está encerrada. Permissão 424.05.'
+    separacao.ler(req, res);
+});
+router.put('/:id/separacao', verificarjwt, exigir('424.05'), (req, res) => {
+    // #swagger.tags = ['PPCP']
+    // #swagger.description = 'Grava a separação dos componentes enviados (lista de lotes vazia retira a do componente; os não enviados ficam como estão). Reserva os lotes: eles deixam de estar disponíveis para outras ordens e para a separação de pedidos; o estoque não muda. Tudo ou nada: 422 com os problemas (sem saldo disponível, acima do previsto, setor sem acesso) e 409 com a ordem encerrada. Permissão 424.05.'
+    /* #swagger.parameters['body'] = { in: 'body', schema: { componentes: [{ item: 1, produto: 222, lotes: [{ lote_serie_id: 2, quantidade: 1 }] }] } } */
+    separacao.gravar(req, res);
+});
+router.delete('/:id/separacao', verificarjwt, exigir('424.05'), (req, res) => {
+    // #swagger.tags = ['PPCP']
+    // #swagger.description = 'Retira toda a separação de estoque da ordem aberta (os lotes voltam a ficar disponíveis). 409 se a ordem está encerrada ou não tem separação. Permissão 424.05.'
+    separacao.limpar(req, res);
+});
 router.get('/:id/relatorio',verificarjwt, exigir('424.04'), acoes.relatorio);
 router.get('/:id/etiquetas', verificarjwt, exigir('400.08'), acoes.etiquetasInfo);
 router.post('/:id/etiquetas', verificarjwt, exigir('400.08'), acoes.etiquetasRegistrar);

@@ -2269,6 +2269,21 @@ CREATE TABLE `dre_modelo_bloco_formula` (
   CONSTRAINT `FK_DRE_BLOCO_FORMULA_BLOCO` FOREIGN KEY (`BLOCO_ID`) REFERENCES `dre_modelo_bloco` (`CODIGO`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `dre_modelo_bloco_variavel`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `dre_modelo_bloco_variavel` (
+  `CODIGO` int(11) NOT NULL AUTO_INCREMENT,
+  `BLOCO_ID` int(11) NOT NULL,
+  `VARIAVEL_ID` int(11) NOT NULL,
+  `OPERADOR` char(1) NOT NULL DEFAULT '+' COMMENT '+ soma, - subtrai',
+  PRIMARY KEY (`CODIGO`),
+  UNIQUE KEY `UNQ_DRE_BLOCO_VARIAVEL` (`BLOCO_ID`,`VARIAVEL_ID`),
+  KEY `IDX_DRE_BLOCO_VARIAVEL_VARIAVEL` (`VARIAVEL_ID`),
+  CONSTRAINT `FK_DRE_BLOCO_VARIAVEL_BLOCO` FOREIGN KEY (`BLOCO_ID`) REFERENCES `dre_modelo_bloco` (`CODIGO`) ON DELETE CASCADE,
+  CONSTRAINT `FK_DRE_BLOCO_VARIAVEL_VARIAVEL` FOREIGN KEY (`VARIAVEL_ID`) REFERENCES `dre_variavel` (`CODIGO`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='SAX Web: variaveis de cada bloco dos modelos de DRE';
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `dre_variavel`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;

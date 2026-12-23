@@ -42,6 +42,27 @@ router.get('/:id/historicos', verificarjwt, (req, res) => acoes.historicos(req, 
 router.get('/:id/historico_vendedor', verificarjwt, (req, res) => acoes.historicoVendedor(req, res));
 router.get('/:id/conta_corrente', verificarjwt, (req, res) => acoes.contaCorrente(req, res)); // data_inicial, data_final, filial, itens=1, so_financeiro=1
 router.put('/:id/credito', verificarjwt, (req, res) => acoes.liberarCredito(req, res));
+/* Promessas de pagamento do cliente (controllers/geral/cliente_promessas.js) */
+const promessas = require("../../controllers/geral/cliente_promessas");
+router.get('/:id/promessas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Geral'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Promessas de pagamento do cliente, da data prometida maior para a menor: <code>{ cliente, promessa_atual, data: [{ id, promessa, descricao, data, usuario, vencida }], titulos: { bloqueado, mensagem, data: [{ id, codigo, documento, promessa, historico, data, usuario, vencida, em_aberto }] }, pode_incluir, aviso_incluir, pode_excluir, aviso_excluir }</code>.<br><br>
+		A promessa atual é a de data maior. <code>titulos</code> traz as promessas dos históricos de cobrança dos títulos do cliente (até 100, só leitura): exige 102.06 e segue as empresas liberadas e a visibilidade do contas a receber.<br><br>Exige 001.30 (403); cliente de outro vendedor: 001.22.` */
+	promessas.index(req, res);
+});
+router.post('/:id/promessas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Geral'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Inclui uma promessa de pagamento do cliente: <code>{ promessa: 'AAAA-MM-DD', descricao }</code>, as duas obrigatórias; a data não pode ser passada (422). Exige 001.30 e 001.31 (403). Registrado no histórico do cliente.` */
+	promessas.incluir(req, res);
+});
+router.delete('/:id/promessas/:promessa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Geral'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Exclui uma promessa de pagamento do cliente. Exige 001.30 e 001.32 (403); 404 se a promessa não é do cliente. Registrado no histórico do cliente.` */
+	promessas.excluir(req, res);
+});
 router.get('/:id/contatos_efetuados', verificarjwt, (req, res) => acoes.contatosEfetuados(req, res));
 router.post('/:id/contatos_efetuados', verificarjwt, (req, res) => acoes.incluirContatoEfetuado(req, res)); // { canal, mensagem, efetivado }
 router.delete('/:id/contatos_efetuados/:contato', verificarjwt, (req, res) => acoes.excluirContatoEfetuado(req, res));

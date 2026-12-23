@@ -20,9 +20,11 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Palavras no título, no projeto ou no código (12, = código exato).' } */
         /* #swagger.parameters['projeto_id'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['origem'] = { in: 'query', type: 'string', description: 'P projeto, O oportunidade, L lead (lista separada por vírgula).' } */
-        /* #swagger.parameters['crm_tipo'] = { in: 'query', type: 'string', description: 'O oportunidade (L lead, etapa 4): só as tarefas desse registro do CRM, com crm_id.' } */
+        /* #swagger.parameters['crm_tipo'] = { in: 'query', type: 'string', description: 'O oportunidade, L lead, R recebimento ou G pagamento: só as tarefas desse registro do CRM, com crm_id.' } */
         /* #swagger.parameters['crm_id'] = { in: 'query', type: 'integer', description: 'Código do registro do CRM (com crm_tipo).' } */
         /* #swagger.parameters['oportunidade'] = { in: 'query', type: 'integer', description: 'Atalho para crm_tipo=O&crm_id=N.' } */
+        /* #swagger.parameters['recebimento'] = { in: 'query', type: 'integer', description: 'Tarefas de um título a receber (crm_tipo=R): exige 102.01 e o título visível.' } */
+        /* #swagger.parameters['pagamento'] = { in: 'query', type: 'integer', description: 'Tarefas de um título a pagar (crm_tipo=G): exige 115.01 e o título visível.' } */
         /* #swagger.parameters['atividade_id'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['responsavel_id'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['pessoa_id'] = { in: 'query', type: 'integer', description: 'Responsável ou auxiliar (com papel=R/A/I, só esse papel).' } */
@@ -65,8 +67,8 @@ router.get('/feriados', verificarjwt, (req, res) => {
 router.get('/crm/:tipo/:id/resumo', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Tarefas de uma oportunidade (tipo O; lead na etapa 4) para a prévia e o card da tela: <code>{ registro: { tipo, id, descricao, empresa, rotulo, link }, total, tarefas_abertas, tarefas_atrasadas, proxima_tarefa: { codigo, titulo, prazo } | null, pode_criar, nova_tarefa }</code>. A próxima é a aberta de menor prazo (sem prazo por último), depois a de maior prioridade.<br><br>
-            Exige 190.01 (403); 404 se a oportunidade não existe ou é de empresa não liberada; 422 se a base ainda não tem as colunas do CRM.<br><br>
+        /* #swagger.description = `Tarefas de um registro (tipo O oportunidade, L lead, R título a receber ou G título a pagar) para a prévia e o card da tela: <code>{ registro: { tipo, id, descricao, empresa, rotulo, link }, total, tarefas_abertas, tarefas_atrasadas, proxima_tarefa: { codigo, titulo, prazo } | null, pode_criar, nova_tarefa }</code>. A próxima é a aberta de menor prazo (sem prazo por último), depois a de maior prioridade.<br><br>
+            Exige 190.01 na oportunidade, 191.01 no lead, 102.01 no recebimento e 115.01 no pagamento (403); 404 se o registro não existe ou o usuário não o vê; 422 se a base ainda não tem as colunas do CRM.<br><br>
             <b>Exemplo</b>: <code>GET /projeto_tarefa/crm/O/15/resumo</code>` */
 	tarefa.crmResumo(req, res);
 });
@@ -142,16 +144,26 @@ router.post('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Cria uma tarefa, subtarefa ou marco.<br><br>
-            <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id <b>ou</b> oportunidade (ou crm_tipo + crm_id), atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>
-            Tarefa de projeto: exige 1045.02 (403) e participar do projeto (ou 1045.07). Tarefa da oportunidade: exige 190.03 (403) e a oportunidade de empresa liberada (404); só o básico (título, descrição, responsável, auxiliares e interessados, prazo, prioridade, situação, subtarefas): atividade, marco, predecessoras, horas e portal do cliente respondem 422, assim como projeto e oportunidade juntos ou nenhum dos dois. Subtarefa herda o dono da tarefa-mãe. 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.` */
+            <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id <b>ou</b> oportunidade, lead, recebimento ou pagamento (ou crm_tipo + crm_id), atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>
+            Tarefa de projeto: exige 1045.02 (403) e participar do projeto (ou 1045.07). Tarefa da oportunidade: exige 190.03 (403) e a oportunidade de empresa liberada (404); só o básico (título, descrição, responsável, auxiliares e interessados, prazo, prioridade, situação, subtarefas): atividade, marco, predecessoras, horas e portal do cliente respondem 422, assim como projeto e oportunidade juntos ou nenhum dos dois. Tarefa de título segue as mesmas regras, com 102.28 (recebimento) ou 115.19 (pagamento). Subtarefa herda o dono da tarefa-mãe. 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.` */
 	tarefa.create(req, res);
+});
+
+/* POST tarefas de vários títulos */
+router.post('/titulos', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cria uma tarefa para cada título a receber ou a pagar marcado (até 100), com o mesmo responsável, prazo e prioridade.<br><br>
+            <b>Corpo:</b> <code>{ tipo: 'R' (recebimento) ou 'G' (pagamento), titulos: [códigos], responsavel_id, inicio_previsto, fim_previsto, prioridade, titulo, descricao, historico }</code>. Sem titulo, usa "Recebimento" ou "Pagamento" e o documento; a descrição recebe o texto informado e o histórico do título (historico: false tira o histórico).<br><br>
+            Exige 102.01 e 102.28, ou 115.01 e 115.19 (403). Tudo ou nada: 404 com um título que o usuário não vê, 422 com dado inválido ou mais de 100 títulos. Resposta 201: <code>{ message, tarefas: [códigos] }</code>.` */
+	tarefa.criarDosTitulos(req, res);
 });
 
 /* PUT situação */
 router.put('/:id/situacao', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Muda só a situação: <code>{ situacao, versao }</code>. Mesmas regras da alteração (concluir e cancelar não valem para o auxiliar; não conclui com subtarefa aberta).` */
+        /* #swagger.description = `Muda só a situação: <code>{ situacao, versao }</code>. Mesmas regras da alteração (concluir e cancelar não valem para o auxiliar; não conclui com subtarefa aberta). Na tarefa de título, o responsável muda a situação mesmo sem a 102.28 ou a 115.19.` */
 	tarefa.situacao(req, res);
 });
 

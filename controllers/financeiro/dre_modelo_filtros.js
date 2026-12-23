@@ -1,5 +1,6 @@
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const filtrosPadrao = require('../../services/financeiro/dre_filtros_padrao');
+const { sqlUso } = require('../../services/financeiro/dre_bloco_variavel');
 
 /*
  * Filtro avançado e colunas da grid de Financeiro > Modelos de DRE (controllers/financeiro/dre_modelo.js).
@@ -9,8 +10,8 @@ const filtrosPadrao = require('../../services/financeiro/dre_filtros_padrao');
 
 const BLOCOS = (tipo) => `(SELECT COUNT(*) FROM dre_modelo_bloco b WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO${tipo ? ` AND b.TIPO = '${tipo}'` : ''})`;
 const CONTAS = '(SELECT COUNT(DISTINCT c.PLANO_ID) FROM dre_modelo_bloco_conta c JOIN dre_modelo_bloco b ON b.CODIGO = c.BLOCO_ID WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO)';
-const VARIAVEIS = "(SELECT GROUP_CONCAT(DISTINCT v.NOME ORDER BY b.ORDEM SEPARATOR ', ') FROM dre_modelo_bloco b JOIN dre_variavel v ON v.CODIGO = b.VARIAVEL_ID WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO)";
-const COM_VARIAVEL = (origem) => `IF(EXISTS (SELECT 1 FROM dre_modelo_bloco b JOIN dre_variavel v ON v.CODIGO = b.VARIAVEL_ID WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO AND v.ORIGEM = '${origem}'), 'S', 'N')`;
+const VARIAVEIS = () => `(SELECT GROUP_CONCAT(DISTINCT v.NOME ORDER BY b.ORDEM SEPARATOR ', ') FROM dre_modelo_bloco b JOIN ${sqlUso()} u ON u.BLOCO_ID = b.CODIGO JOIN dre_variavel v ON v.CODIGO = u.VARIAVEL_ID WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO)`;
+const COM_VARIAVEL = (origem) => `IF(EXISTS (SELECT 1 FROM dre_modelo_bloco b JOIN ${sqlUso()} u ON u.BLOCO_ID = b.CODIGO JOIN dre_variavel v ON v.CODIGO = u.VARIAVEL_ID WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO AND v.ORIGEM = '${origem}'), 'S', 'N')`;
 const BASE = "(SELECT b.NOME FROM dre_modelo_bloco b WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO AND b.BASE_PERCENTUAL = 'S' LIMIT 1)";
 // Filtros padrão no DRE (script_dre_modelo_filtros.sql): só entram no catálogo quando a base tem as colunas
 const COM_FILTRO = (coluna) => `IF(TRIM(IFNULL(dre_modelo.${coluna}, '')) <> '', 'S', 'N')`;
@@ -51,7 +52,7 @@ function colunas() {
 		codigo: { rotulo: 'Cód.', grupo: 'Identificação', tipo: 'codigo', padrao: true, dado: 'codigo', ordem: 'codigo' },
 		nome: { rotulo: 'Modelo', grupo: 'Identificação', tipo: 'modelo', fixa: true, padrao: true, dado: 'nome', ordem: 'nome' },
 		blocos: { rotulo: 'Blocos', grupo: 'Estrutura', tipo: 'contagem', padrao: true, sql: BLOCOS() },
-		variaveis: { rotulo: 'Variáveis usadas', grupo: 'Variáveis', tipo: 'texto', padrao: true, sql: VARIAVEIS },
+		variaveis: { rotulo: 'Variáveis usadas', grupo: 'Variáveis', tipo: 'texto', padrao: true, sql: VARIAVEIS() },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', padrao: true, dado: 'data_cadastro', ordem: 'data_cadastro' },
 		ativo: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'situacao', padrao: true, dado: 'ativo', ordem: 'ativo' },
 		contas: { rotulo: 'Contas do plano', grupo: 'Estrutura', tipo: 'contagem', sql: CONTAS },

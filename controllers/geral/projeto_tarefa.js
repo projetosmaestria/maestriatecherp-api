@@ -40,6 +40,10 @@ const CRM = require('../crm/oportunidade_tarefas');
  * herdadas da oportunidade: 190.01 vê, 190.03 cria, altera e exclui; empresa da estratégia liberada ao usuário (404);
  * os participantes (responsável, auxiliares, interessados e quem criou) sempre veem. A regra "participa do projeto" e
  * a 1045 continuam só para as tarefas de projeto. Regras do CRM em controllers/crm/oportunidade_tarefas.js.
+ *
+ * Tarefas de títulos (22/12/2026, docs/promessas_tarefas/01_levantamento.md): CRM_TIPO 'R' recebimento e 'G' pagamento,
+ * com as mesmas regras das do CRM, menos uma: o responsável conclui e muda a situação mesmo sem a "Adicionar Tarefa"
+ * (102.28 / 115.19). POST /projeto_tarefa/titulos cria uma tarefa para cada título marcado na listagem.
  */
 
 // Cadastros > Colaboradores > Configurar Permissões > Gerenciamento de Projeto > Cadastro > 1045 - Tarefas de projeto
@@ -60,7 +64,7 @@ const ABERTAS = new Set(F.ABERTAS);
 const MAX_NIVEL = 3;
 
 const ROTULOS = {
-	titulo: 'Título', tipo: 'Tipo', projeto: 'Projeto', oportunidade: 'Oportunidade', atividade: 'Atividade', tarefa_mae: 'Tarefa-mãe', descricao: 'Descrição',
+	titulo: 'Título', tipo: 'Tipo', projeto: 'Projeto', oportunidade: 'Oportunidade, lead ou título', atividade: 'Atividade', tarefa_mae: 'Tarefa-mãe', descricao: 'Descrição',
 	responsavel: 'Responsável', auxiliares: 'Auxiliares', interessados: 'Interessados', prioridade: 'Prioridade', situacao: 'Situação',
 	inicio_previsto: 'Início previsto', fim_previsto: 'Fim previsto', inicio_real: 'Início real', fim_real: 'Fim real',
 	horas_previstas: 'Horas previstas', percentual: 'Concluído (%)', dependencias: 'Predecessoras',
@@ -160,15 +164,21 @@ function papeis(tarefa, eu) {
 	return lista;
 }
 
-/** { alterar, concluir } da tarefa para o usuário (já com a permissão 1045.03). */
+/** { alterar, concluir, situacao (muda a situação) } da tarefa para o usuário (já com a permissão 1045.03). */
 function direitos(tarefa, ac) {
 	// Tarefa do CRM: quem altera a oportunidade (190.03) ou o lead (191.03) altera e conclui as tarefas dele
-	if (tarefa.crm_tipo) { const pode = crmPode(ac, tarefa.crm_tipo, 'alterar'); return { alterar: pode, concluir: pode }; }
-	if (!ac.alterar) return { alterar: false, concluir: false };
-	if (ac.outros) return { alterar: true, concluir: true };
+	// Tarefa de título: igual (102.28 / 115.19), e o responsável conclui e muda a situação mesmo sem a permissão
+	if (tarefa.crm_tipo) {
+		const pode = crmPode(ac, tarefa.crm_tipo, 'alterar');
+		const situacao = pode || (CRM.ehTitulo(tarefa.crm_tipo) && Number(tarefa.responsavel_id) === ac.eu);
+		return { alterar: pode, concluir: situacao, situacao };
+	}
+	if (!ac.alterar) return { alterar: false, concluir: false, situacao: false };
+	if (ac.outros) return { alterar: true, concluir: true, situacao: true };
 	const p = papeis(tarefa, ac.eu);
 	const concluir = p.has('R') || p.has('C') || p.has('G');
-	return { alterar: concluir || p.has('A'), concluir };
+	const alterar = concluir || p.has('A');
+	return { alterar, concluir, situacao: alterar };
 }
 
 function semDireito(res) {
@@ -231,9 +241,9 @@ function condicoes(entrada, eu) {
 	const where = [];
 	const repl = {};
 	const crm = CRM.disponivelAgora();
-	// oportunidade=N é o mesmo que crm_tipo=O&crm_id=N; lead=N, crm_tipo=L&crm_id=N
-	const q = entrada.oportunidade !== undefined && entrada.oportunidade !== '' ? { ...entrada, crm_tipo: 'O', crm_id: entrada.oportunidade }
-		: entrada.lead !== undefined && entrada.lead !== '' ? { ...entrada, crm_tipo: 'L', crm_id: entrada.lead } : entrada;
+	// oportunidade=N é o mesmo que crm_tipo=O&crm_id=N; lead=N (L), recebimento=N (R) e pagamento=N (G)
+	const atalho = Object.keys(CRM.TIPOS).find((t) => ![undefined, null, ''].includes(entrada[CRM.frases(t).parametro]));
+	const q = atalho ? { ...entrada, crm_tipo: atalho, crm_id: donoDoCorpo(entrada).id } : entrada;
 	const texto = String(q.texto ?? '').trim();
 	if (/^\d+[,.*]$/.test(texto)) {
 		where.push('t.ID = :codigo_exato');
@@ -247,8 +257,8 @@ function condicoes(entrada, eu) {
 	const numeroDe = (v) => (v !== undefined && v !== '' ? inteiro(v) || -1 : null);
 	const projeto = numeroDe(q.projeto_id);
 	if (projeto !== null) { where.push('t.PROJETO_ID = :projeto'); repl.projeto = projeto; }
-	// Origem: P projeto, O oportunidade, L lead (lista separada por vírgula)
-	const origens = [...new Set(String(q.origem ?? '').toUpperCase().split(',').map((o) => o.trim()).filter((o) => ['P', 'O', 'L'].includes(o)))];
+	// Origem: P projeto, O oportunidade, L lead, R recebimento, G pagamento (lista separada por vírgula)
+	const origens = [...new Set(String(q.origem ?? '').toUpperCase().split(',').map((o) => o.trim()).filter((o) => o === 'P' || CRM.tipoValido(o)))];
 	if (origens.length) {
 		const crmPedidos = origens.filter((o) => o !== 'P');
 		const partes = [];
@@ -262,7 +272,7 @@ function condicoes(entrada, eu) {
 	if (crmTipo || crmId !== null) {
 		if (!crm) where.push('1 = 0');
 		else {
-			if (crmTipo) { where.push('t.CRM_TIPO = :crm_tipo'); repl.crm_tipo = ['O', 'L'].includes(crmTipo) ? crmTipo : '-'; }
+			if (crmTipo) { where.push('t.CRM_TIPO = :crm_tipo'); repl.crm_tipo = CRM.tipoValido(crmTipo) ? crmTipo : '-'; }
 			if (crmId !== null) { where.push('t.CRM_ID = :crm_id'); repl.crm_id = crmId; }
 		}
 	}
@@ -413,7 +423,7 @@ async function observacaoDaConclusao(res, body, crmTipo, situacaoAntes, situacao
 	const texto = String((body || {}).observacao_conclusao || '').trim().slice(0, 5000);
 	if (!crmTipo || situacaoDepois !== 'C' || situacaoAntes === 'C') return '';
 	if (!texto && (await CRM.observacaoObrigatoria())) {
-		const m = 'Informe a observação de encerramento para concluir a tarefa do CRM (parâmetro "Encerrar tarefa do CRM sem observação" = Não).';
+		const m = `Informe a observação de encerramento para concluir a tarefa ${CRM.ehTitulo(crmTipo) ? CRM.frases(crmTipo).da : 'do CRM'} (parâmetro "Encerrar tarefa do CRM sem observação" = Não).`;
 		res.status(422).json({ codigo: 'observacao_conclusao', message: m, erros: [m] });
 		return null;
 	}
@@ -605,7 +615,7 @@ async function montarDados(body, atual, ac) {
 	let crmTipo = atual ? atual.crm_tipo || null : crmDisponivel ? pedido.tipo : null;
 	let crmId = atual ? Number(atual.crm_id) || 0 : crmDisponivel ? pedido.id : 0;
 	if (atual && pedido.tipo && (pedido.tipo !== (atual.crm_tipo || null) || pedido.id !== Number(atual.crm_id || 0))) {
-		problemas.push('A tarefa não muda de dono (projeto ou oportunidade)');
+		problemas.push('A tarefa não muda de dono (projeto, oportunidade, lead ou título)');
 	}
 
 	// Tarefa-mãe: o dono (projeto ou CRM) e a atividade vêm dela
@@ -620,13 +630,13 @@ async function montarDados(body, atual, ac) {
 		if (!mae) problemas.push(`Tarefa-mãe ${pai} não encontrada`);
 		else if (mae.tipo === 'M') problemas.push('Um marco não pode ter subtarefas: escolha uma tarefa como tarefa-mãe');
 		else if (mae.crm_tipo) {
-			if (crmTipo && (crmTipo !== mae.crm_tipo || crmId !== Number(mae.crm_id))) problemas.push('A tarefa-mãe é de outro registro do CRM');
-			else if (atual && !atual.crm_tipo) problemas.push('A tarefa-mãe é de uma oportunidade: escolha uma tarefa do mesmo projeto');
+			if (crmTipo && (crmTipo !== mae.crm_tipo || crmId !== Number(mae.crm_id))) problemas.push(CRM.ehTitulo(crmTipo) ? 'A tarefa-mãe é de outro registro' : 'A tarefa-mãe é de outro registro do CRM');
+			else if (atual && !atual.crm_tipo) problemas.push(`A tarefa-mãe é de ${CRM.frases(mae.crm_tipo).um}: escolha uma tarefa do mesmo projeto`);
 			crmTipo = mae.crm_tipo;
 			crmId = Number(mae.crm_id);
 			if (atual && pai === Number(atual.id)) problemas.push('A tarefa não pode ser mãe dela mesma');
 		} else {
-			if (crmTipo) problemas.push('A tarefa-mãe é de um projeto: escolha uma tarefa da mesma oportunidade');
+			if (crmTipo) problemas.push(`A tarefa-mãe é de um projeto: escolha uma tarefa ${CRM.frases(crmTipo).mesma}`);
 			projeto = Number(mae.projeto_id);
 			atividade = Number(mae.atividade_id) || 0;
 			if (atual && pai === Number(atual.id)) problemas.push('A tarefa não pode ser mãe dela mesma');
@@ -635,10 +645,10 @@ async function montarDados(body, atual, ac) {
 	const ehCrm = !!crmTipo;
 	if (ehCrm) {
 		if (!CRM.tipoValido(crmTipo)) problemas.push('Origem da tarefa inválida');
-		if (!Number.isInteger(crmId) || crmId <= 0) problemas.push(crmTipo === 'L' ? 'Informe o lead da tarefa' : 'Informe a oportunidade da tarefa');
-		if (inteiro(body.projeto_id) > 0 && !atual) problemas.push('A tarefa tem um só dono: escolha o projeto ou a oportunidade, não os dois');
+		if (!Number.isInteger(crmId) || crmId <= 0) problemas.push(CRM.frases(crmTipo).informe);
+		if (inteiro(body.projeto_id) > 0 && !atual) problemas.push(`A tarefa tem um só dono: escolha o projeto ou ${CRM.ehTitulo(crmTipo) ? 'o título' : 'a oportunidade'}, não os dois`);
 		const soProjeto = camposSoDeProjeto(body);
-		if (soProjeto.length) problemas.push(`Tarefa de oportunidade não tem ${soProjeto.join(', ')} (só nas tarefas de projeto)`);
+		if (soProjeto.length) problemas.push(`Tarefa ${CRM.ehTitulo(crmTipo) ? 'de título' : 'de oportunidade'} não tem ${soProjeto.join(', ')} (só nas tarefas de projeto)`);
 		projeto = 0;
 		atividade = 0;
 		tipo = 'T';
@@ -792,10 +802,12 @@ async function montarDados(body, atual, ac) {
 	return { dados, problemas, auxiliares, interessados, dependencias };
 }
 
-/** Dono do CRM pedido no corpo: oportunidade=N, lead=N ou crm_tipo + crm_id → { tipo, id } (tipo null = nenhum). */
+/** Dono pedido no corpo: oportunidade=N, lead=N, recebimento=N, pagamento=N ou crm_tipo + crm_id → { tipo, id } (tipo null = nenhum). */
 function donoDoCorpo(body) {
-	if (body.oportunidade !== undefined && body.oportunidade !== null && body.oportunidade !== '') return { tipo: 'O', id: inteiro(body.oportunidade) };
-	if (body.lead !== undefined && body.lead !== null && body.lead !== '') return { tipo: 'L', id: inteiro(body.lead) };
+	for (const t of Object.keys(CRM.TIPOS)) {
+		const v = body[CRM.frases(t).parametro];
+		if (v !== undefined && v !== null && v !== '') return { tipo: t, id: inteiro(helper.verificarDecodificarPk(v)) };
+	}
 	const tipo = String(body.crm_tipo ?? '').trim().toUpperCase();
 	return tipo ? { tipo, id: inteiro(body.crm_id) } : { tipo: null, id: 0 };
 }
@@ -884,7 +896,7 @@ async function gravarDependencias(tarefaId, dependencias, transaction) {
 }
 
 const respostaComDireitos = (tarefa, ac) => ({ ...tarefa, ...prefixar(direitos(tarefa, ac)), papeis: [...papeis(tarefa, ac.eu)] });
-const prefixar = (d) => ({ pode_alterar: d.alterar, pode_concluir: d.concluir });
+const prefixar = (d) => ({ pode_alterar: d.alterar, pode_concluir: d.concluir, pode_situacao: d.situacao });
 
 // ------------------------------------------------------------------------------------------------
 // Rotas
@@ -895,10 +907,10 @@ module.exports.index = async function (req, res) {
 		const q = req.query;
 		const ac = await acesso(req);
 		// Tarefas de projeto (1045.01) e do CRM (190.01); a lista de uma oportunidade exige a 190.01 e vê-la (404)
-		const dono = donoDoCorpo({ oportunidade: q.oportunidade, lead: q.lead, crm_tipo: q.crm_tipo, crm_id: q.crm_id });
+		const dono = donoDoCorpo(q);
 		if (dono.tipo && ac.crm) {
 			if (!crmPode(ac, dono.tipo, 'consultar')) return res.status(403).json({ message: CRM.mensagemPermissao(CRM.permissaoDo(dono.tipo, 'consultar')) });
-			if (dono.id > 0 && !(await CRM.registro(req, dono.tipo, dono.id))) return res.status(404).json({ message: `${CRM.rotulo(dono.tipo, dono.id)} não encontrada.` });
+			if (dono.id > 0 && !(await CRM.registro(req, dono.tipo, dono.id))) return res.status(404).json({ message: naoEncontrado(dono.tipo, dono.id) });
 		} else if (!ac.consultar && !ac.crmConsultar) return semPermissao(res, 'consultar', 'Consultar (1045.01)');
 		const { where, repl } = condicoes(q, ac.eu);
 		repl.eu = ac.eu;
@@ -938,8 +950,12 @@ module.exports.index = async function (req, res) {
 			const t = { ...d, auxiliares: d.auxiliares || '' };
 			['inicio_previsto', 'fim_previsto', 'inicio_real', 'fim_real'].forEach((c) => { t[c] = dataTexto(t[c]); });
 			const meu = [d.responsavel_id, d.usuario_id, d.gerente_id].some((c) => Number(c) === ac.eu);
-			t.pode_alterar = d.crm_tipo ? crmPode(ac, d.crm_tipo, 'alterar') : ac.alterar && (ac.outros || meu || auxiliaresMeus.has(Number(d.id)));
-			t.pode_concluir = d.crm_tipo ? crmPode(ac, d.crm_tipo, 'alterar') : ac.alterar && (ac.outros || meu);
+			if (d.crm_tipo) Object.assign(t, prefixar(direitos(d, ac)));
+			else {
+				t.pode_alterar = ac.alterar && (ac.outros || meu || auxiliaresMeus.has(Number(d.id)));
+				t.pode_concluir = ac.alterar && (ac.outros || meu);
+				t.pode_situacao = t.pode_alterar;
+			}
 			if (d.crm_tipo && CRM.TIPOS[d.crm_tipo]) t.crm_link = CRM.TIPOS[d.crm_tipo].link(d.crm_id);
 			return t;
 		});
@@ -953,6 +969,7 @@ module.exports.index = async function (req, res) {
 /** GET /projeto_tarefa/filtros */
 module.exports.filtros = (req, res) => F.catalogo(req, res);
 
+const naoEncontrado = (tipo, id) => `${CRM.rotulo(tipo, id)} ${tipo === 'O' ? 'não encontrada' : 'não encontrado'}.`;
 const FUNCAO_1045 = { consultar: 'Consultar (1045.01)', alterar: 'Alterar (1045.03)', excluir: 'Excluir (1045.04)' };
 const ACAO_1045 = { consultar: 'consultar', alterar: 'alterar', excluir: 'excluir' };
 
@@ -960,18 +977,23 @@ const ACAO_1045 = { consultar: 'consultar', alterar: 'alterar', excluir: 'exclui
  * Confere se o usuário pode consultar, alterar ou excluir a tarefa já carregada: null (pode) ou { status, message }.
  * Projeto: 1045.01/.03/.04 (403) e participar do projeto ou 1045.07 (404). CRM: participante consulta sempre;
  * senão 190.01 para consultar e 190.03 para alterar ou excluir (403), com a empresa da estratégia liberada (404).
+ * Título: igual com 102.01/102.28 e 115.01/115.19; a ação 'situacao' vale também para o responsável. Tarefa de título
+ * que já não existe (excluído fora do SAX Web) segue com quem participa dela, para poder ser concluída ou excluída.
  */
 async function conferirAcesso(req, tarefa, ac, acao = 'consultar') {
 	const naoEncontrada = { status: 404, message: `Tarefa ${tarefa.id} não encontrada ou de um projeto de que você não participa.` };
 	if (tarefa.crm_tipo) {
 		if (acao === 'consultar' && participa(tarefa, ac.eu)) return null;
+		if (acao === 'situacao' && CRM.ehTitulo(tarefa.crm_tipo) && Number(tarefa.responsavel_id) === ac.eu) return null;
 		const precisa = acao === 'consultar' ? 'consultar' : 'alterar';
 		if (!crmPode(ac, tarefa.crm_tipo, precisa)) return { status: 403, message: CRM.mensagemPermissao(CRM.permissaoDo(tarefa.crm_tipo, precisa)) };
 		if (!(await CRM.registro(req, tarefa.crm_tipo, tarefa.crm_id))) {
-			return { status: 404, message: `Tarefa ${tarefa.id} não encontrada ou de ${tarefa.crm_tipo === 'L' ? 'um lead que você não vê' : 'uma oportunidade de empresa não liberada para você'}.` };
+			if (CRM.ehTitulo(tarefa.crm_tipo) && participa(tarefa, ac.eu) && !(await require('../../services/financeiro/titulo_tarefas').existe(tarefa.crm_tipo, tarefa.crm_id))) return null;
+			return { status: 404, message: `Tarefa ${tarefa.id} não encontrada ou de ${CRM.frases(tarefa.crm_tipo).naoVe}.` };
 		}
 		return null;
 	}
+	if (acao === 'situacao') return conferirAcesso(req, tarefa, ac, 'alterar');
 	const temPermissao = acao === 'consultar' && ac.consultar !== undefined ? ac.consultar
 		: await helper.verificarPermissao(PERMISSAO[ACAO_1045[acao]], req.userId);
 	if (!temPermissao) return { status: 403, message: semPermissaoTexto(ACAO_1045[acao], FUNCAO_1045[acao]) };
@@ -1096,6 +1118,28 @@ module.exports.linhaDoTempo = async function (req, res) {
 	}
 };
 
+/** Grava a tarefa nova (já conferida por montarDados) dentro da transação e devolve o código. */
+async function inserir(req, ac, { dados, auxiliares, interessados, dependencias, encerramento }, transaction) {
+	const [{ proxima }] = await consultar(`SELECT COALESCE(MAX(ORDEM), 0) + 1 proxima FROM ${PUB()}.projeto_tarefa
+		WHERE ${donoSql(dados)} AND ${dados.PAI_ID ? 'PAI_ID = :pai' : 'PAI_ID IS NULL'}`, { ...donoRepl(dados), pai: dados.PAI_ID }, transaction);
+	const linha = { ...dados, ORDEM: Number(proxima), USUARIO_ID: ac.eu, DATA_CADASTRO: agora(), VERSAO: 1 };
+	const colunas = Object.keys(linha);
+	const [novo] = await executar(`INSERT INTO ${PUB()}.projeto_tarefa (${colunas.join(', ')}) VALUES (${colunas.map((c) => `:${c}`).join(', ')})`, linha, transaction, QueryTypes.INSERT);
+	await gravarPessoas(novo, auxiliares || [], interessados || [], transaction);
+	await gravarDependencias(novo, dependencias || [], transaction);
+	await gravarObservacaoConclusao(req, { id: novo, projeto_id: dados.PROJETO_ID, atividade_id: dados.ATIVIDADE_ID }, encerramento, transaction);
+	await recalcularMae(dados.PAI_ID, transaction, req);
+	return novo;
+}
+
+/** Depois do commit: log, linha do tempo e avisos da tarefa nova. Devolve a tarefa. */
+async function concluirInclusao(req, id) {
+	const tarefa = await carregar(id);
+	await auditoria.registrar(req, { ...LOG, registroId: id, acao: 'I', depois: paraLog(tarefa), descricao: rotulo(tarefa) });
+	await eventosDaGravacao(req, null, tarefa);
+	return tarefa;
+}
+
 module.exports.create = async function (req, res) {
 	try {
 		const ac = await acesso(req);
@@ -1105,7 +1149,7 @@ module.exports.create = async function (req, res) {
 		if (dono.tipo) {
 			if (CRM.tipoValido(dono.tipo) && !crmPode(ac, dono.tipo, 'alterar')) return res.status(403).json({ message: CRM.mensagemPermissao(CRM.permissaoDo(dono.tipo, 'alterar')) });
 			if (CRM.tipoValido(dono.tipo) && dono.id > 0 && !(await CRM.registro(req, dono.tipo, dono.id))) {
-				return res.status(404).json({ message: `${CRM.rotulo(dono.tipo, dono.id)} não encontrada ou de empresa não liberada para você.` });
+				return res.status(404).json({ message: `${naoEncontrado(dono.tipo, dono.id).slice(0, -1)} ou ${CRM.ehTitulo(dono.tipo) ? 'fora do que você pode ver' : 'de empresa não liberada para você'}.` });
 			}
 		} else if (!await helper.verificarPermissao(PERMISSAO.novo, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (1045.02)');
 		const { dados, problemas, auxiliares, interessados, dependencias } = await montarDados(body, null, ac);
@@ -1113,25 +1157,68 @@ module.exports.create = async function (req, res) {
 		const encerramento = await observacaoDaConclusao(res, body, dados.CRM_TIPO, null, dados.SITUACAO);
 		if (encerramento === null) return undefined;
 
-		const id = await db.transaction(async (transaction) => {
-			const [{ proxima }] = await consultar(`SELECT COALESCE(MAX(ORDEM), 0) + 1 proxima FROM ${PUB()}.projeto_tarefa
-				WHERE ${donoSql(dados)} AND ${dados.PAI_ID ? 'PAI_ID = :pai' : 'PAI_ID IS NULL'}`, { ...donoRepl(dados), pai: dados.PAI_ID }, transaction);
-			const linha = { ...dados, ORDEM: Number(proxima), USUARIO_ID: ac.eu, DATA_CADASTRO: agora(), VERSAO: 1 };
-			const colunas = Object.keys(linha);
-			const [novo] = await executar(`INSERT INTO ${PUB()}.projeto_tarefa (${colunas.join(', ')}) VALUES (${colunas.map((c) => `:${c}`).join(', ')})`, linha, transaction, QueryTypes.INSERT);
-			await gravarPessoas(novo, auxiliares || [], interessados || [], transaction);
-			await gravarDependencias(novo, dependencias || [], transaction);
-			await gravarObservacaoConclusao(req, { id: novo, projeto_id: dados.PROJETO_ID, atividade_id: dados.ATIVIDADE_ID }, encerramento, transaction);
-			await recalcularMae(dados.PAI_ID, transaction, req);
-			return novo;
-		});
-		const tarefa = await carregar(id);
-		await auditoria.registrar(req, { ...LOG, registroId: id, acao: 'I', depois: paraLog(tarefa), descricao: rotulo(tarefa) });
-		await eventosDaGravacao(req, null, tarefa);
-		res.json(respostaComDireitos(tarefa, ac));
+		const id = await db.transaction((transaction) => inserir(req, ac, { dados, auxiliares, interessados, dependencias, encerramento }, transaction));
+		res.json(respostaComDireitos(await concluirInclusao(req, id), ac));
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
+	}
+};
+
+/**
+ * POST /projeto_tarefa/titulos — uma tarefa para cada título marcado (decisões 12 e 13):
+ * { tipo: 'R' | 'G', titulos: [códigos], responsavel_id, inicio_previsto, fim_previsto, prioridade, titulo, descricao }.
+ * Sem título, usa "Recebimento <documento>"; a descrição é o texto informado seguido do histórico do título. Tudo ou
+ * nada: com um título que o usuário não vê ou um dado inválido, nenhuma tarefa é criada.
+ */
+module.exports.criarDosTitulos = async function (req, res) {
+	try {
+		const T = require('../../services/financeiro/titulo_tarefas');
+		const body = req.body || {};
+		const tipo = String(body.tipo || '').toUpperCase();
+		if (!CRM.ehTitulo(tipo)) return res.status(422).json({ message: 'Informe se os títulos são recebimentos (R) ou pagamentos (G).', erros: ['Tipo inválido'] });
+		const ac = await acesso(req);
+		if (!ac.crm) return res.status(422).json({ message: 'As tarefas dos títulos ainda não estão disponíveis nesta base (falta o script de atualização do banco).', erros: ['Sem as colunas do CRM'] });
+		for (const acao of ['consultar', 'alterar']) {
+			if (!crmPode(ac, tipo, acao)) return res.status(403).json({ message: CRM.mensagemPermissao(CRM.permissaoDo(tipo, acao)), permissao: CRM.permissaoDo(tipo, acao) });
+		}
+		const codigos = [...new Set((Array.isArray(body.titulos) ? body.titulos : []).map((c) => Number(helper.verificarDecodificarPk(c)) || 0).filter((c) => c > 0))];
+		if (!codigos.length) return res.status(422).json({ message: 'Marque os títulos que vão receber a tarefa.', erros: ['Nenhum título'] });
+		if (codigos.length > T.MAX_LOTE) {
+			const m = `Crie tarefas para até ${T.MAX_LOTE} títulos por vez (${codigos.length} marcados).`;
+			return res.status(422).json({ message: m, erros: [m] });
+		}
+		const titulos = await T.lerVisiveis(req, tipo, codigos);
+		const faltando = codigos.filter((c) => !titulos.some((t) => t.codigo === c));
+		if (faltando.length) return res.status(404).json({ message: `Título(s) não encontrado(s): ${faltando.join(', ')}. Nenhuma tarefa foi criada.` });
+
+		const comuns = {};
+		for (const c of ['responsavel_id', 'inicio_previsto', 'fim_previsto', 'prioridade']) if (body[c] !== undefined) comuns[c] = body[c];
+		const titulo = String(body.titulo || '').trim();
+		const texto = String(body.descricao || '').trim();
+		const usarHistorico = body.historico !== false;
+		const novas = [];
+		for (const t of titulos) {
+			const p = T.padrao(tipo, t);
+			const m = await montarDados({
+				...comuns, crm_tipo: tipo, crm_id: t.codigo, titulo: titulo || p.titulo,
+				descricao: [texto, usarHistorico ? p.descricao : ''].filter(Boolean).join('\n\n'),
+			}, null, ac);
+			if (m.problemas.length) {
+				return res.status(422).json({ message: m.problemas.join('; '), erros: m.problemas });
+			}
+			novas.push({ ...m, encerramento: '' });
+		}
+		const ids = await db.transaction(async (transaction) => {
+			const lista = [];
+			for (const nova of novas) lista.push(await inserir(req, ac, nova, transaction));
+			return lista;
+		});
+		for (const id of ids) await concluirInclusao(req, id);
+		return res.status(201).json({ message: ids.length === 1 ? `Tarefa ${ids[0]} criada.` : `${ids.length} tarefas criadas.`, tarefas: ids });
+	} catch (erro) {
+		console.error('Tarefas dos títulos:', erro);
+		return res.status(500).json({ message: 'Não foi possível criar as tarefas. Nenhuma foi gravada.' });
 	}
 };
 
@@ -1218,9 +1305,9 @@ module.exports.update = async function (req, res) {
 module.exports.situacao = async function (req, res) {
 	try {
 		const ac = await acesso(req);
-		const atual = await tarefaDaRota(req, res, ac, 'alterar');
+		const atual = await tarefaDaRota(req, res, ac, 'situacao');
 		if (!atual) return undefined;
-		if (!direitos(atual, ac).alterar) return semDireito(res);
+		if (!direitos(atual, ac).situacao) return semDireito(res);
 		const situacao = String((req.body || {}).situacao || '');
 		if (!SITUACAO_NOME[situacao]) return res.status(422).json({ message: 'Situação inválida', erros: ['Situação inválida'] });
 		if (situacao === atual.situacao) return res.json(respostaComDireitos(atual, ac));
@@ -1327,12 +1414,13 @@ module.exports.crmResumo = async function (req, res) {
 		if (CRM.tipoValido(tipo) && !crmPode(ac, tipo, 'consultar')) return res.status(403).json({ message: CRM.mensagemPermissao(CRM.permissaoDo(tipo, 'consultar')) });
 		const id = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 		const registro = await CRM.registro(req, tipo, id);
-		if (!registro) return res.status(404).json({ message: `${CRM.rotulo(tipo, id)} não encontrada.` });
+		if (!registro) return res.status(404).json({ message: naoEncontrado(tipo, id) });
 		const [total, resumos] = await Promise.all([CRM.contar([id], undefined, tipo), CRM.resumoDeVarias([id], undefined, tipo)]);
 		const r = resumos[id] || { tarefas_abertas: 0, tarefas_atrasadas: 0, proxima_tarefa: null };
 		res.json({
 			registro, total, ...r, pode_criar: crmPode(ac, tipo, 'alterar'),
-			nova_tarefa: `project/tasks/create?${tipo === 'L' ? 'lead' : 'oportunidade'}=${id}&voltar=${encodeURIComponent(registro.link)}`,
+			aviso_criar: crmPode(ac, tipo, 'alterar') ? '' : CRM.mensagemPermissao(CRM.permissaoDo(tipo, 'alterar')),
+			nova_tarefa: `project/tasks/create?${CRM.frases(tipo).parametro}=${id}&voltar=${encodeURIComponent(registro.link)}`,
 		});
 	} catch (erro) {
 		console.log(erro);

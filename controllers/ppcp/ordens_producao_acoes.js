@@ -17,6 +17,10 @@ const filiaisLiberada = (req, filial) => require('../../utils/filiais_usuario').
  * (middlewares/permissao_ppcp.js); toda gravação é registrada na auditoria (tabela producoes).
  *
  *   POST   /ordens_producao/:id/estornar        424.07  reabre a OP encerrada e desfaz o movimento de estoque do encerramento
+ *   GET    /ordens_producao/:id/encerramento_parcial          424.08  o que o encerramento parcial vai dar entrada
+ *   POST   /ordens_producao/:id/encerramento_parcial          424.08  encerra parcialmente
+ *   GET    /ordens_producao/:id/encerramento_parcial/estorno  424.09  o último encerramento parcial
+ *   POST   /ordens_producao/:id/encerramento_parcial/estorno  424.09  estorna o último encerramento parcial
  *   DELETE /ordens_producao/:ids?motivo=        424.11  exclui OPs sem uso (tudo ou nada; 409 com os motivos)
  *   GET    /ordens_producao/:id/etiquetas       400.08  quantidade da OP e etiquetas já impressas
  *   POST   /ordens_producao/:id/etiquetas       400.08  registra a impressão (acima da quantidade da OP exige 703.01)
@@ -61,6 +65,29 @@ module.exports.estornar = async function (req, res) {
 		res.status(500).json({ message: 'Não foi possível estornar a ordem de produção agora. Nada foi alterado.' });
 	}
 };
+
+// Encerramento parcial e o estorno dele: regras em services/ppcp/encerramento_parcial.js; aqui só HTTP e visibilidade
+const parcial = require('../../services/ppcp/encerramento_parcial');
+const rotaParcial = (acao, executarAcao) => async function (req, res) {
+	try {
+		const id = await idVisivel(req, res);
+		if (id === null) return;
+		const { mensagem: message, ...dados } = await executarAcao(id, req);
+		res.json(message ? { success: true, message, ...dados } : dados);
+	} catch (erro) {
+		if (erro instanceof parcial.ErroParcial) return res.status(erro.status).json({ message: erro.message, ...erro.extra });
+		if (estoqueMovimento.responderErro(res, erro)) return;
+		console.error(`Erro ao ${acao}:`, erro);
+		res.status(500).json({ message: `Não foi possível ${acao} agora. Nada foi alterado.` });
+	}
+};
+module.exports.parcialPrevia = rotaParcial('carregar o encerramento parcial', (id, req) => parcial.prever(id, { req }));
+module.exports.parcialEncerrar = rotaParcial('fazer o encerramento parcial', (id, req) => {
+	const c = req.body || {};
+	return parcial.encerrarParcial(id, { req, setorAcabado: c.setor_acabado, apontamentos: c.apontamentos, lotes: c.lotes });
+});
+module.exports.parcialEstornoPrevia = rotaParcial('carregar o encerramento parcial', (id) => parcial.preverEstorno(id));
+module.exports.parcialEstornar = rotaParcial('estornar o encerramento parcial', (id, req) => parcial.estornarParcial(id, { req, apontamento: (req.body || {}).apontamento }));
 
 /**
  * DELETE /ordens_producao/:ids?motivo= — Excluir (424.11), como btnExcluirClick do desktop: OP encerrada, com

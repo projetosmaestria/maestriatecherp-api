@@ -26,7 +26,7 @@ router.get('/divergencias', verificarjwt, (req, res) => {
 /* GET saldo por lote do produto (ordem FEFO) */
 router.get('/saldos', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Lotes e séries']
-	// #swagger.description = 'produto (obrigatório), setor (saldo do setor; sem ele, de todos), com_saldo=1 (só lotes com saldo). Ordem FEFO: validade mais próxima primeiro, sem validade no fim. Devolve vencido e dias_para_vencer.'
+	// #swagger.description = 'produto (obrigatório), setor (saldo do setor; sem ele, de todos), com_saldo=1 (só lotes com saldo). Ordem FEFO: validade mais próxima primeiro, sem validade no fim. Devolve vencido e dias_para_vencer. Com o setor e orcamento (pedido) ou producao (ordem de produção, com o item do empenho em item), saldo é o disponível para ele: desconta o separado em outros pedidos e em outras ordens abertas (saldo_setor e reservado_outros trazem as partes; na ordem, os pedidos só entram com separacao=1, e separado é o que ela já separou para o item).'
 	lotes.saldos(req, res);
 });
 

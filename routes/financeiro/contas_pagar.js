@@ -116,6 +116,21 @@ router.post('/situacoes', verificarjwt, (req, res) => {
 
 /* Prévia e "Mais ações" da listagem (controllers/financeiro/contas_pagar_acoes.js) */
 const acoes = require('../../controllers/financeiro/contas_pagar_acoes');
+router.get('/rateios/divergentes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Títulos a pagar em que a soma do rateio não bate com o valor (diferença maior que 0,01, para mais ou para menos), pagos ou em aberto; os agrupados em outro título ficam fora. { total, limite: 300, data: [{ codigo, documento, fornecedor, valor, soma, diferenca, linhas, pago, motivo }] }; com motivo, o título não pode ser recalculado. Só os que o usuário vê. Permissão 115.21.' */
+	acoes.rateiosDivergentes(req, res);
+});
+router.post('/rateios/recalcular', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Recalcula o rateio dos títulos escolhidos: { codigos: [..] } (até 300, tudo ou nada). O valor de cada linha volta a ser o percentual sobre o valor do título, com os centavos na última; o rateio da baixa não muda. 409 com impedem quando algum não pode ser recalculado. Permissão 115.21.' */
+	acoes.recalcularRateios(req, res);
+});
+router.get('/:id/rateios/recalculo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Antes e depois do rateio do título pelo valor dele, sem gravar: { titulo, linhas: [{ valor, valor_novo, percentual }], soma, diferenca, muda, motivo }. Vale também para título pago. Permissão 115.21.' */
+	acoes.recalculoRateio(req, res);
+});
 router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
 router.get('/:id/baixa', verificarjwt, (req, res) => acoes.baixa(req, res));
 router.get('/:id/agrupamento', verificarjwt, (req, res) => acoes.agrupamento(req, res));
@@ -208,6 +223,7 @@ router.delete('/:id', verificarjwt, async (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Remove um ou mais títulos de contas a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>
             <b>Exemplo</b>: <code>DELETE /contas_pagar/12,13,14</code>` */
+        /* #swagger.parameters['tarefas'] = { in: 'query', description: '1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)', type: 'string' } */
     contas_pagar.delete(req, res);
 });
 

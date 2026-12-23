@@ -1818,6 +1818,118 @@
         ]
       }
     },
+    "/cliente/{id}/promessas": {
+      "get": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Promessas de pagamento do cliente, da data prometida maior para a menor: <code>{ cliente, promessa_atual, data: [{ id, promessa, descricao, data, usuario, vencida }], titulos: { bloqueado, mensagem, data: [{ id, codigo, documento, promessa, historico, data, usuario, vencida, em_aberto }] }, pode_incluir, aviso_incluir, pode_excluir, aviso_excluir }</code>.<br><br>   A promessa atual é a de data maior. <code>titulos</code> traz as promessas dos históricos de cobrança dos títulos do cliente (até 100, só leitura): exige 102.06 e segue as empresas liberadas e a visibilidade do contas a receber.<br><br>Exige 001.30 (403); cliente de outro vendedor: 001.22.<br><br>Permissão do usuário de integração: <b>001.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Clientes"
+      },
+      "post": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Inclui uma promessa de pagamento do cliente: <code>{ promessa: 'AAAA-MM-DD', descricao }</code>, as duas obrigatórias; a data não pode ser passada (422). Exige 001.30 e 001.31 (403). Registrado no histórico do cliente.<br><br>Permissão do usuário de integração: <b>001.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "promessa": {
+                  "example": "any"
+                },
+                "descricao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Incluir - Clientes"
+      }
+    },
+    "/cliente/{id}/promessas/{promessa}": {
+      "delete": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Exclui uma promessa de pagamento do cliente. Exige 001.30 e 001.32 (403); 404 se a promessa não é do cliente. Registrado no histórico do cliente.<br><br>Permissão do usuário de integração: <b>001.04</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "promessa",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Excluir - Clientes"
+      }
+    },
     "/cliente/{id}/contatos_efetuados": {
       "get": {
         "description": "Permissão do usuário de integração: <b>001.01</b>.",
@@ -6069,6 +6181,98 @@
         "summary": "Incluir - Contas a receber"
       }
     },
+    "/contas_receber/{id}/origem": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Pedido ou contrato que originou o título: { pedido, contrato, parcela, escola, mensagem, faturar: { pode, motivo } }. Sem origem, pedido vem nulo com a mensagem.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Consultar - Contas a receber",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/{id}/faturar": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Prévia da nota de um título recebido (empresa com FATURAR_AO_RECEBER_PARCELA): ?transacao=&destinatario=CLIENTE|RESPONSAVEL. Devolve título, destinatários, transações, séries com o número, itens da parcela no valor recebido e pendencia (o que impede). 409 quando o título não pode ser faturado. Permissão 019.16.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "destinatario",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "summary": "Consultar - Contas a receber",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "null0<br><br>Permissão do usuário de integração: <b>102.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        },
+        "summary": "Incluir - Contas a receber",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/contas_receber/{id}/resumo": {
       "get": {
         "description": "Permissão do usuário de integração: <b>102.01</b>.",
@@ -6679,7 +6883,7 @@
         "tags": [
           "Contas a receber"
         ],
-        "description": "null2<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "description": "Dados do comprovante de pagamento de um título recebido: os títulos do cliente recebidos na mesma baixa, juros, desconto, formas de pagamento, troco e parcelas ainda em aberto. Títulos de empresa não liberada ficam de fora e parcial volta true. 409 se ainda não foi recebido. Exige 142.02.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
         "parameters": [
           {
             "name": "id",
@@ -6947,6 +7151,12 @@
             "name": "baixar_boleto",
             "in": "query",
             "description": "S = confirma a baixa no banco dos boletos registrados dos títulos",
+            "type": "string"
+          },
+          {
+            "name": "tarefas",
+            "in": "query",
+            "description": "1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)",
             "type": "string"
           }
         ],
@@ -7428,6 +7638,71 @@
           }
         ],
         "summary": "Incluir - Contas a pagar"
+      }
+    },
+    "/contas_pagar/rateios/divergentes": {
+      "get": {
+        "tags": [
+          "Contas a pagar"
+        ],
+        "description": "Títulos a pagar em que a soma do rateio não bate com o valor (diferença maior que 0,01, para mais ou para menos), pagos ou em aberto; os agrupados em outro título ficam fora. { total, limite: 300, data: [{ codigo, documento, fornecedor, valor, soma, diferenca, linhas, pago, motivo }] }; com motivo, o título não pode ser recalculado. Só os que o usuário vê. Permissão 115.21.<br><br>Permissão do usuário de integração: <b>115.01</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Contas a pagar",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/contas_pagar/rateios/recalcular": {
+      "post": {
+        "tags": [
+          "Contas a pagar"
+        ],
+        "description": "Recalcula o rateio dos títulos escolhidos: { codigos: [..] } (até 300, tudo ou nada). O valor de cada linha volta a ser o percentual sobre o valor do título, com os centavos na última; o rateio da baixa não muda. 409 com impedem quando algum não pode ser recalculado. Permissão 115.21.<br><br>Permissão do usuário de integração: <b>115.02</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Contas a pagar",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/contas_pagar/{id}/rateios/recalculo": {
+      "get": {
+        "tags": [
+          "Contas a pagar"
+        ],
+        "description": "Antes e depois do rateio do título pelo valor dele, sem gravar: { titulo, linhas: [{ valor, valor_novo, percentual }], soma, diferenca, muda, motivo }. Vale também para título pago. Permissão 115.21.<br><br>Permissão do usuário de integração: <b>115.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Contas a pagar",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
       }
     },
     "/contas_pagar/{id}/resumo": {
@@ -7925,6 +8200,12 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "type": "string"
+          },
+          {
+            "name": "tarefas",
+            "in": "query",
+            "description": "1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)",
             "type": "string"
           }
         ],
@@ -9204,6 +9485,115 @@
         ]
       }
     },
+    "/empresa/{id}/integracao_qive": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração da Qive (captura de notas fiscais) da empresa: tabela integracao_qive do SAX desktop (1014.01 ou 315.01). O API ID e a API KEY nunca são devolvidos: vêm só api_id_configurado e chave_configurada.<br><br>Permissão do usuário de integração: <b>315.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com a Qive (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), homologacao (S/N), api_id e api_key.<br> \t API ID ou API KEY vazios mantêm os atuais. Para ligar, os dois são obrigatórios. Responde 422 com a lista dos campos a revisar e 409 quando a busca de documentos recebidos na SEFAZ da empresa é feita pelo SAX Web (duas buscas no mesmo CNPJ causam o bloqueio 656).<br><br>Permissão do usuário de integração: <b>315.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "summary": "Alterar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_qive/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa a Qive (1014.06 ou, na transição, 315.03) com uma consulta de uma nota recebida hoje. Não grava nada. Campos do corpo (homologacao, api_id, api_key) substituem os gravados no teste. Responde { ok, ambiente } ou { ok: false, motivo }.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "homologacao": {
+                  "example": "any"
+                },
+                "api_id": {
+                  "example": "any"
+                },
+                "api_key": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/empresa/{id}/integracao_nextop": {
       "get": {
         "tags": [
@@ -9809,7 +10199,7 @@
         "tags": [
           "Lotes e séries"
         ],
-        "description": "produto (obrigatório), setor (saldo do setor; sem ele, de todos), com_saldo=1 (só lotes com saldo). Ordem FEFO: validade mais próxima primeiro, sem validade no fim. Devolve vencido e dias_para_vencer.<br><br>Permissão do usuário de integração: <b>009.01</b>.",
+        "description": "produto (obrigatório), setor (saldo do setor; sem ele, de todos), com_saldo=1 (só lotes com saldo). Ordem FEFO: validade mais próxima primeiro, sem validade no fim. Devolve vencido e dias_para_vencer. Com o setor e orcamento (pedido) ou producao (ordem de produção, com o item do empenho em item), saldo é o disponível para ele: desconta o separado em outros pedidos e em outras ordens abertas (saldo_setor e reservado_outros trazem as partes; na ordem, os pedidos só entram com separacao=1, e separado é o que ela já separou para o item).<br><br>Permissão do usuário de integração: <b>009.01</b>.",
         "parameters": [
           {
             "name": "produto",
@@ -9828,6 +10218,21 @@
           },
           {
             "name": "orcamento",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "producao",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "item",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "separacao",
             "in": "query",
             "type": "string"
           }

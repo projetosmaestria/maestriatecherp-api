@@ -8,6 +8,7 @@ const parametrosWeb = require('../../utils/parametros_web');
 const parametrosRanque = require('../../utils/parametros_ranque');
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
 const statusEmpresa = require('../../services/parametro/status_empresa');
+const { textoBanco } = require('../../utils/texto_banco');
 const crmParametros = require('../../services/parametro/crm_parametros');
 const notaDebitoParametros = require('../../services/vendas/nota_debito_antecipacao/parametros');
 const pedagogicoParametros = require('../../services/parametro/pedagogico_parametros');
@@ -75,7 +76,7 @@ function legivel(def, v) {
 	if (def.tipo === 'lista') return def.opcoes[v] ?? v;
 	if (def.tipo === 'moeda') return Number(v || 0).toFixed(2).replace('.', ',');
 	if (def.tipo === 'percentual') return `${Number(v || 0).toFixed(2).replace('.', ',').replace(/,?0+$/, '') || '0'}%`;
-	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
+	if (def.tipo === 'texto') return textoBanco(v);
 	if (def.tipo === 'transacoes_ranque') return parametrosRanque.listaTransacoes(v).map((x) => x.replace('-', '/')).join(', ') || 'Todas as de venda';
 	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
 	if (def.tipo === 'transacao' || def.tipo === 'serie' || def.tipo === 'tipo_recebimento' || def.tipo === 'cadastro') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
@@ -85,6 +86,7 @@ function legivel(def, v) {
 	if (def.tipo === 'campos_ordem') return listaCampos(def, v).map((k) => def.opcoes[k]).join(', ') || 'Padrão';
 	if (def.tipo === 'crm_vinculo') return crmParametros.legivel(v);
 	if (def.tipo === 'ped_vinculo') return pedagogicoParametros.legivel(v);
+	if (def.vazio && (v === null || v === undefined || v === '')) return 'Em branco';
 	return v === null || v === undefined ? '' : String(v);
 }
 
@@ -216,6 +218,9 @@ function validar(cat, body) {
 			if (codigos.length !== new Set(itens.map((x) => String(x).trim())).size) { problemas.push(`${def.rotulo}: escolha os status da lista`); continue; }
 			if (codigos.length > (def.max || 100)) { problemas.push(`${def.rotulo}: no máximo ${def.max || 100} status`); continue; }
 			v = codigos.join(',');
+		} else if (def.vazio && (v === null || String(v).trim() === '')) {
+			// Número que aceita ficar em branco (`vazio: true` no catálogo): NULL é diferente de 0
+			v = null;
 		} else {
 			v = Number(v === '' || v === null ? 0 : v);
 			if (!Number.isFinite(v) || v < def.min || v > def.max || (def.tipo === 'numero' && !Number.isInteger(v))) { problemas.push(`${def.rotulo}: informe um valor entre ${def.min} e ${def.max}`); continue; }
@@ -230,16 +235,24 @@ function validar(cat, body) {
 /** Código da empresa vindo da tela (pode vir codificado quando COD_HASHED=1). */
 const filialDe = (v) => (/^\d+$/.test(String(v)) ? Number(v) : Number(helper.verificarDecodificarPk(v)) || 0);
 
+/**
+ * Texto de coluna binária (`binario: true` no catálogo, ex.: MENS_TEC) no formato do SAX desktop, que grava e lê em
+ * latin1; travessão, aspas curvas e reticências viram os sinais comuns, e o que não existe em latin1 vira "?".
+ */
+const paraBinario = (v) => Buffer.from(String(v).replace(/[\u2013\u2014]/g, '-').replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'")
+	.replace(/\u2026/g, '...').replace(/\u2022/g, '-').replace(/\P{ASCII}/gu, (c) => (c.codePointAt(0) > 255 ? '?' : c)), 'latin1');
+
 /** Valores normalizados pelo catálogo (S/N, opção da lista ou número). */
 const normalizar = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([k, d]) => {
 	const v = linha[k];
 	if (d.tipo === 'sn') return [k, ehSim(d, v) ? 'S' : 'N'];
 	if (d.tipo === 'lista') return [k, v === null || v === undefined || !Object.prototype.hasOwnProperty.call(d.opcoes, String(v)) ? Object.keys(d.opcoes)[0] : String(v)];
-	if (d.tipo === 'texto') return [k, v === null || v === undefined ? '' : String(v).trim()];
+	if (d.tipo === 'texto') return [k, textoBanco(v).trim()];
 	if (d.tipo === 'data') return [k, dataIso(v)];
 	if (d.tipo === 'status_lista') return [k, listaCodigos(v).join(',')];
 	if (d.tipo === 'campos_ordem') return [k, listaCampos(d, v).join(',')];
 	if (d.tipo === 'transacoes_ranque') return [k, parametrosRanque.listaTransacoes(v).join(',')];
+	if (d.vazio && (v === null || v === undefined || String(v).trim() === '')) return [k, null];
 	return [k, Number(v) || 0];
 }));
 
@@ -649,7 +662,7 @@ module.exports.gravarEmpresa = async function (req, res) {
 		// Troca a lista da empresa (o mesmo que o POST /empresa_parametros faz com status_separacao/status_conferencia)
 		for (const [k, v] of Object.entries(listasStatus)) await statusEmpresa.gravar(cat[k].tabela, filial, listaCodigos(v));
 		if (Object.keys(desktop).length) {
-			await principal.query(`UPDATE empresas SET ${Object.keys(desktop).map((k) => `${k} = :${k}`).join(', ')} WHERE FILIAL = :filial`, { replacements: { ...desktop, filial } });
+			await principal.query(`UPDATE empresas SET ${Object.keys(desktop).map((k) => `${k} = :${k}`).join(', ')} WHERE FILIAL = :filial`, { replacements: { ...Object.fromEntries(Object.entries(desktop).map(([k, v]) => [k, cat[k].binario ? paraBinario(v) : v])), filial } });
 		}
 		if (Object.keys(web).length) {
 			const nomes = Object.keys(web);
@@ -668,4 +681,4 @@ module.exports.gravarEmpresa = async function (req, res) {
 };
 
 // Para os testes (sem banco)
-module.exports._teste = { validar, legivel, normalizar, mascarar, semSegredos, paraLog, listaCodigos, listaCampos, comOpcoesDeEtiqueta, comOpcoesDeStatus, comOpcoesDeTipoRecebimento, valoresWeb };
+module.exports._teste = { paraBinario, validar, legivel, normalizar, mascarar, semSegredos, paraLog, listaCodigos, listaCampos, comOpcoesDeEtiqueta, comOpcoesDeStatus, comOpcoesDeTipoRecebimento, valoresWeb };
