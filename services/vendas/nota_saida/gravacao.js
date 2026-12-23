@@ -209,7 +209,7 @@ async function gravarContasPagar(t, { c, nf, parcelas, req, hoje }) {
 	const gravadas = await gravarParcelas({
 		nf, transaction: t, hoje, origemApp: false, corpo: { depart: c.n.depart },
 		dados: {
-			parcelas: parcelas.map((p) => ({ valor: p.valor, vencimento: p.vencimento, parcela: p.parcela, tipo_pagamento: p.tipo, id_projeto: c.n.projeto, documento: `${texto(c.serie.NOME)}-` })),
+			parcelas: parcelas.map((p) => ({ valor: p.valor, vencimento: p.vencimento, parcela: p.parcela, historico: regras.historicoDaParcela(c.n.historicos, p.parcela), tipo_pagamento: p.tipo, id_projeto: c.n.projeto, documento: `${texto(c.serie.NOME)}-` })),
 			filial: c.n.filial, codigoCliFor: c.n.codigoCliFor, vendedor: c.vendedores[0] || 0, centroCusto: c.plano, serie: num(c.serie.CODIGO),
 		},
 	});
@@ -311,7 +311,8 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 		let tributos;
 		try {
 			tributos = await tributacaoNota.gravarTributos(chave, {
-				transaction: t, tributosServicos: new Map(c.servicos.map((s, i) => [i + 1, s.tributosDigitados ? s.tributos : null])),
+				transaction: t, tributosProdutos: new Map(c.produtos.map((p, i) => [i + 1, p.tributosGrupos])),
+				tributosServicos: new Map(c.servicos.map((s, i) => [i + 1, s.tributosDigitados ? s.tributos : null])),
 			});
 		} catch (e) {
 			if (!(e instanceof ErroCalculo)) throw e;
@@ -344,7 +345,7 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 					filial: n.filial, cliente: d.codigo, responsavel: n.responsavel, nota: chave, numero, serie: c.serie, plano: c.plano,
 					depart: n.depart || num(c.tr.DEPART), vendedor: c.vendedores[0] || 0, historico: n.observacoes.slice(0, 200), projeto: n.projeto,
 					atividade: n.atividade, moeda: n.moeda && n.moeda.id, indiceMoeda: n.moeda && n.moeda.indice, empresa: c.empresa, hoje,
-					parcelas: parcelas.map((p) => ({ parcela: p.parcela, valor: p.valor, vencimento: p.vencimento, tipo_recebimento: p.tipo })),
+					parcelas: parcelas.map((p) => ({ parcela: p.parcela, valor: p.valor, vencimento: p.vencimento, tipo_recebimento: p.tipo, historico: regras.historicoDaParcela(n.historicos, p.parcela) || undefined })),
 				});
 			} else {
 				const g = await gravarContasPagar(t, { c, nf: notaGravada, parcelas, req, hoje });

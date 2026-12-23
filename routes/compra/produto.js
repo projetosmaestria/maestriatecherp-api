@@ -45,6 +45,34 @@ router.delete('/:id/observacoes/:obs', verificarjwt, (req, res) => acoes.excluir
 router.get('/:id/unidades_distribuicao', verificarjwt, (req, res) => acoes.unidadesDistribuicao(req, res));
 router.get('/:id/estrutura/estoque', verificarjwt, (req, res) => acoes.estoqueEngenharia(req, res));
 
+/* Onde o produto é componente, estoque inventariado e volumes (controllers/compra/produto_consultas.js) */
+const consultas = require('../../controllers/compra/produto_consultas');
+router.get('/:id/compondo_lotes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compras']
+	   #swagger.description = `Lotes de montagem abertos, sem pedido, em que o produto é componente, com o que falta montar. Exige 009.01.` */
+	consultas.compondoLotes(req, res);
+});
+router.get('/:id/compondo_pedidos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compras']
+	   #swagger.description = `Pedidos de venda a faturar em que o produto é componente, com a quantidade pendente. Exige 009.01.` */
+	consultas.compondoPedidos(req, res);
+});
+router.get('/:id/estoque_inventariado', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compras']
+	   #swagger.description = `Estoque fiscal (inventário + notas), custo médio fiscal e total do produto por empresa liberada. Exige 009.14; os custos, 009.11.` */
+	consultas.estoqueInventariado(req, res);
+});
+router.get('/:id/volumes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compras']
+	   #swagger.description = `Volumes do produto (produtos_volumes): medidas em cm, peso em kg e empilhamento máximo. Exige 009.01.` */
+	consultas.volumes(req, res);
+});
+router.put('/:id/volumes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compras']
+	   #swagger.description = `Grava a lista de volumes { volumes: [{ id, altura, largura, profundidade, peso, empilhamento }] }. Volume com endereço no armazém não pode sair (409). Exige 009.03.` */
+	consultas.gravarVolumes(req, res);
+});
+
 /* Anexos do produto (anexos_produto/_itens, como o desktop; gravam na hora) e Destacar (009.44) */
 const anexos = require('../../controllers/compra/produto_anexos');
 router.get('/:id/anexos', verificarjwt, (req, res) => anexos.listar(req, res));

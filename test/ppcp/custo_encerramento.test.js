@@ -40,6 +40,9 @@ const mockLinhas = (sql, repl) => {
 		const log = [...e.logs].reverse().find((l) => l.some((c) => c.campo === campo));
 		return log ? [{ ALTERACOES: JSON.stringify(log) }] : [];
 	}
+	if (/SUM\(QUANTIDADE\), 0\) total FROM principal\.historico_custo_produto/.test(sql)) return [{ total: e.historicos.reduce((s, h) => s + h.QUANTIDADE, 0) }];
+	if (/FROM principal\.mvto_produtos WHERE CHAVE_MVTO = :id .*ENCERRAMENTO_PARCIAL_ID > 0/.test(sql)) return [{ total: e.parcialNoSetor ?? e.parcial }];
+	if (/FROM principal\.prod_setor WHERE PRODUTO = :produto AND SETOR/.test(sql)) return [{ total: e.saldo }];
 	if (/FROM principal\.historico_custo_produto WHERE ORDEM_PRODUCAO_ID = :id/.test(sql)) {
 		const h = [...e.historicos].reverse().find((x) => x.ORDEM_PRODUCAO_ID === repl.id);
 		return h ? [{ ID: h.ID, PRODUTO_ID: 900, VALOR_CUSTO_MEDIO_ATUAL: Math.round(h.VALOR_CUSTO_MEDIO_ATUAL * 100) / 100, VALOR_CUSTO_MEDIO_NOVO: Math.round(h.VALOR_CUSTO_MEDIO_NOVO * 100) / 100 }] : [];
@@ -214,11 +217,12 @@ describe('encerrar: custo pela quantidade que entra', () => {
 	});
 
 	test('parcial + final: a parcela final entra com consumido ÷ (parciais + final), sem divisão pela parcela', async () => {
-		cenario({ produzido: 5.2, parcial: 2 }); // 2 kg já entraram em encerramento parcial (desktop); faltam 3,2
+		cenario({ produzido: 5.2, parcial: 2, saldo: 4 }); // 2 kg antigos + 2 kg do parcial; faltam 3,2
 		const r = await encerrar();
 		expect(r.custoAcabado).toEqual({ consumido: 134.5, quantidade: 5.2, unitario: 25.86538 });
 		expect(entradaAcabado()).toMatchObject({ quantidade: 3.2, valor: 25.86538 });
-		expect(mockEstado.historicos[0]).toMatchObject({ QUANTIDADE: 3.2, VALOR_UNITARIO: 25.86538 });
+		expect(mockEstado.historicos[0]).toMatchObject({ QUANTIDADE: 5.2, VALOR_UNITARIO: 25.86538, ESTOQUE_ATUAL: 2 });
+		expect(mockEstado.custoMedio).toBe(25.90277); // o mesmo de encerrar tudo de uma vez
 	});
 
 	test('parcial + produzido menor que a OP: entra só o produzido que falta, não a quantidade da OP (decisão 7 de 22/12/2026)', async () => {
@@ -228,13 +232,56 @@ describe('encerrar: custo pela quantidade que entra', () => {
 		expect(r.custoAcabado).toEqual({ consumido: 134.5, quantidade: 4.8, unitario: 28.02083 });
 	});
 
-	test('parciais já cobriram a OP: sem entrada, sem custo e sem divisão por zero', async () => {
-		cenario({ produzido: 5.2, parcial: 5.2 });
+	test('parciais já cobriram a OP: sem entrada, mas o custo médio considera o que entrou neles', async () => {
+		cenario({ produzido: 5.2, parcial: 5.2, saldo: 7.2 });
 		const r = await encerrar();
 		expect(r.sucesso).toBe(true);
 		expect(entradaAcabado()).toBeUndefined();
+		expect(mockEstado).toMatchObject({ custoMedio: 25.90277, ultCusto: 25.86538, saldo: 7.2 });
+		expect((await estornar()).body.custo_medio_restaurado).toBe(true);
+		expect(mockEstado).toMatchObject({ custoMedio: 26, ultCusto: 26, historicos: [] });
+	});
+});
+
+describe('custo médio com encerramento parcial (correção de 23/12/2026)', () => {
+	const { mediaComParciais } = encerramento;
+	const conta = (extra) => mediaComParciais({ estoqueAntes: 7, diferenca: 3, entrada: 3, parcial: 7, atual: 100, unitario: 28, ...extra });
+
+	test('o caso do teste: 7 de parciais + 3, sem estoque antigo → custo da OP, e não 78,40', () => {
+		expect(conta()).toEqual({ novo: 28, quantidade: 10, estoqueAnterior: 0 });
+	});
+	test('com estoque antigo, só ele fica no custo atual', () => {
+		expect(conta({ estoqueAntes: 17 })).toEqual({ novo: 64, quantidade: 10, estoqueAnterior: 10 }); // (10 × 100 + 10 × 28) ÷ 20
+	});
+	test('parte dos parciais já saiu: conta só o que está no estoque', () => {
+		expect(conta({ estoqueAntes: 2 })).toEqual({ novo: 28, quantidade: 5, estoqueAnterior: 0 });
+	});
+	test('estoque zerado ou negativo antes: vale o custo desta entrada', () => {
+		expect(conta({ estoqueAntes: 0 })).toEqual({ novo: 28, quantidade: 3, estoqueAnterior: 0 });
+		expect(conta({ estoqueAntes: -4 }).novo).toBe(28);
+	});
+	test('sem parcial, a conta é a de sempre', () => {
+		expect(conta({ parcial: 0 })).toEqual({ novo: 78.4, quantidade: 3, estoqueAnterior: 7 });
+	});
+	test('parciais que já saíram todos e sem entrada agora: custo não muda', async () => {
+		cenario({ produzido: 5.2, parcial: 5.2, saldo: 0 });
+		expect((await encerrar()).custoMedioAlterado).toBe(false);
 		expect(precos.gravarCusto).not.toHaveBeenCalled();
-		expect(mockEstado.custoMedio).toBe(26);
+	});
+	test('parcial do desktop que já mudou o custo médio (histórico da OP) não é contado de novo', async () => {
+		cenario({ produzido: 5.2, parcial: 2, saldo: 4, historicos: [{ ID: 1, ORDEM_PRODUCAO_ID: 50, QUANTIDADE: 2 }] });
+		await encerrar();
+		expect(mockEstado.historicos[1]).toMatchObject({ QUANTIDADE: 3.2, ESTOQUE_ATUAL: 4 });
+	});
+	test('parcial que entrou em outro setor não entra na média deste', async () => {
+		cenario({ produzido: 5.2, parcial: 2, parcialNoSetor: 0 });
+		await encerrar();
+		expect(mockEstado.historicos[0]).toMatchObject({ QUANTIDADE: 3.2, ESTOQUE_ATUAL: 2 });
+	});
+	test('"Não alterar" continua sem mexer no custo', async () => {
+		cenario({ produzido: 5.2, parcial: 5.2, saldo: 7.2, parametroCusto: 'NAO_ALTERAR' });
+		await encerrar();
+		expect(precos.gravarCusto).not.toHaveBeenCalled();
 	});
 });
 

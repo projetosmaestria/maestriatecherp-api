@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var tabela = require("../../controllers/compra/tabela_preco_cadastro");
+var recalculo = require("../../controllers/compra/tabela_preco_recalculo");
 
 /*
  * Compras / Estoque > Custos e Preços > Tabelas de preços (cadastro do SAX Web). As vendas e a nota de entrada
@@ -37,6 +38,22 @@ router.post('/:id/padrao', verificarjwt, (req, res) => tabela.marcarPadrao(req, 
 router.post('/:id/consulta1', verificarjwt, (req, res) => tabela.marcarConsulta1(req, res));
 router.post('/:id/consulta2', verificarjwt, (req, res) => tabela.marcarConsulta2(req, res));
 router.post('/:id/duplicar', verificarjwt, (req, res) => tabela.duplicar(req, res));
+router.post('/:id/recalculo/previa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compra'] */
+	/* #swagger.description = `Prévia (nada é gravado) da cópia de preços para outra tabela ou da atualização pela tabela base. Exige 024.03 e 009.22.<br><br>
+		<b>Corpo:</b> acao = copiar (desta para a tabela destino), base (esta tabela pela base dela) ou dependentes (as tabelas que dependem desta);
+		destino, descontos e niveis (só em copiar; os dois últimos valem true se omitidos); tabelas (só em dependentes: códigos escolhidos; omitido, todas);
+		filtro (aumentam, diminuem, novos, mesmo_preco, impedidos), localizar, offset, limit (até 200).<br>
+		<b>Resposta:</b> data (preço, LBV e promoção antes e depois de cada produto), total e resumo (contagens por tabela, segundo_plano, avisos).` */
+	recalculo.previa(req, res);
+});
+router.post('/:id/recalculo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compra'] */
+	/* #swagger.description = `Grava a cópia de preços ou a atualização pela tabela base (mesmo corpo da prévia: acao, destino, descontos, niveis, tabelas). Exige 024.03 e 009.22.<br><br>
+		Até 1.000 produtos grava na hora, tudo ou nada; acima, responde 202 com segundo_plano e avisa pela notificação. Produto sem preço na origem mantém o preço atual.<br>
+		422: destino que depende de outra tabela, tabela sem base, sem dependentes, preço que ficaria zerado ou nada a gravar.` */
+	recalculo.gravar(req, res);
+});
 
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Compra'] */
