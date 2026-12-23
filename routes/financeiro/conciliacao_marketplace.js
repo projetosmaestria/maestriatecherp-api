@@ -72,7 +72,7 @@ router.get('/contas/:id/arquivos', verificarjwt, (req, res) => {
 router.get('/contas/:id/vendas', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Vendas (movimentos agrupados pelo pedido do Mercado Livre) liberadas no período, com a situação (Conciliável, Diferença de valor, Sem pedido no SAX, Devolvida, Devolução parcial, Já baixada, Verificar no SAX, Outros créditos/débitos, Conciliada, Ignorada), o pedido, os títulos, as despesas e as ações possíveis; totais por situação e conferência dos arquivos. Permissão 465.01.` */
+        /* #swagger.description = `Vendas (movimentos agrupados pelo pedido do Mercado Livre) liberadas no período, com a situação (Conciliável, Diferença de valor, Sem pedido no SAX, Devolvida, Devolução parcial, Já baixada, Verificar no SAX, Outros créditos/débitos, Conciliada, Ignorada), o pedido, os títulos, as despesas e as ações possíveis; totais por situação e conferência dos arquivos. Com o parâmetro do sistema REGRAS_COMISSAO_MARKETPLACE = S (conferir_comissoes: true), cada venda com pedido traz <b>comissoes</b> { difere, itens: [{ tipo, rotulo, relatorio, calculado, diferenca, sem_lancamento, difere }] }: as tarifas do relatório comparadas com a comissão do pedido (só aviso). Permissão 465.01.` */
         /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', example: '2026-10-01' } */
         /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', example: '2026-10-31' } */
     etapa2.vendas(req, res);
@@ -130,6 +130,18 @@ router.get('/contas/:id/lotes/:lote', verificarjwt, (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Lançamentos do lote (baixas, títulos gerados, despesas, receitas e transferências). Permissão 465.01.` */
     etapa2.lote(req, res);
+});
+router.get('/contas/:id/lotes/:lote/historico', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Histórico do lote (gravação e estornos), paginado por offset e limit. 404 para lote de outra conta. Permissões 465.01 e 065.01.` */
+    etapa2.historicoLote(req, res);
+});
+router.get('/contas/:id/vendas/:venda/historico', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Histórico da venda (chave devolvida em /contas/:id/vendas): decisões (vínculo, diferença aceita, ignorar) e lotes em que entrou, paginado por offset e limit. Permissões 465.01 e 065.01.` */
+    etapa2.historicoVenda(req, res);
 });
 router.post('/contas/:id/lotes/:lote/estornar', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
