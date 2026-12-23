@@ -67,7 +67,8 @@ function nota(MODELO, ENT_SAI, { itens = [], servicos = [], ...extra }) {
 const CONTAS_OK = { receita: 50, credito: 60, cfop: { 1252: 61 } };
 const ctx = (notas, opcoes = {}, outros = {}) => {
 	const estabelecimentos = outros.estabelecimentos || [{ empresa: { ...EMPRESA, ...outros.empresa }, notas, ctes: outros.ctes || [] }];
-	return { filial: 1, ano: 2026, mes: 9, leiaute: leiaute.doArquivo('006'), dados: { matriz: estabelecimentos[0].empresa, estabelecimentos }, opcoes: { contas: CONTAS_OK, ...opcoes }, pendentes: { 1: { notas: 0, ctes: 0, noEspelho: 1 }, 2: { notas: 0, ctes: 0, noEspelho: 0 } } };
+	return { filial: 1, ano: 2026, mes: 9, leiaute: leiaute.doArquivo('006'), dados: { matriz: estabelecimentos[0].empresa, estabelecimentos }, opcoes: { contas: CONTAS_OK, ...opcoes }, pendentes: { 1: { notas: 0, ctes: 0, noEspelho: 1 }, 2: { notas: 0, ctes: 0, noEspelho: 0 } } ,
+		informados: { contas: {}, lancamentos: [], naturezas: [{ CST: '08', NCM: '', NATUREZA: '001' }], creditos: { arquivo: '2026-08-01', linhas: [] }, ...outros.informados } };
 };
 const porReg = (r, reg) => r.registros.filter((x) => x.REG === reg);
 const textos = (lista) => lista.map((x) => x.mensagem).join(' | ');
@@ -83,7 +84,7 @@ test('lucro real: cada nota no registro dela, somas iguais e arquivo sem erros',
 	const r = await motor.gerar(ctx([venda, compra, tomado, luz, fone, frete, remessa]));
 	expect(r.erros).toEqual([]);
 	expect(r.bloqueios).toEqual([]);
-	expect(r.completo).toBe(false);
+	expect(r.completo).toBe(true);
 	expect(r.resumo.documentos).toEqual({ A100: 1, C100: 2, C500: 1, D100: 1, D500: 1 });
 	expect(r.resumo.excluidas).toEqual({ 'sem receita nem crédito': 1 });
 
@@ -103,8 +104,8 @@ test('lucro real: cada nota no registro dela, somas iguais e arquivo sem erros',
 	expect(porReg(r, '0400').map((x) => x.COD_NAT)).toEqual(['10', '20']);
 	// 0500: data zerada do plano vira a do cadastro ou o início do período
 	expect(porReg(r, '0500').map((x) => [x.COD_CTA, x.DT_ALT])).toEqual([['3.01.01', '2020-01-01'], ['4.01.01', '2026-09-01'], ['4.02.01', '2021-02-03']]);
-	// blocos na ordem, com F, I, M e 1 vazios
-	expect(r.texto.split('\r\n').filter((l) => /^\|[0A-Z1]001\|/.test(l))).toEqual(['|0001|0|', '|A001|0|', '|C001|0|', '|D001|0|', '|F001|1|', '|I001|1|', '|M001|1|', '|1001|1|']);
+	// blocos na ordem; sem lançamentos, F e I saem vazios
+	expect(r.texto.split('\r\n').filter((l) => /^\|[0A-Z1]001\|/.test(l))).toEqual(['|0001|0|', '|A001|0|', '|C001|0|', '|D001|0|', '|F001|1|', '|I001|1|', '|M001|0|', '|1001|0|']);
 });
 
 test('o que fica de fora: cancelada, não transmitida, sem itens e modelo não montado', async () => {
@@ -204,6 +205,62 @@ test('opções: natureza trocada, conta por CFOP, conta que falta e retificadora
 test('empresa do Simples e sem tipo de lucro bloqueiam', async () => {
 	expect(textos((await motor.gerar(ctx([], {}, { empresa: { REGIME_TRIBUT: 'S' } }))).bloqueios)).toMatch(/Simples Nacional/);
 	expect(textos((await motor.gerar(ctx([], {}, { empresa: { LUCRO: '' } }))).bloqueios)).toMatch(/sem o tipo de lucro/);
+});
+
+/* ---------------------------------------------------------------- blocos F, M e 1 no arquivo */
+
+const lancamento = (TIPO, extra) => ({ FILIAL: 1, TIPO, COMPETENCIA: '2026-09-01', COMPETENCIA_FIM: null, DATA_OPERACAO: null, DESCRICAO: `Lançamento ${TIPO}`, VALOR: 0, VALOR_EXCLUIDO: 0, RECEITA_BRUTA: 'N', CUMULATIVO: 'N', IMPORTADO: 'N', ...extra });
+const ALIQUOTAS = { ALIQUOTA_PIS: 1.65, ALIQUOTA_COFINS: 7.6 };
+
+test('lançamentos no bloco F, apuração e saldo de créditos no arquivo', async () => {
+	const venda = nota('55', 'S', { itens: [produto(1, '5102', 10000, tributos('01', 10000)), produto(2, '7102', 500, tributos('08', 0))] });
+	const compra = nota('55', 'E', { itens: [produto(1, '1102', 2000, tributos('50', 2000))] });
+	const lancamentos = [
+		lancamento('OUTRA_OPERACAO', { CST: '50', VALOR: 1000, BASE_PIS: 1000, BASE_COFINS: 1000, ...ALIQUOTAS, NATUREZA_CREDITO: '05', PARTICIPANTE_TIPO: 'FORNECEDOR', PARTICIPANTE: 8, CONTA: 61, DESCRICAO: 'Aluguel do prédio' }),
+		lancamento('OUTRA_OPERACAO', { CST: '02', VALOR: 300, BASE_PIS: 300, BASE_COFINS: 300, ALIQUOTA_PIS: 0.65, ALIQUOTA_COFINS: 4, DESCRICAO: 'Juros recebidos' }),
+		lancamento('DEPRECIACAO', { CST: '50', VALOR: 500, VALOR_EXCLUIDO: 100, ...ALIQUOTAS, BEM: 'MAQUINA', UTILIZACAO: 'PRODUCAO', NATUREZA_CREDITO: '09' }),
+		lancamento('AQUISICAO_IMOBILIZADO', { CST: '50', VALOR: 1000, ...ALIQUOTAS, BEM: 'EQUIPAMENTO', UTILIZACAO: 'PRODUCAO', PARCELAS: 3, MES_AQUISICAO: '2026-07-01', COMPETENCIA: '2026-07-01' }),
+		lancamento('RETENCAO', { NATUREZA_RETENCAO: 'EMPRESA_PRIVADA', CODIGO_RECEITA: '5952', CNPJ: '11444777000161', VALOR: 1000, VALOR_PIS: 6.5, VALOR_COFINS: 30 }),
+		lancamento('DEDUCAO', { ORIGEM_DEDUCAO: 'OUTRA', CNPJ: '11444777000161', VALOR_PIS: 1, VALOR_COFINS: 2 }),
+		lancamento('DEDUCAO', { ORIGEM_DEDUCAO: 'OUTRA', CNPJ: '11444777000161', VALOR_PIS: 2, VALOR_COFINS: 3 }),
+	];
+	const anterior = (tributo, saldo) => ({ origem: '2026-08-01', tributo, codigo: '101', apurado: 30, descontado: 30 - saldo, ressarcido: 0, compensado: 0, outros: 0, saldo });
+	const r = await motor.gerar(ctx([venda, compra], {}, { informados: { lancamentos, creditos: { arquivo: '2026-08-01', linhas: [anterior('PIS', 10), anterior('COFINS', 20)] } } }));
+	expect(r.erros).toEqual([]);
+	expect(r.bloqueios).toEqual([]);
+	expect(r.texto.split('\r\n').filter((l) => /^\|[FM1]001\|/.test(l))).toEqual(['|F001|0|', '|M001|0|', '|1001|0|']);
+	expect(porReg(r, 'F100')).toMatchObject([{ IND_OPER: '0', COD_PART: 'F8', NAT_BC_CRED: '05', COD_CTA: '4.02.01', VL_PIS: 16.5 }, { IND_OPER: '1', COD_CTA: '3.01.01', VL_PIS: 1.95, VL_COFINS: 12 }]);
+	expect(porReg(r, 'F120')[0]).toMatchObject({ IDENT_BEM_IMOB: '04', VL_BC_PIS: 400, VL_PIS: 6.6 });
+	expect(porReg(r, 'F130')[0]).toMatchObject({ MES_OPER_AQUIS: '072026', IND_NR_PARC: '9', VL_BC_CRED: 1000, VL_BC_PIS: 333.34 }); // última parcela leva o resíduo
+	expect(porReg(r, 'F700')).toMatchObject([{ VL_DED_PIS: 3, VL_DED_COFINS: 5 }]);
+	expect(porReg(r, '0150').map((x) => x.COD_PART)).toContain('F8');
+	expect(porReg(r, '0110')[0].COD_TIPO_CONT).toBe('2');
+	expect(porReg(r, '0111')[0].REC_BRU_TOTAL).toBe(10500); // os juros ficam fora do rateio
+	// PIS: 165,00 + 1,95; créditos de (2000 + 1000 + 400 + 333,34) x 1,65% = 61,60
+	expect(porReg(r, 'M100')).toMatchObject([{ COD_CRED: '101', VL_BC_PIS: 3733.34, VL_CRED: 61.6, VL_CRED_DESC: 61.6, IND_DESC_CRED: '0', SLD_CRED: 0 }]);
+	expect(porReg(r, 'M105').map((x) => [x.NAT_BC_CRED, x.VL_BC_PIS])).toEqual([['01', 2000], ['05', 1000], ['09', 400], ['10', 333.34]]);
+	expect(porReg(r, 'M210').map((x) => [x.COD_CONT, x.VL_BC_CONT, x.VL_CONT_PER])).toEqual([['01', 10000, 165], ['02', 300, 1.95]]);
+	expect(porReg(r, 'M200')[0]).toMatchObject({ VL_TOT_CONT_NC_PER: 166.95, VL_TOT_CRED_DESC_ANT: 10, VL_TOT_CRED_DESC: 61.6, VL_TOT_CONT_NC_DEV: 95.35, VL_RET_NC: 6.5, VL_OUT_DED_NC: 3, VL_CONT_NC_REC: 85.85, VL_TOT_CONT_REC: 85.85 });
+	expect(porReg(r, 'M205')).toMatchObject([{ NUM_CAMPO: '08', COD_REC: '691201', VL_DEBITO: 85.85 }]);
+	expect(porReg(r, 'M410')).toMatchObject([{ NAT_REC: '001', VL_REC: 500 }]);
+	expect(porReg(r, 'M800')).toMatchObject([{ CST_COFINS: '08', VL_TOT_REC: 500 }]);
+	expect(porReg(r, '1100')).toMatchObject([{ PER_APU_CRED: '082026', SD_CRED_DISP_EFD: 10, VL_CRED_DESC_EFD: 10, SLD_CRED_FIM: 0 }]);
+	expect(r.saldos).toHaveLength(2);
+});
+
+test('lucro presumido: devolução de venda reduz a base e crédito digitado não entra', async () => {
+	const imposto = tributos('01', 1000, false);
+	const venda = nota('55', 'S', { itens: [produto(1, '5102', 1000, imposto)] });
+	const devolucao = nota('55', 'E', { itens: [produto(1, '1202', 200, { ...tributos('01', 200, false), CST_PIS: '98', CST_COFINS: '98' })] });
+	const r = await motor.gerar(ctx([venda, devolucao], {}, { empresa: { LUCRO: 'P' }, informados: { creditos: { arquivo: null, linhas: [] }, lancamentos: [lancamento('DEPRECIACAO', { CST: '50', VALOR: 500, ...ALIQUOTAS })] } }));
+	expect(r.erros).toEqual([]);
+	expect(r.bloqueios).toEqual([]);
+	expect(porReg(r, 'F120')).toEqual([]);
+	expect(textos(r.avisos)).toMatch(/lucro presumido: o regime cumulativo não tem crédito/);
+	expect(porReg(r, 'M210')[0]).toMatchObject({ COD_CONT: '51', VL_BC_CONT: 1000, VL_AJUS_REDUC_BC_PIS: 200, VL_BC_CONT_AJUS: 800, VL_CONT_PER: 5.2 });
+	expect(porReg(r, 'M215')[0]).toMatchObject({ IND_AJ_BC: '0', VL_AJ_BC: 200, COD_AJ_BC: '02', CNPJ: '11222333000181', COD_CTA: '3.01.01' });
+	expect(porReg(r, 'M605')).toMatchObject([{ NUM_CAMPO: '12', COD_REC: '217201', VL_DEBITO: 24 }]);
+	expect(porReg(r, 'M100')).toEqual([]);
 });
 
 describe('validação prévia', () => {

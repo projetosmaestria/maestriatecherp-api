@@ -111,7 +111,7 @@ function montarC100(doc, ctx, ref) {
 			REG: 'C170', NUM_ITEM: k + 1, COD_ITEM: ref.item(i.servico ? `S${i.it.SERVICO}` : `P${i.it.PRODUTO}`, unid) || '', DESCR_COMPL: '', QTD: arredondar(qtd, 5) || '', UNID: unid,
 			VL_ITEM: i.total, VL_DESC: i.desc, IND_MOV: i.servico ? '1' : '0', CST_ICMS: comIcms ? blocoC.normalizarCst(i.it.CST).cst : '', CFOP: i.cfop, COD_NAT: texto(nota.TRANSACAO),
 			VL_BC_ICMS: comIcms ? r2(i.it.BASE_ICMS) : '', ALIQ_ICMS: comIcms ? r2(i.it.ALIQ_ICMS) : '', VL_ICMS: comIcms ? r2(i.it.VALOR_ICMS) : '',
-			...pisCofins(i), COD_CTA: ctx.contas.conta(tipoConta(nota), i.cfop),
+			...pisCofins(i), COD_CTA: ctx.contas.conta(tipoConta(nota), i.cfop), _produtos: i.servico ? [] : [[Number(i.it.PRODUTO), i.total]],
 		};
 	});
 	return [c100, ...montarC120(doc, ctx), ...filhos];
@@ -130,7 +130,8 @@ function montarC175(itens, ctx) {
 		const g = { ...i, bcPis: soma(lista, 'bcPis'), pis: soma(lista, 'pis'), bcCofins: soma(lista, 'bcCofins'), cofins: soma(lista, 'cofins') };
 		g.pis = r2((g.bcPis * g.aliqPis) / 100);
 		g.cofins = r2((g.bcCofins * g.aliqCofins) / 100);
-		return { REG: 'C175', CFOP: i.cfop, VL_OPR: soma(lista, 'total'), VL_DESC: soma(lista, 'desc'), ...pisCofins(g), COD_CTA: ctx.contas.conta('RECEITA', i.cfop), INFO_COMPL: '' };
+		return { REG: 'C175', CFOP: i.cfop, VL_OPR: soma(lista, 'total'), VL_DESC: soma(lista, 'desc'), ...pisCofins(g), COD_CTA: ctx.contas.conta('RECEITA', i.cfop), INFO_COMPL: '',
+			_produtos: lista.map((x) => [Number(x.it.PRODUTO), x.total]) };
 	});
 }
 

@@ -3,8 +3,8 @@
 Decisões aprovadas em 23/12/2026: `01_levantamento.md`. Código em `services/sped_contribuicoes/`, sobre o motor do SPED
 Fiscal (`services/sped_fiscal/`: escritor, leitura do espelho, cadastros do bloco 0 e listas da validação).
 
-**O arquivo desta entrega ainda não serve para entregar**: os blocos F, I, M e 1 saem vazios e o resultado leva
-`completo: false`. Não há rota nem tela; a apuração e os créditos são da entrega 2, e a tela, da entrega 3.
+Este documento trata dos blocos 0, A, C e D (entrega 1). Os blocos F, M e 1 são da entrega 2 (`03_apuracao.md`), e a rota e a
+tela, da entrega 3.
 
 ## Módulos
 
@@ -26,8 +26,8 @@ O CST do PIS/COFINS do item decide, não o tipo da transação:
 |---|---|
 | Saída com CST 01 a 09 | Receita. CST 03 bloqueia (não montado) |
 | Entrada com CST 50 a 56 ou 60 a 66, lucro real | Crédito, inclusive a devolução de venda |
-| Devolução de compra, lucro real | Sai com CST 49 e sem base; o estorno do crédito é ajuste do bloco M (entrega 2) |
-| Devolução de venda, lucro presumido | Sai com CST 98 e sem base; a redução da base é do bloco M (entrega 2) |
+| Devolução de compra, lucro real | Sai com CST 49 e sem base; o estorno do crédito é ajuste do bloco M (`03_apuracao.md`) |
+| Devolução de venda, lucro presumido | Sai com CST 98 e sem base; a redução da base é do bloco M (`03_apuracao.md`) |
 | Demais | Fora; se a nota tem outro item que entra, a nota vai inteira |
 
 | Documento | Registro |
@@ -60,10 +60,10 @@ Imobilizado (1551, 1406) não está: o crédito dele é do bloco F.
 
 ## Conta contábil
 
-O campo é obrigatório e **o SAX não liga a nota a uma conta do plano contábil**. O motor recebe as contas pela opção
-`contas: { receita, credito, cfop: { '1252': conta } }` (código reduzido; a do CFOP vale antes) e bloqueia, listando os CFOPs,
-quando falta. O presumido dispensado da ECD usa o texto do Guia (`dispensaEcd`). Onde guardar essas contas é decisão da
-entrega 2.
+O campo é obrigatório e **o SAX não liga a nota a uma conta do plano contábil**. As contas ficam em `sped_contrib_conta`, por empresa
+(raiz do CNPJ) e CFOP; a do CFOP vale antes da geral, e a opção `contas: { receita, credito, cfop: { '1252': conta } }` (código
+reduzido) substitui as gravadas. Quando falta, bloqueia, listando os CFOPs. O presumido dispensado da ECD usa o texto do Guia
+(`dispensaEcd`).
 
 ## Opções de `gerar`
 
