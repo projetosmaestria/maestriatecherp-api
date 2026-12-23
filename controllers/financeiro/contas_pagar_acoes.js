@@ -1,8 +1,10 @@
-const { QueryTypes } = require('sequelize');
+const { QueryTypes, Op } = require('sequelize');
 const financeiro = require('../../databases/sq_financeiro');
 const helper = require('../../utils/helper.util');
+const { textoBanco } = require('../../utils/texto_banco');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const rateioRecalculo = require('../../services/financeiro/rateio_recalculo');
 const filiais = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const rateioServico = require('../../services/financeiro/rateio');
@@ -17,6 +19,9 @@ const detalhesPagamento = require('../../services/financeiro/baixa/detalhes_paga
  *   GET  /contas_pagar/:id/agrupamento   115.06  títulos de origem e de destino de um agrupamento/desmembramento
  *   GET  /contas_pagar/:id/rateios       115.01  rateio do título (plano, centro, projeto, atividade); pode_alterar com 115.21
  *   PUT  /contas_pagar/:id/rateios       115.21  grava o rateio (services/financeiro/rateio.js)
+ *   GET  /contas_pagar/:id/rateios/recalculo  115.21  antes e depois do rateio pelo valor do título (services/financeiro/rateio_recalculo.js)
+ *   GET  /contas_pagar/rateios/divergentes    115.21  títulos em que a soma do rateio não bate com o valor
+ *   POST /contas_pagar/rateios/recalcular     115.21  recalcula os títulos escolhidos (até 300)
  *   GET  /contas_pagar/:id/historico     115.01  históricos do título (historico_pagar)
  *   POST /contas_pagar/:id/historico     115.03  inclui um histórico
  *   POST /contas_pagar/:id/duplicar      115.02  novo título com os dados deste (como o desktop: documento com '*', vencimento hoje)
@@ -38,7 +43,7 @@ const dataIso = (v) => {
 	const t = v instanceof Date ? v.toISOString() : String(v);
 	return t.slice(0, 10) > '1900-01-01' ? t.slice(0, 10) : null;
 };
-const texto = (v) => (Buffer.isBuffer(v) ? v.toString('latin1') : String(v ?? '')).trim();
+const texto = (v) => textoBanco(v).trim();
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas';
@@ -209,6 +214,68 @@ module.exports.salvarRateios = async function (req, res) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message, ...(erro.detalhes || {}) });
 		console.error('Gravar rateio do contas a pagar:', erro);
 		res.status(500).json({ message: 'Não foi possível gravar o rateio agora.' });
+	}
+};
+
+/** Dos códigos, os que o usuário vê na listagem (empresa, fornecedor do colaborador, origem e aprovação). */
+async function visiveis(req, codigos) {
+	const pagar = require('./contas_pagar');
+	const f = await pagar.montarFiltros(req, { situacao: 'todos', agrupamento: 'todos' });
+	if (f.erro) throw Object.assign(new Error(f.erro.message), { status: f.erro.status });
+	const linhas = await require('../../models/financeiro/contas_pagar').findAll({ attributes: ['codigo'], where: { [Op.and]: [f.where, { codigo: { [Op.in]: codigos } }] }, raw: true });
+	return linhas.map((l) => n(l.codigo));
+}
+
+function erroRateio(res, erro, acao) {
+	if (erro && erro.status) return res.status(erro.status).json({ message: erro.message, ...(erro.detalhes || {}) });
+	console.error(`Rateio do contas a pagar (${acao}):`, erro);
+	return res.status(500).json({ message: `Não foi possível ${acao} agora. Tente novamente.` });
+}
+
+/** GET /contas_pagar/:id/rateios/recalculo — antes e depois do rateio, sem gravar (115.21). */
+module.exports.recalculoRateio = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSOES.rateios))) return;
+		const t = await tituloDaRota(req, res);
+		if (!t) return;
+		const r = await rateioRecalculo.previa(t.CODIGO);
+		res.json({ ...r, titulo: { ...r.titulo, codigo: helper.verificarCodificarPk(r.titulo.codigo) } });
+	} catch (erro) {
+		return erroRateio(res, erro, 'calcular o rateio');
+	}
+};
+
+/** GET /contas_pagar/rateios/divergentes — títulos em que a soma do rateio não bate com o valor (115.21). */
+module.exports.rateiosDivergentes = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSOES.rateios))) return;
+		const r = await rateioRecalculo.divergentes({ visiveis: (l) => visiveis(req, l) });
+		res.json({ ...r, data: r.data.map((l) => ({ ...l, codigo: helper.verificarCodificarPk(l.codigo) })) });
+	} catch (erro) {
+		return erroRateio(res, erro, 'listar os rateios divergentes');
+	}
+};
+
+/** POST /contas_pagar/rateios/recalcular { codigos } — tudo ou nada, até 300 títulos (115.21). */
+module.exports.recalcularRateios = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSOES.rateios))) return;
+		const recebidos = (req.body || {}).codigos;
+		const codigos = [...new Set((Array.isArray(recebidos) ? recebidos : []).map((c) => Number(helper.verificarDecodificarPk(c)) || 0).filter((c) => c > 0))];
+		if (codigos.length && codigos.length <= rateioRecalculo.LIMITE) {
+			const vistos = new Set(await visiveis(req, codigos));
+			const fora = codigos.filter((c) => !vistos.has(c));
+			if (fora.length) return res.status(404).json({ message: `Título(s) não encontrado(s): ${fora.map((c) => helper.verificarCodificarPk(c)).join(', ')}. Nenhum rateio foi recalculado.` });
+		}
+		const feitos = await rateioRecalculo.aplicar(codigos);
+		for (const f of feitos) await auditoria.registrar(req, f.log);
+		const qtd = feitos.length;
+		res.json({
+			message: !qtd ? 'Nada a recalcular: o rateio já está certo.' : qtd === 1 ? 'Rateio recalculado pelo valor do título.' : `Rateio de ${qtd} títulos recalculado.`,
+			recalculados: feitos.map((f) => helper.verificarCodificarPk(f.codigo)),
+		});
+	} catch (erro) {
+		return erroRateio(res, erro, 'recalcular o rateio');
 	}
 };
 

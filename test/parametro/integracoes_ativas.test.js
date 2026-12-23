@@ -19,14 +19,14 @@ const chamar = async () => {
 describe('GET /integracoes/ativas', () => {
 	beforeEach(() => {
 		db.query.mockResolvedValue([{ codigo: 1, nome: 'Matriz', situacao: 'A' }, { codigo: 2, nome: 'Filial', situacao: 'A' }]);
-		jest.spyOn(catalogo, 'ligadas').mockResolvedValue(new Map([[1, new Set(['qive', 'mercos'])]]));
+		jest.spyOn(catalogo, 'ligadas').mockResolvedValue(new Map([[1, new Set(['magento1', 'mercos'])]]));
 		jest.spyOn(catalogo, 'registradas').mockResolvedValue(new Map([[2, new Set(['correios'])]]));
 	});
 
 	test('chaves traz também as que ainda são do desktop; data só as refeitas', async () => {
 		EmpresaService.codigosPermitidos.mockResolvedValue(null);
 		const r = await chamar();
-		expect(r.chaves.sort()).toEqual(['correios', 'mercos', 'qive']);
+		expect(r.chaves.sort()).toEqual(['correios', 'magento1', 'mercos']);
 		expect(r.data.map((i) => i.chave)).toEqual(['mercos']);
 		expect(r.data[0].empresas).toEqual([{ codigo: 1, nome: 'Matriz', ligada: true }]);
 		expect(r.total).toBe(1);

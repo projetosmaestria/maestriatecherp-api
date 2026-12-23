@@ -144,6 +144,7 @@ const CADASTRO = {
 	// E-mail de envio (fiscal) e do financeiro — as senhas não entram aqui
 	nome_email: 'NOME_EMAIL', host_email: 'HOST_EMAIL', usuario_email: 'USUARIO_EMAIL', porta_email: 'PORTA_EMAIL', autent_email: 'AUTENT_EMAIL',
 	host_email_finan: 'HOST_EMAIL_FINAN', usuario_email_finan: 'USUARIO_EMAIL_FINAN', porta_email_finan: 'PORTA_EMAIL_FINAN', autent_email_finan: 'AUTENT_EMAIL_FINAN',
+	tls_financeiro: 'TLS_FINANCEIRO', tls_financeiro_tipo: 'TLS_FINANCEIRO_TIPO',
 	// E-mail de orçamentos e pedidos (CadEmpresa.pas, aba E-mail > Orçamento; services/vendas/orcamento_email.js)
 	nome_email_orcamento: 'NOME_EMAIL_ORCAMENTO', host_email_orcamento: 'HOST_EMAIL_ORCAMENTO', porta_email_orcamento: 'PORTA_EMAIL_ORCAMENTO',
 	usuario_email_orcamento: 'USUARIO_EMAIL_ORCAMENTO', autenticacao_email_orcamento: 'AUTENTICACAO_EMAIL_ORCAMENTO', tls_orcamento: 'TLS_ORCAMENTO',
@@ -179,6 +180,7 @@ const ROTULOS = {
 	autent_email: 'Servidor exige autenticação', senha_email: 'Senha do e-mail',
 	host_email_finan: 'Servidor de e-mail do financeiro', usuario_email_finan: 'Usuário do e-mail do financeiro', porta_email_finan: 'Porta do e-mail do financeiro',
 	autent_email_finan: 'E-mail do financeiro exige autenticação', senha_email_finan: 'Senha do e-mail do financeiro',
+	tls_financeiro: 'Conexão segura (TLS) do e-mail do financeiro', tls_financeiro_tipo: 'Tipo de conexão segura do e-mail do financeiro',
 	nome_email_orcamento: 'Nome do remetente dos orçamentos', host_email_orcamento: 'Servidor de e-mail dos orçamentos (SMTP)',
 	porta_email_orcamento: 'Porta do e-mail dos orçamentos', usuario_email_orcamento: 'Usuário do e-mail dos orçamentos',
 	autenticacao_email_orcamento: 'E-mail dos orçamentos exige autenticação', senha_email_orcamento: 'Senha do e-mail dos orçamentos',
@@ -239,15 +241,16 @@ const TAMANHOS = {
 	nome_email_orcamento: 100, host_email_orcamento: 100, usuario_email_orcamento: 50, senha_email_orcamento: 50, assinatura_email_orcamento: 2000,
 };
 module.exports.TAMANHOS = TAMANHOS;
-const SN = new Set(['contrib', 'avisa_vencimento_certificado', 'autent_email', 'autent_email_finan', 'autenticacao_email_orcamento', 'tls_orcamento']);
+const SN = new Set(['contrib', 'avisa_vencimento_certificado', 'autent_email', 'autent_email_finan', 'tls_financeiro', 'autenticacao_email_orcamento', 'tls_orcamento']);
 const ENUMS = {
 	ativ_empr: ['D', 'I', 'O', 'M', 'E', 'F', 'P', 'R', 'U'], regime_tribut: ['S', 'SE', 'N'], regime_tribut_servico: ['S', 'SE', 'N'],
 	lucro: ['P', 'R'], situacao: ['A', 'I'],
+	tls_financeiro_tipo: ['utNoTLSSupport', 'utUseImplicitTLS', 'utUseRequireTLS', 'utUseExplicitTLS'],
 	tls_orcamento_tipo: ['utNoTLSSupport', 'utUseImplicitTLS', 'utUseRequireTLS', 'utUseExplicitTLS'],
 	tipo_config_email_orcamento: ['HTML', 'MATRICIAL'],
 };
 // Listas com maiúsculas e minúsculas como o desktop grava (não passam por toUpperCase)
-const ENUMS_EXATOS = new Set(['tls_orcamento_tipo']);
+const ENUMS_EXATOS = new Set(['tls_financeiro_tipo', 'tls_orcamento_tipo']);
 // Casas decimais aceitas pelo desktop: valor unitário 2 a 7, quantidade 0 a 7
 const DECIMAIS = Object.keys(CADASTRO).filter((k) => k.startsWith('decimal_'));
 
@@ -284,7 +287,7 @@ function montarAlteracao(atual, corpo) {
 		else if (ENUMS[campo]) {
 			if (!ENUMS_EXATOS.has(campo)) valor = valor.toUpperCase();
 			// tipo de TLS vazio = automático (pela porta, como o envio decide)
-			if (!(valor === '' && campo === 'tls_orcamento_tipo') && !ENUMS[campo].includes(valor)) { problemas.push(`${ROTULOS[campo]}: valor inválido`); continue; }
+			if (!(valor === '' && ENUMS_EXATOS.has(campo)) && !ENUMS[campo].includes(valor)) { problemas.push(`${ROTULOS[campo]}: valor inválido`); continue; }
 		} else if (DECIMAIS.includes(campo)) {
 			const n = Number(valor);
 			const minimo = campo.includes('_unit') ? 2 : 0;

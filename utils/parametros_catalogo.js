@@ -215,6 +215,10 @@ const VENDAS_EMPRESA = {
 	ATIVIDADE_OBRIGATORIA: { ...SN, rotulo: 'Atividade obrigatória no orçamento', ajuda: 'O orçamento desta empresa só é gravado com uma atividade do projeto (não vale para ordem de serviço nem contrato); a nota de saída que gera financeiro também. Só com o módulo Projetos liberado. Vale no SAX desktop e no SAX Web.' },
 	CLIENTE_PADRAO: { tipo: 'numero', min: 0, max: 99999999, rotulo: 'Cliente padrão (código)', ajuda: 'Cliente que já vem no orçamento novo e no lançamento novo de Financeiro > Clientes > Créditos de clientes. Zero = nenhum.' },
 	TABELA_PRECO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tabela de preços padrão (código)', ajuda: 'Tabela de preços usada no orçamento novo sem tabela.' },
+	// Integrações Mercos e Demander (services/integracao/*/pedidos.js); desktop: uFuncoesGenericasOrcamento.pas
+	STATUS_PEDIDO_ORCAMENTO_PEDIDO: { tipo: 'status', min: 0, max: 999999999, rotulo: 'Status do orçamento que vira pedido', ajuda: 'Status que o orçamento recebe ao virar pedido. No SAX desktop, vale para todo orçamento finalizado. No SAX Web, vale só para os orçamentos que viram pedido pela integração com a Mercos ou com a Demander. "Nenhum" mantém o status do orçamento.' },
+	// Observação fixa da ordem de serviço nos documentos (services/documentos/provedores/venda_extras.js); blob gravado pelo desktop em latin1
+	MENS_TEC: { tipo: 'texto', max: 2000, binario: true, rotulo: 'Mensagem da ordem de serviço', ajuda: 'Texto fixo impresso nas ordens de serviço desta empresa, como a observação fixa dos orçamentos. No SAX Web, sai nos modelos de documento da ordem de serviço que usam o campo "Observação fixa da empresa"; vale também nas impressões do SAX desktop.' },
 	// Solicitação de aprovação do orçamento (desktop: Empresa > Parâmetros, editStatusAguardandoAprovacaoPedido; ORCAMENTOS.pas
 	// SolicitarAprovao1Click). Tipo 'status' = um status de publico.cad_status (0 = nenhum)
 	STATUS_SOLICITACAO_APROVACAO_ID: { tipo: 'status', min: 0, max: 999999999, rotulo: 'Status de solicitação de aprovação', ajuda: 'Status que o orçamento ou a ordem de serviço em aberto recebe em "Solicitar aprovação" (Mais ações da listagem de Vendas, SAX Web e SAX desktop). Enquanto estiver neste status, o registro aparece como "Aguardando aprovação" e quem tem "Receber alertas de pedidos aguardando aprovação" no cadastro do colaborador é avisado; "Cancelar solicitação de aprovação" volta o registro para sem status. Em branco (nenhum), a solicitação de aprovação não pode ser usada nesta empresa.' },
@@ -255,8 +259,8 @@ const FATURAMENTOS_SISTEMA = {
 	MIDIA_OBRIGATORIA_FATURAMENTO: { ...SN, rotulo: 'Avisar faturamento sem mídia', ajuda: 'Na nota com comissão, avisa se a mídia não foi informada (não impede gravar). (Só no SAX desktop.)' },
 	CAMPANHA_OBRIGATORI_FATURAMENTO: { ...SN, rotulo: 'Avisar faturamento sem campanha', ajuda: 'Na nota com comissão, avisa se a campanha não foi informada. (Só no SAX desktop.)' },
 	EVENTO_OBRIGATORIO_FATURAMENTO: { ...SN, rotulo: 'Avisar faturamento sem evento', ajuda: 'Na nota com comissão, avisa se o evento não foi informado. (Só no SAX desktop.)' },
-	ATUALIZAR_NCM_PRODUTO: { ...SN, rotulo: 'Atualizar o NCM do produto ao importar XML', ajuda: 'Na entrada por XML, troca o NCM do cadastro do produto pelo NCM da nota do fornecedor. (Só no SAX desktop: o SAX Web não importa XML.)' },
-	ATUALIZAR_COD_BARRAS_PRODUTO: { ...SN, rotulo: 'Atualizar o código de barras ao importar XML', ajuda: 'Na entrada por XML, grava o código de barras da nota no produto. (Só no SAX desktop.)' },
+	ATUALIZAR_NCM_PRODUTO: { ...SN, rotulo: 'Atualizar o NCM do produto ao importar XML', ajuda: 'Na entrada por XML, troca o NCM do cadastro do produto pelo NCM da nota do fornecedor, quando ele existe em Classificações fiscais. Vale no SAX desktop e no SAX Web.' },
+	ATUALIZAR_COD_BARRAS_PRODUTO: { ...SN, rotulo: 'Atualizar o código de barras ao importar XML', ajuda: 'Na entrada por XML, grava o código de barras da nota no produto. No SAX Web, só o da unidade base (fator 1): o da embalagem não troca o do produto.' },
 	GERA_REFERENCIA_CODIGO_BARRAS: { ...SN, rotulo: 'Gerar referência pelo código de barras', ajuda: 'Na importação de XML, cria uma referência do produto com o código de barras. (Só no SAX desktop.)' },
 	// Nota de saída manual (SAX desktop VENDAS/NF.pas; SAX Web POST /faturamentos/saida, docs/faturamento_saida/02_nota_saida_manual.md)
 	BLOQUEAR_GRUPO: { ...SN, rotulo: 'Bloquear a venda pela rede/grupo do cliente', ajuda: 'Com "Sim", o bloqueio de venda do cliente considera também os outros clientes da mesma rede/grupo (títulos vencidos, limite de crédito). Vale no faturamento do pedido e na nota de saída de venda, no SAX desktop e no SAX Web; quem tem a permissão "Liberar venda" (031.08 na nota, 017.21 no pedido) libera.' },
@@ -280,8 +284,9 @@ const EMAIL_DOCUMENTOS_EMPRESA = {
 };
 
 const FATURAMENTOS_EMPRESA = {
+	cte_cfop_entrada: { tipo: 'texto', max: 5, formato: 'cfop_entrada', padrao: '', tabela: 'param_cte', coluna: 'CFOP_CTE_PADRAO_ENTRADA', rotulo: 'CFOP padrão na entrada de CT-e', ajuda: 'CFOP usado ao lançar o CT-e recebido como nota de frete quando a transação não tem a relação de CFOP (ex.: 1.353). O primeiro dígito acompanha o do CT-e: 1 dentro do estado, 2 de outro estado, 3 do exterior. Em branco, vale o CFOP do próprio CT-e. É o "CFOP padrão" da janela de faturar CT-e do SAX desktop; vale nos dois.' },
 	SERVICO_PADRAO_IMPORTACAO_XML: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Serviço padrão na importação de XML (código)', ajuda: 'Serviço usado nos itens de serviço da nota importada por XML. (Só no SAX desktop.)' },
-	IMPORTAR_MODALIDADE_FRETE_XML: { ...SN, rotulo: 'Importar a modalidade de frete do XML', ajuda: 'Usa a modalidade de frete da nota importada; com "Não", vale o frete padrão da empresa. (Só no SAX desktop.)' },	// Faturar pedido de venda (SAX desktop VENDAS/FuncoesVendas.pas Faturar; SAX Web POST /pedidos_venda/:id/faturar, docs/faturamento_saida/01_faturar_pedido.md)
+	IMPORTAR_MODALIDADE_FRETE_XML: { ...SN, rotulo: 'Importar a modalidade de frete do XML', ajuda: 'Usa a modalidade de frete da nota importada; com "Não", vale o frete padrão da empresa. Vale no SAX desktop e no SAX Web.' },	// Faturar pedido de venda (SAX desktop VENDAS/FuncoesVendas.pas Faturar; SAX Web POST /pedidos_venda/:id/faturar, docs/faturamento_saida/01_faturar_pedido.md)
 	COBRANCA_FRETE: { tipo: 'lista', opcoes: { 0: 'Frete, seguro, outras despesas, ST, IPI e ICMS recolhido na 1ª parcela', 1: 'Parcelas iguais (nada vai só na 1ª)', 2: 'Frete na 1ª parcela', 3: 'Outras despesas na 1ª parcela', 4: 'Seguro na 1ª parcela', 5: 'ST, IPI e ICMS recolhido na 1ª parcela' }, padrao: '0', rotulo: 'Cobrança do frete e das despesas nas parcelas', ajuda: 'Ao faturar um pedido, quando o total da nota é diferente da soma das parcelas do pedido (faturamento parcial ou impostos recalculados), as parcelas são refeitas: o que este parâmetro indica vai inteiro na 1ª parcela e o resto é dividido igualmente, com os centavos na última. Com o total igual, valem os valores das parcelas do pedido. Na nota de saída manual, vale para as parcelas geradas pela forma de pagamento. Vale no SAX desktop e no SAX Web.' },
 	RECALC_VENCTO: { ...SN, rotulo: 'Recalcular o vencimento das parcelas ao faturar', ajuda: 'Ao faturar um pedido com transação que manda atualizar o vencimento das parcelas, os vencimentos do pedido avançam os dias passados desde o cadastro do pedido. Vale no SAX desktop e no SAX Web.' },
 	FATURAR_ITENS_VALOR_ZERO: { ...SN, vazioSim: true, rotulo: 'Faturar itens com valor zero', ajuda: 'Com "Não", o faturamento do pedido e a nota de saída (menos a complementar) recusam produto com valor (quantidade × unitário − desconto) zerado. Vale no SAX desktop e no SAX Web.' },
@@ -410,7 +415,7 @@ const RECEBER_EMPRESA = {
 	CODIGO_RECIBO_RECEBIMENTO: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Modelo do recibo de recebimento (código do relatório)', ajuda: 'Relatório personalizado usado no recibo do recebimento do SAX desktop nesta empresa. Zero usa o recibo padrão. Vale só no SAX desktop: no SAX Web, o recibo personalizado é feito em Parâmetros > Modelos de documentos, no tipo Recibo de recebimento, e sai em Recebimentos > Mais ações > Recibo personalizado.' },
 	RECIBO_BAIXA: { ...SN, rotulo: 'Emitir recibo ao baixar', ajuda: `Ao concluir a baixa, já abre o recibo do recebimento.${SO_BAIXA_RECEBER_DESKTOP} No SAX Web o recibo do recebimento sai pelo menu "Mais ações" do título; na baixa de pagamentos do SAX Web o parâmetro já vale (ver o assunto Contas a pagar).` },
 	ENVIAR_RECIBO_EMAIL: { ...SN, rotulo: 'Enviar o recibo por e-mail ao baixar', ajuda: `Envia o recibo da baixa para o e-mail do cliente.${SO_BAIXA_RECEBER_DESKTOP}` },
-	FATURAR_AO_RECEBER_PARCELA: { ...SN, rotulo: 'Faturar ao receber a parcela', ajuda: 'Libera no menu do título a ação "Gerar faturamento", que fatura o pedido quando a parcela é recebida. (Só no SAX desktop.)' },
+	FATURAR_AO_RECEBER_PARCELA: { ...SN, rotulo: 'Faturar ao receber a parcela', ajuda: 'Libera em Recebimentos > Mais ações a opção "Gerar faturamento", que emite a nota do pedido ou contrato no valor da parcela recebida, sem movimentar o estoque e sem gerar outro título. No SAX Web, a baixa de um único título também oferece o faturamento ao terminar. Vale no SAX Web e no SAX desktop.' },
 	TIPO_EQUIFAX: { tipo: 'lista', opcoes: { 0: 'Automático', 1: 'Dado positivo', 2: 'Débito pendente' }, rotulo: 'Tipo Equifax dos títulos novos', ajuda: 'Como os títulos novos desta empresa são informados ao Equifax. (Só no SAX desktop.)' },
 };
 
@@ -507,6 +512,15 @@ const SHOPPING_SISTEMA = {
 	INSS: { tipo: 'percentual', min: 0, max: 100, rotulo: 'INSS nas notas de serviço (%)', ajuda: 'Percentual de INSS calculado sobre o total da nota de serviço, quando a transação calcula tributos. No Shopping (SAX desktop e SAX Web), vale nas notas das ordens de faturamento e dos extras individuais: o valor fica informado na nota, sem descontar do total. É o mesmo percentual das outras notas de serviço: mudar aqui muda para todas.' },
 	IRRF: { tipo: 'percentual', min: 0, max: 100, rotulo: 'IRRF nas notas de serviço (%)', ajuda: 'Percentual de IRRF retido na nota de serviço, quando a transação calcula tributos, a empresa é do regime normal e o cliente é pessoa jurídica. No Shopping (SAX desktop e SAX Web), o valor sai do total da nota e do título do contas a receber. É o mesmo percentual das outras notas de serviço: mudar aqui muda para todas.' },
 };
+const IMOBILIARIA_EMPRESA = {
+	ID_REPRESENTANTE: { tipo: 'cadastro', cadastro: 'cliente', min: 0, max: 999999999, rotulo: 'Representante da empresa', ajuda: 'Cliente do cadastro que representa a imobiliária: o nome e os documentos dele saem no contrato de administração e na procuração do proprietário, e ele é o responsável que já vem na geração da DIMOB. Vale no SAX desktop e no SAX Web.' },
+	DIMOB_COD_MUNICIPIO: { tipo: 'numero', min: 0, max: 9999, rotulo: 'Código do município na DIMOB', ajuda: 'Código do município da empresa na tabela da Receita Federal (até 4 algarismos; não é o código do IBGE), que já vem na geração da DIMOB no SAX Web. Zero = informar na hora de gerar.' },
+};
+// Vendas > Controle de sucata (desktop: Empresa > Parâmetros, editPrazoVencimentoSucata e cbxFinanceiroSucata)
+const SUCATA_EMPRESA = {
+	PRAZO_VENCIMENTO_SUCATA: { tipo: 'numero', min: 0, max: 9999, rotulo: 'Prazo de vencimento da sucata (dias)', ajuda: 'Dias somados à data para o vencimento que já vem no lançamento do controle de sucata. Vale no SAX desktop e no SAX Web.' },
+	GERAR_FINANCEIRO_SUCATA: { ...SN, rotulo: 'Gerar financeiro da sucata', ajuda: 'Com "Sim", o lançamento do controle de sucata já vem marcado para gerar o título no financeiro. Vale no SAX desktop e no SAX Web.' },
+};
 const SHOPPING_EMPRESA = {
 	REC_PADRAO: { ...FINANCEIRO_EMPRESA.REC_PADRAO, ajuda: `${FINANCEIRO_EMPRESA.REC_PADRAO.ajuda} No Shopping (SAX desktop e SAX Web), é o tipo de recebimento dos títulos das ordens de faturamento e dos extras individuais: define o boleto e, para o cliente marcado para cobrar acréscimo, o valor do acréscimo. Em branco, o SAX Web não fatura com transação que gera financeiro.` },
 	SEPAR_AUTO_EXPED: { tipo: 'sn', rotulo: 'Notas do Shopping já saem separadas', ajuda: 'Com "Sim", as notas das ordens de faturamento e dos extras individuais do Shopping (SAX desktop e SAX Web) são gravadas já como separadas. É o mesmo parâmetro da Venda rápida e do SAX PDV: mudar aqui muda para todos.' },
@@ -535,6 +549,7 @@ const SOLICITACOES_SISTEMA = {
 	DESTACAR_PRODUTO_ESTOQUE: { ...SN, rotulo: 'Destacar produtos com solicitação de compra aguardando', ajuda: 'Na consulta de produtos do SAX desktop, pinta de cinza os produtos que têm solicitação de compra aguardando e de vermelho os sem estoque. (Só no SAX desktop: no SAX Web a prévia da solicitação mostra as outras solicitações aguardando do mesmo produto.)' },
 };
 const SOLICITACOES_EMPRESA = {
+	solicitacao_tempo_compra_dias: { tipo: 'numero', min: 0, max: 999, vazio: true, padrao: null, tabela: 'empresa_parametros', rotulo: 'Tempo de compra padrão (dias)', ajuda: 'Dias corridos necessários para uma compra. Na solicitação de compra do SAX Web e do aplicativo, a data esperada já vem com hoje mais este número de dias, quando nem o produto nem o grupo do produto têm o tempo de compra informado no cadastro. Data anterior à prevista é tratada como urgência e pede justificativa. Em branco, a data esperada não é preenchida; 0 é no mesmo dia. (Só no SAX Web.)' },
 	SOLIC_COMPRA_AUTOMATICA: { ...SN, rotulo: 'Gerar solicitação de compra automática', ajuda: 'Com "Sim", ao faturar uma saída nesta empresa pelo SAX desktop, o produto com estoque mínimo que ficar abaixo dele ganha uma solicitação de compra automática (origem "Automática") com a quantidade que falta para o mínimo. A geração acontece só no faturamento do desktop; o SAX Web mostra essas solicitações e a origem, mas não gera.' },
 };
 
@@ -773,10 +788,10 @@ const AVALIACAO_SISTEMA = {
 // (só do SAX Web); a aba do aplicativo em Empresas > Parâmetros da empresa grava os mesmos campos.
 // Desktop: Parâmetros do sistema > aba Geral, "Separação produto superior na Venda ?" (Parametros.pas, cmbSeparSuperior);
 // lido pela separação de pedidos (SeparPedido, uSeparPedidoComLeitorFaturamento, SeparProdLotePed, SelectQuantidade),
-// pela separação de estoque do PPCP (u_separacaoestoqueppcp) e pela conferência do SAX Separação
+// pela separação de estoque do PPCP (u_separacaoestoqueppcp; na web services/ppcp/separacao_estoque.js) e pela conferência do SAX Separação
 // (services/vendas/conferencia/contexto.js e gravacao.js). O aplicativo de celular não o usa.
 const SEPARACAO_SISTEMA = {
-	SEPAR_SUPERIOR: { ...SN, rotulo: 'Separar acima da quantidade vendida', ajuda: 'Com "Sim", a separação aceita uma quantidade maior que a do pedido de venda (vendido menos o que já foi faturado): na conferência do SAX Separação (Windows) a leitura a mais é aceita, e no SAX desktop vale na separação de pedidos (com e sem leitor), na separação por lote de pedidos e na separação de estoque do PPCP. Com "Não", a leitura que passa do vendido é recusada com a mensagem de quanto falta e fica registrada em Ocorrências da separação como "Acima do vendido". Na conferência às cegas a leitura a mais é contada e aparece como diferença ao finalizar; se o conferente finalizar assim mesmo, grava até o vendido. Vale para todas as empresas. Para os pedidos de compra, veja "Conferir acima da quantidade do pedido de compra".' },
+	SEPAR_SUPERIOR: { ...SN, rotulo: 'Separar acima da quantidade vendida', ajuda: 'Com "Sim", a separação aceita uma quantidade maior que a do pedido de venda (vendido menos o que já foi faturado): na conferência do SAX Separação (Windows) a leitura a mais é aceita, e no SAX desktop vale na separação de pedidos (com e sem leitor), na separação por lote de pedidos e na separação de estoque do PPCP. No SAX Web vale também em PPCP > Ordens de produção > Mais ações > Separar estoque, em que o limite é a quantidade prevista do componente. Com "Não", a leitura que passa do vendido é recusada com a mensagem de quanto falta e fica registrada em Ocorrências da separação como "Acima do vendido". Na conferência às cegas a leitura a mais é contada e aparece como diferença ao finalizar; se o conferente finalizar assim mesmo, grava até o vendido. Vale para todas as empresas. Para os pedidos de compra, veja "Conferir acima da quantidade do pedido de compra".' },
 	// Desktop: Parâmetros do sistema, "Permite digitação na separação de Pedidos" (cbPERMITE_DIGITACAO_SEPARACAO; grava S/N)
 	PERMITE_DIGITACAO_SEPARACAO: { ...SN, rotulo: 'Permitir informar a quantidade na separação', ajuda: 'Com "Sim", o conferente pode informar a quantidade de uma leitura em vez de ler o produto várias vezes: no SAX Separação (Windows), com a tecla F2 (quantidade da próxima leitura) ou digitando a quantidade e um asterisco antes do código (ex.: 5*7891234567890); no SAX desktop, com o duplo clique no item da separação com leitor. Com "Não", o SAX Separação recusa a leitura com quantidade e cada leitura conta 1 unidade (ou a quantidade da embalagem lida). Não tem relação com "Conferência: aceitar código digitado" (Parâmetros da empresa), que trata de digitar o código do produto. Vale para todas as empresas.' },
 	// Desktop: Parâmetros do sistema, "Separação de Estoque por Código de Barras" (cmbSeparacaoEstoqueCodigoBarras: N = normal,
@@ -995,7 +1010,7 @@ const CRM_SISTEMA = {
 	},
 	CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO: {
 		tipo: 'sn', rotulo: 'Encerrar tarefa do CRM sem observação',
-		ajuda: 'Com "Não", ao concluir uma tarefa ligada a uma oportunidade ou a um lead o SAX Web pede a observação de encerramento (o que foi feito ou o resultado do contato), que fica registrada na linha do tempo da tarefa; no SAX desktop, o texto de encerramento da tarefa do CRM passa a ser obrigatório. Com "Sim", a tarefa pode ser concluída sem observação. Não vale para as tarefas de projeto.',
+		ajuda: 'Com "Não", ao concluir uma tarefa ligada a uma oportunidade, a um lead, a um recebimento ou a um pagamento o SAX Web pede a observação de encerramento (o que foi feito ou o resultado do contato), que fica registrada na linha do tempo da tarefa; no SAX desktop, o texto de encerramento da tarefa do CRM passa a ser obrigatório. Com "Sim", a tarefa pode ser concluída sem observação. Não vale para as tarefas de projeto.',
 	},
 	CRM_APONTAMENTO_CODIGO_BARRAS_COLABORADOR: {
 		tipo: 'sn', rotulo: 'Apontamento direto de tarefas pelo código de barras do colaborador',
@@ -1018,6 +1033,9 @@ const CONTABIL_INADIMPLENCIA_EMPRESA = {
 const SPED_RECEITA = (registro, obrigacao) => `Código de receita da obrigação ${obrigacao}, informado no registro ${registro} do SPED Fiscal (EFD ICMS/IPI) como manda a legislação da UF (no Paraná, por exemplo, o código da GR-PR). Em branco, o arquivo não é gerado quando há valor a recolher: a validação pede o código. Vale no SAX desktop (Gerar SPED Fiscal) e no SAX Web.`;
 const SPED_FISCAL_EMPRESA = {
 	SPED_PERFIL_EMPRESA: { tipo: 'lista', opcoes: { A: 'A', B: 'B', C: 'C' }, padrao: 'A', rotulo: 'Perfil de apresentação do arquivo', ajuda: 'Perfil da empresa no SPED Fiscal (A, B ou C), definido pela SEFAZ da UF. Vem marcado na geração do arquivo, que pode trocar. No perfil C a conta contábil do inventário não é informada. Vale no SAX desktop e no SAX Web.' },
+	// Regras dos itens de entrada (desktop: Empresas > Receitas Sped Fiscal, u_cadastroParamSped.pas; services/sped_fiscal/blocoC.js)
+	SPED_SOMAR_ICMSST_AOPRODUTO: { ...SN, rotulo: 'Somar o ICMS ST ao valor do produto', ajuda: 'Com "Sim", o ICMS ST (e o FCP ST) dos itens das notas de entrada é somado ao valor do item no SPED Fiscal, em vez de ir nos campos do ICMS ST, porque é custo da empresa. Só tem efeito na empresa do regime Normal com lucro Real ou Presumido. No SAX desktop, é a opção que já vem marcada em Gerar SPED Fiscal; no SAX Web, vale direto na geração do arquivo.' },
+	SPED_TRANSPORTADORA: { ...SN, rotulo: 'Empresa transportadora', ajuda: 'Com "Sim", os itens de combustível com ICMS monofásico das notas de entrada (CST 02, 15, 53 e 61, modelos 55 e 66) entram no SPED Fiscal com o valor do ICMS monofásico, porque a transportadora aproveita esse crédito. Com "Não", a base do ICMS desses itens vai zerada. Vale no SAX desktop e no SAX Web.' },
 	SPED_E116: { tipo: 'texto', max: 20, rotulo: 'Código de receita do ICMS próprio', ajuda: SPED_RECEITA('E116', 'do ICMS próprio a recolher') },
 	SPED_E250: { tipo: 'texto', max: 20, rotulo: 'Código de receita do ICMS ST', ajuda: SPED_RECEITA('E250', 'do ICMS da substituição tributária') },
 	SPED_E316_DIFAL: { tipo: 'texto', max: 20, rotulo: 'Código de receita do DIFAL', ajuda: `${SPED_RECEITA('E316', 'do diferencial de alíquota (EC 87/2015) devido à UF de destino')} A geração aceita um código por UF nas opções; este vale quando a UF não tem um próprio. O desktop usava 100102 quando estava em branco; o SAX Web não usa código fixo.` },
@@ -1161,6 +1179,7 @@ const ASSUNTOS = {
 	},
 	venda_rapida: { rotulo: 'Vendas: Venda rápida e SAX PDV', icone: 'fa-cash-register', sistema: VENDA_RAPIDA_SISTEMA, empresa: VENDA_RAPIDA_EMPRESA },
 	pesagem: { rotulo: 'Vendas: pesagem (balança)', icone: 'fa-weight', sistema: PESAGEM_SISTEMA, empresa: PESAGEM_EMPRESA },
+	sucata: { rotulo: 'Vendas: controle de sucata', icone: 'fa-recycle', empresa: SUCATA_EMPRESA },
 	contratos: { rotulo: 'Contratos de venda', icone: 'fa-file-contract', sistema: CONTRATOS_SISTEMA, empresa: CONTRATOS_EMPRESA },
 	pedagogico: { rotulo: 'Pedagógico: contratos de alunos e turmas', icone: 'fa-graduation-cap', empresa: PEDAGOGICO_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
@@ -1279,7 +1298,7 @@ const ASSUNTOS = {
 	produtos_sem_movimento: { rotulo: 'Vendas: relatório de produtos sem movimentação', icone: 'fa-archive', sistema: SEM_MOVIMENTO_SISTEMA, empresa: SEM_MOVIMENTO_EMPRESA },
 	planilha_estoque: { rotulo: 'Estoque: planilha do estoque geral', icone: 'fa-table', sistema: PLANILHA_SISTEMA, empresa: PLANILHA_EMPRESA },
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
-	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
+	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA, empresa: IMOBILIARIA_EMPRESA },
 	// modulo: o assunto só aparece com o módulo liberado (utils/modulos_cliente.js)
 	shopping: { rotulo: 'Shopping', icone: 'fa-store', modulo: 'shopping', sistema: SHOPPING_SISTEMA, empresa: SHOPPING_EMPRESA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },

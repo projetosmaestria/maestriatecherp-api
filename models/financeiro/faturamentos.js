@@ -190,6 +190,12 @@ const Faturamento = database.define('cad_nf', {
         defaultValue: 0,
         field: 'VALOR_FRETE',
     },
+    valor_seguro: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        defaultValue: 0,
+        field: 'VALOR_SEGURO',
+    },
     pedido: {
         type: Sequelize.INTEGER,
         allowNull: false,

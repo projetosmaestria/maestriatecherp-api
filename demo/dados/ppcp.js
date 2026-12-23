@@ -419,6 +419,12 @@ async function gerar(ctx) {
 
   const lotes = async (tabela, linhas) => { for (let i = 0; i < linhas.length; i += 500) await u.inserir('producao', tabela, linhas.slice(i, i + 500)); };
   await lotes('producoes', producoes);
+  // Uma OP com dois pedidos de vendedores diferentes: no relatório por período sai numa linha só, com os dois juntos
+  const comPedido = pedProd[pedProd.length - 1];
+  if (comPedido) {
+    const [outro] = await u.sql(`SELECT o.CODIGO FROM ${T('principal', 'cad_orca')} o JOIN ${T('principal', 'cad_orca')} x ON x.CODIGO = ? WHERE o.CODIGO IN (?) AND o.VENDEDOR <> x.VENDEDOR AND o.CLIENTE <> x.CLIENTE ORDER BY o.CODIGO LIMIT 1`, [comPedido.PEDIDO, pedidos]);
+    if (outro) pedProd.push({ ...comPedido, PEDIDO: outro.CODIGO });
+  }
   await lotes('ped_prod', pedProd);
   await lotes('operacao_producao', opProd);
   await lotes('apontamento', apont);

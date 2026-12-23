@@ -1,0 +1,9 @@
+{
+  "titulo": "Modelos de DRE: mais de uma variável no mesmo bloco",
+  "descricao": "Um bloco do modelo de DRE agora aceita várias variáveis. Cada uma soma ou subtrai, e o valor do bloco é o total delas. Exemplo: Receita bruta = Faturamento + Frete − Devoluções de vendas.\nNo cadastro do modelo, escolha o tipo \"Variáveis do DRE\" e clique em \"Adicionar variável\".\nNo DRE Gerencial, abra o bloco para ver o valor de cada variável e digitar as que são informadas por você. As exportações em planilha, CSV e PDF também mostram uma linha por variável.\nOs modelos que já existem continuam com o mesmo resultado.\nOnde fica: Financeiro > Plano e centros de custo > Modelos de DRE e Financeiro > Dashboards e DRE > DRE Gerencial.",
+  "modulo": 3,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-modelos-de-dre/",
+  "imagens": ["1.png", "2.png"]
+}

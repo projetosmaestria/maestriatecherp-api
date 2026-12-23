@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório de ordens de produção por período",
+  "descricao": "Agora dá para imprimir as ordens de produção de um período em PDF, com início, previsão, término, situação, quantidade a produzir, produto, pedido, cliente e vendedor. No fim saem os totais: quantas ordens estão abertas e encerradas e a quantidade a produzir em cada unidade.\nComo usar: abra PPCP > Relatório de ordens (a lista já vem com o mês atual e todas as situações), ajuste os filtros e clique em Exportar > Relatório por período (PDF). A ordem com mais de um pedido aparece em uma linha só.\nO vendedor do pedido também virou coluna da lista (botão Colunas) e campo do filtro avançado.\nQuem pode: usuários com a permissão de relatórios das ordens de produção (424.04). Cada um vê as ordens que já enxerga na lista.",
+  "modulo": 9,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-producao/",
+  "imagens": ["1.png", "2.png"]
+}

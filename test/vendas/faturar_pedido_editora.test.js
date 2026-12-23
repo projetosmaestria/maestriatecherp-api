@@ -13,6 +13,7 @@ jest.mock('../../databases/sq_principal', () => ({
 		if (/\) editora$/.test(sql)) return [{ editora: 1 }];
 		if (/\.pedidos_nf pn/.test(sql)) return [{ PEDIDO: 92, TIPO: '4' }];
 		if (/FROM `?teste_principal`?\.itens_ped_fatur/.test(sql)) return mockEstado.itens;
+		if (/ct_receb cr WHERE/.test(sql)) return []; // nota gerada direto do título recebido: não é o caso aqui
 		if (/^\s*SELECT 1 x FROM `?teste_financeiro`?\.ct_receb/.test(sql)) return mockEstado.titulos;
 		if (/FROM `?teste_principal`?\.pro_orca/.test(sql)) return mockEstado.produtos;
 		return [];

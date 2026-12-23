@@ -166,4 +166,4 @@ function casar(movimentos, pedidos, { empresaId, empresas, tolerancia = 0 } = {}
     return { grupos: saida, ignorados };
 }
 
-module.exports = { casar, distribuir, empresasAceitas, SITUACOES };
+module.exports = { casar, distribuir, ordemTitulos, empresasAceitas, SITUACOES };

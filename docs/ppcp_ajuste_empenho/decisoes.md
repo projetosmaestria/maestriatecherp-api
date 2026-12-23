@@ -12,7 +12,8 @@ Levantamento: `levantamento.md` (desktop `PCP/AjustesEmpenho.pas`). Aprovadas as
 7. Ajuste gravado vira trava: alterar a OP não apaga mais o empenho ajustado.
 8. Lotes pelo componente compartilhado, gravados em `lotes_series_empenho` (o encerramento já os usa).
    **Pergunta B: os clientes não usam a separação de estoque da OP (424.05)** — os lotes são os com saldo no setor do
-   componente, sem limitar aos separados.
+   componente, sem limitar aos separados. Desde 22/12/2026 os separados são a primeira sugestão e os
+   separados para outras ordens não contam (`docs/ppcp_op/separacao_estoque.md`).
 9. "Lote obrigatório" exige de fato os lotes do componente que controla lote; corrigir a explicação no catálogo.
 10. "Utilizado obrigatório" vira aviso no ajuste e bloqueio no encerramento.
 11. Custo do acabado por utilizado + perdido na web (o desktop continua com previsto + perdido).

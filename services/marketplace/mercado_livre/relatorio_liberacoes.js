@@ -35,16 +35,17 @@ function configuracaoPadrao() {
     };
 }
 
-async function configurar(acesso, { env = process.env } = {}) {
+// rede: { tempoLimite, tentativas } de http.requisitar, quando quem chama tem prazo (gateways/index.js)
+async function configurar(acesso, { env = process.env, rede = {} } = {}) {
     const corpo = configuracaoPadrao();
     let existe = true;
     try {
-        await http.requisitar({ url: `${BASE(env)}/config`, token: acesso });
+        await http.requisitar({ url: `${BASE(env)}/config`, token: acesso, ...rede });
     } catch (erro) {
         if (erro instanceof http.ErroMarketplace && erro.status === 404) existe = false;
         else throw erro;
     }
-    const { dados } = await http.requisitar({ metodo: existe ? 'PUT' : 'POST', url: `${BASE(env)}/config`, token: acesso, json: corpo });
+    const { dados } = await http.requisitar({ metodo: existe ? 'PUT' : 'POST', url: `${BASE(env)}/config`, token: acesso, json: corpo, ...rede });
     return { criada: !existe, configuracao: dados };
 }
 
@@ -55,14 +56,14 @@ const isoMp = (d) => {
 };
 
 /** Pede a geração do relatório do período (instantes; a API responde 202 e gera em segundo plano). */
-async function criar(acesso, { inicio, fim }, { env = process.env } = {}) {
-    const r = await http.requisitar({ metodo: 'POST', url: BASE(env), token: acesso, json: { begin_date: isoMp(inicio), end_date: isoMp(fim) }, aceitar: [202] });
+async function criar(acesso, { inicio, fim }, { env = process.env, rede = {} } = {}) {
+    const r = await http.requisitar({ metodo: 'POST', url: BASE(env), token: acesso, json: { begin_date: isoMp(inicio), end_date: isoMp(fim) }, aceitar: [202], ...rede });
     return { status: r.status, dados: r.dados };
 }
 
 /** Relatórios gerados, do mais novo para o mais antigo. */
-async function listar(acesso, { env = process.env } = {}) {
-    const { dados } = await http.requisitar({ url: `${BASE(env)}/list`, token: acesso });
+async function listar(acesso, { env = process.env, rede = {} } = {}) {
+    const { dados } = await http.requisitar({ url: `${BASE(env)}/list`, token: acesso, ...rede });
     const lista = Array.isArray(dados) ? dados : (dados && Array.isArray(dados.results) ? dados.results : []);
     return lista
         .map((x) => ({
@@ -78,10 +79,10 @@ async function listar(acesso, { env = process.env } = {}) {
 }
 
 /** Baixa o arquivo (nome como veio do /list: só letras, números, ponto, hífen e sublinhado). */
-async function baixar(acesso, arquivo, { env = process.env } = {}) {
+async function baixar(acesso, arquivo, { env = process.env, rede = {} } = {}) {
     const nome = String(arquivo || '');
     if (!/^[\w.-]{1,200}$/.test(nome)) throw new Error('Nome de relatório inválido.');
-    const { dados } = await http.requisitar({ url: `${BASE(env)}/${encodeURIComponent(nome)}`, token: acesso, resposta: 'buffer' });
+    const { dados } = await http.requisitar({ url: `${BASE(env)}/${encodeURIComponent(nome)}`, token: acesso, resposta: 'buffer', ...rede });
     return dados;
 }
 

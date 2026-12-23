@@ -5,6 +5,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const anexosDisco = require('../../services/geral/projeto_anexos');
 const T = require('./projeto_tarefa')._interno;
+const CRM = require('../crm/oportunidade_tarefas');
 const portal = require('../../utils/projeto_portal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
@@ -73,10 +74,11 @@ async function tarefaDaRota(req, res) {
 /**
  * Tarefa do CRM: os participantes da tarefa e das outras tarefas do mesmo registro, o colaborador e o responsável da
  * oportunidade (do lead: quem cadastrou, vendedor, operador e captador) — os que podem ver (participantes da tarefa ou
- * com a 190.01; do lead, 191.01).
+ * com a 190.01; do lead, 191.01). Do título: o vendedor do recebimento ou o comprador do pagamento.
  */
 async function mencionaveisCrm(tarefa) {
 	const pri = bancoEmpresa.banco('principal');
+	const fin = bancoEmpresa.banco('financeiro');
 	const linhas = await consultar(`SELECT v.CODIGO codigo, v.NOME nome, v.APELIDO apelido
 		FROM ${PUB()}.cad_vend v
 		WHERE IFNULL(v.ATIVO, 'S') <> 'N' AND v.CODIGO IN (
@@ -88,10 +90,12 @@ async function mencionaveisCrm(tarefa) {
 			UNION SELECT l.LIG_ID_COLABORADOR FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id
 			UNION SELECT l.lig_id_responsavel FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id
 			UNION SELECT l.lig_id_operador FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id
-			UNION SELECT l.LIG_ID_CAPTADOR FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id)
+			UNION SELECT l.LIG_ID_CAPTADOR FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id
+			UNION SELECT cr.VENDEDOR FROM ${fin}.ct_receb cr WHERE :tipo = 'R' AND cr.CODIGO = :id
+			UNION SELECT cp.COMPRADOR FROM ${fin}.ct_pagar cp WHERE :tipo = 'G' AND cp.CODIGO = :id)
 		ORDER BY v.NOME`, { tipo: tarefa.crm_tipo, id: Number(tarefa.crm_id) });
 	const daTarefa = new Set([tarefa.responsavel_id, tarefa.usuario_id, ...(tarefa.auxiliares || []).map((p) => p.codigo), ...(tarefa.interessados || []).map((p) => p.codigo)].map(Number));
-	const comAcesso = await Promise.all(linhas.map((l) => daTarefa.has(Number(l.codigo)) || helper.verificarPermissao(tarefa.crm_tipo === 'L' ? '191.01' : '190.01', Number(l.codigo))));
+	const comAcesso = await Promise.all(linhas.map((l) => daTarefa.has(Number(l.codigo)) || helper.verificarPermissao(CRM.permissaoDo(tarefa.crm_tipo, 'consultar'), Number(l.codigo))));
 	return linhas.filter((l, i) => comAcesso[i])
 		.map((l) => ({ codigo: Number(l.codigo), nome: String(l.nome || '').trim(), apelido: String(l.apelido || '').trim() }));
 }
@@ -144,7 +148,7 @@ async function conferirTexto(campos, tarefa, exigeTexto) {
 		const fora = pedidas.filter((c) => !podem.has(c));
 		if (fora.length) {
 			problemas.push(tarefa.crm_tipo
-				? `Só é possível mencionar quem participa das tarefas da oportunidade ou pode consultar as oportunidades (código ${fora.join(', ')}). Inclua a pessoa como interessada na tarefa antes de mencioná-la.`
+				? `Só é possível mencionar quem participa das tarefas ${CRM.frases(tarefa.crm_tipo).da} e pode consultar o cadastro (código ${fora.join(', ')}). Inclua a pessoa como interessada na tarefa antes de mencioná-la.`
 				: `Só é possível mencionar quem participa do projeto e pode consultar as tarefas (código ${fora.join(', ')}). Inclua a pessoa como interessada na tarefa ou no projeto, com a permissão 1045.01, antes de mencioná-la.`);
 		}
 		mencoes = pedidas.filter((c) => podem.has(c)).map((c) => podem.get(c));
