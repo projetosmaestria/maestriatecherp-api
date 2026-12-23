@@ -24,6 +24,8 @@ SPED) e 4 (novidade e post `saxweb-ressarcimento-de-st` na wiki, 11427) prontas.
 
 - **Saídas**: espelho fiscal, NF-e e modelo 1, sem cancelada, denegada, rejeitada, não transmitida nem devolução de compra.
   Produto que nunca foi comprado com ST não entra.
+- **PR**: contas próprias, as do ADRC-ST, em `adrc_st.md` (datas, arredondamento, devoluções e Fecop). As regras abaixo
+  valem para RS e SC.
 - **PR e SC só calculam a venda para outra UF**: a norma lida só ampara esse caso. Exportação e nova ST geram aviso.
 - **Compras**: últimos 5 anos, do espelho ou, sem ele, da nota do faturamento.
 - **ST destacado**: alíquota = (ICMS + ST) ÷ base do ST. `ALIQ_SUBST` não serve (tem 0, 6 e 14 onde a real é 18).
@@ -68,17 +70,16 @@ Parâmetros da empresa (Contábil: SPED Fiscal): `ressarcimento_st_saxweb` e `sp
 - RS: Manual para Escrituração do Ressarcimento ST da Receita Estadual, v4.0 (10/2026), itens 4 a 6 e 9.
 - Guia Prático 3.1.8, C176: contas dos campos 14, 15 e 17.
 - SC: Portaria SEF 396/2018, art. 13, II (SC020061 e AUC no E112), lida em site de terceiros.
-- PR: tabela 5.1.1 em site de terceiros (PR020211, art. 6º do Anexo IX, sem fim). O PR020210 terminou em 01/08/2026.
+- PR: tabela 5.1.1 oficial, em `adrc_st.md`.
 
 ## Limites
 
-- Devolução de cliente não reduz o valor calculado: só gera aviso.
+- RS e SC: devolução de cliente não reduz o valor calculado, só gera aviso.
 - SC: a norma pede entradas suficientes para saídas mais estoque; o cálculo confere só as saídas.
 - Na média (PR e SC), a quantidade já usada pelo desktop não é descontada, porque a média não consome saldo.
 
 ## A confirmar com o contador
 
-- PR020211 vale para o ADRC-ST, ou o crédito passou para o C197 com o PR10000002 (tabela 5.3, desde 05/2026)?
 - SC: o SC020061 e o valor a lançar. O crédito é o da AUC, que pode ser diferente do total apurado no mês.
 - PR e SC: se o C176 também é exigido.
 - RS: o Guia confere o campo 17 sem o FCP, e o manual do RS manda somar. Conferir no validador (PVA).

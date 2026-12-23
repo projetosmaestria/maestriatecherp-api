@@ -8,6 +8,7 @@ jest.mock('../../databases/sq_principal', () => ({ query: jest.fn(), transaction
 jest.mock('../../utils/banco_empresa', () => ({ banco: (n) => `demo_${n}`, prefixo: () => 'demo' }));
 
 const regras = require('../../services/contabil/ressarcimento_st/regras');
+const pr = require('../../services/contabil/ressarcimento_st/regras_pr');
 const { gruposIcms } = require('../../services/contabil/ressarcimento_st/leitura');
 
 const entrada = (id, data, quantidade, extra = {}) => ({ id, produto: 1, data, quantidade, saldo: quantidade, origem: 'NOTA', valor_icms: quantidade * 30.6, valor_st: quantidade * 5.4, valor_fcp_st: 0, ...extra });
@@ -88,17 +89,17 @@ describe('RS: últimas entradas', () => {
 		const [i] = regras.calcular('RS', [saida(1, '2026-01-10', 10)], e);
 		expect(i).toMatchObject({ situacao: 'ENTRADA_SEM_VALOR', entradas_pendentes: [2], consumo: [] });
 	});
-	test('FCP soma no ST no RS e fica separado no PR', () => {
+	test('FCP soma no ST no RS e fica separado em SC', () => {
 		const e = [entrada(1, '2026-01-01', 10, { valor_fcp_st: 20 })];
 		expect(regras.calcular('RS', [saida(1, '2026-01-10', 5)], e)[0]).toMatchObject({ valor_st: 37, valor_fcp_st: 0 });
-		expect(regras.calcular('PR', [saida(1, '2026-01-10', 5)], e, { mes: '2026-01' })[0]).toMatchObject({ valor_st: 27, valor_fcp_st: 10 });
+		expect(regras.calcular('SC', [saida(1, '2026-01-10', 5)], e, { mes: '2026-01' })[0]).toMatchObject({ valor_st: 27, valor_fcp_st: 10 });
 	});
 });
 
-describe('PR e SC: média ponderada', () => {
+describe('SC: média ponderada', () => {
 	const e = [entrada(1, '2025-12-10', 10, { valor_icms: 100, valor_st: 50 }), entrada(2, '2026-01-05', 10, { valor_icms: 200, valor_st: 100 }), entrada(3, '2026-01-20', 30, { valor_icms: 900, valor_st: 300 })];
 	test('só as entradas do mês quando cobrem as saídas', () => {
-		const [i] = regras.calcular('PR', [saida(1, '2026-01-10', 4)], e, { mes: '2026-01', totalSaidas: new Map([[1, 40]]) });
+		const [i] = regras.calcular('SC', [saida(1, '2026-01-10', 4)], e, { mes: '2026-01', totalSaidas: new Map([[1, 40]]) });
 		expect(i).toMatchObject({ valor_icms: 110, valor_st: 40 });
 		expect(i.consumo.map((c) => c.id_entrada).sort()).toEqual([2, 3]);
 	});
@@ -108,11 +109,11 @@ describe('PR e SC: média ponderada', () => {
 		expect(i.consumo).toHaveLength(3);
 	});
 	test('entradas que não cobrem as saídas ficam pendentes', () => {
-		expect(regras.calcular('PR', [saida(1, '2026-01-10', 5)], e, { mes: '2026-01', totalSaidas: new Map([[1, 51]]) })[0].situacao).toBe('SALDO_INSUFICIENTE');
+		expect(regras.calcular('SC', [saida(1, '2026-01-10', 5)], e, { mes: '2026-01', totalSaidas: new Map([[1, 51]]) })[0].situacao).toBe('SALDO_INSUFICIENTE');
 	});
 	test('as partes somam o valor do item, sem diferença de centavos', () => {
 		const l = [entrada(1, '2026-01-01', 3, { valor_icms: 10, valor_st: 1 }), entrada(2, '2026-01-02', 3, { valor_icms: 10.01, valor_st: 1 }), entrada(3, '2026-01-03', 1, { valor_icms: 3.33, valor_st: 0.34 })];
-		const [i] = regras.calcular('PR', [saida(1, '2026-01-10', 1)], l, { mes: '2026-01' });
+		const [i] = regras.calcular('SC', [saida(1, '2026-01-10', 1)], l, { mes: '2026-01' });
 		expect(i.valor_icms).toBe(3.33);
 		expect(soma(i.consumo, 'valor_icms')).toBe(i.valor_icms);
 		expect(soma(i.consumo, 'valor_st')).toBe(i.valor_st);
@@ -127,4 +128,67 @@ test('XML: base retida, alíquota sem o FCP e alíquota interna do Simples', () 
 	expect(g[1].aliquota_interna).toBe(18);
 	expect(g[2].aliquota_retida).toBe(18);
 	expect(g[3]).toMatchObject({ base_retida: 0, aliquota_retida: 0 });
+});
+
+describe('PR: contas do ADRC-ST', () => {
+	const compra = (id, data, quantidade, x = {}) => ({ id, produto: 1, data, quantidade, quantidade_devolvida: 0, origem: 'NOTA', base_st: quantidade * 10, valor_icms: quantidade, valor_st: quantidade * 0.8, valor_fcp_st: 0, ...x });
+	const venda = (id_mvto, quantidade, x = {}) => ({ id_mvto, id_nota: id_mvto, numero: id_mvto, produto: 1, data: '2026-01-10', cfop: '6102', quantidade, quantidade_devolvida: 0, icms_destacado: 12, ...x });
+	const calcular = (saidas, entradas) => pr.calcular('PR', saidas, entradas, { mes: '2026-01' });
+
+	test('a média por unidade tem 2 casas: 1.000 unidades a 1,234 dão 1.230,00', () => {
+		const [i] = calcular([venda(1, 1000)], [compra(1, '2026-01-02', 1000, { valor_icms: 1000, valor_st: 234 })]);
+		expect(i.situacao).toBe('CALCULADO');
+		expect(Math.round((i.valor_icms + i.valor_st) * 100) / 100).toBe(1230);
+		expect(i.valor_icms).toBe(996.76);
+	});
+	test('itens e compras somam o total do produto, sem diferença de centavos nem parte negativa', () => {
+		const e = [compra(1, '2026-01-02', 3, { valor_icms: 10, valor_st: 1 }), compra(2, '2026-01-03', 3, { valor_icms: 10.01, valor_st: 1 }), compra(3, '2026-01-04', 1, { valor_icms: 3.33, valor_st: 0.34 })];
+		const s = [venda(1, 1), venda(2, 0.333), venda(3, 2.5)];
+		const itens = calcular(s, e);
+		const t = pr.totaisDoProduto(s, e);
+		expect(Math.round((soma(itens, 'valor_icms') + soma(itens, 'valor_st')) * 100) / 100).toBe(t.recuperar);
+		for (const i of itens) {
+			for (const c of ['valor_icms', 'valor_st']) expect(soma(i.consumo, c)).toBe(i[c]);
+			for (const c of i.consumo) expect(Math.min(c.valor_icms, c.valor_st, c.quantidade)).toBeGreaterThanOrEqual(0);
+			expect(i.consumo.reduce((x, c) => x + c.quantidade, 0)).toBeCloseTo(i.quantidade, 6);
+		}
+	});
+	test('Fecop: 2% da base média, à parte do valor a recuperar', () => {
+		const t = pr.totaisDoProduto([venda(1, 5)], [compra(1, '2026-01-02', 10, { base_st: 1000, valor_icms: 100, valor_st: 80, valor_fcp_st: 20 })]);
+		expect(t).toMatchObject({ base_media: 100, imposto_medio: 20, confronto: 100, fecop: 10, recuperar: 90 });
+	});
+	test('devoluções do mês abatem a compra e a venda', () => {
+		const t = pr.totaisDoProduto([venda(1, 5, { quantidade_devolvida: 2 })], [compra(1, '2026-01-02', 10, { quantidade_devolvida: 4 })]);
+		expect(t).toMatchObject({ entrada: 6, saida: 3, imposto_medio: 1.8, recuperar: 5.4 });
+	});
+	test('venda sem ICMS destacado não entra, exceto Zona Franca, e não segura o mês', () => {
+		const itens = calcular([venda(1, 1, { icms_destacado: 0 }), venda(2, 1), venda(3, 1, { icms_destacado: 0, cfop: '6110' })], [compra(1, '2026-01-02', 10)]);
+		expect(itens.map((i) => [i.id_mvto, i.situacao])).toEqual([[1, 'SEM_ICMS_DESTACADO'], [2, 'CALCULADO'], [3, 'CALCULADO']]);
+		expect(itens[0]).toMatchObject({ valor_st: 0, consumo: [] });
+	});
+	test('busca o mês anterior só para cobrir as vendas declaradas, já sem as devoluções', () => {
+		const e = [compra(1, '2025-12-10', 10), compra(2, '2026-01-05', 4), compra(3, '2026-02-01', 90)];
+		const ids = (s) => calcular(s, e)[0].consumo.map((c) => c.id_entrada);
+		expect(ids([venda(1, 4)])).toEqual([2]);
+		expect(ids([venda(1, 6, { quantidade_devolvida: 2 })])).toEqual([2]);
+		expect(ids([venda(1, 5)])).toEqual([2, 1]);
+		expect(calcular([venda(1, 15)], e)[0].situacao).toBe('SALDO_INSUFICIENTE');
+	});
+	test('compra do mês sem valor deixa os itens do produto pendentes', () => {
+		expect(calcular([venda(1, 1)], [compra(1, '2026-01-02', 5), compra(2, '2026-01-03', 5, { origem: 'PENDENTE' })])[0]).toMatchObject({ situacao: 'ENTRADA_SEM_VALOR', entradas_pendentes: [2] });
+	});
+	test('devolução total: item sem valor, sem erro', () => {
+		expect(calcular([venda(1, 5, { quantidade_devolvida: 5 })], [compra(1, '2026-01-02', 5)])[0]).toMatchObject({ situacao: 'CALCULADO', valor_icms: 0, valor_st: 0 });
+	});
+	test('devolução procura a origem no item, no cabeçalho e nas notas referidas, e respeita o mês', () => {
+		const itens = [venda(1, 5), venda(2, 3), venda(3, 4, { data: '2025-12-20' })];
+		const d = (numero, quantidade, x) => ({ numero, produto: 1, quantidade, data: '2026-01-20', nota_item: 0, nota_cabecalho: 0, notas_referidas: [], ...x });
+		const r = pr.casarDevolucoes([d(90, 2, { nota_item: 1, nota_cabecalho: 2 }), d(91, 9, { nota_cabecalho: 2 }), d(92, 1, { notas_referidas: ['1'] }), d(93, 1, { nota_item: 3 }), d(94, 1), d(95, 1, { nota_item: 77 })], itens);
+		expect([...r.porItem]).toEqual([[1, 3], [2, 3]]);
+		expect(r).toMatchObject({ outroMes: [93], semOrigem: [94], outraNota: [{ numero: 95, origens: [77] }] });
+	});
+	test('alíquota sobre o valor da compra, ou sobre a base reduzida', () => {
+		expect(pr.valoresPelaCompra({ total: 1000, aliquota: 19.5 })).toMatchObject({ origem: 'VALOR_COMPRA', base_st: 1000, valor_icms: 195, valor_st: 0 });
+		expect(pr.valoresPelaCompra({ total: 1000, base_reduzida: 600, aliquota: 19.5 })).toMatchObject({ base_st: 600, valor_icms: 117 });
+	});
 });

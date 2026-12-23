@@ -327,6 +327,7 @@ Empresas > Parâmetros da empresa > Regras das telas > "Contábil: SPED Fiscal".
   IND_AJ 0/1 e código de 3 algarismos.
 - **H**: inventário encerrado escolhido nas opções; fevereiro sem inventário sai com H005 de 31/12 e VL_INV 0; MOT 01 só
   até o 2º mês seguinte à data do inventário; H020 só nos motivos 02–05; COD_CTA obrigatório nos perfis A e B.
+  Produtos com ST: segundo H005 com o motivo 06, da véspera do período, e H030 (ver `adrc_st.md`).
 - **1**: 1010 coerente com os registros gerados; 1700/1710 só para documentos em formulário informados; 1900–1926 só com
   apuração em separado de fato (C197 com 4º caractere 3–8), transferências de débitos/créditos nos campos certos.
 - **0500**: plano de contas das contas usadas (inventário), COD_CTA = código contábil, natureza pelo tipo da conta.

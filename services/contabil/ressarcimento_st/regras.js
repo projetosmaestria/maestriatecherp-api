@@ -4,7 +4,8 @@
  * Quantidades na unidade base do produto (mvto_produtos.QUANTIDADE já vem nela). O crédito por unidade é o ICMS próprio
  * da operação anterior mais o ST retido (C176, campos 15 e 17). Métodos:
  *   ULTIMAS_ENTRADAS (RS)      a entrada mais recente com saldo e as anteriores até completar a quantidade vendida;
- *   MEDIA_PONDERADA (PR e SC)  média das entradas do mês; se não cobrem as saídas do mês, somam-se as de meses anteriores.
+ *   MEDIA_PONDERADA (SC)       média das entradas do mês; se não cobrem as saídas do mês, somam-se as de meses anteriores.
+ * O PR também usa a média, com as contas do ADRC-ST: regras_pr.js.
  */
 
 const n = (v) => Number(v) || 0;
@@ -16,7 +17,7 @@ const digitos = (v) => String(v ?? '').replace(/\D/g, '');
 /** Regra de cada UF atendida. motivos: hipóteses em que a norma lida dá direito (as demais ficam para confirmar). */
 const UFS = {
 	RS: { metodo: 'ULTIMAS_ENTRADAS', motivos: ['SAIDA_OUTRA_UF', 'EXPORTACAO', 'SAIDA_INTERNA_NOVA_ST'], somaFcp: true },
-	PR: { metodo: 'MEDIA_PONDERADA', motivos: ['SAIDA_OUTRA_UF'], somaFcp: false },
+	PR: { metodo: 'MEDIA_PONDERADA', motivos: ['SAIDA_OUTRA_UF'], somaFcp: false, adrc: true },
 	SC: { metodo: 'MEDIA_PONDERADA', motivos: ['SAIDA_OUTRA_UF'], somaFcp: false },
 };
 
@@ -27,6 +28,9 @@ const UFS = {
 const OUTRA_UF = /^6(10[1-9]|11[0-9]|12[0-3]|15[1-6]|40[1-9]|910)$/;
 const EXPORTACAO = /^7(10[1256]|127|501)$/;
 const NOVA_ST = /^5(40[1-3]|408|409)$/;
+
+/** Compras cujo valor o usuário pode informar ou corrigir. */
+const INFORMAVEIS = ['PENDENTE', 'INFORMADA', 'VALOR_COMPRA'];
 
 /** Motivo do ressarcimento de um item de saída, ou null. */
 function motivoDaSaida(cfop, valorSt, uf) {
@@ -132,7 +136,7 @@ function porUltimasEntradas(saidas, entradas, { somaFcp = false } = {}) {
 }
 
 /**
- * PR e SC. mes = 'AAAA-MM'; totalSaidas = Map produto → quantidade de todas as saídas do mês. Entram todas as entradas
+ * SC. mes = 'AAAA-MM'; totalSaidas = Map produto → quantidade de todas as saídas do mês. Entram todas as entradas
  * do mês e, enquanto não cobrirem as saídas, as de cada mês anterior com movimento.
  */
 function porMediaPonderada(saidas, entradas, { mes, totalSaidas = new Map(), somaFcp = false } = {}) {
@@ -169,8 +173,9 @@ function porMediaPonderada(saidas, entradas, { mes, totalSaidas = new Map(), som
 
 function calcular(uf, saidas, entradas, contexto = {}) {
 	const regra = UFS[uf];
+	if (regra.adrc) throw new Error('O PR é calculado por regras_pr.js.');
 	const opcoes = { ...contexto, somaFcp: regra.somaFcp };
 	return regra.metodo === 'ULTIMAS_ENTRADAS' ? porUltimasEntradas(saidas, entradas, opcoes) : porMediaPonderada(saidas, entradas, opcoes);
 }
 
-module.exports = { UFS, motivoDaSaida, stRetidoAntes, valoresDaEntrada, valoresRetidos, porUltimasEntradas, porMediaPonderada, calcular, r2, r7, n };
+module.exports = { UFS, INFORMAVEIS, motivoDaSaida, stRetidoAntes, valoresDaEntrada, valoresRetidos, porUltimasEntradas, porMediaPonderada, calcular, r2, r7, n };

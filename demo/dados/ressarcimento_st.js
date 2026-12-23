@@ -2,7 +2,9 @@
 //   - cinco produtos com ST: destacado na nota, retido antes com o XML guardado, retido antes sem o XML (a compra fica
 //     sem valor) e comprado em quantidade menor que a vendida;
 //   - compras há 3 meses e no mês passado; vendas de CFOP 6.102 há 2 meses (só os produtos completos) e no mês passado;
-//   - pela API: espelho fiscal sincronizado, o mês de 2 meses atrás apurado e fechado e o mês passado com pendências.
+//   - pela API: espelho fiscal sincronizado; o mês de 2 meses atrás apurado, com o arquivo ADRC-ST gerado, protocolo
+//     fictício e fechado; o mês passado com pendências;
+//   - inventário encerrado na véspera do mês fechado, para o bloco H (motivo 06) do SPED Fiscal dele.
 // Reexecutável: a nota que já existe não é gravada de novo.
 const u = require('./util');
 const { digitoChave } = require('../../services/contabil/espelho_fiscal_auditoria');
@@ -25,6 +27,10 @@ const VENDAS = [
   [1, 17, 63004, 'SC', [[TINTA, 14, 395], [TORNEIRA, 9, 318]]],
   [1, 24, 63005, 'MG', [[CABO, 6, 505], [DUCHA, 3, 232]]],
 ];
+// NCM e CEST de cada produto: o arquivo ADRC-ST pede os dois
+const FISCAL = [['8536.20.00', '1200400'], ['3209.10.10', '2400100'], ['8544.49.00', '1200700'], ['8516.10.00', '2104300'], ['8481.80.19', '1007900']];
+// Estoque da véspera do primeiro mês de venda: o que foi comprado antes dele [produto, quantidade, custo]
+const ESTOQUE = [[DISJUNTOR, 60, 82], [TINTA, 80, 245], [CABO, 40, 310]];
 const MVA = 1.42;
 const ALIQ_INTERNA = 19.5;
 const r2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -45,6 +51,38 @@ async function produto(nome) {
   const codigo = await copiar('publico', 'cad_prod', 'CODIGO = 12', { DESCRICAO: nome }, 'CODIGO');
   await copiar('publico', 'unid_prod', 'PRODUTO = 12', { PRODUTO: codigo }, 'CODIGO');
   return codigo;
+}
+
+async function classificar(codigo, [ncm, cest]) {
+  const [classe] = await u.sql(`SELECT CODIGO FROM ${u.T('publico', 'class_fiscal')} WHERE NCM = ? ORDER BY CODIGO LIMIT 1`, [ncm]);
+  await u.sql(`UPDATE ${u.T('publico', 'cad_prod')} SET CEST = ?${classe ? ', CLASS_FISCAL = ?' : ''} WHERE CODIGO = ?`, classe ? [cest, classe.CODIGO, codigo] : [cest, codigo]);
+}
+
+/** Inventário encerrado de um dia, com os produtos do ressarcimento. A etapa dos inventários apaga e esta refaz. */
+async function inventario(data, codigos) {
+  const [ja] = await u.sql(`SELECT ID FROM ${u.T('principal', 'inventarios')} WHERE FILIAL = 1 AND SITUACAO = 'E' AND DATA_FINAL = ?`, [data]);
+  if (ja) return;
+  const id = await u.inserir('principal', 'inventarios', [{ FILIAL: 1, CODIGO: 0, DATA_CADASTRO: data, DATA_INICIAL: `${data.slice(0, 7)}-01`, DATA_FINAL: data, TIPO_CUSTO_BASE: 'U', SITUACAO: 'X' }]);
+  await u.inserir('principal', 'itens_inventario', ESTOQUE.map(([p, quantidade, custo]) => ({ FILIAL: 1, INVENTARIO: id, PRODUTO: codigos[p], QUANTIDADE: quantidade, CUSTO_MEDIO: custo, CUSTO_DIGIT: custo })));
+  await u.sql(`UPDATE ${u.T('principal', 'inventarios')} SET CODIGO = ?, SITUACAO = 'E' WHERE ID = ?`, [id, id]);
+}
+
+/** Mês de 2 meses atrás: apura, gera o arquivo ADRC-ST, informa um protocolo fictício e fecha. Já feito: não repete. */
+async function fecharComArquivo(ano, mes) {
+  const url = '/contabil_ressarcimento_st';
+  const tolerar = { tolerar: true };
+  const [atual] = await u.sql(`SELECT A.ID id, A.SITUACAO situacao, (SELECT COUNT(*) FROM ${u.T('principal', 'ressarcimento_st_arquivo')} R WHERE R.ID_APURACAO = A.ID AND R.SITUACAO = 'VALIDADO') aceitos
+    FROM ${u.T('principal', 'ressarcimento_st_apuracao')} A WHERE A.FILIAL = 1 AND A.ANO = ? AND A.MES = ?`, [ano, mes]);
+  if (atual && atual.situacao === 'FECHADA') {
+    if (atual.aceitos) return;
+    await u.api('POST', `${url}/${atual.id}/reabrir`, {}, tolerar);
+  }
+  const r = await u.api('POST', url, { filial: 1, ano, mes }, tolerar);
+  if (!r || r.pendentes) return;
+  const arquivo = await u.api('POST', `${url}/${r.codigo}/arquivos`, {}, tolerar);
+  if (!arquivo) return;
+  await u.api('PUT', `${url}/${r.codigo}/arquivos/${arquivo.codigo}`, { situacao: 'VALIDADO', recibo: 'DEMO-000123', protocolo: '2026.0001234-5' }, tolerar);
+  await u.api('POST', `${url}/${r.codigo}/fechar`, {}, tolerar);
 }
 
 /** Impostos do item da compra: ICMS próprio de 12% e o ST até a alíquota interna; retido antes não destaca nada. */
@@ -92,6 +130,7 @@ async function gerar(ctx) {
   const cnpj = String(empresa.CNPJ).replace(/\D/g, '').padStart(14, '0').slice(-14);
   const codigos = [];
   for (const nome of PRODUTOS) codigos.push(await produto(nome));
+  for (const [i, codigo] of codigos.entries()) await classificar(codigo, FISCAL[i]);
   const meses = new Set();
   for (const [atras, dia, numero, fornecedor, lista] of COMPRAS) {
     const mes = mesAtras(atras);
@@ -107,11 +146,12 @@ async function gerar(ctx) {
     meses.add(mes);
   }
   for (const mes of [...meses].sort()) await u.api('POST', '/contabil_espelho_fiscal/sincronizar', { filiais: [1], mes }, { tolerar: true });
-  for (const [atras, fechar] of [[2, true], [1, false]]) {
-    const [ano, mes] = mesAtras(atras).split('-').map(Number);
-    const r = await u.api('POST', '/contabil_ressarcimento_st', { filial: 1, ano, mes }, { tolerar: true });
-    if (r && fechar && !r.pendentes) await u.api('POST', `/contabil_ressarcimento_st/${r.codigo}/fechar`, { protocolo: '2026.0001234-5' }, { tolerar: true });
-  }
+  const [anoFechado, mesFechado] = mesAtras(2).split('-').map(Number);
+  await inventario(new Date(Date.UTC(anoFechado, mesFechado - 1, 0)).toISOString().slice(0, 10), codigos);
+  if (await u.existeTabela('principal', 'ressarcimento_st_arquivo')) await fecharComArquivo(anoFechado, mesFechado);
+  else ctx.avisos.push('Ressarcimento de ST: rode scripts_banco/script_adrc_st.sql no demo.');
+  const [ano, mes] = mesAtras(1).split('-').map(Number);
+  await u.api('POST', '/contabil_ressarcimento_st', { filial: 1, ano, mes }, { tolerar: true });
   const total = await u.api('GET', '/contabil_ressarcimento_st?somente_total=1', undefined, { tolerar: true });
   ctx.contagem['Meses do ressarcimento de ST'] = (total && total.total) || 0;
 }

@@ -171,6 +171,15 @@ async function lerCestPorNcm(ncms) {
 	return unicos;
 }
 
+/** CEST de cada produto (Map código → CEST ou ''): o do cadastro ou, sem ele, o único do NCM. produtos = Map de lerProdutos. */
+async function lerCest(produtos) {
+	const valido = (v) => { const t = algarismos(v); return /^\d{7}$/.test(t) && !/^0+$/.test(t) ? t : ''; };
+	const ncmDe = (p) => { const t = algarismos(p.NCM); return t.length === 8 && !/^0+$/.test(t) ? t : ''; };
+	const semCest = [...produtos.values()].filter((p) => !valido(p.CEST)).map(ncmDe).filter(Boolean);
+	const porNcm = await lerCestPorNcm([...new Set(semCest)]);
+	return new Map([...produtos].map(([codigo, p]) => [codigo, valido(p.CEST) || valido(porNcm.get(ncmDe(p)))]));
+}
+
 async function lerServicos(codigos) {
 	const servicos = new Map();
 	for (const lote of lotes(codigos)) {
@@ -309,8 +318,7 @@ async function montar(ctx, ref) {
 	const servCods = codigosItem.filter((x) => x[0] === 'S').map((x) => Number(x.slice(1)));
 	const produtos = await lerProdutos(prodCods);
 	const servicos = await lerServicos(servCods);
-	const ncmsSemCest = [...produtos.values()].filter((p) => !/^\d{7}$/.test(algarismos(p.CEST)) || /^0+$/.test(algarismos(p.CEST))).map((p) => algarismos(p.NCM)).filter((x) => x.length === 8);
-	const cestPorNcm = await lerCestPorNcm([...new Set(ncmsSemCest)]);
+	const cests = await lerCest(produtos);
 	const alteracoes = await lerAlteracoes(prodCods, dtIni, dtFin);
 	const itens = [];
 	for (const cod of codigosItem) {
@@ -334,13 +342,11 @@ async function montar(ctx, ref) {
 		const ncm = algarismos(p.NCM);
 		const ncmValido = ncm.length === 8 && !/^0+$/.test(ncm);
 		if (!ncmValido && tipoItem !== '09') avisos.push({ reg: '0200', chave: cod, mensagem: 'produto sem NCM' });
-		const cestProduto = algarismos(p.CEST);
-		const cest = /^\d{7}$/.test(cestProduto) && !/^0+$/.test(cestProduto) ? cestProduto : (ncmValido && cestPorNcm.get(ncm)) || '';
 		const ex = algarismos(p.EX);
 		const r = {
 			REG: '0200', COD_ITEM: cod, DESCR_ITEM: cortar(p.DESCRICAO, 255) || cod, COD_BARRA: base ? gtin(base.CODIGO_BARRAS) : '', UNID_INV: unidInv,
 			TIPO_ITEM: tipoItem, COD_NCM: ncmValido ? ncm : '', EX_IPI: ex && !/^0+$/.test(ex) ? ex.slice(0, 3) : '', COD_GEN: ncmValido ? ncm.slice(0, 2) : '',
-			COD_LST: '', ALIQ_ICMS: '', CEST: /^\d{7}$/.test(cest) ? cest : '',
+			COD_LST: '', ALIQ_ICMS: '', CEST: cests.get(Number(cod.slice(1))),
 		};
 		const filhos = [];
 		// 0205: descrição anterior, sem períodos sobrepostos
@@ -427,4 +433,4 @@ async function montar(ctx, ref) {
 	return { registros, avisos: [...ref.avisos, ...avisos], empresa, unidInv, contas };
 }
 
-module.exports = { montar, lerEmpresa, documento, cpfValido, cnpjValido, gtin, inscricao, telefone, unidadeBase, codLista, TIPO_ITEM };
+module.exports = { montar, lerEmpresa, lerParticipantes, lerProdutos, lerCest, unidade, documento, cpfValido, cnpjValido, gtin, inscricao, telefone, unidadeBase, codLista, TIPO_ITEM };
