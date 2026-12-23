@@ -987,7 +987,7 @@ const CRM_SISTEMA = {
 	},
 	CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO: {
 		tipo: 'sn', rotulo: 'Encerrar tarefa do CRM sem observação',
-		ajuda: 'Com "Não", ao concluir uma tarefa ligada a uma oportunidade ou a um lead o SAX Web pede a observação de encerramento (o que foi feito ou o resultado do contato), que fica registrada na linha do tempo da tarefa; no SAX desktop, o texto de encerramento da tarefa do CRM passa a ser obrigatório. Com "Sim", a tarefa pode ser concluída sem observação. Não vale para as tarefas de projeto.',
+		ajuda: 'Com "Não", ao concluir uma tarefa ligada a uma oportunidade, a um lead, a um recebimento ou a um pagamento o SAX Web pede a observação de encerramento (o que foi feito ou o resultado do contato), que fica registrada na linha do tempo da tarefa; no SAX desktop, o texto de encerramento da tarefa do CRM passa a ser obrigatório. Com "Sim", a tarefa pode ser concluída sem observação. Não vale para as tarefas de projeto.',
 	},
 	CRM_APONTAMENTO_CODIGO_BARRAS_COLABORADOR: {
 		tipo: 'sn', rotulo: 'Apontamento direto de tarefas pelo código de barras do colaborador',

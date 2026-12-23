@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const financeiro = require('../../databases/sq_financeiro');
 const helper = require('../../utils/helper.util');
+const { textoBanco } = require('../../utils/texto_banco');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
@@ -37,7 +38,7 @@ const dataIso = (v) => {
 	const t = v instanceof Date ? v.toISOString() : String(v);
 	return t.slice(0, 10) > '1900-01-01' ? t.slice(0, 10) : null;
 };
-const texto = (v) => (Buffer.isBuffer(v) ? v.toString('latin1') : String(v ?? '')).trim();
+const texto = (v) => textoBanco(v).trim();
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas';

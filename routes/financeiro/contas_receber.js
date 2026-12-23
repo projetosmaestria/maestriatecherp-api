@@ -246,6 +246,7 @@ router.delete('/:id', verificarjwt, async (req, res) => {
             agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.<br><br>
             <b>Boleto registrado no banco</b> (registro pela API do banco ainda não baixado): exige também 102.34 (Baixar boleto manualmente no sistema do banco). Sem <code>baixar_boleto=S</code>, responde 409 com <code>confirmar_boleto: true</code> e a lista <code>boletos</code> para a tela confirmar. Com ele, a baixa do boleto, registrado pelo SAX desktop ou pelo SAX Web, é pedida ao banco antes da exclusão; se o banco recusar ou não responder, 409 com o motivo e nada é excluído. Só o boleto do SAX Web cobrado por arquivo de remessa é baixado depois, na próxima remessa. Boleto de um tipo sem a cobrança pelo SAX Web, por arquivo de remessa ou sem a identificação do banco impede a exclusão (409).` */
         /* #swagger.parameters['baixar_boleto'] = { in: 'query', description: 'S = confirma a baixa no banco dos boletos registrados dos títulos', type: 'string' } */
+        /* #swagger.parameters['tarefas'] = { in: 'query', description: '1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)', type: 'string' } */
     contas_receber.delete(req, res);
 });
 

@@ -13,6 +13,7 @@ const filtrosReceber = require("./contas_receber_filtros");
 const acrescimosListagem = require("../../services/financeiro/acrescimos_listagem");
 const exclusaoBoleto = require("../../services/financeiro/cobranca_bancaria/exclusao");
 const { sqlEmProtesto } = require("../../services/financeiro/titulo_situacoes");
+const tarefasTitulo = require("../crm/oportunidade_tarefas");
 
 /*
  * Financeiro > Contas a receber (ct_receb), refeita no SAX Web com as regras do SAX desktop
@@ -1012,6 +1013,10 @@ module.exports.delete = async function (req, res) {
       });
     }
 
+    // Tarefas ligadas aos títulos: a tela confirma antes (?tarefas=1) e elas saem junto
+    const comTarefas = await tarefasTitulo.confirmacaoDaExclusao(req, "R", lista);
+    if (comTarefas) return res.status(409).json(comTarefas);
+
     let baixadosNoBanco = new Set();
     let emRemessa = [];
     if (boletos.registrados.length) {
@@ -1048,7 +1053,9 @@ module.exports.delete = async function (req, res) {
 
     const antes = new Map();
     for (const c of lista) antes.set(c, await lerParaLog(c));
+    let tarefas = null;
     await db_financeiro.transaction(async (transaction) => {
+      tarefas = await tarefasTitulo.excluir(req, lista, transaction, "R");
       await db_financeiro.query(`DELETE FROM ${FIN()}.ct_rateio WHERE RECEBER_ID IN (:l) AND PAGAR_ID = 0`, { replacements: { l: lista }, transaction });
       const excluidos = await ContasReceber.destroy({ where: { codigo: { [Op.in]: lista } }, transaction });
       if (excluidos !== lista.length) throw new Error("A quantidade excluída não confere; nada foi excluído.");
@@ -1058,6 +1065,7 @@ module.exports.delete = async function (req, res) {
       const boleto = baixadosNoBanco.has(c) ? " (baixa do boleto pedida ao banco)" : "";
       await auditoria.registrar(req, { ...LOG, registroId: c, acao: "E", antes: r, descricao: `doc. ${(r && r.documento) || ""}${boleto}`.trim() });
     }
+    await tarefas.concluir();
     // Cobrança por arquivo de remessa: a varredura põe a baixa na próxima remessa (sem esperar a rotina agendada)
     if (emRemessa.length) exclusaoBoleto.baixarDoMotor(emRemessa).catch((e) => console.error("[Cobrança registrada] Baixa após exclusão:", e.message));
     res.json({ message: lista.length === 1 ? `Título ${lista[0]} excluído.` : `${lista.length} títulos excluídos.`, excluidos: lista });

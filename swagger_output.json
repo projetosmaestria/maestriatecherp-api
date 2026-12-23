@@ -4208,6 +4208,118 @@
         ]
       }
     },
+    "/cliente/{id}/promessas": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Promessas de pagamento do cliente, da data prometida maior para a menor: <code>{ cliente, promessa_atual, data: [{ id, promessa, descricao, data, usuario, vencida }], titulos: { bloqueado, mensagem, data: [{ id, codigo, documento, promessa, historico, data, usuario, vencida, em_aberto }] }, pode_incluir, aviso_incluir, pode_excluir, aviso_excluir }</code>.<br><br>   A promessa atual é a de data maior. <code>titulos</code> traz as promessas dos históricos de cobrança dos títulos do cliente (até 100, só leitura): exige 102.06 e segue as empresas liberadas e a visibilidade do contas a receber.<br><br>Exige 001.30 (403); cliente de outro vendedor: 001.22.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Inclui uma promessa de pagamento do cliente: <code>{ promessa: 'AAAA-MM-DD', descricao }</code>, as duas obrigatórias; a data não pode ser passada (422). Exige 001.30 e 001.31 (403). Registrado no histórico do cliente.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "promessa": {
+                  "example": "any"
+                },
+                "descricao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/promessas/{promessa}": {
+      "delete": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Exclui uma promessa de pagamento do cliente. Exige 001.30 e 001.32 (403); 404 se a promessa não é do cliente. Registrado no histórico do cliente.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "promessa",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/cliente/{id}/contatos_efetuados": {
       "get": {
         "description": "",
@@ -7997,29 +8109,6 @@
         "description": "Lista as tarefas, subtarefas e marcos dos projetos — Projetos > Tarefas e Minhas tarefas.<br><br>  Sem a permissão 1045.07 (Ver todos os projetos), só aparecem os projetos de que o usuário participa (responsável do projeto, interessado do projeto, ou responsável, auxiliar, interessado ou criador de alguma tarefa).<br><br>  Cada linha traz a tarefa com <code>nome_projeto</code>, <code>nome_atividade</code>, <code>nome_responsavel</code>, <code>auxiliares</code> (nomes), <code>nivel</code> (1 a 3), <code>qtd_subtarefas</code>, <code>aguardando</code> (S/N), <code>atrasada</code> (S/N), <code>dias_atraso</code>, <code>pode_alterar</code> e <code>pode_concluir</code>.<br><br>  Tarefas do CRM (oportunidade; lead na etapa 4): com a 190.01 aparecem as das oportunidades de empresas liberadas ao usuário; o participante (responsável, auxiliar, interessado ou quem criou) sempre vê as dele. Exige 1045.01 ou 190.01. Cada linha traz também <code>origem</code> (P projeto, O oportunidade, L lead), <code>origem_texto</code>, <code>crm_tipo</code>, <code>crm_id</code>, <code>nome_crm</code> e <code>crm_link</code>.<br><br>  <b>Exemplo</b> — minhas tarefas abertas: <code>GET /projeto_tarefa?minhas=1&situacao=abertas</code>; tarefas de uma oportunidade: <code>GET /projeto_tarefa?crm_tipo=O&crm_id=15</code> (403 sem 190.01, 404 se a oportunidade não existe ou é de empresa não liberada)",
         "parameters": [
           {
-            "name": "lead",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "oportunidade,",
-            "in": "query"
-          },
-          {
-            "name": "lead,",
-            "in": "query"
-          },
-          {
-            "name": "crm_tipo,",
-            "in": "query"
-          },
-          {
-            "name": "crm_id",
-            "in": "query",
-            "type": "integer",
-            "description": "Código do registro do CRM (com crm_tipo)."
-          },
-          {
             "name": "projeto_id",
             "in": "query",
             "type": "integer"
@@ -8068,13 +8157,31 @@
             "name": "crm_tipo",
             "in": "query",
             "type": "string",
-            "description": "O oportunidade (L lead, etapa 4): só as tarefas desse registro do CRM, com crm_id."
+            "description": "O oportunidade, L lead, R recebimento ou G pagamento: só as tarefas desse registro do CRM, com crm_id."
+          },
+          {
+            "name": "crm_id",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do registro do CRM (com crm_tipo)."
           },
           {
             "name": "oportunidade",
             "in": "query",
             "type": "integer",
             "description": "Atalho para crm_tipo=O&crm_id=N."
+          },
+          {
+            "name": "recebimento",
+            "in": "query",
+            "type": "integer",
+            "description": "Tarefas de um título a receber (crm_tipo=R): exige 102.01 e o título visível."
+          },
+          {
+            "name": "pagamento",
+            "in": "query",
+            "type": "integer",
+            "description": "Tarefas de um título a pagar (crm_tipo=G): exige 115.01 e o título visível."
           },
           {
             "name": "atividade_id",
@@ -8193,7 +8300,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Cria uma tarefa, subtarefa ou marco.<br><br>  <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id <b>ou</b> oportunidade (ou crm_tipo + crm_id), atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>  Tarefa de projeto: exige 1045.02 (403) e participar do projeto (ou 1045.07). Tarefa da oportunidade: exige 190.03 (403) e a oportunidade de empresa liberada (404); só o básico (título, descrição, responsável, auxiliares e interessados, prazo, prioridade, situação, subtarefas): atividade, marco, predecessoras, horas e portal do cliente respondem 422, assim como projeto e oportunidade juntos ou nenhum dos dois. Subtarefa herda o dono da tarefa-mãe. 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.",
+        "description": "Cria uma tarefa, subtarefa ou marco.<br><br>  <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id <b>ou</b> oportunidade, lead, recebimento ou pagamento (ou crm_tipo + crm_id), atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>  Tarefa de projeto: exige 1045.02 (403) e participar do projeto (ou 1045.07). Tarefa da oportunidade: exige 190.03 (403) e a oportunidade de empresa liberada (404); só o básico (título, descrição, responsável, auxiliares e interessados, prazo, prioridade, situação, subtarefas): atividade, marco, predecessoras, horas e portal do cliente respondem 422, assim como projeto e oportunidade juntos ou nenhum dos dois. Tarefa de título segue as mesmas regras, com 102.28 (recebimento) ou 115.19 (pagamento). Subtarefa herda o dono da tarefa-mãe. 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.",
         "responses": {
           "200": {
             "description": "OK"
@@ -8276,7 +8383,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Tarefas de uma oportunidade (tipo O; lead na etapa 4) para a prévia e o card da tela: <code>{ registro: { tipo, id, descricao, empresa, rotulo, link }, total, tarefas_abertas, tarefas_atrasadas, proxima_tarefa: { codigo, titulo, prazo } | null, pode_criar, nova_tarefa }</code>. A próxima é a aberta de menor prazo (sem prazo por último), depois a de maior prioridade.<br><br>  Exige 190.01 (403); 404 se a oportunidade não existe ou é de empresa não liberada; 422 se a base ainda não tem as colunas do CRM.<br><br>  <b>Exemplo</b>: <code>GET /projeto_tarefa/crm/O/15/resumo</code>",
+        "description": "Tarefas de um registro (tipo O oportunidade, L lead, R título a receber ou G título a pagar) para a prévia e o card da tela: <code>{ registro: { tipo, id, descricao, empresa, rotulo, link }, total, tarefas_abertas, tarefas_atrasadas, proxima_tarefa: { codigo, titulo, prazo } | null, pode_criar, nova_tarefa }</code>. A próxima é a aberta de menor prazo (sem prazo por último), depois a de maior prioridade.<br><br>  Exige 190.01 na oportunidade, 191.01 no lead, 102.01 no recebimento e 115.01 no pagamento (403); 404 se o registro não existe ou o usuário não o vê; 422 se a base ainda não tem as colunas do CRM.<br><br>  <b>Exemplo</b>: <code>GET /projeto_tarefa/crm/O/15/resumo</code>",
         "parameters": [
           {
             "name": "tipo",
@@ -8634,12 +8741,69 @@
         ]
       }
     },
+    "/projeto_tarefa/titulos": {
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Cria uma tarefa para cada título a receber ou a pagar marcado (até 100), com o mesmo responsável, prazo e prioridade.<br><br>  <b>Corpo:</b> <code>{ tipo: 'R' (recebimento) ou 'G' (pagamento), titulos: [códigos], responsavel_id, inicio_previsto, fim_previsto, prioridade, titulo, descricao, historico }</code>. Sem titulo, usa \"Recebimento\" ou \"Pagamento\" e o documento; a descrição recebe o texto informado e o histórico do título (historico: false tira o histórico).<br><br>  Exige 102.01 e 102.28, ou 115.01 e 115.19 (403). Tudo ou nada: 404 com um título que o usuário não vê, 422 com dado inválido ou mais de 100 títulos. Resposta 201: <code>{ message, tarefas: [códigos] }</code>.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "example": "any"
+                },
+                "titulos": {
+                  "example": "any"
+                },
+                "titulo": {
+                  "example": "any"
+                },
+                "descricao": {
+                  "example": "any"
+                },
+                "historico": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/projeto_tarefa/{id}/situacao": {
       "put": {
         "tags": [
           "Geral"
         ],
-        "description": "Muda só a situação: <code>{ situacao, versao }</code>. Mesmas regras da alteração (concluir e cancelar não valem para o auxiliar; não conclui com subtarefa aberta).",
+        "description": "Muda só a situação: <code>{ situacao, versao }</code>. Mesmas regras da alteração (concluir e cancelar não valem para o auxiliar; não conclui com subtarefa aberta). Na tarefa de título, o responsável muda a situação mesmo sem a 102.28 ou a 115.19.",
         "parameters": [
           {
             "name": "id",
@@ -37441,6 +37605,12 @@
             "in": "query",
             "description": "S = confirma a baixa no banco dos boletos registrados dos títulos",
             "type": "string"
+          },
+          {
+            "name": "tarefas",
+            "in": "query",
+            "description": "1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)",
+            "type": "string"
           }
         ],
         "responses": {
@@ -41805,6 +41975,12 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "type": "string"
+          },
+          {
+            "name": "tarefas",
+            "in": "query",
+            "description": "1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)",
             "type": "string"
           }
         ],

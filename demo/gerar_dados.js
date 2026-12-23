@@ -107,6 +107,7 @@ const ETAPAS = [
   ['Recebimentos descontados no banco: quatro duplicatas da empresa 1 (a vencer, vencida, vence hoje e uma já recebida), com data e conta do desconto', require('./dados/receber_descontados')],
   ['Recebimentos e pagamentos: títulos em cartório, protesto, caução, perdidos e com aceite, e um anexo em cada lado', require('./dados/titulos_situacoes')],
   ['Juros, índice financeiro e atualização monetária dos títulos: atualização por índice ligada, vencidos com IGP-M (simples e capitalizado), um recebido com a correção (baixa pela API), títulos em dólar nos dois lados e cotações', require('./dados/titulos_correcao')],
+  ['Promessas do cliente e tarefas dos títulos: promessas vencida e a vencer, promessa no histórico de cobrança e tarefas ligadas a recebimentos e pagamentos', require('./dados/promessas_tarefas')],
   ['Relatório de rateios: títulos a receber e a pagar da empresa 1 com rateio por plano, centro de custo e projeto; um pago, um agrupado em outro e um com a soma diferente do valor', require('./dados/relatorio_rateios')],
   ['Transferir plano financeiro: plano antigo com recebimentos, pagamentos e lançamentos de conta (baixa de dois títulos, rateio, descontado, nota fiscal e tarifas) e o plano novo', require('./dados/transferir_plano')],
   ['Importar holerites: sistemas de folha, vencimentos/descontos com as referências e holerites que já existem (importado, digitado e com pagamento)', require('./dados/importar_holerites')],

@@ -1818,6 +1818,118 @@
         ]
       }
     },
+    "/cliente/{id}/promessas": {
+      "get": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Promessas de pagamento do cliente, da data prometida maior para a menor: <code>{ cliente, promessa_atual, data: [{ id, promessa, descricao, data, usuario, vencida }], titulos: { bloqueado, mensagem, data: [{ id, codigo, documento, promessa, historico, data, usuario, vencida, em_aberto }] }, pode_incluir, aviso_incluir, pode_excluir, aviso_excluir }</code>.<br><br>   A promessa atual é a de data maior. <code>titulos</code> traz as promessas dos históricos de cobrança dos títulos do cliente (até 100, só leitura): exige 102.06 e segue as empresas liberadas e a visibilidade do contas a receber.<br><br>Exige 001.30 (403); cliente de outro vendedor: 001.22.<br><br>Permissão do usuário de integração: <b>001.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Clientes"
+      },
+      "post": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Inclui uma promessa de pagamento do cliente: <code>{ promessa: 'AAAA-MM-DD', descricao }</code>, as duas obrigatórias; a data não pode ser passada (422). Exige 001.30 e 001.31 (403). Registrado no histórico do cliente.<br><br>Permissão do usuário de integração: <b>001.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "promessa": {
+                  "example": "any"
+                },
+                "descricao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Incluir - Clientes"
+      }
+    },
+    "/cliente/{id}/promessas/{promessa}": {
+      "delete": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Exclui uma promessa de pagamento do cliente. Exige 001.30 e 001.32 (403); 404 se a promessa não é do cliente. Registrado no histórico do cliente.<br><br>Permissão do usuário de integração: <b>001.04</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "promessa",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Excluir - Clientes"
+      }
+    },
     "/cliente/{id}/contatos_efetuados": {
       "get": {
         "description": "Permissão do usuário de integração: <b>001.01</b>.",
@@ -6629,6 +6741,12 @@
             "in": "query",
             "description": "S = confirma a baixa no banco dos boletos registrados dos títulos",
             "type": "string"
+          },
+          {
+            "name": "tarefas",
+            "in": "query",
+            "description": "1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)",
+            "type": "string"
           }
         ],
         "responses": {
@@ -7541,6 +7659,12 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "type": "string"
+          },
+          {
+            "name": "tarefas",
+            "in": "query",
+            "description": "1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)",
             "type": "string"
           }
         ],

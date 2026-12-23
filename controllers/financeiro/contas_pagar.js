@@ -25,6 +25,7 @@ const tetoGastos = require("../../services/financeiro/teto_gastos");
 const filtrosPagar = require('./contas_pagar_filtros');
 const acrescimosListagem = require("../../services/financeiro/acrescimos_listagem");
 const retrabalhoVinculos = require("../../services/ppcp/retrabalho_vinculos");
+const tarefasTitulo = require("../crm/oportunidade_tarefas");
 
 // Permissões do desktop: 115 - Pagamentos - Lançamentos (permissoes_funcoes)
 const PERMISSAO = {
@@ -858,10 +859,16 @@ module.exports.delete = async function (req, res) {
     }
     const comissoesAntes = pagamento.comissoes;
 
+    // Tarefas ligadas aos títulos: a tela confirma antes (?tarefas=1) e elas saem junto
+    const comTarefas = await tarefasTitulo.confirmacaoDaExclusao(req, "G", list_ids);
+    if (comTarefas) return res.status(409).json(comTarefas);
+
     const antes = new Map();
     for (const c of list_ids) antes.set(c, await lerParaLog(c));
     let estornadas = 0;
+    let tarefas = null;
     await db_financeiro.transaction(async (transaction) => {
+      tarefas = await tarefasTitulo.excluir(req, list_ids, transaction, "G");
       if (pagamento.titulos.length) estornadas = await comissaoPagamento.estornarComissoes(transaction, pagamento);
       // Exclui também rateio, históricos, alçada e remessa não enviada do título (services/financeiro/contas_pagar.js)
       await ContasPagarService.excluir(list_ids, transaction);
@@ -870,6 +877,7 @@ module.exports.delete = async function (req, res) {
       const registro = antes.get(c);
       await auditoria.registrar(req, { ...LOG, registroId: c, acao: "E", antes: registro, descricao: `doc. ${(registro && registro.documento) || ""}`.trim() });
     }
+    await tarefas.concluir();
     // Log de cada comissão estornada (mesma tabela e rótulos do Gerenciador de comissões)
     const textoTitulos = pagamento.titulos.join(", ");
     for (const c of comissoesAntes) {

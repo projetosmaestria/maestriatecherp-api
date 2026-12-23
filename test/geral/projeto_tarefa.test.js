@@ -119,16 +119,16 @@ describe('direitos', () => {
 	const ac = (eu, extra = {}) => ({ eu, todos: false, outros: false, alterar: true, ...extra });
 
 	test('responsável, criador e gerente alteram e concluem; auxiliar só altera; interessado só vê', () => {
-		expect(T.direitos(tarefa, ac(2))).toEqual({ alterar: true, concluir: true });
-		expect(T.direitos(tarefa, ac(3))).toEqual({ alterar: true, concluir: true });
-		expect(T.direitos(tarefa, ac(4))).toEqual({ alterar: true, concluir: true });
-		expect(T.direitos(tarefa, ac(6))).toEqual({ alterar: true, concluir: false });
-		expect(T.direitos(tarefa, ac(7))).toEqual({ alterar: false, concluir: false });
+		expect(T.direitos(tarefa, ac(2))).toEqual({ alterar: true, concluir: true, situacao: true });
+		expect(T.direitos(tarefa, ac(3))).toEqual({ alterar: true, concluir: true, situacao: true });
+		expect(T.direitos(tarefa, ac(4))).toEqual({ alterar: true, concluir: true, situacao: true });
+		expect(T.direitos(tarefa, ac(6))).toEqual({ alterar: true, concluir: false, situacao: true });
+		expect(T.direitos(tarefa, ac(7))).toEqual({ alterar: false, concluir: false, situacao: false });
 	});
 
 	test('sem 1045.03 ninguém altera; com 1045.06 altera qualquer tarefa', () => {
-		expect(T.direitos(tarefa, ac(2, { alterar: false }))).toEqual({ alterar: false, concluir: false });
-		expect(T.direitos(tarefa, ac(99, { outros: true }))).toEqual({ alterar: true, concluir: true });
+		expect(T.direitos(tarefa, ac(2, { alterar: false }))).toEqual({ alterar: false, concluir: false, situacao: false });
+		expect(T.direitos(tarefa, ac(99, { outros: true }))).toEqual({ alterar: true, concluir: true, situacao: true });
 	});
 
 	test('papéis', () => {

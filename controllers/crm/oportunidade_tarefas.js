@@ -18,18 +18,26 @@ const helper = require('../../utils/helper.util');
  * controllers/crm/lead_regras.js (191.11 leads de outros, 191.12 vencidos e a empresa da estratégia). Não faz require
  * de ./oportunidade nem de ./lead (dependência circular: os controllers usam este módulo).
  *
+ * Tarefas de títulos (22/12/2026, docs/promessas_tarefas/01_levantamento.md): 'R' recebimento e 'G' pagamento usam as
+ * mesmas colunas. Ver = consultar a tela (102.01 / 115.01) e o título; criar, alterar e excluir = "Adicionar Tarefa"
+ * (102.28 / 115.19); o responsável conclui e muda a situação sem ela. Regras do título em
+ * services/financeiro/titulo_tarefas.js.
+ *
  * Sem as colunas do script (base ainda não atualizada), disponivel() devolve false e as tarefas continuam só de projeto.
  */
 
 const PRI = () => bancoEmpresa.banco('principal');
 const PUB = () => bancoEmpresa.banco('publico');
+const FIN = () => bancoEmpresa.banco('financeiro');
 // Conexões carregadas na hora (o módulo é usado por controllers testados sem banco). Com a transação da exclusão da
 // oportunidade, a conexão é a do banco principal (a da transação); sem ela, a do público (nomes com o banco sempre).
-const conexao = (transaction) => require(transaction ? '../../databases/sq_principal' : '../../databases/sq_publico');
+// A exclusão de um título usa a transação do banco financeiro: a conexão é sempre a da própria transação.
+const conexao = (transaction) => (transaction && transaction.sequelize) || require(transaction ? '../../databases/sq_principal' : '../../databases/sq_publico');
 const consultar = (sql, replacements = {}, transaction) => conexao(transaction).query(sql, { replacements, type: QueryTypes.SELECT, transaction });
 const executar = (sql, replacements = {}, transaction) => conexao(transaction).query(sql, { replacements, transaction });
 const filiais = () => require('../../utils/filiais_usuario');
 const leadRegras = () => require('./lead_regras');
+const titulos = () => require('../../services/financeiro/titulo_tarefas');
 
 const TIPOS = {
 	O: {
@@ -40,32 +48,53 @@ const TIPOS = {
 		nome: 'Lead', item: '191 - CRM Lista de Leads', link: (id) => `crm/leads/view/${id}`,
 		permissao: { consultar: '191.01', alterar: '191.03' },
 	},
+	R: {
+		nome: 'Recebimento', titulo: true, item: '102 - Geral', link: (id) => `financial/receipts/view/${id}`,
+		caminho: 'Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas', permissao: { consultar: '102.01', alterar: '102.28' },
+	},
+	G: {
+		nome: 'Pagamento', titulo: true, item: '115 - Geral', link: (id) => `financial/payments/view/${id}`,
+		caminho: 'Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas', permissao: { consultar: '115.01', alterar: '115.19' },
+	},
 };
-const ORIGENS = [{ valor: 'P', texto: 'Projeto' }, { valor: 'O', texto: 'Oportunidade' }, { valor: 'L', texto: 'Lead' }];
+// Textos de cada dono nas mensagens das tarefas (projeto_tarefa.js)
+const FRASES = {
+	O: { um: 'uma oportunidade', da: 'da oportunidade', mesma: 'da mesma oportunidade', naoVe: 'uma oportunidade de empresa não liberada para você', informe: 'Informe a oportunidade da tarefa', parametro: 'oportunidade' },
+	L: { um: 'um lead', da: 'do lead', mesma: 'do mesmo lead', naoVe: 'um lead que você não vê', informe: 'Informe o lead da tarefa', parametro: 'lead' },
+	R: { um: 'um recebimento', da: 'do recebimento', mesma: 'do mesmo recebimento', naoVe: 'um recebimento que você não vê', informe: 'Informe o recebimento da tarefa', parametro: 'recebimento' },
+	G: { um: 'um pagamento', da: 'do pagamento', mesma: 'do mesmo pagamento', naoVe: 'um pagamento que você não vê', informe: 'Informe o pagamento da tarefa', parametro: 'pagamento' },
+};
+const frases = (tipo) => FRASES[String(tipo || 'O').toUpperCase()] || FRASES.O;
+/** A tarefa é de um título (recebimento ou pagamento). */
+const ehTitulo = (tipo) => !!(TIPOS[String(tipo || '').toUpperCase()] || {}).titulo;
+const ORIGENS = [{ valor: 'P', texto: 'Projeto' }, ...Object.entries(TIPOS).map(([valor, t]) => ({ valor, texto: t.nome }))];
 // Permissões da oportunidade (mantidas para quem já usa PERMISSAO.consultar/alterar); as de cada dono em TIPOS
 const PERMISSAO = TIPOS.O.permissao;
-const FUNCOES = { '190.01': 'Acessar a Tela(Listar)', '190.03': 'Alterar Registro', '191.01': 'Visualizar', '191.03': 'Alterar Registro' };
+const FUNCOES = { '190.01': 'Acessar a Tela(Listar)', '190.03': 'Alterar Registro', '191.01': 'Visualizar', '191.03': 'Alterar Registro',
+	'102.01': 'Consultar', '102.28': 'Adicionar Tarefa(CRM)', '115.01': 'Consultar', '115.19': 'Adicionar Tarefa(CRM)' };
 const ACOES = {
 	'190.01': 'ver as tarefas das oportunidades', '190.03': 'criar, alterar ou excluir tarefas das oportunidades',
 	'191.01': 'ver as tarefas dos leads', '191.03': 'criar, alterar ou excluir tarefas dos leads',
+	'102.01': 'ver as tarefas dos recebimentos', '102.28': 'criar, alterar ou excluir tarefas dos recebimentos',
+	'115.01': 'ver as tarefas dos pagamentos', '115.19': 'criar, alterar ou excluir tarefas dos pagamentos',
 };
-const CAMINHO_BASE = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba CRM &gt; Cadastro &gt; ';
-const CAMINHO = `${CAMINHO_BASE}${TIPOS.O.item}`;
-const itemDoCodigo = (codigo) => (String(codigo).startsWith('191.') ? TIPOS.L.item : TIPOS.O.item);
+const CAMINHO_BASE = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ';
+const CAMINHO_CRM = 'Aba CRM &gt; Cadastro';
+const CAMINHO = `${CAMINHO_BASE}${CAMINHO_CRM} &gt; ${TIPOS.O.item}`;
+const donoDoCodigo = (codigo) => Object.values(TIPOS).find((t) => String(codigo).split('.')[0] === t.permissao.consultar.split('.')[0]) || TIPOS.O;
+const itemDoCodigo = (codigo) => { const t = donoDoCodigo(codigo); return `${t.caminho || CAMINHO_CRM} &gt; ${t.item}`; };
 
 const mensagemPermissao = (codigo) => `Você não tem permissão para ${ACOES[codigo]}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_BASE}${itemDoCodigo(codigo)} &gt; Marcar ${FUNCOES[codigo]} (${codigo})</small>`;
 const tipoValido = (tipo) => Object.prototype.hasOwnProperty.call(TIPOS, String(tipo || '').toUpperCase());
 /** Código da permissão de consultar ou alterar as tarefas do dono (O oportunidade, L lead). */
 const permissaoDo = (tipo, acao) => (TIPOS[String(tipo || 'O').toUpperCase()] || TIPOS.O).permissao[acao];
 const pode = (req, acao, tipo = 'O') => helper.verificarPermissao(permissaoDo(tipo, acao), req.userId);
-/** { O: { consultar, alterar }, L: { consultar, alterar } } do usuário. */
+/** { O: { consultar, alterar }, L: ..., R: ..., G: ... } do usuário. */
 async function podeTudo(req) {
-	const saida = {};
-	for (const tipo of Object.keys(TIPOS)) {
+	return Object.fromEntries(await Promise.all(Object.keys(TIPOS).map(async (tipo) => {
 		const [consultar, alterar] = await Promise.all([pode(req, 'consultar', tipo), pode(req, 'alterar', tipo)]);
-		saida[tipo] = { consultar: !!consultar, alterar: !!alterar };
-	}
-	return saida;
+		return [tipo, { consultar: !!consultar, alterar: !!alterar }];
+	})));
 }
 const rotulo = (tipo, id, descricao) => `${(TIPOS[tipo] || { nome: 'Registro do CRM' }).nome} nº ${id}${String(descricao || '').trim() ? ` — ${String(descricao).trim()}` : ''}`;
 
@@ -118,6 +147,15 @@ async function registro(req, tipo, id, transaction) {
 		const nome = String(lead.nome || '').replace(/\s+/g, ' ').slice(0, 150);
 		return { tipo: t, id: lead.id, descricao: nome, empresa: lead.empresa, rotulo: rotulo(t, lead.id, nome), link: TIPOS[t].link(lead.id) };
 	}
+	if (ehTitulo(t)) {
+		const [titulo] = await titulos().lerVisiveis(req, t, [codigo], transaction);
+		if (!titulo) return null;
+		const nome = titulos().descricaoDe(titulo);
+		return {
+			tipo: t, id: codigo, descricao: nome, empresa: titulo.empresa, rotulo: rotulo(t, codigo, nome), link: TIPOS[t].link(codigo),
+			vencimento: titulo.vencimento, padrao: titulos().padrao(t, titulo),
+		};
+	}
 	const [r] = await consultar(`SELECT o.ID_OPORTUNIDADE id, TRIM(o.DESCRICAO) descricao, est.LIG_ID_EMPRESA empresa
 		FROM ${PRI()}.crm_oportunidade o LEFT JOIN ${PRI()}.crm_estrategia est ON est.ID_ESTRATEGIA = o.LIG_ID_ESTRATEGIA
 		WHERE o.ID_OPORTUNIDADE = :id${await condicaoEmpresa(req)}`, { id: codigo }, transaction);
@@ -143,26 +181,34 @@ async function condicaoRegistrosVisiveis(req, alias = 't', tipos = null) {
 		const lead = await leadRegras().condicaoVisibilidade(req, 'lv');
 		partes.push(!lead ? `${alias}.CRM_TIPO = 'L'` : `(${alias}.CRM_TIPO = 'L' AND ${alias}.CRM_ID IN (SELECT lv.ID_LEAD FROM ${PRI()}.crm_lead lv WHERE 1 = 1${lead}))`);
 	}
+	for (const t of Object.keys(TIPOS).filter((x) => TIPOS[x].titulo && vale(x))) {
+		const condicao = await titulos().condicaoVisiveis(req, t, 'tv');
+		const tabela = `${FIN()}.${t === 'R' ? 'ct_receb' : 'ct_pagar'}`;
+		partes.push(!condicao ? `${alias}.CRM_TIPO = '${t}'` : `(${alias}.CRM_TIPO = '${t}' AND ${alias}.CRM_ID IN (SELECT tv.CODIGO FROM ${tabela} tv WHERE ${condicao}))`);
+	}
 	return partes.length ? `(${partes.join(' OR ')})` : '1 = 0';
 }
 
-/** Descrição (oportunidade) ou nome (lead) do registro dono (apelido da tarefa). */
+/** Descrição (oportunidade), nome (lead) ou documento e pessoa (título) do registro dono (apelido da tarefa). */
 const nomeSql = (alias = 't') => `(CASE ${alias}.CRM_TIPO
 	WHEN 'O' THEN (SELECT TRIM(o.DESCRICAO) FROM ${PRI()}.crm_oportunidade o WHERE o.ID_OPORTUNIDADE = ${alias}.CRM_ID)
-	WHEN 'L' THEN (SELECT TRIM(ld.DESCRICAO) FROM ${PRI()}.crm_lead ld WHERE ld.ID_LEAD = ${alias}.CRM_ID) END)`;
-/** Origem da tarefa: P projeto, O oportunidade, L lead. */
+	WHEN 'L' THEN (SELECT TRIM(ld.DESCRICAO) FROM ${PRI()}.crm_lead ld WHERE ld.ID_LEAD = ${alias}.CRM_ID)
+	WHEN 'R' THEN ${titulos().nomeSql('R', `${alias}.CRM_ID`)}
+	WHEN 'G' THEN ${titulos().nomeSql('G', `${alias}.CRM_ID`)} END)`;
+const nomeTipoSql = (alias) => `(CASE ${alias}.CRM_TIPO ${Object.entries(TIPOS).map(([t, d]) => `WHEN '${t}' THEN '${d.nome}'`).join(' ')} END)`;
+/** Origem da tarefa: P projeto, O oportunidade, L lead, R recebimento, G pagamento. */
 const origemSql = (alias = 't') => `IFNULL(${alias}.CRM_TIPO, 'P')`;
 /** Texto da origem: "Projeto 3 - Obra", "Oportunidade nº 15 — Telhado". */
 const origemTextoSql = (alias = 't') => `IF(${alias}.CRM_TIPO IS NULL,
 	CONCAT('Projeto ', ${alias}.PROJETO_ID, ' - ', IFNULL((SELECT TRIM(p.DESCRICAO) FROM ${PUB()}.projeto p WHERE p.ID_PROJETO = ${alias}.PROJETO_ID), '')),
-	CONCAT(IF(${alias}.CRM_TIPO = 'O', 'Oportunidade', 'Lead'), ' nº ', ${alias}.CRM_ID, IFNULL(CONCAT(' — ', ${nomeSql(alias)}), '')))`;
+	CONCAT(${nomeTipoSql(alias)}, ' nº ', ${alias}.CRM_ID, IFNULL(CONCAT(' — ', ${nomeSql(alias)}), '')))`;
 
 // ------------------------------------------------------------------------------------------------
-// Para as telas da oportunidade e do lead (tipo 'O' ou 'L'; padrão a oportunidade)
+// Para as telas dos donos (tipo 'O', 'L', 'R' ou 'G'; padrão a oportunidade)
 // ------------------------------------------------------------------------------------------------
 
 const listaIds = (ids) => [...new Set((Array.isArray(ids) ? ids : [ids]).map((v) => Number(v) || 0).filter((v) => v > 0))];
-const tipoDono = (tipo) => (String(tipo || 'O').toUpperCase() === 'L' ? 'L' : 'O');
+const tipoDono = (tipo) => (tipoValido(tipo) ? String(tipo).toUpperCase() : 'O');
 const SITUACOES_ABERTAS = ['A', 'E', 'I', 'R'];
 
 /** Quantidade de tarefas (com as subtarefas) de uma ou mais oportunidades (ou leads) — para a confirmação da exclusão. */
@@ -256,6 +302,21 @@ async function transferirAbertas(leadId, opId, transaction) {
 }
 
 /**
+ * Resposta 409 que pede a confirmação da exclusão de títulos com tarefas (a tela repete com ?tarefas=1), ou null
+ * quando não há tarefas ou o usuário já confirmou. Decisão 15.
+ */
+async function confirmacaoDaExclusao(req, tipo, ids) {
+	if (String((req.query || {}).tarefas) === '1') return null;
+	const quantidade = await contar(ids, undefined, tipo);
+	if (!quantidade) return null;
+	const uma = quantidade === 1;
+	return {
+		codigo: 'confirmar_tarefas', quantidade,
+		message: `${uma ? 'Há 1 tarefa ligada' : `Há ${quantidade} tarefas ligadas`} ${listaIds(ids).length === 1 ? 'a este título' : 'a estes títulos'}. Ao excluir, ${uma ? 'ela também será excluída' : 'elas também serão excluídas'}, com os comentários e anexos.`,
+	};
+}
+
+/**
  * Parâmetro do sistema CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO (desktop: Parâmetros do sistema > CRM): com 'N', concluir
  * uma tarefa do CRM pede a observação de encerramento (como o ENCERRAMENTO da tarefa do desktop). Sem a coluna na base,
  * não pede. Decisão 10a de docs/crm/02_tarefas_levantamento.md.
@@ -269,7 +330,7 @@ async function observacaoObrigatoria() {
 }
 
 module.exports = {
-	observacaoObrigatoria,
+	observacaoObrigatoria, confirmacaoDaExclusao, frases, ehTitulo,
 	TIPOS, ORIGENS, PERMISSAO, CAMINHO, mensagemPermissao, pode, podeTudo, permissaoDo, tipoValido, rotulo,
 	disponivel, disponivelAgora, registro, condicaoRegistrosVisiveis, nomeSql, origemSql, origemTextoSql,
 	contar, excluir, resumoDeVarias, transferirAbertas, SITUACOES_ABERTAS,

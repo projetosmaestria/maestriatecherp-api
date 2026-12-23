@@ -188,6 +188,7 @@ router.delete('/:id', verificarjwt, async (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Remove um ou mais títulos de contas a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>
             <b>Exemplo</b>: <code>DELETE /contas_pagar/12,13,14</code>` */
+        /* #swagger.parameters['tarefas'] = { in: 'query', description: '1 = confirma a exclusão das tarefas ligadas aos títulos (sem ele, 409 com codigo confirmar_tarefas e a quantidade)', type: 'string' } */
     contas_pagar.delete(req, res);
 });
 
