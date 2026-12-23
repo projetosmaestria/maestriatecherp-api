@@ -153,3 +153,28 @@ describe('exclusão', () => {
 		expect(Status.destroy).toHaveBeenCalled();
 	});
 });
+
+describe('motivo de pausa do PPCP', () => {
+	const requisicao = (body) => ({ body, params: { id: '1' }, userId: 1 });
+	beforeEach(() => jest.spyOn(require('../../utils/helper.util'), 'verificarPermissao').mockResolvedValue(true));
+	afterEach(() => jest.restoreAllMocks());
+
+	test('grava True/False ao incluir', async () => {
+		for (const [enviado, gravado] of [['True', 'True'], ['False', 'False']]) {
+			Status.create = jest.fn(async (d) => ({ ...d, get: (c) => (typeof c === 'string' ? 7 : { ...d }) }));
+			await controller.create(requisicao({ descricao: 'Falta de material', cor: 255, mostrar_motivo_pausa: enviado }), resposta());
+			expect(Status.create.mock.calls[0][0].mostrar_motivo_pausa).toBe(gravado);
+		}
+	});
+
+	test('alteração sem o campo não mexe no que está gravado, e com o campo registra o rótulo no histórico', async () => {
+		const auditoria = require('../../utils/auditoria');
+		const item = { descricao: 'Falta de material', get: (c) => (typeof c === 'string' ? 7 : { mostrar_motivo_pausa: 'True' }), update: jest.fn(async () => {}) };
+		Status.findOne = jest.fn(async () => item);
+		await controller.update(requisicao({ descricao: 'Falta de material' }), resposta());
+		expect(item.update.mock.calls[0][0]).not.toHaveProperty('mostrar_motivo_pausa');
+		await controller.update(requisicao({ mostrar_motivo_pausa: 'False' }), resposta());
+		expect(item.update.mock.calls[1][0].mostrar_motivo_pausa).toBe('False');
+		expect(auditoria.registrar.mock.calls[0][1].rotulos.mostrar_motivo_pausa).toBe('PPCP: motivo de pausa');
+	});
+});

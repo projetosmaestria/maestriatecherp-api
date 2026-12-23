@@ -3,6 +3,7 @@ const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const ressarcimentoSt = require('./ressarcimentoSt');
 const regrasUf = require('./regrasUf');
+const icmsRs = require('./icmsRs');
 
 /*
  * SPED Fiscal: leitura do espelho fiscal do período para os blocos C e D (parte 2b da etapa 2, docs/sped_fiscal/motor.md).
@@ -273,6 +274,7 @@ async function ler(ctx) {
 		creditos: await lerCreditos(filial),
 		beneficios: await lerBeneficios(),
 		regrasUf: regras,
+		icmsRs: String((empresa || {}).ESTADO || '').trim().toUpperCase() === 'RS' ? await icmsRs.ler(filial, dtIni, dtFin) : null,
 		// Um só sistema calcula por empresa: com o SAX Web, o cálculo do desktop não é lido
 		ressarcimentoSt: st,
 		recuperacao: comC176 && !st ? await lerRecuperacao(filial, ano, mes) : [],
