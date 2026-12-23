@@ -147,6 +147,17 @@ const INTEGRACOES = [
 		},
 	})),
 	{
+		// Tray, só na empresa processada pelo SAX Web (pedido_tray vem no script da web): estoque dos kits que têm o produto
+		api: 'TRAY', tabelas: ['principal.integracao_tray', 'principal.pedido_tray', 'publico.padronizado_tray_filial'],
+		async linhas(c) {
+			const kits = await c.q(`SELECT DISTINCT i.EMPRESA_ID, f.PADRONIZADO_ID AS kit FROM ${c.PRI}.integracao_tray i
+				JOIN ${c.PUB}.padronizado_tray_filial f ON f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_TRAY = 'S'
+				JOIN ${c.PUB}.ite_padr k ON k.PADRONIZADO = f.PADRONIZADO_ID AND k.PROD_SERV = :produto
+				WHERE i.ATIVO = 'S' AND i.PROCESSADO_POR = 'WEB' AND i.INTEGRAR_ESTOQUE = 'S'`);
+			return kits.map((e) => ({ objeto: 'ESTOQUE_PADRONIZADO', idObjeto: e.kit, prioridade: 0, empresa: e.EMPRESA_ID, valor: String(e.kit) }));
+		},
+	},
+	{
 		// Magento 2: produto marcado na empresa ou variação de grade marcada (a variação vai à loja com a grade, etapa 6)
 		api: 'MAGENTO2', tabelas: ['principal.integracao_magento2', 'publico.produto_magento2_filial', 'publico.grade_magento2_filial'],
 		async linhas(c) {

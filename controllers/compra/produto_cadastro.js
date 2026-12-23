@@ -833,6 +833,7 @@ module.exports.create = async function (req, res) {
 		await require('../../services/integracao/mercos/enfileirar').aoGravar('PRODUTO', codigo);
 		await require('../../services/integracao/anymarket/enfileirar').produto(codigo);
 		await require('../../services/integracao/commerceplus/enfileirar').produto(codigo);
+		await require('../../services/integracao/tray/enfileirar').produto(codigo);
 		await require('../../services/integracao/distribuidor/enfileirar').produto(codigo);
 		res.json({ ...produto, estrutura_alterada: !!(composicao.estrutura && composicao.estrutura.length) });
 	} catch (erro) {
@@ -901,6 +902,7 @@ module.exports.update = async function (req, res) {
 		await require('../../services/integracao/mercos/enfileirar').aoGravar('PRODUTO', codigo);
 		await require('../../services/integracao/anymarket/enfileirar').produto(codigo);
 		await require('../../services/integracao/commerceplus/enfileirar').produto(codigo);
+		await require('../../services/integracao/tray/enfileirar').produto(codigo);
 		await require('../../services/integracao/distribuidor/enfileirar').produto(codigo);
 		// A tela pergunta se atualiza o custo pela composição quando a estrutura mudou (como o desktop)
 		res.json({ ...depois, estrutura_alterada: composicao.mudou, lotes_aplicado: lotesAplicado });
@@ -1064,6 +1066,7 @@ module.exports.fotoEnviar = async function (req, res) {
 			await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { foto: '' }, depois: { foto: descricao }, rotulos: { foto: 'Foto incluída' }, descricao: produto.descricao });
 			await require('../../services/integracao/anymarket/enfileirar').fotosProduto(codigo);
 			await require('../../services/integracao/commerceplus/enfileirar').produto(codigo);
+			await require('../../services/integracao/tray/enfileirar').produto(codigo);
 			await require('../../services/integracao/distribuidor/enfileirar').produto(codigo);
 			res.json(await listarFotos(codigo));
 		} catch (erro) {
@@ -1090,6 +1093,7 @@ module.exports.fotoOrdenar = async function (req, res) {
 		await require('../../services/integracao/mercos/enfileirar').aoGravar('FOTO_PRODUTO', codigo); // Mercos: fotos novas na fila (etapa 5)
 		await require('../../services/integracao/anymarket/enfileirar').fotosProduto(codigo);
 		await require('../../services/integracao/commerceplus/enfileirar').produto(codigo);
+		await require('../../services/integracao/tray/enfileirar').produto(codigo);
 		await require('../../services/integracao/distribuidor/enfileirar').produto(codigo);
 		res.json(await listarFotos(codigo));
 	} catch (erro) {
@@ -1118,6 +1122,7 @@ module.exports.fotoRemover = async function (req, res) {
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { foto: foto.descricao }, depois: { foto: '' }, rotulos: { foto: 'Foto removida' }, descricao: produto ? produto.descricao : '' });
 		await require('../../services/integracao/anymarket/enfileirar').fotosProduto(codigo);
 		await require('../../services/integracao/commerceplus/enfileirar').produto(codigo);
+		await require('../../services/integracao/tray/enfileirar').produto(codigo);
 		await require('../../services/integracao/distribuidor/enfileirar').produto(codigo);
 		res.json(await listarFotos(codigo));
 	} catch (erro) {
