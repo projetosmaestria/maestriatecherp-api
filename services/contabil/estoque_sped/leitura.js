@@ -19,8 +19,9 @@ const DO_SETOR = "s.FILIAL = :filial AND IFNULL(s.DROPSHIP, 'N') <> 'S'";
 const mesDe = (data) => Number(data.slice(0, 4)) * 100 + Number(data.slice(5, 7));
 
 async function lerEmpresa(filial, transaction) {
-	const [e] = await b.consultar(`SELECT FILIAL filial, CNAE cnae, REGIME_TRIBUT regime FROM ${PRI}.empresas WHERE FILIAL = :filial`, { filial }, transaction);
-	return e ? { filial: n(e.filial), cnae: String(e.cnae || '').trim(), simples: ['S', 'SE'].includes(String(e.regime || '').trim().toUpperCase()) } : null;
+	const [e] = await b.consultar(`SELECT e.FILIAL filial, e.CNAE cnae, e.REGIME_TRIBUT regime, (SELECT ep.sped_bloco_k FROM ${PRI}.empresa_parametros ep WHERE ep.empresa_id = e.FILIAL LIMIT 1) leiaute
+		FROM ${PRI}.empresas e WHERE e.FILIAL = :filial`, { filial }, transaction);
+	return e ? { filial: n(e.filial), cnae: String(e.cnae || '').trim(), simples: ['S', 'SE'].includes(String(e.regime || '').trim().toUpperCase()), leiaute: e.leiaute } : null;
 }
 
 /** Produtos do bloco K: Map código → TIPO_ITEM; maquinas = Set dos Máquina/Ferramenta sem o "Tipo no SPED". */

@@ -11,6 +11,7 @@ const competenciaFiltros = require('./competencia_filtros');
 const PRI = () => bancoEmpresa.banco('principal');
 const SITUACOES = { ABERTA: 'Aberta', FECHADA: 'Fechada' };
 const ORIGENS = { MOVIMENTOS: 'Estoque com todos os movimentos', INVENTARIO: 'Inventário encerrado' };
+const LEIAUTES = { SALDOS: 'Só os saldos de estoque', SIMPLIFICADO: 'Simplificado', COMPLETO: 'Completo' };
 
 const SQL = {
 	EMPRESA: "COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), NULLIF(TRIM(e.NOME_REDUZ), ''), NULLIF(TRIM(e.RAZAO_SOCIAL), ''))",
@@ -26,11 +27,14 @@ function campos() {
 		filial: { rotulo: 'Empresa', grupo: 'Período', tipo: 'lista', sql: 'a.FILIAL' },
 		situacao: { rotulo: 'Situação', grupo: 'Situação', tipo: 'lista', valorTexto: true, sql: 'a.SITUACAO' },
 		origem: { rotulo: 'Origem do saldo', grupo: 'Situação', tipo: 'lista', valorTexto: true, sql: 'a.ORIGEM' },
+		leiaute: { rotulo: 'Leiaute', grupo: 'Situação', tipo: 'lista', valorTexto: true, sql: 'a.LEIAUTE' },
 		itens: { rotulo: 'Saldos no arquivo', grupo: 'Saldos', tipo: 'numero', sql: 'a.ITENS' },
 		negativos: { rotulo: 'Saldos negativos', grupo: 'Saldos', tipo: 'numero', sql: 'a.NEGATIVOS' },
 		terceiros: { rotulo: 'Saldos com terceiros', grupo: 'Saldos', tipo: 'numero', sql: 'a.TERCEIROS' },
 		correcoes: { rotulo: 'Diferenças em meses transmitidos', grupo: 'Saldos', tipo: 'numero', sql: 'a.CORRECOES' },
 		incluidas: { rotulo: 'Correções no arquivo', grupo: 'Saldos', tipo: 'numero', sql: SQL.INCLUIDAS() },
+		producoes: { rotulo: 'Ordens no arquivo', grupo: 'Produção', tipo: 'numero', sql: 'a.PRODUCOES' },
+		producoes_fora: { rotulo: 'Ordens fora do arquivo', grupo: 'Produção', tipo: 'numero', sql: 'a.PRODUCOES_FORA' },
 		data_apuracao: { rotulo: 'Data da apuração', grupo: 'Datas', tipo: 'data', sql: 'DATE(a.DATA_APURACAO)' },
 		data_fechamento: { rotulo: 'Data do fechamento', grupo: 'Datas', tipo: 'data', sql: 'DATE(a.DATA_FECHAMENTO)' },
 		apurado_por: { rotulo: 'Quem apurou', grupo: 'Datas', tipo: 'texto', sql: "TRIM(COALESCE(ua.NOME, ''))" },
@@ -50,6 +54,9 @@ function colunas() {
 		situacao: { rotulo: 'Situação', grupo: 'Situação', tipo: 'situacao', padrao: true, dado: 'situacao', ordem: 'situacao' },
 		terceiros: { rotulo: 'Com terceiros', grupo: 'Saldos', tipo: 'contagem', dado: 'terceiros', ordem: 'terceiros' },
 		incluidas: { rotulo: 'Correções no arquivo', grupo: 'Saldos', tipo: 'contagem', sql: SQL.INCLUIDAS() },
+		leiaute: { rotulo: 'Leiaute', grupo: 'Situação', tipo: 'texto', dado: 'leiaute_nome', ordem: 'leiaute' },
+		producoes: { rotulo: 'Ordens no arquivo', grupo: 'Produção', tipo: 'contagem', dado: 'producoes', ordem: 'producoes' },
+		producoes_fora: { rotulo: 'Ordens fora', grupo: 'Produção', tipo: 'contagem', dado: 'producoes_fora', ordem: 'producoes_fora' },
 		data_apuracao: { rotulo: 'Apurada em', grupo: 'Datas', tipo: 'data', dado: 'data_apuracao', ordem: 'data_apuracao' },
 		apurado_por: { rotulo: 'Apurada por', grupo: 'Datas', tipo: 'texto', dado: 'apurado_por', ordem: 'apurado_por' },
 		data_fechamento: { rotulo: 'Fechada em', grupo: 'Datas', tipo: 'data', dado: 'data_fechamento', ordem: 'data_fechamento' },
@@ -60,6 +67,7 @@ function colunas() {
 const ATALHOS = [
 	{ nome: 'Abertas', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['ABERTA'] }] } },
 	{ nome: 'Com saldo negativo', definicao: { op: 'E', itens: [{ campo: 'negativos', operador: 'maior', valor: 0 }] } },
+	{ nome: 'Com ordens fora do arquivo', definicao: { op: 'E', itens: [{ campo: 'producoes_fora', operador: 'maior', valor: 0 }] } },
 	{ nome: 'Com diferenças em meses transmitidos', definicao: { op: 'E', itens: [{ campo: 'correcoes', operador: 'maior', valor: 0 }] } },
 ];
 
@@ -73,8 +81,8 @@ const lista = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, t
 /** GET /contabil_estoque_sped/filtros: campos, operadores, opções das listas e filtros prontos. */
 async function catalogo(req) {
 	const meses = Array.from({ length: 12 }, (_, i) => ({ valor: String(i + 1), texto: String(i + 1).padStart(2, '0') }));
-	const opcoes = { filial: await competenciaFiltros.empresas(req), mes: meses, situacao: lista(SITUACOES), origem: lista(ORIGENS) };
+	const opcoes = { filial: await competenciaFiltros.empresas(req), mes: meses, situacao: lista(SITUACOES), origem: lista(ORIGENS), leiaute: lista(LEIAUTES) };
 	return { campos: catalogoPublico(campos(), await permitido(req)).map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c)), atalhos: ATALHOS };
 }
 
-module.exports = { SQL, SITUACOES, ORIGENS, campos, colunas, permitido, catalogo, ATALHOS };
+module.exports = { SQL, SITUACOES, ORIGENS, LEIAUTES, campos, colunas, permitido, catalogo, ATALHOS };

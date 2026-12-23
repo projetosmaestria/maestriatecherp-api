@@ -11,10 +11,13 @@ jest.mock('../../services/contabil/estoque_sped/leitura', () => ({
 	PRI: 'demo_principal', dataSql: (c) => c, lerEmpresa: jest.fn(), lerProdutos: jest.fn(), lerEstoques: jest.fn(), lerTerceiros: jest.fn(), lerInventario: jest.fn(), transmitidas: jest.fn(),
 }));
 
+jest.mock('../../services/contabil/estoque_sped/leitura_producao', () => ({ lerProducao: jest.fn() }));
+
 const b = require('../../services/fiscal/dfe/banco');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const leitura = require('../../services/contabil/estoque_sped/leitura');
+const { lerProducao } = require('../../services/contabil/estoque_sped/leitura_producao');
 const servico = require('../../services/contabil/estoque_sped');
 const { donoPeloCfop, montarSaldos, compararSaldos, sugerirLeiaute } = require('../../services/contabil/estoque_sped/regras');
 const { tipoItem, doBlocoK } = require('../../services/sped_fiscal/tipo_item');
@@ -97,6 +100,18 @@ describe('apuração', () => {
 		expect(r.avisos.join()).toMatch(/Máquina\/Ferramenta/);
 		expect(leitura.lerEstoques).toHaveBeenCalledWith(1, ['2026-11-30'], 'transacao');
 		expect(auditoria.registrar).toHaveBeenCalledWith(req, expect.objectContaining({ tabela: 'sped_estoque_apuracao', registroId: 5, acao: 'I' }));
+	});
+	test('só os saldos não lê a produção; no completo grava a ordem e o consumo ligado a ela', async () => {
+		await servico.apurar(req, corpo);
+		expect(lerProducao).not.toHaveBeenCalled();
+		leitura.lerEmpresa.mockResolvedValue({ filial: 1, cnae: '', simples: false, leiaute: 'COMPLETO' });
+		const m = (tipo, produto, quantidade) => ({ tipo, produto, quantidade, data: '2026-11-10', item: 1 });
+		lerProducao.mockResolvedValue({ ordens: [{ codigo: 70, produto: 11, inicio: '2026-11-05', termino: '2026-11-10', encerrada: true, movimentos: [m('P', 11, 3), m('PU', 10, -2)] }, { codigo: 71, produto: 11, inicio: '2026-11-05', termino: '2026-11-10', encerrada: true, movimentos: [] }], lotes: [], contagens: {} });
+		b.consultar.mockImplementation(async (sql) => (/sped_estoque_producao/.test(sql) ? [{ id: 90, documento: '70', produto: 11 }] : []));
+		expect(await servico.apurar(req, corpo)).toMatchObject({ LEIAUTE: 'COMPLETO', PRODUCOES: 1, PRODUCOES_FORA: 1 });
+		expect(lerProducao).toHaveBeenCalledWith(1, '2026-11-01', '2026-11-30', 'transacao');
+		const [, consumo] = b.executar.mock.calls.find(([s]) => /INSERT INTO demo_principal\.sped_estoque_consumo/.test(s));
+		expect(consumo).toMatchObject({ ID_PRODUCAO_0: 90, PRODUTO_0: 10, QUANTIDADE_0: 2 });
 	});
 	test('mês transmitido entra na comparação e a diferença fica fora do arquivo até ser escolhida', async () => {
 		lista = [{ ID: 3, ANO: 2026, MES: 10, SITUACAO: 'FECHADA', ORIGEM: 'MOVIMENTOS' }];

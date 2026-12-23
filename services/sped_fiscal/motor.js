@@ -99,7 +99,7 @@ async function gerar(ctx) {
 	if (st.ajuste && ufPropria === 'PR' && !opcoes.inventarioSt) h.avisos.push({ reg: 'H005', chave: '', mensagem: 'há recuperação de ST no período e o Paraná pede o estoque do último dia do mês anterior: escolha o inventário em "Inventário dos produtos com ST"' });
 	const um = await bloco1.montar({ filial, dtIni, dtFin, codVer: lay.codVer, opcoes, parametros, beneficios: dados.beneficios || new Map(), inutilizacoes: ctx.inutilizacoes }, cd);
 	const k = await blocoK.montar({ filial, dtIni, dtFin, empresa: dados.empresa || {}, opcoes, parametros, estoque: ctx.estoque }, ref);
-	if (k.registros.length && !lay.registros.has('K200')) throw new leiaute.ErroLeiaute('O leiaute do SPED Fiscal no banco não tem o estoque do bloco K: aplique de novo o scripts_banco/script_sped_leiaute.sql.');
+	if (k.registros.length && !(lay.registros.has('K200') && lay.registros.has('K230'))) throw new leiaute.ErroLeiaute('O leiaute do SPED Fiscal no banco não tem o estoque do bloco K: aplique de novo o scripts_banco/script_sped_leiaute.sql.');
 	const b0 = await bloco0.montar({ ...base, opcoes: { ...opcoes, perfil } }, ref);
 	k.bloqueios.push(...blocoK.conferirTipos(k.registros, b0));
 	blocoH.completar(h.registros, b0);

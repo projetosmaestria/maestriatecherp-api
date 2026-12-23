@@ -3,10 +3,13 @@ const auditoria = require('../../../utils/auditoria');
 const filiais = require('../../../utils/filiais_usuario');
 const leitura = require('./leitura');
 const { n, montarSaldos, compararSaldos, chave } = require('./regras');
+const { lerProducao } = require('./leitura_producao');
+const { LEIAUTES_PRODUCAO, montarProducao } = require('./producao');
 
 /*
  * Estoque do bloco K: apuração do mês por empresa, sem HTTP (docs/sped_fiscal/bloco_k.md).
  *   apurar   grava o saldo de cada produto no fim do mês (K200) e as diferenças nos meses já transmitidos (K280);
+ *            com o leiaute simplificado ou completo da empresa, também a produção do mês (K230 e K235, producao.js);
  *   incluir  escolhe as diferenças que vão no arquivo;
  *   fechar   trava o mês, o único que o SPED Fiscal lê; reabrir desfaz, se o arquivo com ele não foi transmitido.
  * O mês é refeito por inteiro numa transação só. Saldo negativo é gravado, mas não vai no arquivo.
@@ -56,8 +59,9 @@ async function inserirVarios(tabela, linhas, transaction) {
 
 const apuracoesDaEmpresa = (filial, transaction) => b.consultar(`SELECT * FROM ${PRI}.sped_estoque_apuracao WHERE FILIAL = :filial ORDER BY ANO, MES FOR UPDATE`, { filial }, transaction);
 
-const ROTULOS = { SITUACAO: 'Situação', ORIGEM: 'Origem do saldo', INVENTARIO: 'Inventário', ITENS: 'Saldos no arquivo', NEGATIVOS: 'Saldos negativos', TERCEIROS: 'Saldos com terceiros', CORRECOES: 'Diferenças em meses transmitidos', INCLUIDAS: 'Correções no arquivo' };
-const resumo = (a) => (a ? Object.fromEntries(Object.keys(ROTULOS).filter((c) => a[c] !== undefined).map((c) => [c, c === 'ORIGEM' ? ORIGENS[a[c]] : a[c]])) : null);
+const ROTULOS = { SITUACAO: 'Situação', ORIGEM: 'Origem do saldo', INVENTARIO: 'Inventário', ITENS: 'Saldos no arquivo', NEGATIVOS: 'Saldos negativos', TERCEIROS: 'Saldos com terceiros', CORRECOES: 'Diferenças em meses transmitidos', INCLUIDAS: 'Correções no arquivo', LEIAUTE: 'Leiaute', PRODUCOES: 'Ordens no arquivo', PRODUCOES_FORA: 'Ordens fora do arquivo', RECLASSIFICACAO: 'Reclassificação de produto' };
+const LEIAUTES = { SALDOS: 'Só os saldos de estoque', SIMPLIFICADO: 'Simplificado', COMPLETO: 'Completo' };
+const resumo = (a) => (a ? Object.fromEntries(Object.keys(ROTULOS).filter((c) => a[c] !== undefined).map((c) => [c, c === 'ORIGEM' ? ORIGENS[a[c]] : c === 'LEIAUTE' ? LEIAUTES[a[c]] : a[c]])) : null);
 const registrar = (req, id, antes, depois) => auditoria.registrar(req, { tabela: 'sped_estoque_apuracao', entidade: 'Estoque do bloco K', registroId: id, acao: antes ? 'A' : 'I', antes, depois, rotulos: ROTULOS });
 
 /* ------------------------------------------------------------------ apuração */
@@ -94,6 +98,20 @@ function montarAvisos({ origem, proprios, maquinas, semEmpresa, correcoes, inven
 	return avisos;
 }
 
+/** Regrava a produção do mês (K230) e o consumo dela (K235). O consumo cai junto com a ordem. */
+async function gravarProducao(id, producoes, transaction) {
+	await b.executar(`DELETE FROM ${PRI}.sped_estoque_producao WHERE ID_APURACAO = :id`, { id }, transaction);
+	await inserirVarios('sped_estoque_producao', producoes.map((p) => ({
+		ID_APURACAO: id, ORIGEM: p.origem, DOCUMENTO: p.documento, PRODUTO: p.produto, TIPO_ITEM: p.tipo_item, DATA_INICIO: p.inicio, DATA_CONCLUSAO: p.fim, QUANTIDADE: p.quantidade, MOTIVO: p.motivo,
+	})), transaction);
+	if (!producoes.some((p) => p.consumos.length)) return;
+	const gravadas = await b.consultar(`SELECT ID id, DOCUMENTO documento, PRODUTO produto FROM ${PRI}.sped_estoque_producao WHERE ID_APURACAO = :id`, { id }, transaction);
+	const ids = new Map(gravadas.map((g) => [`${g.documento}|${g.produto}`, n(g.id)]));
+	await inserirVarios('sped_estoque_consumo', producoes.flatMap((p) => p.consumos.map((c) => ({
+		ID_PRODUCAO: ids.get(`${p.documento}|${p.produto}`), DATA: c.data, PRODUTO: c.produto, TIPO_ITEM: c.tipo_item, QUANTIDADE: c.quantidade,
+	}))), transaction);
+}
+
 async function apurar(req, corpo = {}) {
 	const m = lerPedido(corpo);
 	const filial = Number(corpo.filial);
@@ -117,11 +135,17 @@ async function apurar(req, corpo = {}) {
 		const saldos = montarSaldos({ proprios, movimentos, tipos, ajustar: !inventario });
 		const correcoes = meses.length ? await buscarCorrecoes({ filial, m, meses, estoques, movimentos, tipos }, transaction) : [];
 
+		const leiaute = LEIAUTES_PRODUCAO.includes(empresa.leiaute) ? empresa.leiaute : 'SALDOS';
+		const ini = `${m.fim.slice(0, 8)}01`;
+		const { producoes, avisos: avisosProducao } = leiaute === 'SALDOS' ? { producoes: [], avisos: [] }
+			: montarProducao({ ...await lerProducao(filial, ini, m.fim, transaction), tipos, ini, fim: m.fim, leiaute });
+
 		const positivos = saldos.filter((s) => s.quantidade > 0);
-		const avisos = montarAvisos({ origem: m.origem, proprios, maquinas, semEmpresa, correcoes: correcoes.length, inventarioCodigo: inventario && inventario.codigo });
+		const avisos = montarAvisos({ origem: m.origem, proprios, maquinas, semEmpresa, correcoes: correcoes.length, inventarioCodigo: inventario && inventario.codigo }).concat(avisosProducao);
 		const valores = {
 			ORIGEM: m.origem, INVENTARIO: inventario ? inventario.codigo : null, SITUACAO: 'ABERTA', ITENS: positivos.length, NEGATIVOS: saldos.length - positivos.length,
-			TERCEIROS: positivos.filter((s) => s.tipo_estoque !== 'PROPRIO').length, CORRECOES: correcoes.length, AVISOS: JSON.stringify(avisos), ID_USUARIO: usuario(req), DATA_APURACAO: new Date(),
+			TERCEIROS: positivos.filter((s) => s.tipo_estoque !== 'PROPRIO').length, CORRECOES: correcoes.length,
+			LEIAUTE: leiaute, PRODUCOES: producoes.filter((p) => !p.motivo).length, PRODUCOES_FORA: producoes.filter((p) => p.motivo).length, AVISOS: JSON.stringify(avisos), ID_USUARIO: usuario(req), DATA_APURACAO: new Date(),
 		};
 		let id = atual ? n(atual.ID) : 0;
 		const marcadas = new Set();
@@ -134,6 +158,7 @@ async function apurar(req, corpo = {}) {
 			const linha = { FILIAL: filial, ANO: m.ano, MES: m.mes, ...valores };
 			id = await b.inserir(`INSERT INTO ${PRI}.sped_estoque_apuracao (${Object.keys(linha).join(', ')}) VALUES (${Object.keys(linha).map((c) => `:${c}`).join(', ')})`, linha, transaction);
 		}
+		await gravarProducao(id, producoes, transaction);
 		await inserirVarios('sped_estoque_saldo', saldos.map((s) => ({ ID_APURACAO: id, PRODUTO: s.produto, TIPO_ITEM: s.tipo_item, TIPO_ESTOQUE: s.tipo_estoque, PARTICIPANTE: s.participante, QUANTIDADE: s.quantidade })), transaction);
 		await inserirVarios('sped_estoque_correcao', correcoes.map((c) => ({
 			ID_APURACAO: id, DATA_ESTOQUE: c.data, PRODUTO: c.produto, TIPO_ITEM: c.tipo_item, TIPO_ESTOQUE: c.tipo_estoque, PARTICIPANTE: c.participante,
@@ -185,4 +210,4 @@ const reabrir = (req, id) => mudar(req, id, async (atual, transaction) => {
 	return { novo: { SITUACAO: 'ABERTA', ID_USUARIO_FECHAMENTO: null, DATA_FECHAMENTO: null } };
 });
 
-module.exports = { ErroEstoqueSped, ORIGENS, apurar, incluir, fechar, reabrir, lerPedido, fimDoMes, mesesTransmitidos };
+module.exports = { ErroEstoqueSped, ORIGENS, LEIAUTES, mudar, mesAno, apurar, incluir, fechar, reabrir, lerPedido, fimDoMes, mesesTransmitidos };

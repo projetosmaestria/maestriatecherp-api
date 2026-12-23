@@ -54,9 +54,23 @@ router.get('/:id/correcoes', verificarjwt, (req, res) => {
     estoque.correcoes(req, res);
 });
 
+router.get('/:id/producao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil - SPED Fiscal'] */
+    /* #swagger.description = `Ordens de produção e produtos de lotes de montagem com movimento no mês (registro K230), cada um com os componentes consumidos por dia (K235). Só há dados na apuração com o leiaute SIMPLIFICADO ou COMPLETO. <code>no_arquivo</code> false traz o motivo: TIPO_DO_PRODUTO, SEM_ENTRADA ou SEM_CONSUMO. Exige 1067.01.` */
+    /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Número da ordem (LM + número no lote de montagem), código ou descrição do produto.' } */
+    /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'ARQUIVO (vão no arquivo) ou FORA (vazio = todas).' } */
+    estoque.producao(req, res);
+});
+
+router.get('/:id/reclassificacoes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil - SPED Fiscal'] */
+    /* #swagger.description = `Reclassificações de um produto em outro código informadas no mês (registro K220). Exige 1067.01.` */
+    estoque.reclassificacoes(req, res);
+});
+
 router.post('/apurar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil - SPED Fiscal'] */
-    /* #swagger.description = `Apura (ou refaz) o estoque de um mês já terminado: MOVIMENTOS usa o estoque da empresa no último dia do mês; INVENTARIO, o inventário encerrado com essa data final. Exige 1067.02; 409 com o mês fechado; 422 em empresa do Simples Nacional ou sem o inventário.` */
+    /* #swagger.description = `Apura (ou refaz) o estoque de um mês já terminado: MOVIMENTOS usa o estoque da empresa no último dia do mês; INVENTARIO, o inventário encerrado com essa data final. Com o parâmetro da empresa no leiaute SIMPLIFICADO ou COMPLETO, apura também a produção do mês. Exige 1067.02; 409 com o mês fechado; 422 em empresa do Simples Nacional ou sem o inventário.` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { filial: 1, ano: 2026, mes: 11, origem: 'MOVIMENTOS' } } */
     estoque.apurar(req, res);
 });
@@ -66,6 +80,19 @@ router.put('/:id/correcoes', verificarjwt, (req, res) => {
     /* #swagger.description = `Escolhe as correções de meses já transmitidos que vão no arquivo: os códigos em <code>correcoes</code> ou <code>todas: true</code>. Exige 1067.02; 409 com o mês fechado.` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { incluir: 'S', correcoes: [1, 2] } } */
     estoque.incluir(req, res);
+});
+
+router.post('/:id/reclassificacoes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil - SPED Fiscal'] */
+    /* #swagger.description = `Informa a reclassificação de um produto em outro código, com as quantidades na unidade base de cada um. Não movimenta o estoque. Exige 1067.02; 409 com o mês fechado ou repetida na mesma data; 422 fora do mês, com produto de tipo não aceito ou em apuração só com os saldos.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { data: '2026-11-18', produto_origem: 10, produto_destino: 11, quantidade_origem: 5, quantidade_destino: 5 } } */
+    estoque.reclassificar(req, res);
+});
+
+router.delete('/:id/reclassificacoes/:linha', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil - SPED Fiscal'] */
+    /* #swagger.description = `Exclui uma reclassificação do mês. Exige 1067.02; 409 com o mês fechado.` */
+    estoque.excluirReclassificacao(req, res);
 });
 
 router.post('/:id/fechar', verificarjwt, (req, res) => {

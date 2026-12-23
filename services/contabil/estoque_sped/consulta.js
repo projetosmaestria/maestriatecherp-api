@@ -8,6 +8,7 @@ const parametrosCliente = require('../../../utils/parametros_cliente');
 const { ErroEstoqueSped, fimDoMes } = require('./index');
 const { PRI, PUB, dataSql, transmitidas } = require('./leitura');
 const { n, TIPOS_ESTOQUE, sugerirLeiaute } = require('./regras');
+const { MOTIVOS } = require('./producao');
 const { NOMES } = require('../../sped_fiscal/tipo_item');
 
 /*
@@ -16,7 +17,7 @@ const { NOMES } = require('../../sped_fiscal/tipo_item');
  */
 
 const { SQL, SITUACOES, ORIGENS } = filtros;
-const LEIAUTES = { NAO_GERA: 'Não gera', SALDOS: 'Só os saldos de estoque', SIMPLIFICADO: 'Simplificado', COMPLETO: 'Completo' };
+const LEIAUTES = { NAO_GERA: 'Não gera', ...filtros.LEIAUTES };
 const texto = (v) => String(v ?? '').trim();
 const dataHora = (c) => `DATE_FORMAT(${c}, '%Y-%m-%d %H:%i')`;
 const curinga = (t) => `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -31,9 +32,9 @@ const FROM = () => `${PRI}.sped_estoque_apuracao a
 	LEFT JOIN ${PUB}.cad_vend ua ON ua.CODIGO = a.ID_USUARIO
 	LEFT JOIN ${PUB}.cad_vend uf ON uf.CODIGO = a.ID_USUARIO_FECHAMENTO`;
 const SELECT = `a.ID codigo, a.FILIAL filial, ${SQL.EMPRESA} empresa, a.ANO ano, a.MES mes, a.ORIGEM origem, a.INVENTARIO inventario, a.SITUACAO situacao, a.ITENS itens, a.NEGATIVOS negativos,
-	a.TERCEIROS terceiros, a.CORRECOES correcoes, a.AVISOS avisos, ${dataHora('a.DATA_APURACAO')} data_apuracao, TRIM(ua.NOME) apurado_por, ${dataHora('a.DATA_FECHAMENTO')} data_fechamento, TRIM(uf.NOME) fechado_por`;
+	a.TERCEIROS terceiros, a.CORRECOES correcoes, a.LEIAUTE leiaute, a.PRODUCOES producoes, a.PRODUCOES_FORA producoes_fora, a.AVISOS avisos, ${dataHora('a.DATA_APURACAO')} data_apuracao, TRIM(ua.NOME) apurado_por, ${dataHora('a.DATA_FECHAMENTO')} data_fechamento, TRIM(uf.NOME) fechado_por`;
 const ORDENACOES = {
-	periodo: SQL.PERIODO, empresa: 'a.FILIAL', origem: 'a.ORIGEM', itens: 'a.ITENS', negativos: 'a.NEGATIVOS', terceiros: 'a.TERCEIROS', correcoes: 'a.CORRECOES', situacao: 'a.SITUACAO',
+	periodo: SQL.PERIODO, empresa: 'a.FILIAL', origem: 'a.ORIGEM', itens: 'a.ITENS', negativos: 'a.NEGATIVOS', terceiros: 'a.TERCEIROS', correcoes: 'a.CORRECOES', situacao: 'a.SITUACAO', leiaute: 'a.LEIAUTE', producoes: 'a.PRODUCOES', producoes_fora: 'a.PRODUCOES_FORA',
 	data_apuracao: 'a.DATA_APURACAO', apurado_por: 'ua.NOME', data_fechamento: 'a.DATA_FECHAMENTO', fechado_por: 'uf.NOME',
 };
 
@@ -42,6 +43,7 @@ function formatar(l) {
 		codigo: n(l.codigo), filial: n(l.filial), empresa: l.empresa ? `${l.filial} - ${l.empresa}` : String(l.filial), ano: n(l.ano), mes: n(l.mes), periodo: `${l.ano}-${String(l.mes).padStart(2, '0')}`,
 		data_estoque: fimDoMes(n(l.ano), n(l.mes)), origem: l.origem, origem_nome: ORIGENS[l.origem] || '', inventario: n(l.inventario) || null, situacao: l.situacao, situacao_nome: SITUACOES[l.situacao] || '',
 		itens: n(l.itens), negativos: n(l.negativos), terceiros: n(l.terceiros), correcoes: n(l.correcoes),
+		leiaute: l.leiaute, leiaute_nome: LEIAUTES[l.leiaute] || '', producoes: n(l.producoes), producoes_fora: n(l.producoes_fora),
 		data_apuracao: l.data_apuracao || null, apurado_por: texto(l.apurado_por), data_fechamento: l.data_fechamento || null, fechado_por: texto(l.fechado_por),
 		...Object.fromEntries(Object.entries(l).filter(([k]) => k.startsWith('col_'))),
 	};
@@ -116,13 +118,14 @@ async function ler(req, id) {
 	const a = formatar(l);
 	const grupos = await b.consultar(`SELECT TIPO_ESTOQUE tipo_estoque, TIPO_ITEM tipo_item, SUM(QUANTIDADE > 0) itens, SUM(QUANTIDADE < 0) negativos FROM ${PRI}.sped_estoque_saldo WHERE ID_APURACAO = :id GROUP BY TIPO_ESTOQUE, TIPO_ITEM ORDER BY TIPO_ITEM`, { id: a.codigo });
 	const [c] = await b.consultar(`SELECT COUNT(*) total FROM ${PRI}.sped_estoque_correcao WHERE ID_APURACAO = :id AND INCLUIR = 'S'`, { id: a.codigo });
+	const [r] = await b.consultar(`SELECT COUNT(*) total FROM ${PRI}.sped_estoque_reclassificacao WHERE ID_APURACAO = :id`, { id: a.codigo });
 	const agrupar = (campo, nomes) => [...new Set(grupos.map((g) => g[campo]))].map((v) => {
 		const doGrupo = grupos.filter((g) => g[campo] === v);
 		return { valor: v, nome: nomes[v] || v, itens: doGrupo.reduce((t, g) => t + n(g.itens), 0), negativos: doGrupo.reduce((t, g) => t + n(g.negativos), 0) };
 	});
 	let avisos = [];
 	try { avisos = JSON.parse(l.avisos || '[]'); } catch (e) { /* sem avisos */ }
-	return { ...a, correcoes_incluidas: n(c.total), avisos, transmitida: a.situacao === 'FECHADA' && (await transmitidas(a.filial)).has(a.codigo), tipos_estoque: agrupar('tipo_estoque', TIPOS_ESTOQUE), tipos_item: agrupar('tipo_item', NOMES) };
+	return { ...a, correcoes_incluidas: n(c.total), reclassificacoes: n(r.total), avisos, transmitida: a.situacao === 'FECHADA' && (await transmitidas(a.filial)).has(a.codigo), tipos_estoque: agrupar('tipo_estoque', TIPOS_ESTOQUE), tipos_item: agrupar('tipo_item', NOMES) };
 }
 
 const PRODUTO = () => `TRIM(p.DESCRICAO) produto_nome, COALESCE(${unidades.sql.siglaBase('x.PRODUTO')}, '') unidade, x.PARTICIPANTE participante, COALESCE(NULLIF(TRIM(cl.NOME), ''), NULLIF(TRIM(f.RAZAO_SOCIAL), '')) participante_nome`;
@@ -176,6 +179,49 @@ async function correcoes(req, id, q = {}) {
 	};
 }
 
+const NOME_PRODUTO = (campo, apelido) => `TRIM(${apelido}.DESCRICAO) ${campo}_nome, COALESCE(${unidades.sql.siglaBase(`x.${campo.toUpperCase()}`)}, '') ${campo}_unidade`;
+
+/** Ordens do mês (K230), cada uma com o consumo (K235). situacao = ARQUIVO | FORA | vazio (todas). */
+async function producao(req, id, q = {}) {
+	const a = await lerOuFalhar(req, id);
+	const repl = { id: a.codigo };
+	const where = ['x.ID_APURACAO = :id'];
+	const t = texto(q.texto);
+	if (t) { where.push(`(${buscaProduto(t, 'x.PRODUTO', repl)} OR x.DOCUMENTO = :documento)`); repl.documento = t; }
+	if (q.situacao === 'ARQUIVO') where.push('x.MOTIVO IS NULL');
+	if (q.situacao === 'FORA') where.push('x.MOTIVO IS NOT NULL');
+	const from = `${PRI}.sped_estoque_producao x LEFT JOIN ${PUB}.cad_prod p ON p.CODIGO = x.PRODUTO WHERE ${where.join(' AND ')}`;
+	const [s] = await b.consultar(`SELECT COUNT(*) total FROM ${from}`, repl);
+	const linhas = await b.consultar(`SELECT x.ID codigo, x.ORIGEM origem, x.DOCUMENTO documento, x.PRODUTO produto, x.TIPO_ITEM tipo_item, ${dataSql('x.DATA_INICIO')} inicio, ${dataSql('x.DATA_CONCLUSAO')} conclusao, x.QUANTIDADE quantidade, x.MOTIVO motivo, ${NOME_PRODUTO('produto', 'p')}
+		FROM ${from} ORDER BY x.DATA_INICIO, x.ID${pagina(q, 50)}`, repl);
+	const consumos = new Map(linhas.map((l) => [n(l.codigo), []]));
+	const ids = [...consumos.keys()];
+	for (let i = 0; i < ids.length; i += 1000) {
+		const parte = await b.consultar(`SELECT x.ID_PRODUCAO producao, ${dataSql('x.DATA')} data, x.PRODUTO produto, x.TIPO_ITEM tipo_item, x.QUANTIDADE quantidade, ${NOME_PRODUTO('produto', 'p')}
+			FROM ${PRI}.sped_estoque_consumo x LEFT JOIN ${PUB}.cad_prod p ON p.CODIGO = x.PRODUTO WHERE x.ID_PRODUCAO IN (:ids) ORDER BY x.DATA, x.PRODUTO`, { ids: ids.slice(i, i + 1000) });
+		parte.forEach((c) => consumos.get(n(c.producao)).push(c));
+	}
+	const item = (l) => ({ produto: n(l.produto), produto_nome: texto(l.produto_nome) || `Produto ${l.produto}`, unidade: texto(l.produto_unidade), tipo_item: l.tipo_item, tipo_item_nome: NOMES[l.tipo_item] || l.tipo_item, quantidade: n(l.quantidade) });
+	return {
+		total: n(s.total), apuracao: a,
+		data: linhas.map((l) => ({
+			codigo: n(l.codigo), origem: l.origem, documento: l.documento, ...item(l), inicio: l.inicio, conclusao: l.conclusao || null, no_arquivo: !l.motivo, motivo: l.motivo || '', motivo_nome: MOTIVOS[l.motivo] || '',
+			consumos: consumos.get(n(l.codigo)).map((c) => ({ data: c.data, ...item(c) })),
+		})),
+	};
+}
+
+/** Reclassificações de produto informadas no mês (K220). */
+async function reclassificacoes(req, id) {
+	const a = await lerOuFalhar(req, id);
+	const linhas = await b.consultar(`SELECT x.ID codigo, ${dataSql('x.DATA')} data, x.PRODUTO_ORIGEM produto_origem, x.PRODUTO_DESTINO produto_destino, x.QUANTIDADE_ORIGEM quantidade_origem, x.QUANTIDADE_DESTINO quantidade_destino,
+			${NOME_PRODUTO('produto_origem', 'po')}, ${NOME_PRODUTO('produto_destino', 'pd')}
+		FROM ${PRI}.sped_estoque_reclassificacao x LEFT JOIN ${PUB}.cad_prod po ON po.CODIGO = x.PRODUTO_ORIGEM LEFT JOIN ${PUB}.cad_prod pd ON pd.CODIGO = x.PRODUTO_DESTINO
+		WHERE x.ID_APURACAO = :id ORDER BY x.DATA, x.ID`, { id: a.codigo });
+	const lado = (l, c) => ({ produto: n(l[`produto_${c}`]), nome: texto(l[`produto_${c}_nome`]), unidade: texto(l[`produto_${c}_unidade`]), quantidade: n(l[`quantidade_${c}`]) });
+	return { total: linhas.length, apuracao: a, data: linhas.map((l) => ({ codigo: n(l.codigo), data: l.data, origem: lado(l, 'origem'), destino: lado(l, 'destino') })) };
+}
+
 /** Empresas liberadas, com o leiaute do parâmetro, o sugerido pelo CNAE e os inventários encerrados em fim de mês. */
 async function opcoes(req) {
 	const [coluna] = await parametrosCliente.colunasExistentes('empresa_parametros', ['sped_bloco_k']).catch(() => []);
@@ -195,4 +241,4 @@ async function opcoes(req) {
 	};
 }
 
-module.exports = { listar, ler, saldos, correcoes, opcoes };
+module.exports = { listar, ler, saldos, correcoes, producao, reclassificacoes, opcoes };
