@@ -6,6 +6,11 @@ const filiais = require('../../utils/filiais_usuario');
 const nm = require('../../services/compras/necessidade_montagem');
 const movimentacao = require('./movimentacao_estoque');
 const loteMontagem = require('./lote_montagem');
+const filtrosMontagem = require('./necessidade_montagem_filtros');
+const colunasGrid = require('../../utils/colunas_grid');
+const { nomeTipo } = require('../../utils/produto_tipos');
+const { ErroFiltro } = require('../../utils/filtro_avancado');
+const { avaliador } = require('../../utils/filtro_avancado_memoria');
 
 /*
  * Compras e Estoque > Montagem > Necessidades de montagem (SAX Web; desktop VENDAS/NecProducao.pas, permissão 335).
@@ -17,7 +22,9 @@ const loteMontagem = require('./lote_montagem');
  *                                                   vendedor, data_pedido_inicial/final, data_cadastro_inicial/final,
  *                                                   situacao (aberto,parcial,orcamento), destacados (S), acabados (S | N),
  *                                                   considerar (S | N), texto, linhas (pedido:sequencia,...), ordem,
- *                                                   offset, limit (-1 = todos), somente_total=1, recalcular=1 (sem cache)
+ *                                                   offset, limit (-1 = todos), somente_total=1, recalcular=1 (sem cache),
+ *                                                   avancado (filtro avançado, JSON) e colunas (grid do usuário)
+ *   GET /necessidade_montagem/filtros               campos do filtro avançado e filtros prontos (necessidade_montagem_filtros.js)
  *   GET /necessidade_montagem/opcoes                setores, empresas, fórmula e permissões da tela
  *   GET /necessidade_montagem/item/:pedido/:seq     prévia do item: pedido, conta passo a passo, composição com o estoque de
  *                                                   cada componente no setor e os lotes abertos do produto
@@ -56,11 +63,7 @@ async function exigir(req, res, chave, acao) {
 }
 
 const SITUACAO_TEXTO = { AI: 'Em aberto', AP: 'Em aberto', FP: 'Faturado parcial', EA: 'Orçamento' };
-const ORDENS = {
-	previsao: (l) => l.previsao || '9999-12-31', pedido: (l) => l.pedido, data_pedido: (l) => l.data_pedido || '', cliente: (l) => (l.cliente_nome || '').toLocaleLowerCase('pt-BR'),
-	produto: (l) => (l.descricao || '').toLocaleLowerCase('pt-BR'), nao_faturado: (l) => l.nao_faturado, estoque_real: (l) => (l.estoque_real ?? -Infinity),
-	montando: (l) => (l.montando ?? -Infinity), em_lote: (l) => l.em_lote, necessidade: (l) => l.necessidade, montar: (l) => l.montar,
-};
+const { ORDENS } = filtrosMontagem;
 
 /** Filtros da tela. */
 function lerFiltros(q = {}) {
@@ -104,17 +107,25 @@ async function universo({ setores, comSemSetor, orcamentos, acabados }) {
 	return consultar(`SELECT PO.ORCAMENTO pedido, PO.SEQUENCIA sequencia, PO.PRODUTO produto, TRIM(IFNULL(PO.COMPLEMENTO, '')) complemento,
 			${SQL_NAO_FATURADO} nao_faturado, O.SETOR setor, O.FILIAL filial, O.CLIENTE cliente, O.VENDEDOR vendedor, O.SITUACAO situacao,
 			IF(O.DESTACAR = 'S', 'S', 'N') destacar, NULLIF(TRIM(O.ID_INTERNA), '') id_interna, O.TRANSPORTADORA transportadora,
+			IF(O.PRONTA_ENTREGA = 'S', 'S', 'N') pronta_entrega,
 			IF(O.PREVISAO_ENTREGA > '1900-01-01', DATE_FORMAT(O.PREVISAO_ENTREGA, '%Y-%m-%d'), NULL) previsao,
 			IF(O.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(O.DATA_PEDIDO, '%Y-%m-%d'), NULL) data_pedido,
 			IF(O.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(O.DATA_CADASTRO, '%Y-%m-%d'), NULL) data_cadastro,
 			TRIM(P.DESCRICAO) descricao, TRIM(IFNULL(P.NUM_ORIGINAL, '')) referencia, P.TIPO tipo_produto, P.ESTOQUE_MIN estoque_min,
+			TRIM(IFNULL(P.DESCR_REDUZ, '')) descr_reduz, P.GRUPO grupo, TRIM(IFNULL(g.NOME, '')) grupo_nome, P.SUBGRUPO subgrupo, TRIM(IFNULL(sg.DESCRICAO, '')) subgrupo_nome,
+			P.MARCA marca, TRIM(IFNULL(m.DESCRICAO, '')) marca_nome,
 			IF(UPPER(P.CONTR_LOTE_SERIE) = 'S', 'S', 'N') controla_lote,
 			IF(cl.APELIDO REGEXP '[0-9A-Za-z]', TRIM(cl.APELIDO), TRIM(cl.NOME)) cliente_nome, TRIM(cl.NOME) cliente_razao,
+			TRIM(IFNULL(cl.CIDADE, '')) cidade, TRIM(IFNULL(cl.ESTADO, '')) uf, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) empresa_nome,
 			COALESCE(NULLIF(TRIM(v.APELIDO), ''), TRIM(v.NOME)) vendedor_nome,
 			IF(t.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(t.NOME_FANTASIA), TRIM(t.RAZAO_SOCIAL)) transportadora_nome
 		FROM ${PRI()}.cad_orca O
 		JOIN ${PRI()}.pro_orca PO ON PO.ORCAMENTO = O.CODIGO
 		JOIN ${PUB()}.cad_prod P ON P.CODIGO = PO.PRODUTO
+		LEFT JOIN ${PUB()}.cad_pgru g ON g.CODIGO = P.GRUPO
+		LEFT JOIN ${PUB()}.subgrupos sg ON sg.COD_GRUPO = P.GRUPO AND sg.CODIGO = P.SUBGRUPO
+		LEFT JOIN ${PUB()}.cad_pmar m ON m.CODIGO = P.MARCA
+		LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = O.FILIAL AND O.FILIAL > 0
 		LEFT JOIN ${PUB()}.cad_clie cl ON cl.CODIGO = O.CLIENTE
 		LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = O.VENDEDOR AND O.VENDEDOR > 0
 		LEFT JOIN ${PUB()}.cad_forn t ON t.CODIGO = O.TRANSPORTADORA AND O.TRANSPORTADORA > 0
@@ -137,6 +148,16 @@ async function minimosDosSetores(setores, produtos) {
 	const linhas = await consultar(`SELECT SETOR setor, PRODUTO produto, MAX(ESTOQUE_MINIMO) minimo FROM ${PRI()}.prod_setor
 		WHERE SETOR IN (:setores) AND PRODUTO IN (:produtos) AND LIG_COD_REFERENCIA = 0 AND ESTOQUE_MINIMO > 0 GROUP BY SETOR, PRODUTO`, { setores, produtos });
 	return new Map(linhas.map((l) => [`${numero(l.setor)}|${numero(l.produto)}`, numero(l.minimo)]));
+}
+
+/** Composição dos itens: produtos com engenharia (com_prod) e itens de pedido com composição personalizada (comp_orca). */
+async function composicoes(produtos, pedidos) {
+	if (!produtos.length) return { engenharia: new Set(), personalizados: new Set() };
+	const [eng, doPedido] = await Promise.all([
+		consultar(`SELECT DISTINCT PRODUTO produto FROM ${PUB()}.com_prod WHERE PRODUTO IN (:produtos)`, { produtos }),
+		consultar(`SELECT DISTINCT ORCAMENTO pedido, SEQUENCIA sequencia FROM ${PRI()}.comp_orca WHERE ORCAMENTO IN (:pedidos) AND SUBPRODUTO > 0`, { pedidos }),
+	]);
+	return { engenharia: new Set(eng.map((l) => numero(l.produto))), personalizados: new Set(doPedido.map((l) => nm.chave(l.pedido, l.sequencia))) };
 }
 
 /* ---------------------------------------------------------------- a conta (com cache curto) */
@@ -165,10 +186,11 @@ async function calcularTudo(req, f) {
 		: [];
 	const produtos = [...new Set(itens.map((i) => numero(i.produto)))];
 	const setoresUsados = [...new Set(itens.map((i) => numero(i.setor)).filter(Boolean))];
-	const [lotes, minimos, cadastro, posicoesLista] = await Promise.all([
+	const [lotes, minimos, cadastro, comp, posicoesLista] = await Promise.all([
 		lotesAbertos(produtos),
 		minimosDosSetores(setoresUsados, produtos),
 		loteMontagem.interno.lerProdutos(produtos),
+		composicoes(produtos, [...new Set(itens.map((i) => numero(i.pedido)))]),
 		f.considerar ? Promise.all(setoresUsados.map((s) => movimentacao.estoqueReal.calcularPosicao({ setores: [s], produto: null }, formula))) : Promise.resolve([]),
 	]);
 	const posicoes = new Map(setoresUsados.map((s, i) => [s, posicoesLista[i] || new Map()]));
@@ -186,6 +208,7 @@ async function calcularTudo(req, f) {
 		opcoes: { considerar: f.considerar, orcamentos: f.situacao.includes('orcamento') },
 	});
 
+	const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 	const linhas = itens.map((i) => {
 		const k = nm.chave(i.pedido, i.sequencia);
 		const r = conta.get(k);
@@ -196,12 +219,16 @@ async function calcularTudo(req, f) {
 		const semEstoque = !setor; // pedido sem setor: o estoque não entra
 		return {
 			chave: k, pedido: numero(i.pedido), sequencia: numero(i.sequencia), id_interna: i.id_interna || '', situacao: i.situacao, situacao_texto: SITUACAO_TEXTO[i.situacao] || i.situacao,
-			destacar: i.destacar, filial: numero(i.filial), setor, setor_nome: setor ? (s ? s.nome : `Setor ${setor}`) : '',
-			cliente: numero(i.cliente), cliente_nome: i.cliente_nome || '', cliente_razao: i.cliente_razao || '', vendedor: numero(i.vendedor), vendedor_nome: i.vendedor_nome || '',
+			destacar: i.destacar, pronta_entrega: i.pronta_entrega === 'S' ? 'S' : 'N', filial: numero(i.filial), empresa_nome: i.empresa_nome || '', setor, setor_nome: setor ? (s ? s.nome : `Setor ${setor}`) : '',
+			cliente: numero(i.cliente), cliente_nome: i.cliente_nome || '', cliente_razao: i.cliente_razao || '',
+			cidade: i.cidade || '', uf: i.uf || '', cidade_uf: [i.cidade, i.uf].filter(Boolean).join('/'), vendedor: numero(i.vendedor), vendedor_nome: i.vendedor_nome || '',
 			transportadora: numero(i.transportadora), transportadora_nome: i.transportadora_nome || '',
-			previsao: i.previsao, data_pedido: i.data_pedido, data_cadastro: i.data_cadastro,
+			previsao: i.previsao, previsao_vencida: i.previsao && i.previsao < hoje ? 'S' : 'N', data_pedido: i.data_pedido, data_cadastro: i.data_cadastro,
 			produto: numero(i.produto), descricao: i.descricao || `Produto ${i.produto}`, referencia: i.referencia || '', complemento: i.complemento || '',
-			tipo_produto: numero(i.tipo_produto), controla_lote: i.controla_lote, ativo: prod.ativo, unidade: prod.unidade, fracionavel: prod.fracionavel, casas,
+			descr_reduz: i.descr_reduz || '', grupo: numero(i.grupo), grupo_nome: i.grupo_nome || '', subgrupo: numero(i.subgrupo), subgrupo_nome: i.subgrupo_nome || '',
+			marca: numero(i.marca), marca_nome: i.marca_nome || '', tipo_produto: numero(i.tipo_produto), tipo_nome: nomeTipo(numero(i.tipo_produto)),
+			tem_composicao: comp.personalizados.has(k) || comp.engenharia.has(numero(i.produto)) ? 'S' : 'N', composicao_personalizada: comp.personalizados.has(k) ? 'S' : 'N',
+			controla_lote: i.controla_lote, ativo: prod.ativo, unidade: prod.unidade, fracionavel: prod.fracionavel, casas,
 			nao_faturado: r.nao_faturado, em_lote: r.em_lote, falta: r.falta,
 			estoque_real: semEstoque ? null : r.estoque_real, livre: semEstoque ? null : r.livre, montando: semEstoque ? null : r.montando, montando_livre: semEstoque ? null : r.montando_livre,
 			minimo: semEstoque ? null : r.minimo, minimo_origem: r.minimo_origem, disponivel: semEstoque ? null : r.disponivel,
@@ -267,7 +294,10 @@ function ordenar(lista, q) {
 async function listaFinal(req, q) {
 	const f = lerFiltros(q);
 	const [calc, permitidas] = await Promise.all([calcularTudo(req, f), filiais.permitidas(req)]);
-	return { f, linhas: ordenar(filtrarExibicao(calc.linhas, f, permitidas), q), contexto: calc.contexto, calc };
+	let linhas = filtrarExibicao(calc.linhas, f, permitidas);
+	// Filtro avançado sobre a linha calculada: esconde linhas, sem mudar a conta (o pedido escondido consome o estoque)
+	if (q.avancado) linhas = linhas.filter(avaliador(q.avancado, filtrosMontagem.campos(), { permitido: await filtrosMontagem.permitido(req) }));
+	return { f, linhas: ordenar(linhas, q), contexto: calc.contexto, calc };
 }
 
 /* ---------------------------------------------------------------- rotas */
@@ -277,14 +307,16 @@ async function index(req, res) {
 	try {
 		if (!(await exigir(req, res, 'consultar', 'consultar as necessidades de montagem'))) return;
 		const { linhas, contexto } = await listaFinal(req, req.query);
+		const colunas = colunasGrid.colunasValidas(filtrosMontagem.colunas(), req.query.colunas, await filtrosMontagem.permitido(req));
 		if (String(req.query.somente_total) === '1') return res.json({ total: linhas.length });
 		const limit = req.query.limit === undefined ? 25 : parseInt(req.query.limit, 10);
 		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
 		const pagina = limit > 0 ? linhas.slice(offset, offset + Math.min(limit, 500)) : linhas;
 		const totais = { nao_faturado: 0, necessidade: 0, montar: 0, com_necessidade: 0 };
 		for (const l of linhas) { totais.nao_faturado += l.nao_faturado; totais.necessidade += l.necessidade; totais.montar += l.montar; if (l.necessidade > 0) totais.com_necessidade++; }
-		res.json({ total: linhas.length, totais: { ...totais, nao_faturado: nm.arred(totais.nao_faturado, 4), necessidade: nm.arred(totais.necessidade, 4), montar: nm.arred(totais.montar, 4) }, contexto, data: pagina });
+		res.json({ total: linhas.length, totais: { ...totais, nao_faturado: nm.arred(totais.nao_faturado, 4), necessidade: nm.arred(totais.necessidade, 4), montar: nm.arred(totais.montar, 4) }, contexto, colunas, data: pagina });
 	} catch (erro) {
+		if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
 		console.error('Erro ao calcular as necessidades de montagem:', erro);
 		res.status(500).json({ message: 'Não foi possível calcular as necessidades de montagem agora. Tente novamente.' });
 	}
@@ -378,4 +410,4 @@ async function previa(req, res) {
 	}
 }
 
-module.exports = { index, opcoes, previa, _teste: { lerFiltros, filtrarExibicao, ordenar, passos, PERMISSAO, mensagemPermissao } };
+module.exports = { index, opcoes, previa, filtros: filtrosMontagem.catalogo, _teste: { lerFiltros, filtrarExibicao, ordenar, passos, PERMISSAO, mensagemPermissao } };

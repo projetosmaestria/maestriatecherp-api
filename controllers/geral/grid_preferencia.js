@@ -613,6 +613,11 @@ const TELAS = {
 		const f = require('../compra/necessidade_compra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Montagem > Necessidades de montagem
+	necessidade_montagem: () => {
+		const f = require('../compra/necessidade_montagem_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Relatórios gerenciais > Produtos pendentes (nomes de Identificação 1/2 e marca pelos parâmetros)
 	produtos_pendentes: () => {
 		const f = require('../vendas/produtos_pendentes_filtros');

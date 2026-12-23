@@ -514,6 +514,11 @@ const TELAS = {
 		const f = require('../compra/necessidade_compra_filtros');
 		return { nome: 'Necessidade de compra', campos: f.campos(), permitido: f.permitido };
 	},
+	// Montagem > Necessidades de montagem: também em memória
+	necessidade_montagem: () => {
+		const f = require('../compra/necessidade_montagem_filtros');
+		return { nome: 'Necessidades de montagem', campos: f.campos(), permitido: f.permitido };
+	},
 	// Vendas > Relatórios gerenciais > Resumo de faturamentos (relatório 342)
 	resumo_faturamentos: () => {
 		const f = require('../vendas/resumo_faturamentos_filtros');

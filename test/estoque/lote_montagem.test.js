@@ -87,7 +87,7 @@ function banco({ lotes = {}, separarAuto = 'N', casas = 2, setorFilial = 1, seto
 		if (/SUM\(PRODUZIDO\), 0\) t FROM `teste_principal`\.pro_lote/.test(s)) return [{ t: (lotes[r.codigo] || { produtos: [] }).produtos.reduce((t, p) => t + Number(p.produzido || 0), 0) }];
 		// efetivar
 		if (/SELECT CODIGO, SITUACAO, ORIGEM FROM `teste_principal`\.cad_lote/.test(s)) return [{ CODIGO: r.codigo, SITUACAO: lotes[r.codigo].cab.situacao || 'A', ORIGEM: 1 }];
-		if (/SELECT ITEM, PRODUTO, QTDE, PRODUZIDO FROM `teste_principal`\.pro_lote/.test(s)) return lotes[r.codigo].produtos.map((p) => ({ ITEM: p.item, PRODUTO: p.produto, QTDE: p.qtde, PRODUZIDO: p.produzido }));
+		if (/SELECT ITEM, PRODUTO, QTDE, PRODUZIDO(?:, PEDIDO, CRIAR_MONTAGEM)? FROM `teste_principal`\.pro_lote/.test(s)) return lotes[r.codigo].produtos.map((p) => ({ ITEM: p.item, PRODUTO: p.produto, QTDE: p.qtde, PRODUZIDO: p.produzido, PEDIDO: p.pedido, CRIAR_MONTAGEM: p.criar_montagem || 'N' }));
 		if (/FROM `teste_principal`\.lotes_series_comp_lote WHERE LOTE = :codigo AND QTDE_SEPARADA > 0/.test(s)) return [];
 		if (/SELECT SEQ, SUBPRODUTO, QUANTIDADE, IFNULL\(QTDE_MONTADA, 0\) QTDE_MONTADA FROM `teste_principal`\.comp_lote/.test(s)) {
 			return (lotes[r.codigo].comp || []).filter((c) => c.item === r.item).map((c) => ({ SEQ: c.seq, SUBPRODUTO: c.subproduto, QUANTIDADE: c.quantidade, QTDE_MONTADA: c.montada }));
@@ -306,6 +306,24 @@ describe('finalizar (efetivar)', () => {
 		const [movs] = estoque.movimentarVarios.mock.calls[0];
 		expect(movs.map((m) => [m.tipo, m.entSai, m.produto, m.quantidade])).toEqual([['P', 'E', 147, 3], ['PU', 'S', 15, 6]]);
 		expect(movs[0]).toMatchObject({ chave: 5, setor: 1, colunas: { LOTE_MONTAGEM_ID: 5 } });
+	});
+
+	test('lote do desktop com "Criar Montagem": 422 com a orientação, sem gravar nem mexer no estoque; já produzido, segue', async () => {
+		const produtos = [{ item: 1, produto: 147, qtde: 5, produzido: 0, pedido: 900, sequencia: 1, observacao: '', criar_montagem: 'S' }];
+		const st = banco({ lotes: { 5: loteAberto({ produtos, comp: [{ item: 1, seq: 1, subproduto: 15, quantidade: 10, separada: 0, montada: 0 }] }) } });
+		const res = resposta();
+		await controller.efetivar(req({ params: { id: 5 } }), res);
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo).toMatchObject({ success: false, criar_montagem: true, pedidos: [900] });
+		expect(res.corpo.message).toMatch(/Criar Montagem.*pedido 900.*Finalize este lote no SAX desktop/);
+		expect(estoque.movimentarVarios).not.toHaveBeenCalled();
+		expect(st.exec).toHaveLength(0);
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+
+		banco({ lotes: { 5: loteAberto({ produtos: [{ ...produtos[0], produzido: 5 }], comp: [{ item: 1, seq: 1, subproduto: 15, quantidade: 10, separada: 0, montada: 10 }] }) } });
+		const feito = resposta();
+		await controller.efetivar(req({ params: { id: 5 } }), feito);
+		expect(feito.statusCode).toBe(200);
 	});
 
 	test('tudo já produzido (lote reaberto): fecha sem movimento', async () => {
