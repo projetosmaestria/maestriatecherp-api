@@ -29,4 +29,24 @@ const CODIGO_DARF = { PIS: { NC: '691201', CUM: '810902' }, COFINS: { NC: '58560
 /** Naturezas do crédito que não vêm do C170: 09 e 11 no F120, 10 no F130. */
 const CST_SEM_TRIBUTACAO = new Set(['04', '06', '07', '08', '09']);
 
-module.exports = { BENS, UTILIZACOES, PARCELAS, RETENCOES, DEDUCOES, AJUSTES, AJUSTE_ESTORNO, AJUSTE_BASE_DEVOLUCAO, CODIGO_CREDITO, CONTRIBUICOES, RESSARCIVEIS, COMPENSAVEIS, CODIGO_DARF, CST_SEM_TRIBUTACAO };
+/** Tabela 4.3.7: natureza da base de cálculo do crédito. */
+const NATUREZAS_CREDITO = {
+	'01': 'Bens para revenda', '02': 'Bens usados como insumo', '03': 'Serviços usados como insumo', '04': 'Energia elétrica e térmica', '05': 'Aluguel de prédios', '06': 'Aluguel de máquinas e equipamentos',
+	'07': 'Armazenagem e frete na venda', '08': 'Arrendamento mercantil', '09': 'Imobilizado: depreciação', 10: 'Imobilizado: aquisição', 11: 'Edificações e benfeitorias: amortização', 12: 'Devolução de vendas',
+	13: 'Outras operações com crédito', 14: 'Transporte de cargas: subcontratação', 15: 'Imobiliária: custo incorrido', 16: 'Imobiliária: custo orçado', 17: 'Limpeza e manutenção: vale e uniforme', 18: 'Estoque de abertura',
+};
+/** Tabela 4.3.6: origem do crédito (o primeiro algarismo do código é o grupo da receita). */
+const GRUPOS_CREDITO = { 1: 'receita tributada', 2: 'receita não tributada', 3: 'exportação' };
+const ORIGENS_CREDITO = { '01': 'Alíquota básica', '02': 'Alíquotas diferenciadas', '03': 'Alíquota por unidade', '04': 'Estoque de abertura', '05': 'Embalagens para revenda', '06': 'Presumido da agroindústria', '07': 'Outros presumidos', '08': 'Importação', '09': 'Imobiliária', 99: 'Outros' };
+/** Tabela 4.3.5: contribuição apurada. */
+const NOMES_CONTRIBUICAO = {
+	'01': 'Não cumulativa, alíquota básica', '02': 'Não cumulativa, alíquotas diferenciadas', '03': 'Não cumulativa, alíquota por unidade', 31: 'Substituição tributária', 32: 'Substituição tributária, vendas à Zona Franca de Manaus',
+	51: 'Cumulativa, alíquota básica', 52: 'Cumulativa, alíquotas diferenciadas', 53: 'Cumulativa, alíquota por unidade',
+};
+const nomeCredito = (codigo) => { const c = String(codigo || ''); return ORIGENS_CREDITO[c.slice(1)] ? `${ORIGENS_CREDITO[c.slice(1)]} (${GRUPOS_CREDITO[c[0]]})` : ''; };
+/** D101, IND_NAT_FRT. */
+const NATUREZAS_FRETE = { 0: 'Venda, por conta da empresa', 1: 'Venda, por conta do comprador', 2: 'Compra com direito a crédito', 3: 'Compra sem direito a crédito', 4: 'Entre estabelecimentos, produto acabado', 5: 'Entre estabelecimentos, produto em elaboração', 9: 'Outros' };
+/** 0000, IND_ATIV. */
+const ATIVIDADES = { 0: 'Indústria', 1: 'Prestação de serviços', 2: 'Comércio', 3: 'Financeira ou de crédito imobiliário', 4: 'Imobiliária', 9: 'Outras' };
+
+module.exports = { NATUREZAS_CREDITO, GRUPOS_CREDITO, ORIGENS_CREDITO, NOMES_CONTRIBUICAO, nomeCredito, NATUREZAS_FRETE, ATIVIDADES, BENS, UTILIZACOES, PARCELAS, RETENCOES, DEDUCOES, AJUSTES, AJUSTE_ESTORNO, AJUSTE_BASE_DEVOLUCAO, CODIGO_CREDITO, CONTRIBUICOES, RESSARCIVEIS, COMPENSAVEIS, CODIGO_DARF, CST_SEM_TRIBUTACAO };
