@@ -361,6 +361,7 @@ module.exports = function (app) {
     app.use('/competencia', require('./routes/contabil/competencia'));
     app.use('/contabil_lote', require('./routes/contabil/lote'));
     app.use('/contabil_lancamento', require('./routes/contabil/lancamento'));
+    app.use('/contabil_cordilheira', require('./routes/contabil/cordilheira'));
     app.use('/contabil_historico', require('./routes/contabil/historico'));
     app.use('/contabil_razao', require('./routes/contabil/razao'));
     app.use('/contabil_balancete', require('./routes/contabil/balancete'));
