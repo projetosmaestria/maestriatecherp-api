@@ -87,7 +87,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Geral'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Altera a regra de FCP (regra e itens na mesma transação). Não aceita outra regra com as mesmas condições para os mesmos produtos. Exige a permissão 391.03.` */
+    /* #swagger.description = `Altera a regra de FCP (regra e itens na mesma transação). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Não aceita outra regra com as mesmas condições para os mesmos produtos. Exige a permissão 391.03.` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { descricao: 'FCP RJ 2%', tipo_trans: 'V', uf_dest: 'RJ', contribuinte: '*', consumidor_final: 'S', atividade_empresa: '*', aplic_prod: 'C', grupo: '3', subgrupo: 0, marca: '', class_fiscal: '', tipo_prod: [7, 8], aliquota: '2.00', base_aliquota: 'BASE_ICMS', somar_total_nota: 'N' } } */
     regra.update(req, res);
 });
@@ -96,7 +96,7 @@ router.put('/:id', verificarjwt, (req, res) => {
 router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Geral'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Cadastra uma regra de FCP (regra e itens na mesma transação). Exige a permissão 391.02.` */
+    /* #swagger.description = `Cadastra uma regra de FCP (regra e itens na mesma transação). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/FCP/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Exige a permissão 391.02.` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { descricao: 'FCP RJ 2%', tipo_trans: 'V', uf_dest: 'RJ', aplic_prod: 'E', subaplic_prod: 'P', itens: ['12', '15'], aliquota: '2.00', base_aliquota: 'BASE_ICMSST_DIFAL', somar_total_nota: 'S' } } */
     regra.create(req, res);
 });
