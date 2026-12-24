@@ -35378,91 +35378,6 @@
         ]
       }
     },
-    "/faturamentos/entrada/parametros": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Parâmetros do sistema que valem na nota de entrada (só leitura; exige 032.01): <code>agrupar_repetido</code> (somar a quantidade ao lançar de novo um produto que já está na nota), <code>setor_da_empresa</code> (a busca de setor mostra só os setores da empresa da nota) e <code>codigo_produto</code> (código mostrado nos itens: 0 código, 1 nº do fabricante, 2 nº original, 3 outro código).",
-        "responses": {
-          "200": {
-            "description": "Parâmetros.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "agrupar_repetido": {
-                  "type": "boolean",
-                  "example": false
-                },
-                "setor_da_empresa": {
-                  "type": "boolean",
-                  "example": false
-                },
-                "codigo_produto": {
-                  "type": "number",
-                  "example": 1
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
-    "/faturamentos/entrada/codigos": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Código dos produtos conforme o parâmetro \"Código do produto nas consultas de compras\", para os itens da nota de entrada (só leitura; exige 032.01). Vêm só os produtos com o código preenchido; com o parâmetro em \"Código do produto\", a lista vem vazia.",
-        "parameters": [
-          {
-            "name": "produtos",
-            "in": "query",
-            "type": "string",
-            "required": true,
-            "description": "Códigos dos produtos, separados por vírgula (até 1.000).",
-            "example": "50,51"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Código exibido de cada produto.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "codigos": {
-                  "type": "object",
-                  "properties": {
-                    "50": {
-                      "type": "string",
-                      "example": "7890000000017"
-                    }
-                  }
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
     "/faturamentos/entrada/pedidos": {
       "get": {
         "tags": [
@@ -35675,53 +35590,6 @@
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
-    "/faturamentos/saida/composicao/{produto(\\\\d+)}": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Composição que a nota de saída manual grava sozinha para o item (só leitura; exige 031.01): os componentes do primeiro nível da estrutura do produto com a quantidade para o item. Resposta: <code>{ componentes: [{ seq, subproduto, descricao, quantidade, unidade }] }</code>; vazia = produto sem estrutura. Na nota gravada, GET /faturamentos/:id devolve em <code>itens[].composicao</code>. Quantidade zero ou negativa: 422.",
-        "parameters": [
-          {
-            "name": "produto(\\\\d+)",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "quantidade",
-            "in": "query",
-            "type": "number",
-            "description": "Quantidade do item, na unidade dele (padrão 1).",
-            "example": 2
-          },
-          {
-            "name": "unidade",
-            "in": "query",
-            "type": "string",
-            "description": "Sigla da unidade do item; sem ela, a padrão de saída.",
-            "example": "CX"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
           },
           "500": {
             "description": "Internal Server Error"
@@ -58539,21 +58407,19 @@
         "tags": [
           "Compras"
         ],
-        "description": "Relatório de transferências e requisições (movimentações internas), como o do desktop: movimentações do período pela data do movimento, na ordem situação, data do movimento, data da efetivação e código. Com <code>produtos=1</code>, cada movimentação traz os produtos e, com <code>valor</code>, o custo médio gravado no item (053.08) ou o preço da tabela (053.09), calculados na unidade base. <code>totais</code> traz movimentações, itens e o valor do filtro inteiro. Só setores de empresas liberadas (regras das telas de Requisições e de Transferências). 422 sem o período, com a data inicial depois da final ou exportando mais de 20.000 movimentações; 403 sem a permissão do valor ou com tabela não liberada. Exige 052.01.",
+        "description": "Relatório de transferências e requisições (movimentações internas), como o do desktop: movimentações do período pela data do movimento, na ordem situação, data do movimento, data da efetivação e código. Com <code>produtos=1</code>, cada movimentação traz os produtos e, com <code>valor</code>, o custo médio gravado no item (053.08) ou o preço da tabela (053.09), calculados na unidade base. <code>totais</code> traz movimentações, itens e o valor do filtro inteiro. Só setores de empresas liberadas (regras das telas de Requisições e de Transferências). Com <code>producao</code> ou <code>pedido</code>, o período é opcional. Cada movimentação traz a ordem de produção (com o produto fabricado) e o pedido. 422 sem o período (e sem ordem de produção nem pedido), com a data inicial depois da final ou exportando mais de 20.000 movimentações; 403 sem a permissão do valor ou com tabela não liberada. Exige 052.01.",
         "parameters": [
           {
             "name": "data_inicial",
             "in": "query",
             "type": "string",
-            "required": true,
-            "description": "Data do movimento a partir de (AAAA-MM-DD)"
+            "description": "Data do movimento a partir de (AAAA-MM-DD); obrigatória sem producao e sem pedido"
           },
           {
             "name": "data_final",
             "in": "query",
             "type": "string",
-            "required": true,
-            "description": "Data do movimento até (AAAA-MM-DD)"
+            "description": "Data do movimento até (AAAA-MM-DD); obrigatória sem producao e sem pedido"
           },
           {
             "name": "tipo",
@@ -58590,6 +58456,24 @@
             "in": "query",
             "type": "string",
             "description": "Centro de custo"
+          },
+          {
+            "name": "producao",
+            "in": "query",
+            "type": "string",
+            "description": "Código da ordem de produção ligada à movimentação"
+          },
+          {
+            "name": "com_producao",
+            "in": "query",
+            "type": "string",
+            "description": "1 = só movimentações ligadas a alguma ordem de produção"
+          },
+          {
+            "name": "pedido",
+            "in": "query",
+            "type": "string",
+            "description": "Código do pedido de venda ligado à movimentação"
           },
           {
             "name": "produtos",
@@ -129662,6 +129546,138 @@
         },
         "tags": [
           "Geral"
+        ]
+      }
+    },
+    "/faturamentos/entrada/parametros": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Parâmetros do sistema que valem na nota de entrada (só leitura; exige 032.01): <code>agrupar_repetido</code> (somar a quantidade ao lançar de novo um produto que já está na nota), <code>setor_da_empresa</code> (a busca de setor mostra só os setores da empresa da nota) e <code>codigo_produto</code> (código mostrado nos itens: 0 código, 1 nº do fabricante, 2 nº original, 3 outro código).",
+        "responses": {
+          "200": {
+            "description": "Parâmetros.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "agrupar_repetido": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "setor_da_empresa": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "codigo_produto": {
+                  "type": "number",
+                  "example": 1
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/entrada/codigos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Código dos produtos conforme o parâmetro \"Código do produto nas consultas de compras\", para os itens da nota de entrada (só leitura; exige 032.01). Vêm só os produtos com o código preenchido; com o parâmetro em \"Código do produto\", a lista vem vazia.",
+        "parameters": [
+          {
+            "name": "produtos",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Códigos dos produtos, separados por vírgula (até 1.000).",
+            "example": "50,51"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Código exibido de cada produto.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "object",
+                  "properties": {
+                    "50": {
+                      "type": "string",
+                      "example": "7890000000017"
+                    }
+                  }
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/saida/composicao/{produto(\\\\d+)}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Composição que a nota de saída manual grava sozinha para o item (só leitura; exige 031.01): os componentes do primeiro nível da estrutura do produto com a quantidade para o item. Resposta: <code>{ componentes: [{ seq, subproduto, descricao, quantidade, unidade }] }</code>; vazia = produto sem estrutura. Na nota gravada, GET /faturamentos/:id devolve em <code>itens[].composicao</code>. Quantidade zero ou negativa: 422.",
+        "parameters": [
+          {
+            "name": "produto(\\\\d+)",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "quantidade",
+            "in": "query",
+            "type": "number",
+            "description": "Quantidade do item, na unidade dele (padrão 1).",
+            "example": 2
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "Sigla da unidade do item; sem ela, a padrão de saída.",
+            "example": "CX"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
         ]
       }
     }

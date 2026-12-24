@@ -7,9 +7,10 @@ const requisicoes = require('./requisicoes');
  * Compras e Estoque > Estoque > Relatório de transferências (desktop VENDAS/RelMvtoInterno.pas). Só HTTP aqui; consulta
  * em services/estoque/relatorio_transferencias.js e decisões em docs/relatorio_transferencias/01_levantamento.md.
  *
- *   GET /relatorio_transferencias          data_inicial e data_final (obrigatórias, AAAA-MM-DD), tipo (T | Q | todos;
+ *   GET /relatorio_transferencias          data_inicial e data_final (AAAA-MM-DD), tipo (T | Q | todos;
  *                                          padrão T), situacao (lista A,R,E,C,X), requerente, origem, destino,
- *                                          centro_custo, produtos=1 (traz os produtos de cada movimentação),
+ *                                          centro_custo, producao (código da OP), com_producao=1 (só com OP), pedido;
+ *                                          com producao ou pedido o período é opcional; produtos=1 (traz os produtos de cada movimentação),
  *                                          valor (nenhum | custo | preco), tabela (com valor=preco), offset, limit (-1 = todas)
  *   GET /relatorio_transferencias/opcoes   tipos, situações, setores (empresas liberadas), centros de custo, tabelas de preço
  *                                          do usuário e os valores que ele pode ver (a tela não depende da 053.01)
@@ -60,7 +61,7 @@ function lerTipos(v) {
 	return [t];
 }
 
-/** Filtros validados (o período é obrigatório). */
+/** Filtros validados. O período é obrigatório, menos com uma OP ou um pedido escolhido. */
 function lerFiltros(q = {}) {
 	const f = {
 		data_inicial: dataIso(q.data_inicial),
@@ -71,9 +72,21 @@ function lerFiltros(q = {}) {
 		origem: codigo(q.origem),
 		destino: codigo(q.destino),
 		centro_custo: codigo(q.centro_custo),
+		producao: codigo(q.producao),
+		com_producao: String(q.com_producao) === '1',
+		pedido: codigo(q.pedido),
 	};
-	if (!f.data_inicial || !f.data_final) throw new ErroFiltro('Informe a data inicial e a data final do movimento.');
-	if (f.data_inicial > f.data_final) throw new ErroFiltro('A data inicial não pode ser depois da data final.');
+	// Código ou data que não se lê não pode virar "sem filtro": o relatório sairia com movimentações que ninguém pediu
+	for (const [campo, nome] of [['producao', 'Ordem de produção inválida'], ['pedido', 'Pedido inválido']]) {
+		if (String(q[campo] ?? '').trim() && !f[campo]) throw new ErroFiltro(`${nome}: informe o número.`);
+	}
+	for (const [campo, nome] of [['data_inicial', 'inicial'], ['data_final', 'final']]) {
+		if (String(q[campo] ?? '').trim() && !f[campo]) throw new ErroFiltro(`Data ${nome} inválida. Informe a data inicial e a data final do movimento.`);
+	}
+	if (!f.producao && !f.pedido && (!f.data_inicial || !f.data_final)) {
+		throw new ErroFiltro('Informe a data inicial e a data final do movimento, ou escolha uma ordem de produção ou um pedido.');
+	}
+	if (f.data_inicial && f.data_final && f.data_inicial > f.data_final) throw new ErroFiltro('A data inicial não pode ser depois da data final.');
 	const invalida = f.situacoes.find((s) => !servico.SITUACOES[s]);
 	if (invalida) throw new ErroFiltro(`Situação inválida: ${invalida}.`);
 	return f;
