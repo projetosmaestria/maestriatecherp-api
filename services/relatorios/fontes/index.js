@@ -33,6 +33,7 @@ const FONTES = {
 	pedidos_itens: () => require('./pedidos_itens'),
 	faturamento_itens: () => require('./faturamento_itens'),
 	estoque: () => require('./estoque'),
+	estoque_movimentos: () => require('./estoque_movimentos'),
 };
 
 const obter = (chave) => (Object.prototype.hasOwnProperty.call(FONTES, String(chave)) ? FONTES[chave]() : null);

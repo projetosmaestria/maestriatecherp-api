@@ -196,9 +196,16 @@ supervisor e para um usuário restrito.
 | Itens de pedidos | 026.01 e a dos pedidos | a dos pedidos, mais restrita que a tela 026 |
 | Faturamento por item | 321.01 | `condicao` de `faturamento_acoes.js` (033.17 e 033.36), mais restrita que a tela 321; o relatório avisa o limite |
 | Estoque atual | 051.01 | empresas dos setores e `setoresDoUsuario` de `movimentacao_estoque.js` |
+| Movimentação de estoque | 051.01 | a do estoque atual (`condicaoSetores`); a empresa é a do setor, não a da nota |
 
 - Custo, lucro e margem (faturamento e estoque), e os filtros que os revelam, exigem a 009.11.
 - Estoque não tem período (`datas: {}`): é a posição gravada agora, na unidade base.
+- Movimentação de estoque (24/12/2026, sem mudança no banco): só entrada ou saída que mexeu no estoque, como a tela. Ficam de fora
+  as linhas de quantidade zero (mais da metade de `mvto_produtos` na engepad: balanço e corretor de estoque) e as sem setor válido.
+  A transferência conta nas entradas e nas saídas, como na tela; os modelos em que ela distorce já a excluem. Só o custo médio: o
+  último custo não é gravado nas transferências. Sem saldo anterior nem acumulado (Extrato de produtos e Evolução do estoque).
+  Entradas e saídas iguais às do painel da tela no demo e na engepad local (tudo, transferências, um setor). Prévia de 2 anos na
+  engepad (75 mil movimentos): de 4 a 11 s, conforme o grupo.
 - Percentual e preço médio usam `razao`: calculados sobre as somas de cada nível, nunca pela soma ou média das linhas.
 - Impostos do faturamento só juntam `mvto_tributos` quando algum deles é usado (`precisa`).
 - Conferido no demo (ano de 2026, supervisor e dois colaboradores): quantidades e somas iguais às das telas, e menores só
