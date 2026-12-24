@@ -1,5 +1,5 @@
 // Regras de imposto com vigência (etapa 4 do acesso do contador), pela API: uma alteração de regra de Cofins e PIS e uma de
-// contribuição previdenciária programadas para o começo do próximo mês, e uma regra nova de cada imposto (ICMS, IBS/CBS e
+// contribuição previdenciária programadas para o começo do próximo mês, e uma regra nova de cada imposto (ICMS, IPI, IBS/CBS e
 // ICMS do CT-e inclusive) programada para daqui a dez dias. As programadas não mudam o cálculo das notas do demo. Dados fictícios.
 // Reexecutável: cancela e apaga as programadas por ele antes de programar de novo.
 const u = require('./util');
@@ -16,6 +16,7 @@ const NOVAS = [
 // Copiadas de uma regra do demo, só com o que muda: [rota, banco, tabela, chave, descrição da origem, mudanças]
 const COPIAS = [
   ['/regra_icms', 'publico', 'regras_icms', 'CODIGO', 'Demo saída: ICMS 12 % com DIFAL', { descricao: 'Demo: ICMS 7 % para o Acre', destinatario: { ufs: ['AC'] }, icms: { aliquota: 7 } }],
+  ['/regra_ipi', 'publico', 'regras_ipi_ii', 'CODIGO', 'Demo saída: IPI 5 %', { descricao: 'Demo: IPI 3 % para o Acre', filial: 0, destinatario: { ufs: ['AC'] }, ipi: { aliquota: 3 } }],
   ['/regra_ibscbs', 'principal', 'regra_ibscbs', 'ID', 'Teste dourado: IBS/CBS 2026', { descricao: 'Demo: IBS e CBS das vendas no Paraná', tipo_transacao: 'V', emitente: { uf: 'PR' } }],
 ];
 const REGRA_CTE = { descricao: 'Demo: frete de Santa Catarina para o Paraná', empresa: 0, cst: '00', aliquota: '12', incidencia: '100', ufs_origem: ['SC'], ufs_destino: ['PR'] };

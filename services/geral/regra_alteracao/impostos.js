@@ -19,7 +19,7 @@ const TODAS_EMPRESAS = 'Esta regra vale para todas as empresas do sistema.';
 const EMPRESA_DA_REGRA = 'Esta regra vale para a empresa escolhida nela ou, em "Todas as empresas", para todas as do sistema.';
 const CONHECIMENTOS = 'Os conhecimentos já emitidos não mudam.';
 const porEmpresa = (servico, { paraLog, LOG }) => ({ normalizar: (dados) => servico.regras.normalizar(dados), bruta: servico.bruta, visivel: servico.visivel, gravar: servico.gravar, paraLog, log: LOG });
-// ICMS e IBS/CBS: a regra pronta depende também da gravada (transações que o usuário não vê)
+// ICMS, IPI e II e IBS/CBS: a regra pronta depende também da gravada (transações que o usuário não vê)
 const comMontagem = (servico, controller) => ({ ...porEmpresa(servico, controller), normalizar: async (dados, { codigo = 0, filiais = null } = {}) => (await servico.montar(codigo, dados, { filiais })).nova });
 const DEFINICOES = {
 	PIS_COFINS: {
@@ -80,6 +80,11 @@ const DEFINICOES = {
 		titulo: 'Regra de ICMS', permissao: '034', tela: 'general/icms_rules', rota: 'regra_icms', simula: true, alcance: EMPRESA_DA_REGRA, itens: 'P', porEmpresa: 'FILIAL',
 		tabelas: { publico: ['regras_icms', 'itens_regra_icms', 'itens_regra_icms_uf', 'regras_ativ'] },
 		carregar: () => comMontagem(require('../regra_icms'), require('../../../controllers/geral/regra_icms')),
+	},
+	IPI_II: {
+		titulo: 'Regra de IPI e II', permissao: '357', tela: 'general/ipi_rules', rota: 'regra_ipi', simula: true, alcance: EMPRESA_DA_REGRA, itens: 'P', porEmpresa: 'FILIAL',
+		tabelas: { publico: ['regras_ipi_ii', 'itens_regra_ipi_ii', 'itens_regra_ipi_ii_uf'] },
+		carregar: () => comMontagem(require('../regra_ipi'), require('../../../controllers/geral/regra_ipi')),
 	},
 	IBS_CBS: {
 		titulo: 'Regra de IBS e CBS', permissao: '716', tela: 'general/ibs_cbs_rules', rota: 'regra_ibscbs', simula: true, alcance: EMPRESA_DA_REGRA, porEmpresa: 'EMPRESA_ID',
