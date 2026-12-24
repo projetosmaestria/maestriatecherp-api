@@ -1,5 +1,5 @@
 /*
- * Simulação e vigência das regras que têm empresa (ICMS, IBS/CBS e CT-e): quem não tem a empresa liberada não vê a regra,
+ * Simulação e vigência das regras que têm empresa (ICMS, IPI e II, IBS/CBS e CT-e): quem não tem a empresa liberada não vê a regra,
  * a alteração programada nem as transações dela, e a gravação no dia mantém o que ele não vê. Sem banco.
  * Rodar: npx jest test/geral/regra_alteracao_empresas
  */
@@ -26,7 +26,7 @@ const empresas = require('../../services/geral/regra_alteracao/empresas');
 
 const usuario = (filiais, extra = {}) => ({ userId: 7, headers: {}, _filiaisPermitidas: filiais, ...extra });
 const supervisor = { userId: 1, headers: {}, supervisor: 'S' };
-const COLUNA = { ICMS: 'FILIAL', IBS_CBS: 'EMPRESA_ID', CTE_ICMS: 'EMPRESA_ID', CTE_PIS_COFINS: 'EMPRESA_EMITENTE_ID' };
+const COLUNA = { ICMS: 'FILIAL', IPI_II: 'FILIAL', IBS_CBS: 'EMPRESA_ID', CTE_ICMS: 'EMPRESA_ID', CTE_PIS_COFINS: 'EMPRESA_EMITENTE_ID' };
 const IMPOSTOS = Object.keys(COLUNA);
 const NOME = { codigo: 5, descricao: 'REGRA' };
 
@@ -115,6 +115,12 @@ describe('Alterações programadas: só as das empresas liberadas', () => {
 		expect((await alteracoes.listar(supervisor, 'ICMS')).data[0].alteracoes[0]).toMatchObject({ de: 'ANTES', para: 'DEPOIS' });
 	});
 
+	test('a regra de IPI chama a empresa de `filial`: a alteração dela também guarda de quem é', () => {
+		const transacoes = { tipo: 'E', itens: [{ codigo: 6, filial: 2, nome: 'T6' }] };
+		expect(empresas.resumo(alteracoes.definicao('IPI_II'), { filial: 2, transacoes })).toEqual({ empresa: 2, transacoes: [{ codigo: 6, filial: 2, nome: 'T6' }] });
+		expect(empresas.resumo(alteracoes.definicao('ICMS'), { empresa: 0, filial: 2 })).toMatchObject({ empresa: 0 });
+	});
+
 	test('regra sem empresa (Cofins) não consulta as empresas do usuário', async () => {
 		expect(await empresas.doUsuario({ userId: 7 }, alteracoes.definicao('PIS_COFINS'))).toBeNull();
 	});
@@ -129,6 +135,14 @@ describe('simulação', () => {
 	test('ICMS: o contador precisa simular', async () => {
 		definir('ICMS', 0);
 		await expect(alteracoes.gravar(usuario([1], { contador: true }), 'ICMS', 5, {})).rejects.toMatchObject({ status: 422, detalhes: { simulacao_necessaria: true } });
+	});
+	test('IPI e II: o contador precisa simular, e só entram notas com produtos', async () => {
+		definir('IPI_II', 0);
+		await expect(alteracoes.gravar(usuario([1], { contador: true }), 'IPI_II', 5, {})).rejects.toMatchObject({ status: 422, detalhes: { simulacao_necessaria: true } });
+		await alteracoes.simular(supervisor, 'IPI_II', 0, {}, {});
+		const sql = b.consultar.mock.calls.find((c) => /cad_nf/.test(c[0]))[0];
+		expect(sql).toContain('mvto_produtos');
+		expect(sql).not.toContain('mvto_servicos');
 	});
 	test('IBS/CBS de CT-e: não recalcula notas, explica e devolve o comprovante', async () => {
 		const d = definir('IBS_CBS', 0);
