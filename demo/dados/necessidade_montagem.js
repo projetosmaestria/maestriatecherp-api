@@ -1,12 +1,14 @@
-// Compras e Estoque > Montagem > Necessidades de montagem (tela nova; API /necessidade_montagem): 4 produtos acabados
-// FICTÍCIOS (referência NMO-01 a NMO-04, tipo 7; o NMO-04 sem estrutura) e pedidos de venda no Depósito (setor 2) com os casos
+// Compras e Estoque > Montagem > Necessidades de montagem (tela nova; API /necessidade_montagem): 5 produtos acabados
+// FICTÍCIOS (referência NMO-01 a NMO-05, tipo 7; o NMO-04 e o NMO-05 sem estrutura) e pedidos de venda no Depósito (setor 2) com os casos
 // da proposta (docs/necessidade_montagem/):
 //   NMO-01 Painel de comando: estoque 2 consumido pelo pedido de previsão mais antiga; o segundo pedido já tem 2 em um
 //          lote aberto (pedido + item), feito pela API; um orçamento em aberto e um pedido na Loja (setor 1);
 //   NMO-02 Bancada hidráulica: item com composição personalizada no pedido (comp_orca);
 //   NMO-03 Luminária de jardim: estoque 5 com mínimo 2, pedido faturado em parte (6 − 2) e sem previsão;
-//   NMO-04 Suporte de parede: sem composição, em pedido de pronta entrega com a previsão vencida e ID interna; e um
-//          segundo lote aberto como o desktop grava em "Criar Montagem" (a web não finaliza).
+//   NMO-04 Suporte de parede: sem composição, em pedido de pronta entrega com a previsão vencida e ID interna;
+//   NMO-05 Sistema de iluminação: o produto montado do "Criar Montagem". O pedido G tem os componentes livres para marcar
+//          na tela (com "Todos os tipos" de produto) e o pedido H já tem um lote de "Criar Montagem" em aberto, com um
+//          item a mais que fica no pedido. Finalizar esse lote troca os itens do pedido H pelo NMO-05.
 // Números esperados no Depósito (com estoque e montagens): pedido A/1 necessidade 1, pedido B/1 2 (2 já em lote),
 // A/2 2, C/1 1. A Carla (2) só consulta (335.01). Pedidos e saldos vão direto no banco (o demo fica fora da regra da
 // rotina única de estoque); o lote é gravado pela API. Reexecutável: apaga os pedidos (marca demo:necessidade_montagem)
@@ -22,6 +24,7 @@ const PRODUTOS = [
   ['NMO-02', 'Bancada hidráulica de teste montada', 3, 1450, 0, 0, [[11, 4], [12, 1], [106, 0.5]]],
   ['NMO-03', 'Luminária de jardim montada com 2 refletores', 20, 320, 2, 5, [[40, 2], [14, 1], [17, 1]]],
   ['NMO-04', 'Suporte de parede para painel montado', 6, 95, 0, 0, []],
+  ['NMO-05', 'Sistema de iluminação completo', 20, 0.01, 0, 0, []],
 ];
 
 async function limpar() {
@@ -121,11 +124,22 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
     produtos: [{ produto: cod['NMO-01'], quantidade: 2, pedido: pedidos.B, sequencia: 1, observacao: 'Painéis da obra do pedido' }],
   }, { tolerar: true });
 
-  // "Criar Montagem" do desktop (pro_lote.CRIAR_MONTAGEM = 'S'): a finalização pela web é recusada com a orientação
-  const criar = await u.api('POST', '/lote_montagem', {
-    setor: 2, produtos: [{ produto: cod['NMO-02'], quantidade: 1, observacao: 'Aberto no desktop com Criar Montagem' }],
+  // "Criar Montagem": [produto do catálogo demo, quantidade, unitário, unidade]
+  const itensMontagem = [[14, 2, 89.9, 'RL'], [15, 4, 24.5, 'UN'], [16, 1, 132, 'UN'], [17, 6, 12.75, 'UN']];
+  for (const [chave, cliente] of [['G', 2], ['H', 4]]) {
+    const total = Math.round(itensMontagem.reduce((t, [, q, v]) => t + q * v, 0) * 100) / 100;
+    const r = await u.sql(`INSERT INTO ${T('principal', 'cad_orca')} SET TIPO = '1', FILIAL = 1, CLIENTE = ?, VENDEDOR = 2, SITUACAO = 'AI', STATUS = 0,
+        DATA_CADASTRO = ?, DATA_PEDIDO = ?, DATA_APROV = ?, PREVISAO_ENTREGA = ?, TOTAL_PRODUTOS = ?, TOTAL_GERAL = ?, SIT_SEPAR = 'N', OBSERVACOES = ?, OBSERVACOES2 = '', SETOR = 2, LIG_ID_USUARIO = 2`,
+      [cliente, u.dia(-2), u.dia(-2), u.dia(-2), u.dia(8), total, total, MARCA]);
+    pedidos[chave] = r.insertId;
+    await u.inserir('principal', 'pro_orca', itensMontagem.map(([p, q, v, un], i) => ({
+      ORCAMENTO: r.insertId, SEQUENCIA: i + 1, PRODUTO: p, UNIDADE: un, ITEM_UNID: 1, FATOR_QTDE: 1, FATOR_VAL: 1, QUANTIDADE: q, UNITARIO: v, UNIT_ORIG: v, PRECO_TABELA: v,
+      DESCONTO: 0, TOTAL_LIQ: Math.round(q * v * 100) / 100, APROVADO: 'A', QTDE_MOV: 0, QTDE_SEPARADA: 0,
+    })));
+  }
+  await u.api('POST', '/necessidade_montagem/criar_montagem', {
+    itens: [1, 2, 3].map((s) => `${pedidos.H}:${s}`), produto: cod['NMO-05'], quantidade: 1, setor: 2, observacao: 'Sistema montado do pedido',
   }, { tolerar: true });
-  if (criar && criar.codigo) await u.sql(`UPDATE ${T('principal', 'pro_lote')} SET CRIAR_MONTAGEM = 'S', PEDIDO = ?, SEQUENCIA = 2 WHERE LOTE = ?`, [pedidos.A, criar.codigo]);
 
   if (ctx.contagem) ctx.contagem['pedidos (necessidades de montagem)'] = Object.keys(pedidos).length;
   return `produtos ${Object.values(cod).join(', ')}; pedidos ${Object.entries(pedidos).map(([k, v]) => `${k} ${v}`).join(', ')}; lote ${lote && lote.codigo ? lote.codigo : '-'}`;
