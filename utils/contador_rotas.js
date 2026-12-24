@@ -92,6 +92,7 @@ const ROTAS = [
 	['/contabil_razao', consulta('166.01')],
 	['/contabil_diario', consulta('165.01')],
 	['/contabil_balancete', consulta('167.01')],
+	['/contabil_balanco', consulta('167.04')],
 	['/contabil_resumo_balancete', tela(['167.02', '167.03'])],
 	['/contabil_demonstrativo_anual', tela(['169.02', '169.03'])],
 	['/contabil_previsto_realizado', consulta('169.02')],
