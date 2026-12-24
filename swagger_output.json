@@ -13925,7 +13925,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Altera a regra de ISS (regra, itens e cidades na mesma transação). Responsável tomador = reter ISS. Não aceita outra regra com as mesmas condições para os mesmos serviços e cidades. Exige a permissão 1020.03.",
+        "description": "Altera a regra de ISS (regra, itens e cidades na mesma transação). Responsável tomador = reter ISS. Não aceita outra regra com as mesmas condições para os mesmos serviços e cidades. As filiais ocultas continuam na regra. Exige a permissão 1020.03.",
         "parameters": [
           {
             "name": "id",
@@ -14660,7 +14660,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. Exige 355.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. 422 com transação de empresa não liberada ao usuário. Exige 355.02.",
         "responses": {
           "default": {
             "description": ""
@@ -14686,7 +14686,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos de produtos, Z padronizados, S serviços, GS grupos de serviços, CF regras de CFOP, T transações com ?filial=, F fornecedores): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
+        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos de produtos, Z padronizados, S serviços, GS grupos de serviços, CF regras de CFOP, T transações com ?filial=, só das empresas liberadas, F fornecedores): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
         "parameters": [
           {
             "name": "lista",
@@ -14707,7 +14707,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Regra completa: transação, emitente, destinatário (UFs), produtos, serviços, CFOP, transações, PIS, Cofins e CSLL. Exige 355.01.",
+        "description": "Regra completa: transação, emitente, destinatário (UFs), produtos, serviços, CFOP, transações (transacoes.ocultas = quantas são de empresas não liberadas ao usuário), PIS, Cofins e CSLL. Exige 355.01.",
         "parameters": [
           {
             "name": "id",
@@ -14726,7 +14726,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 355.03.",
+        "description": "Altera a regra (mesmo corpo do POST). As transações ocultas continuam na regra. Exige 355.03.",
         "parameters": [
           {
             "name": "id",
@@ -14745,7 +14745,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) regra gravada em vendas, espelhos, pré-notas ou orçamentos. Exige 355.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) regra gravada em vendas, espelhos, pré-notas ou orçamentos. 422 com transações de empresas não liberadas ao usuário. Exige 355.04.",
         "parameters": [
           {
             "name": "id",
@@ -15058,7 +15058,7 @@
         "tags": [
           "Tributações - Regras de CFOP"
         ],
-        "description": "Regra completa: CFOP, entrada/saída, condições, produtos (com a lista ou as condições), serviços e as transações que a usam. Exige 036.01.",
+        "description": "Regra completa: CFOP, entrada/saída, condições, produtos (com a lista ou as condições), serviços e as transações que a usam (só as das empresas liberadas ao usuário; transacoes_ocultas = quantas são das outras). Exige 036.01.",
         "parameters": [
           {
             "name": "id",
@@ -22768,7 +22768,7 @@
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id): descricao, tipo_regra, ativo, perc_comissao, data_inicio, data_fim, opções, frete_por_conta, perc_rateio_frete, coparticipacao_desconto, aplicacao. Exige 695.02.",
+        "description": "Nova regra (mesmo formato do GET /:id): descricao, tipo_regra, ativo, perc_comissao, data_inicio, data_fim, opções, frete_por_conta, perc_rateio_frete, coparticipacao_desconto, aplicacao. 422 com empresa não liberada ao usuário. Exige 695.02.",
         "responses": {
           "default": {
             "description": ""
@@ -22781,7 +22781,7 @@
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Itens para as listas de aplicação (empresas, regioes, vendedores, formas_pagamento, produtos com ?lista=C|G|M|P|S): texto, offset, limit. Devolve { total, data: [{ codigo, grupo, nome, detalhe }] }.",
+        "description": "Itens para as listas de aplicação (empresas só as liberadas ao usuário, regioes, vendedores, formas_pagamento, produtos com ?lista=C|G|M|P|S): texto, offset, limit. Devolve { total, data: [{ codigo, grupo, nome, detalhe }] }.",
         "parameters": [
           {
             "name": "dimensao",
@@ -22802,7 +22802,7 @@
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Regra completa: dados, validade, frete, aplicação (cada lista com os itens e nomes, produtos condicional) e o uso (itens de comissão e pedidos calculados com ela).",
+        "description": "Regra completa (404 se só vale para empresas não liberadas ao usuário; aplicacao.empresas.ocultas = quantas empresas da lista não são liberadas): dados, validade, frete, aplicação (cada lista com os itens e nomes, produtos condicional) e o uso (itens de comissão e pedidos calculados com ela).",
         "parameters": [
           {
             "name": "id",
@@ -22821,7 +22821,7 @@
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 695.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 404 se o usuário não vê a regra; as empresas ocultas continuam nela. Exige 695.03.",
         "parameters": [
           {
             "name": "id",
@@ -22840,7 +22840,7 @@
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Exclui a regra e as listas. Recusa (409) a regra já usada no cálculo de comissões de pedidos. Exige 695.04.",
+        "description": "Exclui a regra e as listas. Recusa (409) a regra já usada no cálculo de comissões de pedidos. 404 se o usuário não vê a regra e 422 se ela também vale para empresas não liberadas. Exige 695.04.",
         "parameters": [
           {
             "name": "id",
@@ -67536,7 +67536,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra com condições equivalentes às de outra. Exige 360.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra com condições equivalentes às de outra. 422 com empresa, transação ou série de empresa não liberada ao usuário. Exige 360.02.",
         "responses": {
           "default": {
             "description": ""
@@ -67562,7 +67562,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Busca de itens para as listas de aplicação (dimensão e lista como em /filtros): texto, offset, limit. Devolve { total, data: [{ codigo, aux, nome, detalhe }] }.",
+        "description": "Busca de itens para as listas de aplicação (dimensão e lista como em /filtros; empresas, transações e séries só das empresas liberadas ao usuário): texto, offset, limit. Devolve { total, data: [{ codigo, aux, nome, detalhe }] }.",
         "parameters": [
           {
             "name": "dimensao",
@@ -67588,7 +67588,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Regra completa: comissão, cálculo, faixas, aplicação (cada dimensão com os itens e nomes) e condições. Exige 360.01.",
+        "description": "Regra completa (404 se todas as empresas, transações ou séries dela são de empresas não liberadas ao usuário): comissão, cálculo, faixas, aplicação (cada dimensão com os itens e nomes; em empresas, transacoes e series, ocultas = quantos itens são de empresas não liberadas) e condições. Exige 360.01.",
         "parameters": [
           {
             "name": "id",
@@ -67607,7 +67607,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 360.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 404 se o usuário não vê a regra; os itens ocultos continuam nela. Exige 360.03.",
         "parameters": [
           {
             "name": "id",
@@ -67626,7 +67626,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as faixas. Exige 360.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as faixas. 404 com regra que o usuário não vê e 422 com itens de empresas não liberadas. Exige 360.04.",
         "parameters": [
           {
             "name": "id",
