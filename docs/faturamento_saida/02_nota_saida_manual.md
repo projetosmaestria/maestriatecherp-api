@@ -293,3 +293,19 @@ Levantamento das ações que ainda faltavam do menu do desktop (`NF.pas`), com n
 - Sem mudança de banco.
 
 **Não testado:** transmissão real à SEFAZ de NF-e com IBS/CBS ou rastreabilidade digitados.
+
+## Dados do veículo por item (24/12/2026)
+
+Decisão 5 da tabela acima. No desktop: `NF.pas` 5391 (menu do item) e 32609 (gravação), janela `uFrmDadosVeiculoMovimentoProduto`, tabela `mvto_produtos_dados_veiculo`; o XML (grupo `veicProd`) sai de `NFe.pas` 11245.
+
+- **Corpo:** `produtos[].dados_veiculo` na nota manual e `itens[].dados_veiculo` no faturar pedido, com os 24 campos da tabela. Serviço: `services/financeiro/dados_veiculo_nfe.js`.
+- **Conferência:** o leiaute da NF-e exige todos os campos do grupo e o desktop não conferia nada. São recusados (422): chassi sem 17 letras e números, anos sem 4 números, marca/modelo com letras, valores acima do tamanho do leiaute e chassi repetido na mesma nota. Só avisam: quantidade diferente de 1, ano do modelo anterior ao de fabricação e peso bruto menor que o líquido.
+- **Sem valor de início:** tipo de veículo, espécie, combustível e cor DENATRAN precisam ser escolhidos. O desktop começava com reboque, álcool e amarela, e gravava a espécie sempre como passageiro, porque o campo não aparece na janela dele.
+- **Em branco:** série, motor, pintura e números vão com zero, como no desktop.
+- **Faturar pedido:** o botão "Dados do veículo" mostra a ação em cada produto; fica recolhido para não ocupar a lista de quem não vende veículo.
+- **Leitura:** `GET /faturamentos/:id` devolve `itens[].dados_veiculo`; a visualização mostra o resumo e a janela de consulta. O chassi vai para o histórico da nota ou do pedido.
+- Sem parâmetro, permissão nova ou mudança de banco.
+
+**Defeitos do desktop na montagem do XML (`NFe.pas`), não corrigidos:** a condição do veículo é lida da condição do chassi (l. 11271), então "inacabado" e "semiacabado" não chegam à NF-e; a lotação e a restrição não são preenchidas no grupo.
+
+**Não testado:** transmissão real à SEFAZ de NF-e com dados do veículo.
