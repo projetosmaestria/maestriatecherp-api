@@ -7,7 +7,7 @@ process.env.DB_PREFIX = 'teste';
 jest.mock('../../middlewares/verificarjwt', () => (req, res, next) => next());
 jest.mock('../../controllers/fiscal/gnre', () => {
 	const eco = (nome) => (req, res) => res.json({ nome, params: req.params });
-	return { abrir: eco('abrir'), gerar: eco('gerar'), alterar: eco('alterar'), parametros: eco('parametros'), gravarParametros: eco('gravarParametros') };
+	return { abrir: eco('abrir'), gerar: eco('gerar'), alterar: eco('alterar'), transmitir: eco('transmitir'), consultar: eco('consultar'), imprimir: eco('imprimir'), parametros: eco('parametros'), gravarParametros: eco('gravarParametros') };
 });
 
 const express = require('express');
@@ -35,6 +35,9 @@ test.each([
 	['GET', '/faturamentos/15/gnre', 'abrir', { id: '15' }],
 	['POST', '/faturamentos/15/gnre', 'gerar', { id: '15' }],
 	['PUT', '/faturamentos/15/gnre/9', 'alterar', { id: '15', guia: '9' }],
+	['POST', '/faturamentos/15/gnre/9/transmitir', 'transmitir', { id: '15', guia: '9' }],
+	['POST', '/faturamentos/15/gnre/9/consultar', 'consultar', { id: '15', guia: '9' }],
+	['GET', '/faturamentos/15/gnre/9/pdf', 'imprimir', { id: '15', guia: '9' }],
 	['GET', '/gnre/parametros/1', 'parametros', { filial: '1' }],
 	['PUT', '/gnre/parametros/1', 'gravarParametros', { filial: '1' }],
 ])('%s %s', async (metodo, caminho, nome, params) => {

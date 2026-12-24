@@ -10,6 +10,9 @@ router.get('/motivos-parada', verificarjwt, (req, res) => {
 
 /* GET consulta de operação pelo código de barras */
 router.get('/barras/:codBarras', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['PPCP']
+       #swagger.description = 'Operação da ordem de produção pelo código de barras. Com o parâmetro "Entrada automática na operação" ligado, a primeira leitura lança a entrada da operação com a quantidade da ordem; com somente_localizar=1 a consulta não grava nada.'
+       #swagger.parameters['somente_localizar'] = { in: 'query', type: 'string', description: '1 = só localiza a operação, sem lançar a entrada automática' } */
     apontamento.buscarPorCodigoBarras(req, res);
 });
 
@@ -36,6 +39,13 @@ router.delete('/apontamentos/:id', verificarjwt, (req, res) => {
 /* POST finalizar parada */
 router.post('/paradas/:id/finalizar', verificarjwt, (req, res) => {
     apontamento.finalizarParada(req, res);
+});
+
+/* DELETE excluir parada (pausa) */
+router.delete('/paradas/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['PPCP']
+       #swagger.description = 'Exclui uma pausa da operação. Se ela estava em andamento e não há outra aberta, a operação volta para em andamento. Operação finalizada ou ordem encerrada: 409. Exige 400.09.' */
+    apontamento.excluirParada(req, res);
 });
 
 /* GET lista de entradas de material da operação */

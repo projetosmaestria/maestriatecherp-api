@@ -4,14 +4,18 @@ const auditoria = require('../../utils/auditoria');
 const acoes = require('../financeiro/faturamento_acoes');
 const guia = require('../../services/fiscal/gnre/guia');
 const parametros = require('../../services/fiscal/gnre/parametros');
+const transmissao = require('../../services/fiscal/gnre/transmissao');
 const { AUXILIARES, IMPOSTOS, PERIODOS } = require('../../services/fiscal/gnre/regras');
 
 /*
  * Guia GNRE do faturamento e parâmetros da GNRE da empresa (permissão, empresa liberada, auditoria e resposta).
  * Regras em services/fiscal/gnre. Decisões em docs/gnre/01_levantamento.md.
- *   GET  /faturamentos/:id/gnre          033.34 ou 033.40   guias da nota e a proposta de geração
+ *   GET  /faturamentos/:id/gnre          033.34, .37, .38, .39 ou .40   guias da nota e a proposta de geração
  *   POST /faturamentos/:id/gnre          033.34             gera a conta a pagar e a guia
  *   PUT  /faturamentos/:id/gnre/:guia    033.40             altera os dados da guia não autorizada
+ *   POST /faturamentos/:id/gnre/:guia/transmitir   033.37   envia ao Portal GNRE
+ *   POST /faturamentos/:id/gnre/:guia/consultar    033.39   busca o resultado e grava a situação
+ *   GET  /faturamentos/:id/gnre/:guia/pdf          033.38   PDF devolvido pelo portal
  *   GET  /gnre/parametros/:filial        315.03             ambiente, último lote e padrões por UF
  *   PUT  /gnre/parametros/:filial        315.03
  */
@@ -20,18 +24,21 @@ const RAIZ = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de
 const FATURAMENTO = `${RAIZ} &gt; Faturamento &gt; 033 - Gerenciador de faturamentos`;
 const PERM = {
 	gerar: { codigo: '033.34', acao: 'gerar a guia GNRE', caminho: `${FATURAMENTO} &gt; Marcar Gerar GNRE (033.34)` },
+	transmitir: { codigo: '033.37', acao: 'transmitir a guia GNRE', caminho: `${FATURAMENTO} &gt; Marcar Transmitir GNRE (033.37)` },
+	imprimir: { codigo: '033.38', acao: 'imprimir a guia GNRE', caminho: `${FATURAMENTO} &gt; Marcar Imprimir GNRE (033.38)` },
+	consultar: { codigo: '033.39', acao: 'consultar a situação da guia GNRE', caminho: `${FATURAMENTO} &gt; Marcar Transmitir NFCom (033.39)` },
 	alterar: { codigo: '033.40', acao: 'alterar os dados da guia GNRE', caminho: `${FATURAMENTO} &gt; Marcar Cancelar NFCom (033.40)` },
 	parametros: { codigo: '315.03', acao: 'alterar os parâmetros das empresas', caminho: `${RAIZ} &gt; Supervisor &gt; 315 - Cadastro/parâmetros de empresas &gt; Marcar Alterar (315.03)` },
 };
-// 033.40: o catálogo do desktop chama a função de "Cancelar NFCom", mas é ela que o desktop confere em "Alterar dados"
-// da GNRE (ConsNF.pas, AlterarDados1Click). O aviso usa o nome do catálogo, que é o que o supervisor encontra.
+// 033.39 e 033.40: o catálogo do desktop chama as funções de "Transmitir NFCom" e "Cancelar NFCom", mas são elas que o
+// desktop confere em "Consultar situação" e "Alterar dados" da GNRE (ConsNF.pas). O aviso usa o nome do catálogo, que é o que o supervisor encontra.
 const pode = (req, p) => helper.verificarPermissao(p.codigo, req.userId);
 const negar = (res, p) => res.status(403).json({ message: `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${p.caminho}</small>` });
 
-function responderErro(res, contexto, erro) {
+function responderErro(res, contexto, erro, orientacao = 'Nada foi gravado.') {
 	if (erro instanceof guia.ErroGnre) return res.status(erro.status).json({ message: erro.message, erros: erro.erros, ...erro.extra });
 	console.error(`Erro em ${contexto}:`, erro);
-	return res.status(500).json({ message: `Não foi possível ${contexto}. Nada foi gravado.` });
+	return res.status(500).json({ message: `Não foi possível ${contexto}. ${orientacao}` });
 }
 
 /** Código da nota visível ao usuário (empresa liberada, 033.17...) ou null, já com o 404. */
@@ -54,11 +61,12 @@ const paraLog = (g) => g && {
 
 module.exports.abrir = async function (req, res) {
 	try {
-		const [gerar, alterar] = [await pode(req, PERM.gerar), await pode(req, PERM.alterar)];
-		if (!gerar && !alterar) return negar(res, PERM.gerar);
+		const permissoes = {};
+		for (const p of ['gerar', 'alterar', 'transmitir', 'consultar', 'imprimir']) permissoes[p] = await pode(req, PERM[p]);
+		if (!Object.values(permissoes).some(Boolean)) return negar(res, PERM.gerar);
 		const codigo = await notaVisivel(req, res);
 		if (!codigo) return;
-		res.json({ ...(await guia.abrir(codigo)), permissoes: { gerar, alterar } });
+		res.json({ ...(await guia.abrir(codigo)), permissoes });
 	} catch (erro) { responderErro(res, 'abrir a guia GNRE', erro); }
 };
 
@@ -88,6 +96,47 @@ module.exports.alterar = async function (req, res) {
 		await auditoria.registrar(req, { tabela: 'gnre', entidade: 'Guia GNRE', registroId: depois.id, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), rotulos: ROTULOS, descricao: `conta a pagar ${depois.documento_pagar || depois.conta_pagar || ''}` });
 		res.json({ message: 'Dados da guia GNRE alterados.', guia: depois });
 	} catch (erro) { responderErro(res, 'alterar a guia GNRE', erro); }
+};
+
+const ROTULOS_ENVIO = { situacao: 'Situação', retorno: 'Retorno do portal', recibo: 'Recibo', lote: 'Número do lote' };
+const envioParaLog = (g) => ({ situacao: g.situacao_nome, retorno: [g.codigo_retorno, g.descricao_retorno].filter(Boolean).join(' - '), recibo: g.recibo || '', lote: g.lote || '' });
+const auditarEnvio = (req, antes, depois, descricao) => auditoria.registrar(req, { tabela: 'gnre', entidade: 'Guia GNRE', registroId: depois.id, acao: 'A', antes: envioParaLog(antes), depois: envioParaLog(depois), rotulos: ROTULOS_ENVIO, descricao });
+
+module.exports.transmitir = async function (req, res) {
+	try {
+		if (!(await pode(req, PERM.transmitir))) return negar(res, PERM.transmitir);
+		const codigo = await notaVisivel(req, res);
+		if (!codigo) return;
+		const r = await transmissao.transmitir(codigo, Number(req.params.guia) || 0, { usuario: req.userId, confirmarReenvio: (req.body || {}).confirmar_reenvio === true });
+		await auditarEnvio(req, r.antes, r.guia, 'transmissão ao Portal GNRE');
+		res.json({ message: r.mensagem, aceita: r.aceita, guia: r.guia });
+	} catch (erro) {
+		// O envio sem resposta também muda a guia
+		if (erro.extra && erro.extra.sem_resposta) await auditoria.registrar(req, { tabela: 'gnre', entidade: 'Guia GNRE', registroId: Number(req.params.guia), acao: 'A', antes: { situacao: '' }, depois: { situacao: 'Enviada, sem resposta do portal' }, rotulos: ROTULOS_ENVIO, descricao: 'transmissão ao Portal GNRE' });
+		responderErro(res, 'transmitir a guia GNRE', erro, 'Abra a guia de novo e confira a situação antes de repetir.');
+	}
+};
+
+module.exports.consultar = async function (req, res) {
+	try {
+		if (!(await pode(req, PERM.consultar))) return negar(res, PERM.consultar);
+		const codigo = await notaVisivel(req, res);
+		if (!codigo) return;
+		const r = await transmissao.consultar(codigo, Number(req.params.guia) || 0, { usuario: req.userId });
+		if (r.mudou) await auditarEnvio(req, r.antes, r.guia, 'consulta ao Portal GNRE');
+		res.json({ message: r.mensagem, guia: r.guia });
+	} catch (erro) { responderErro(res, 'consultar a guia GNRE', erro); }
+};
+
+module.exports.imprimir = async function (req, res) {
+	try {
+		if (!(await pode(req, PERM.imprimir))) return negar(res, PERM.imprimir);
+		const codigo = await notaVisivel(req, res);
+		if (!codigo) return;
+		const { nome, pdf } = await transmissao.imprimir(codigo, Number(req.params.guia) || 0, { usuario: req.userId });
+		res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${nome}"`, 'Cache-Control': 'private, no-store' });
+		res.send(pdf);
+	} catch (erro) { responderErro(res, 'imprimir a guia GNRE', erro); }
 };
 
 async function empresaLiberada(req, res) {

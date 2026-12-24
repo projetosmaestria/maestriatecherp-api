@@ -1,6 +1,6 @@
 {
   "titulo": "Faturamentos: gerar a guia GNRE",
-  "descricao": "Agora a guia GNRE da nota de saída pode ser gerada no SAX Web. O valor vem da nota (ICMS-ST, DIFAL ou ICMS-ST com FCP), e a conta a pagar é criada junto com a guia.\nReceita, documento, produto e detalhamento já vêm preenchidos quando a UF de destino tem um padrão cadastrado.\nOs dados podem ser alterados enquanto a guia não for autorizada, inclusive depois de uma rejeição.\nA transmissão ao Portal GNRE continua no SAX desktop.\nSão precisas as permissões 033.34 para gerar e 033.40 para alterar, em 033 - Gerenciador de faturamentos.\nOnde fica: Venda e Faturamento > Faturamento > Faturamentos, no menu \"Mais ações\" de cada nota. Os padrões por UF ficam em Empresas > Parâmetros da empresa, na aba Guia GNRE.",
+  "descricao": "Agora a guia GNRE da nota de saída pode ser gerada no SAX Web. O valor vem da nota (ICMS-ST, DIFAL ou ICMS-ST com FCP), e a conta a pagar é criada junto com a guia.\nReceita, documento, produto e detalhamento já vêm preenchidos quando a UF de destino tem um padrão cadastrado.\nOs dados podem ser alterados enquanto a guia não for autorizada, inclusive depois de uma rejeição.\nSão precisas as permissões 033.34 para gerar e 033.40 para alterar, em 033 - Gerenciador de faturamentos.\nOnde fica: Venda e Faturamento > Faturamento > Faturamentos, no menu \"Mais ações\" de cada nota. Os padrões por UF ficam em Empresas > Parâmetros da empresa, na aba Guia GNRE.",
   "modulo": 1,
   "data_inicio": "2026-12-24",
   "data_fim": "2027-01-23",

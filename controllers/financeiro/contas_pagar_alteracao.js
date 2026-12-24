@@ -3,6 +3,7 @@ const ContasPagar = require("../../models/financeiro/contas_pagar");
 const db_financeiro = require("../../databases/sq_financeiro");
 const helper = require("../../utils/helper.util");
 const filiais = require("../../utils/filiais_usuario");
+const vencimentos = require("../../utils/vencimento");
 const fornecedorColaborador = require("../../utils/fornecedor_colaborador");
 const auditoria = require("../../utils/auditoria");
 const bancoEmpresa = require("../../utils/banco_empresa");
@@ -180,6 +181,7 @@ async function lerAlteracoes(corpo, transaction) {
     if (modo === "data") {
       const d = String(a.vencimento.valor).slice(0, 10);
       if (!valida(d)) problemas.push("Data de vencimento inválida.");
+      else if (vencimentos.erro(d)) problemas.push(vencimentos.erro(d));
       else { alteracoes.vencimento = { modo, valor: d }; novos.vencimento = dataBr(d); }
     } else if (modo === "dias" || modo === "meses") {
       const q = Number(a.vencimento.valor);
@@ -394,6 +396,7 @@ async function analisar(req, corpo, transaction) {
       const novo = atual || alteracoes.vencimento.modo === "data" ? novoVencimento(atual, alteracoes.vencimento) : "";
       if (!atual) ignorar("vencimento", "Título sem vencimento: informe o vencimento na edição do título.");
       else if (novo === atual) { /* já está com a data nova */ }
+      else if (vencimentos.erro(novo)) ignorar("vencimento", vencimentos.erro(novo));
       else if (remessa) ignorar("vencimento", `${MSG_REMESSA}: o vencimento não muda; para mudar, cancele o envio em Financeiro > Pagamentos por remessa.`);
       else if (nf && semPermissaoNota.vencimento) ignorar("vencimento", "Título gerado por faturamento: falta a permissão 143.03 para alterar o vencimento.", semPermissaoNota.vencimento);
       else if (t.data_lancamento && novo < t.data_lancamento) ignorar("vencimento", `O novo vencimento (${dataBr(novo)}) ficaria antes do lançamento (${dataBr(t.data_lancamento)}).`);

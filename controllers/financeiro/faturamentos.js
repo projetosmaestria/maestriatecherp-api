@@ -15,6 +15,8 @@ const FaturamentoEntrada = require("../../services/financeiro/faturamento_entrad
 const precos = require("../../services/precos");
 const pedidoNaNota = require("../../services/compra/pedido_na_nota");
 const conferenciaXml = require("../../services/compra/xml_nota/conferencia");
+const conferenciaNfse = require('../../services/compra/xml_nfse/conferencia');
+const { ehNfse } = require('../../services/compra/xml_nfse/leitura');
 const diferencasXml = require("../../services/compra/xml_nota/diferencas");
 const clienteNaNota = require("../../services/financeiro/nota_entrada_cliente");
 const xmlNaNota = require("../../services/compra/xml_nota/gravacao");
@@ -675,8 +677,8 @@ const consultaPedidoNaNota = (consulta) => async function (req, res) {
         return res.status(500).json({ message: 'Não foi possível consultar os dados para a nota de entrada.' });
     }
 };
-/** Confere o XML do fornecedor para a nota de entrada: só leitura, com a permissão da nota (032.01). */
-module.exports.conferirXml = consultaPedidoNaNota((req) => conferenciaXml.conferir(req.body || {}, { req }));
+/** Confere o XML do fornecedor (NF-e ou NFS-e) para a nota de entrada: só leitura, com a permissão da nota (032.01). */
+module.exports.conferirXml = consultaPedidoNaNota((req) => (ehNfse(req.body && req.body.xml) ? conferenciaNfse : conferenciaXml).conferir(req.body || {}, { req }));
 /** Impostos do XML × regra fiscal, item a item. */
 module.exports.diferencasXml = consultaPedidoNaNota((req) => diferencasXml.diferencas(req.body || {}, { req }));
 module.exports.pedidosCompra = consultaPedidoNaNota(pedidoNaNota.listar);
@@ -700,7 +702,7 @@ module.exports.create = async function (req, res) {
         const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
         if (origemApp) req.origemAuditoria = 'APP';
 
-        const { nf, parcelas, itensGravados, servicosGravados, geraFinanceiro, bloqueados, avisos, tributos, custos, chave, pedidos, importacao, receber, creditoCliente, cliente, rateios } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
+        const { nf, parcelas, itensGravados, servicosGravados, geraFinanceiro, bloqueados, avisos, tributos, custos, chave, pedidos, importacao, nfse, receber, creditoCliente, cliente, rateios } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
 
         // Auditoria: inclusão da nota e de cada título gerado
         const plano = nf.get({ plain: true });
@@ -709,7 +711,7 @@ module.exports.create = async function (req, res) {
             depois: {
                 ...plano, observacoes: decodificarBlob(plano.observacoes),
                 itens: itensGravados ? `${itensGravados} item(ns)` : '', servicos: servicosGravados ? `${servicosGravados} serviço(s)` : '', parcelas: parcelas.length + receber.length ? `${parcelas.length + receber.length} parcela(s)` : '',
-                origem: origemApp ? 'Aplicativo' : importacao ? 'XML do fornecedor' : '', chave_nfe: chave, emissao: plano.data_emissao,
+                origem: origemApp ? 'Aplicativo' : importacao ? 'XML do fornecedor' : nfse ? 'XML da NFS-e do prestador' : '', chave_nfe: chave, emissao: plano.data_emissao,
                 nota_origem: cliente && cliente.origem ? `${String(cliente.origem.SERIE_NOME || '').trim()}-${cliente.origem.NUMERO_NF}` : '',
                 credito_cliente: creditoCliente ? `${creditoCliente.tipo === 'C' ? 'Crédito' : 'Débito'} de R$ ${creditoCliente.valor.toFixed(2).replace('.', ',')}` : '',
             },

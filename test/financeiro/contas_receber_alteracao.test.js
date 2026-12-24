@@ -233,6 +233,15 @@ describe('prévia: quem muda e quem fica', () => {
 		expect(passado.corpo.itens[0].avisos.join(' ')).toMatch(/já passou/);
 	});
 
+	test('vencimento fora de 2020 a 2099 não é aceito na data fixa nem no resultado do adiantamento', async () => {
+		const fixa = await pedir(controller.previa, { selecao: { codigos: [1] }, alteracoes: { vencimento: { modo: 'data', valor: '2019-02-21' } } });
+		expect(JSON.stringify(fixa.corpo)).toMatch(/21\/02\/2019 é inválido/);
+		TITULOS[0].vencimento = '2020-01-10';
+		TITULOS[0].data_lancamento = '';
+		const adiantado = await pedir(controller.previa, { selecao: { codigos: [1] }, alteracoes: { vencimento: { modo: 'dias', valor: -20 } } });
+		expect(adiantado.corpo.itens[0].ignorados[0].motivo).toMatch(/21\/12\/2019 é inválido/);
+	});
+
 	test('limpar o centro de custo é barrado na empresa que o exige', async () => {
 		estado.regras.unshift([/FROM teste_principal\.empresas WHERE FILIAL IN/, [{ c: 1, nome: 'Matriz', cc: 'S' }]]);
 		const r = await pedir(controller.previa, { selecao: { codigos: [1] }, alteracoes: { centro_custo: 0 } });

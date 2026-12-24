@@ -1,0 +1,9 @@
+{
+  "titulo": "Excluir uma pausa no Apontamento direto",
+  "descricao": "Agora dá para corrigir uma pausa registrada por engano: no quadro Paradas, clique na lixeira da pausa e confirme.\nSe a pausa ainda estiver em andamento, a operação volta para \"Em andamento\". O histórico da operação guarda quem excluiu, o motivo e o período da pausa.\nPausas de operações finalizadas ou de ordens encerradas não podem ser excluídas.\nOnde fica: PPCP > Apontamentos > Apontamento direto.\nPermissão: 400.09 - Excluir Entradas/Apontamentos/Pausas.",
+  "modulo": 9,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-apontamento-direto/",
+  "imagens": ["1.jpg", "2.jpg"]
+}

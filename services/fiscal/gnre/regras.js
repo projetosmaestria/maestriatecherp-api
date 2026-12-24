@@ -47,23 +47,72 @@ function motivoSemGuia(nota) {
 
 /**
  * Situação da guia pelo retorno do portal: 402 autorizada; 400/401 na fila; outro código com envio = rejeitada.
- * O desktop grava o XML de envio antes da resposta: sem código nenhum, o envio ficou sem retorno.
+ * O XML de envio é gravado antes da resposta: sem código nem recibo, o envio ficou sem retorno (não dá para consultar).
  */
 function situacao(g) {
 	const codigo = texto(g.codigo_retorno);
 	if (codigo === '402') return 'AUTORIZADA';
 	if (codigo === '400' || codigo === '401') return 'PROCESSANDO';
 	if (codigo && codigo !== '0') return 'REJEITADA';
-	return num(g.enviada) ? 'PROCESSANDO' : 'NAO_TRANSMITIDA';
+	if (texto(g.recibo)) return 'PROCESSANDO';
+	return num(g.enviada) ? 'SEM_RESPOSTA' : 'NAO_TRANSMITIDA';
 }
-const SITUACOES = { NAO_TRANSMITIDA: 'Não transmitida', PROCESSANDO: 'Em processamento no portal', AUTORIZADA: 'Autorizada', REJEITADA: 'Rejeitada' };
+const SITUACOES = { NAO_TRANSMITIDA: 'Não transmitida', SEM_RESPOSTA: 'Enviada, sem resposta do portal', PROCESSANDO: 'Em processamento no portal', AUTORIZADA: 'Autorizada', REJEITADA: 'Rejeitada' };
+
+// O ambiente não tem coluna própria: a guia de testes leva esta marca no fim da descrição do retorno
+const MARCA_TESTES = ' (ambiente de testes)';
+const emTestes = (g) => texto(g.descricao_retorno).endsWith(MARCA_TESTES.trim());
 
 /** Por que os dados da guia não podem mudar ('' = podem). */
 function motivoSemAlterar(g) {
 	const s = situacao(g);
-	if (s === 'AUTORIZADA') return 'A guia já foi autorizada pelo Portal GNRE e não pode mais ser alterada.';
+	if (s === 'AUTORIZADA' && !emTestes(g)) return 'A guia já foi autorizada pelo Portal GNRE e não pode mais ser alterada.';
 	if (s === 'PROCESSANDO') return 'A guia está em processamento no Portal GNRE. Consulte o resultado antes de alterar.';
 	return '';
+}
+
+/** UFs que não recebem a GNRE pelo serviço do portal (rejeição 201), como no desktop. */
+const UFS_SEM_SERVICO = { SP: 'Emita a guia no portal da Sefaz-SP (DARE-SP)', ES: 'Emita a guia no portal da Sefaz-ES' };
+
+/** Por que a guia não pode ser transmitida agora ('' = pode). `producao`: ambiente dos parâmetros. */
+function motivoSemTransmitir(g, uf, producao) {
+	if (UFS_SEM_SERVICO[uf]) return `${uf} não aceita a GNRE pela transmissão eletrônica. ${UFS_SEM_SERVICO[uf]} e baixe a conta a pagar normalmente.`;
+	const s = situacao(g);
+	if (s === 'AUTORIZADA') return emTestes(g) && producao ? '' : 'A guia já foi autorizada pelo Portal GNRE.';
+	if (s === 'PROCESSANDO') return 'A guia está em processamento no Portal GNRE. Consulte a situação.';
+	// 403 só é gravado pelo desktop, e também quando a guia ainda está pendente no portal
+	if (texto(g.codigo_retorno) === '403' && texto(g.recibo)) return 'Consulte a situação antes de transmitir de novo: o portal pode ainda estar processando esta guia.';
+	return '';
+}
+
+function motivoSemConsultar(g) {
+	if (!texto(g.recibo)) return 'A guia não tem recibo do Portal GNRE. Transmita a guia primeiro.';
+	return situacao(g) === 'AUTORIZADA' ? 'A guia já foi autorizada pelo Portal GNRE.' : '';
+}
+
+function motivoSemImprimir(g) {
+	if (situacao(g) !== 'AUTORIZADA') return 'A guia só pode ser impressa depois de autorizada pelo Portal GNRE.';
+	return texto(g.recibo) ? '' : 'A guia não tem o recibo do Portal GNRE para buscar o PDF.';
+}
+
+/**
+ * O que gravar na guia a partir do resultado do lote: { codigo, descricao, autorizada } ou null quando a resposta é um erro
+ * da consulta (recibo não encontrado, ambiente diferente...) e não diz nada sobre a guia.
+ */
+function retornoDaGuia(resultado) {
+	const { codigo, descricao, guia } = resultado;
+	if (guia && guia.situacao === '0') return { codigo: '402', descricao: descricao || 'Lote processado com sucesso', autorizada: true };
+	if (guia && ['1', '2', '3'].includes(guia.situacao)) {
+		const motivo = guia.motivos[0];
+		const lista = guia.motivos.map((x) => `${x.codigo ? `${x.codigo} - ` : ''}${x.descricao}${x.campo ? ` (campo ${x.campo})` : ''}`).join('; ');
+		const proprio = motivo && /^\d{3}$/.test(motivo.codigo) && !['400', '401', '402', '403'].includes(motivo.codigo) ? motivo.codigo : '404';
+		return { codigo: proprio, descricao: lista || (guia.situacao === '3' ? 'Erro de comunicação do portal com a UF. Transmita de novo.' : descricao || 'Guia recusada sem motivo informado'), autorizada: false };
+	}
+	if (codigo === '404') return { codigo: '404', descricao: descricao || 'Erro no processamento do lote. Transmita de novo.', autorizada: false };
+	if (['400', '401', '402', '403'].includes(codigo) || (guia && guia.situacao === '4')) {
+		return { codigo: codigo === '400' ? '400' : '401', descricao: codigo === '402' ? 'O portal ainda não devolveu a guia. Consulte de novo.' : descricao || 'Lote em processamento', autorizada: false };
+	}
+	return null;
 }
 
 /** Referência sugerida pela data de emissão (o desktop usava o vencimento). */
@@ -122,6 +171,7 @@ function normalizarPadroes(lista) {
 }
 
 module.exports = {
-	UFS, IMPOSTOS, PERIODOS, AUXILIARES, SITUACOES, num, texto, r2, dataValida, valorDaGuia, motivoSemGuia, situacao, motivoSemAlterar,
+	UFS, IMPOSTOS, PERIODOS, AUXILIARES, SITUACOES, MARCA_TESTES, num, texto, r2, dataValida, valorDaGuia, motivoSemGuia, situacao, emTestes, motivoSemAlterar,
+	motivoSemTransmitir, motivoSemConsultar, motivoSemImprimir, retornoDaGuia,
 	referenciaDaEmissao, normalizarGuia, normalizarPadroes, competencia,
 };

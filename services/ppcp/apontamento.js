@@ -409,6 +409,27 @@ async function retomar(idParada, { req = null } = {}, t) {
 	return { parada: x, ctx, situacao };
 }
 
+/**
+ * Exclui uma pausa (Tdm_operacao.sqlParada.Delete, permissão 400.09). Excluir a pausa em andamento (sem hora de fim; o
+ * desktop grava 00:00:00) sem outra aberta devolve a operação para em andamento, como retomar: o desktop deixava a
+ * operação pausada sem nenhuma pausa. Operação finalizada ou OP encerrada: 409.
+ */
+async function excluirParada(idParada, { req = null } = {}, t) {
+	const [x] = await q(`SELECT p.ID_PARADA id, TRIM(p.LIG_ID_OPERACAO) cod_barras, DATE_FORMAT(p.DATA_INICIO, '%d/%m/%Y') data_inicio, p.HORA_INICIO hora_inicio, p.HORA_FIM hora_fim, p.LIG_ID_STATUS motivo_id
+		FROM ${PROD()}.apontamento_parada p WHERE p.ID_PARADA = :id FOR UPDATE`, { id: idParada }, t);
+	if (!x) throw new ErroApontamento(404, 'Parada não encontrada.');
+	const ctx = await contexto({ codBarras: x.cod_barras }, { req, t, travar: true });
+	if (!ctx) throw new ErroApontamento(404, `Operação ${x.cod_barras} não encontrada.`);
+	if (String(ctx.OP_SITUACAO || '').toUpperCase() === 'E') throw new ErroApontamento(409, `A ordem de produção ${ctx.PRODUCAO} já está encerrada: as pausas dela não podem mais ser excluídas.`);
+	if (ctx.SITUACAO === SIT.FINALIZADO) throw new ErroApontamento(409, `A operação ${ctx.COD_BARRAS} já está finalizada: as pausas dela não podem mais ser excluídas.`);
+	const [m] = await q(`SELECT TRIM(DESCRICAO) descricao FROM ${PUB()}.cad_status WHERE CODIGO = :motivo LIMIT 1`, { motivo: numero(x.motivo_id) }, t);
+	await exec(`DELETE FROM ${PROD()}.apontamento_parada WHERE ID_PARADA = :id`, { id: idParada }, t);
+	const aberta = !x.hora_fim || x.hora_fim === '00:00:00';
+	let situacao = null;
+	if (aberta && ctx.SITUACAO === SIT.PAUSADA && !(await paradaAberta(x.cod_barras, t))) situacao = await definirSituacao(ctx, SIT.ANDAMENTO, t);
+	return { parada: { ...x, motivo: (m && m.descricao) || '', aberta }, ctx, situacao };
+}
+
 /* ------------------------------------------------------------------ cascata e encerramento */
 
 /**
@@ -803,7 +824,7 @@ module.exports = {
 	parametros, contexto, exigirOpAberta, conferirOrdem, definirSituacao, atualizarTempoGasto,
 	somaEntradas, somaProduzido, criarEntrada, entradaAutomatica, excluirEntrada,
 	apontamentoAberto, inserirDetalhe, iniciar, lerDetalhe, finalizarApontamento, excluirApontamento,
-	paradaAberta, pausar, retomar, cascataAutomatica, todasFinalizadas, encerrarOpSeUltima,
+	paradaAberta, pausar, retomar, excluirParada, cascataAutomatica, todasFinalizadas, encerrarOpSeUltima,
 	gerarContaPagar, valorUnidadeProduzida, registrarPerda, registrarRetalho,
 	alterarRecurso, alterarCelula, recursoDaMaquina, registrarAuditoria, nomeSituacao, fecharParadas, entradaParaLote, eventoLote,
 	apontamentoManual, finalizarOperacao, gravarObservacao,
