@@ -94,6 +94,16 @@ describe('ordens de produção', () => {
 	});
 });
 
+test('os projetos são resolvidos uma vez só, e apenas quando um campo pede', () => {
+	for (const chave of CHAVES) {
+		const fonte = fontes.obter(chave);
+		expect(fonte.campos().projetos).toMatchObject({ precisa: 'projetos' });
+		expect(fonte.campos().projetos.sql).toContain('prj.TEXTO');
+		expect(fonte.de()).not.toContain('prj');
+		expect(fonte.de(new Set(['projetos'])).match(/\) prj ON prj\.PRODUCAO = p\.CODIGO/g)).toHaveLength(1);
+	}
+});
+
 test('apontamentos: a etapa de código repetido não duplica o lançamento, e o lançamento vazio fica de fora', () => {
 	const fonte = fontes.obter('producao_apontamentos');
 	expect(fonte.de()).toMatch(/MIN\(Id\) Id[\s\S]*GROUP BY COD_BARRAS/);

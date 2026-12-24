@@ -7,8 +7,9 @@
  * exibir produtos e serviços, exibir margem (017.42 / 019.23), nome do cliente (razão, fantasia ou os dois), a data
  * exibida (validade/previsão/aprovação), "considerar apenas itens" (faturados, não faturados, separados, não separados),
  * somente destacados e pronta-entrega e os filtros de produto, grupo, transportadora, centro de custo e tipo de pedido.
- * Margem como o desktop (2654-2698): (produtos + serviços − descontos) − custo, com custo = Σ custo médio do item ×
- * quantidade (× índice no produto indexado) + Σ custo médio do serviço × quantidade.
+ * Margem (desktop, 2654-2698): (produtos + serviços − descontos) − custo, com custo = Σ custo médio do item × quantidade +
+ * Σ custo médio do serviço × quantidade. O custo do item já é gravado com o índice do produto indexado; o desktop
+ * multiplica de novo no relatório, e aqui isso não é repetido.
  */
 
 const LIMITE = 20000;

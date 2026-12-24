@@ -36,17 +36,18 @@ const COLUNA_DATA = { validade: 'c.DATA_VALIDADE', previsao: 'c.PREVISAO_ENTREGA
 const dataSql = (coluna, apelido) => `IF(${coluna} > '1900-01-01', DATE_FORMAT(${coluna}, '%Y-%m-%d'), NULL) AS ${apelido}`;
 const blocos = (lista, n = 1000) => Array.from({ length: Math.ceil(lista.length / n) }, (_, i) => lista.slice(i * n, (i + 1) * n));
 
-/** Custo dos produtos e dos serviços por registro (como o desktop: custo médio gravado no item × quantidade). */
+/**
+ * Custo dos produtos e dos serviços por registro: custo médio gravado no item × quantidade. O índice do produto indexado
+ * já está no custo gravado (services/vendas/custo_item_venda.js e o desktop); o relatório do desktop multiplica de novo.
+ */
 async function custos(codigos) {
 	const mapa = new Map();
 	if (!codigos.length) return mapa;
-	const [par] = await consultar(`SELECT INDICE indice FROM ${PRI()}.parametros LIMIT 1`).catch(() => [{ indice: 0 }]);
-	const indice = numero(par && par.indice) > 0 ? numero(par.indice) : 1;
 	for (const lote of blocos(codigos)) {
 		for (const x of await consultar(`
-			SELECT po.ORCAMENTO o, SUM(IF(p.INDEXADO = 'S', po.CUSTO_MEDIO * :indice, po.CUSTO_MEDIO) * po.QUANTIDADE) custo
-			  FROM ${PRI()}.pro_orca po LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = po.PRODUTO
-			 WHERE po.ORCAMENTO IN (:lote) GROUP BY po.ORCAMENTO`, { lote, indice })) {
+			SELECT po.ORCAMENTO o, SUM(po.CUSTO_MEDIO * po.QUANTIDADE) custo
+			  FROM ${PRI()}.pro_orca po
+			 WHERE po.ORCAMENTO IN (:lote) GROUP BY po.ORCAMENTO`, { lote })) {
 			mapa.set(Number(x.o), { produtos: numero(x.custo), servicos: 0 });
 		}
 		for (const x of await consultar(`SELECT ORCAMENTO o, SUM(CUSTO_MEDIO * QUANTIDADE) custo FROM ${PRI()}.ser_orca WHERE ORCAMENTO IN (:lote) GROUP BY ORCAMENTO`, { lote })) {
@@ -59,7 +60,7 @@ async function custos(codigos) {
 }
 
 /** Produtos e serviços dos registros (analítico com "Exibir produtos/serviços"). */
-async function itens(codigos, o, comCusto, indice) {
+async function itens(codigos, o, comCusto) {
 	const produtos = new Map();
 	const servicos = new Map();
 	const filtroItens = regras.condicaoItens(o.itens);
@@ -69,10 +70,10 @@ async function itens(codigos, o, comCusto, indice) {
 				SELECT po.ORCAMENTO o, po.SEQUENCIA sequencia, po.PRODUTO produto, TRIM(p.DESCRICAO) descricao, TRIM(p.REFERENCIA) referencia,
 				       TRIM(po.UNIDADE) unidade, po.QUANTIDADE quantidade, po.UNITARIO unitario, po.DESCONTO desconto,
 				       po.QUANTIDADE * po.UNITARIO - po.DESCONTO total, po.QTDE_SEPARADA separado, po.QTDE_FATURADA faturado,
-				       IF(p.INDEXADO = 'S', po.CUSTO_MEDIO * :indice, po.CUSTO_MEDIO) * po.QUANTIDADE custo
+				       po.CUSTO_MEDIO * po.QUANTIDADE custo
 				  FROM ${PRI()}.pro_orca po LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = po.PRODUTO
 				 WHERE po.ORCAMENTO IN (:lote)${filtroItens ? ` AND ${filtroItens}` : ''}${o.produto ? ' AND po.PRODUTO = :produto' : ''}
-				 ORDER BY po.ORCAMENTO, po.SEQUENCIA`, { lote, indice, produto: o.produto })) {
+				 ORDER BY po.ORCAMENTO, po.SEQUENCIA`, { lote, produto: o.produto })) {
 				const l = produtos.get(Number(x.o)) || [];
 				l.push({
 					sequencia: Number(x.sequencia), produto: Number(x.produto), descricao: x.descricao || '', referencia: x.referencia || '', unidade: x.unidade || '',
@@ -147,9 +148,7 @@ module.exports.relatorio = async function (req, res) {
 
 		const codigos = linhas.map((l) => Number(l.codigo));
 		const mapaCustos = comMargem ? await custos(codigos) : new Map();
-		const [par] = comMargem && o.exibir_produtos ? await consultar(`SELECT INDICE indice FROM ${PRI()}.parametros LIMIT 1`).catch(() => [{}]) : [{}];
-		const indice = numero(par && par.indice) > 0 ? numero(par.indice) : 1;
-		const { produtos, servicos } = (o.exibir_produtos || o.exibir_servicos) ? await itens(codigos, o, comMargem, indice) : { produtos: new Map(), servicos: new Map() };
+		const { produtos, servicos } = (o.exibir_produtos || o.exibir_servicos) ? await itens(codigos, o, comMargem) : { produtos: new Map(), servicos: new Map() };
 
 		let semCusto = 0;
 		const registros = linhas.map((l) => {

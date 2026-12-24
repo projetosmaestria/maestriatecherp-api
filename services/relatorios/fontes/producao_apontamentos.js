@@ -61,12 +61,13 @@ module.exports = {
 	datas: { data: { rotulo: 'Data do apontamento', sql: DATA } },
 	opcoes: {},
 	condicoes: () => ['(d.PRODUZIDO <> 0 OR d.PERDIDO <> 0)', 'p.CODIGO > 0'],
-	de: () => `${PROD()}.apontamento_detalhe d
+	de: (precisa = new Set()) => `${PROD()}.apontamento_detalhe d
 	JOIN (SELECT COD_BARRAS, MIN(Id) Id FROM ${PROD()}.operacao_producao WHERE COD_BARRAS > '' GROUP BY COD_BARRAS) ob ON ob.COD_BARRAS = d.LIG_ID_OPERACAO
 	JOIN ${PROD()}.operacao_producao op ON op.Id = ob.Id
 	JOIN ${PROD()}.producoes p ON p.CODIGO = op.PRODUCAO
 	${comBanco(tela.sql.JOIN_APONTAMENTO)}
-	${prod.JUNCAO_PRODUTO()}`,
+	${prod.JUNCAO_PRODUTO()}
+	${prod.juncoes(precisa)}`,
 	campos, filtros,
 	listas: async (req) => {
 		const r = await prod.listasDaTela(req, tela.catalogo, filtros());
