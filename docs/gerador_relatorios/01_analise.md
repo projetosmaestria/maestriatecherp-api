@@ -193,6 +193,9 @@ supervisor e para um usuário restrito.
 |---|---|---|
 | Contas a receber | 102.01 | seção 3 |
 | Contas a pagar | 115.01 | `condicoesVisibilidade` de `contas_pagar.js`: fornecedores do colaborador, origem do título e aprovação |
+| Orçamentos de venda | 017.03 | `filtrosDaTela('orcamentos')` de `pedido_venda.js`: outros vendedores (017.13), empresas e setor; sem OS nem contratos |
+| Itens de orçamentos | 026.01 e a dos orçamentos | a dos orçamentos, mais restrita que a tela 026; custo e margem pedem 009.11 e 017.42 |
+| Conversão de orçamentos | 017.03 e 019.03 | a tela de Orçamentos mais a de Pedidos (origem orçamento), cada fase com a própria regra de outros vendedores (017.13 e 019.09) |
 | Pedidos de venda | 019.03 / 019.04 | `filtrosDaTela('pedidos')` de `pedido_venda.js`: origem, outros vendedores (019.09), empresas e setor |
 | Itens de pedidos | 026.01 e a dos pedidos | a dos pedidos, mais restrita que a tela 026 |
 | Faturamento por item | 321.01 | `condicao` de `faturamento_acoes.js` (033.17 e 033.36), mais restrita que a tela 321; o relatório avisa o limite |
@@ -208,6 +211,12 @@ supervisor e para um usuário restrito.
   Conferido no demo e na engepad local: quantidades e somas iguais às da tela Pedidos de compra.
 - Estoque não tem período (`datas: {}`): é a posição gravada agora, na unidade base.
 - Percentual e preço médio usam `razao`: calculados sobre as somas de cada nível, nunca pela soma ou média das linhas.
+- Orçamentos (24/12/2026, sem mudança no banco): orçamento e pedido são o mesmo registro de `cad_orca`, por isso a conversão é uma
+  fonte à parte, pela data de cadastro, com o valor atual. O banco não guarda se houve negociação: sem a opção "Incluir vendas
+  diretas", ficam de fora os pedidos com `DATA_PEDIDO` até a `DATA_CADASTRO` (ou vazia). O pedido cancelado depois entra no total
+  de orçamentos, mas não como convertido. O motivo da reprovação só é reconhecido quando gravado pela web, com o prefixo "Motivo da
+  reprovação"; o desktop grava só o texto digitado. Conferido no demo e na engepad local: quantidades e somas iguais às das
+  telas de Orçamentos e de Pedidos.
 - Impostos do faturamento só juntam `mvto_tributos` quando algum deles é usado (`precisa`).
 - Conferido no demo (ano de 2026, supervisor e dois colaboradores): quantidades e somas iguais às das telas, e menores só
   onde a decisão A restringe mais. Diferença conhecida: o **valor do estoque** é calculado setor a setor, e a tela de
