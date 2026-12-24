@@ -2,8 +2,8 @@ const filiaisUsuario = require('../../../utils/filiais_usuario');
 const rf = require('../regras_filiais');
 
 /*
- * Empresas (filiais) liberadas nas alterações das regras que têm empresa (`porEmpresa` em impostos.js: ICMS, IBS/CBS e
- * CT-e). `filiais`: null = todas (supervisor e acesso restrito), como em regras_filiais.js. A alteração programada guarda
+ * Empresas (filiais) liberadas nas alterações das regras que têm empresa (`porEmpresa` em impostos.js: ICMS, IPI e II,
+ * IBS/CBS e CT-e). `filiais`: null = todas (supervisor e acesso restrito), como em regras_filiais.js. A alteração programada guarda
  * as empresas de quem a pediu: no dia, a gravação repete a mesma conferência e mantém na regra as transações das outras.
  */
 
@@ -22,7 +22,9 @@ async function exigirVisivel(def, codigos, filiais, erro) {
 function resumo(def, regra) {
 	if (!def.porEmpresa || !regra) return undefined;
 	const tx = regra.transacoes;
-	return { empresa: Number(regra.empresa) || 0, transacoes: tx && tx.tipo === 'E' ? tx.itens.map((x) => ({ codigo: x.codigo, filial: Number(x.filial) || 0, nome: x.nome })) : [] };
+	// A regra de IPI e II chama a empresa de `filial`
+	const empresa = regra.empresa === undefined ? regra.filial : regra.empresa;
+	return { empresa: Number(empresa) || 0, transacoes: tx && tx.tipo === 'E' ? tx.itens.map((x) => ({ codigo: x.codigo, filial: Number(x.filial) || 0, nome: x.nome })) : [] };
 }
 
 /** A alteração aparece se a regra é de empresa liberada antes e depois dela. */

@@ -89,13 +89,18 @@ function candidatas(tr, colunas, codigo) {
 		{ ...Object.fromEntries(chaves.map((k) => [k, colunas[k]])), codigo: Number(codigo) || 0 }, tr);
 }
 
-/** Grava a regra (nova sem `codigo`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log, com todas as transações). Regra que o usuário não vê responde 404. */
-async function gravar(codigo, dados, { filiais = null } = {}) {
-	return b.emTransacao(null, async (tr) => {
-		const gravada = codigo ? await consulta.bruta(codigo, tr, { travar: true }) : null;
-		if (codigo && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de IPI ${codigo} não encontrada.`);
-		const ocultas = consulta.transacoesOcultas(gravada, filiais);
-		const nova = regras.normalizar(aplicarFiliais(dados, ocultas, filiais));
+/** Regra pronta para gravar a partir do corpo da tela: { gravada, ocultas, nova }. As transações que o usuário não vê voltam para a lista. Regra que ele não vê responde 404. */
+async function montar(codigo, dados, { filiais = null, tr = null, travar = false } = {}) {
+	const gravada = codigo ? await consulta.bruta(codigo, tr, { travar }) : null;
+	if (codigo && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de IPI ${codigo} não encontrada.`);
+	const ocultas = consulta.transacoesOcultas(gravada, filiais);
+	return { gravada, ocultas, nova: regras.normalizar(aplicarFiliais(dados, ocultas, filiais)) };
+}
+
+/** Grava a regra (nova sem `codigo`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log, com todas as transações). */
+async function gravar(codigo, dados, { filiais = null, transaction = null } = {}) {
+	return b.emTransacao(transaction, async (tr) => {
+		const { gravada, ocultas, nova } = await montar(codigo, dados, { filiais, tr, travar: true });
 		await conferir(tr, nova, ocultas);
 		for (const c of await candidatas(tr, nova.colunas, codigo)) {
 			const comuns = regras.conflito(nova, await consulta.bruta(c.codigo, tr));
@@ -161,4 +166,4 @@ async function excluir(codigos, { filiais = null } = {}) {
 	});
 }
 
-module.exports = { gravar, excluir, aplicarFiliais };
+module.exports = { montar, gravar, excluir, aplicarFiliais };

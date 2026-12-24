@@ -9,7 +9,7 @@ router.post('/:imposto/simular', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Alterações das regras']
 	   #swagger.description = `Recalcula até 50 notas recentes (só as que o usuário pode ver) com as regras atuais e com a regra enviada, sem gravar nada. Corpo:
 	   { codigo (vazio = regra nova), regra (mesmo corpo do POST/PUT da regra), filtros: { inicio, fim, transacao, filial } }. Devolve quantas notas mudam, os totais
-	   por imposto antes e depois, a lista das notas e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS, CFOP, FCP, ISS, CONTRIB_PREV, ICMS e IBS_CBS
+	   por imposto antes e depois, a lista das notas e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS, CFOP, FCP, ISS, CONTRIB_PREV, ICMS, IPI_II e IBS_CBS
 	   (CTE_ICMS e CTE_PIS_COFINS ainda não simulam: 422). Na regra de uma empresa, só as notas dela. 404 se a regra é de empresa não liberada ao usuário. Exige a permissão
 	   Nova (.02) ou Alterar (.03) da tela da regra.` */
 	regra.simular(req, res);
