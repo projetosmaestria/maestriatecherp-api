@@ -45,6 +45,82 @@ describe('modelos de e-mail: validação', () => {
 	});
 });
 
+describe('modelos de e-mail: listagem, colunas, filtro avançado e exclusão', () => {
+	const ctx = { filiais: ' AND m.LIG_ID_FILIAL IN (1)', empresas: [1] };
+	let b;
+	let modelos;
+	let consultas;
+	let existentes;
+	const linha = (id) => ({ id, descricao: `MODELO ${id}`, empresa: 1, empresa_nome: 'X', formato: 'M', destinatario: 'C', data_cadastro: '2026-01-01', col_tamanho: '30', configuracao: regras.paraCp1252('»C1[000] »C1[010] »G1[000]') });
+	beforeEach(() => {
+		jest.resetModules();
+		b = require('../../services/financeiro/baixa/banco');
+		modelos = require('../../services/vendas/gestao_vendas/modelos_email');
+		consultas = [];
+		existentes = [4, 7];
+		jest.spyOn(b, 'emTransacao').mockImplementation((tr, fn) => fn('TR'));
+		jest.spyOn(b, 'executar').mockImplementation(async () => 1);
+		jest.spyOn(b, 'consultar').mockImplementation(async (sql, p) => {
+			consultas.push({ sql, p });
+			if (/COUNT\(\*\)/.test(sql)) return [{ total: 2 }];
+			if (/m\.ID = :id/.test(sql)) return existentes.includes(p.id) ? [linha(p.id)] : [];
+			return [linha(4)];
+		});
+	});
+	afterEach(() => jest.restoreAllMocks());
+
+	test('sem parâmetros: ordem pela descrição, só empresas liberadas e sem ler o texto', async () => {
+		const r = await modelos.listar({}, ctx);
+		const { sql } = consultas[1];
+		expect(sql).toContain('ORDER BY m.DESCRICAO, m.ID LIMIT 25 OFFSET 0');
+		expect(sql).toContain('AND m.LIG_ID_FILIAL IN (1)');
+		expect(sql).not.toContain('m.CONFIGURACAO');
+		expect(r.data[0]).not.toHaveProperty('tags');
+	});
+	test('colunas opcionais: tamanho no SQL, tags contadas do texto; ordem pela coluna', async () => {
+		const r = await modelos.listar({ colunas: 'descricao,tamanho,tags,tags_sem_valor', ordem: '[{"campo":"tamanho","ordem":"desc"}]' }, ctx);
+		expect(consultas[1].sql).toContain('ORDER BY `col_tamanho` DESC, m.ID DESC');
+		expect(r.data[0]).toMatchObject({ col_tamanho: 30, tags: 3, tags_sem_valor: ['G1'] });
+		expect(r.data[0]).not.toHaveProperty('configuracao');
+	});
+	test('ordem desconhecida ou de coluna calculada usa a padrão', async () => {
+		await modelos.listar({ colunas: 'descricao,tags', ordem: '[{"campo":"tags","ordem":"asc"}]' }, ctx);
+		expect(consultas[1].sql).toContain('ORDER BY m.DESCRICAO, m.ID');
+	});
+	test('busca pela descrição (curingas literais) ou pelo código; só o total', async () => {
+		expect(await modelos.listar({ texto: '50%', somente_total: '1' }, ctx)).toEqual({ total: 2 });
+		expect(consultas).toHaveLength(1);
+		expect(consultas[0].p).toMatchObject({ txt: '%50\\%%', codigo: -1 });
+		await modelos.listar({ texto: '4' }, ctx);
+		expect(consultas[1].p).toMatchObject({ txt: '%4%', codigo: 4 });
+	});
+	test('filtro avançado: texto do modelo como parâmetro; campo inválido responde 422', async () => {
+		await modelos.listar({ avancado: JSON.stringify({ op: 'E', itens: [{ campo: 'texto', operador: 'contem', valor: 'prezado' }] }) }, ctx);
+		expect(consultas[0].sql).toContain('CONVERT(m.CONFIGURACAO USING latin1)');
+		expect(consultas[0].p).toMatchObject({ fa0: '%prezado%' });
+		consultas.length = 0;
+		await modelos.listar({ avancado: JSON.stringify({ op: 'E', itens: [{ campo: 'formato', operador: 'em', valor: ['M'] }, { campo: 'destinatario', operador: 'nao_em', valor: ['F'] }] }) }, ctx);
+		expect(consultas[0].p).toMatchObject({ fa0: ['M'], fa1: ['F'] });
+		await expect(modelos.listar({ avancado: JSON.stringify({ op: 'E', itens: [{ campo: 'x', operador: 'igual', valor: 1 }] }) }, ctx)).rejects.toMatchObject({ status: 422 });
+	});
+	test('exclusão em lote é tudo ou nada', async () => {
+		expect((await modelos.excluir(['7', '4', '7'], ctx)).antes.map((m) => m.id)).toEqual([4, 7]);
+		expect(b.executar).toHaveBeenCalledWith(expect.stringContaining('ID IN (:ids)'), { ids: [4, 7] }, 'TR');
+		b.executar.mockClear();
+		await expect(modelos.excluir([4, 9], ctx)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('código 9') });
+		await expect(modelos.excluir(9, ctx)).rejects.toMatchObject({ status: 404 });
+		await expect(modelos.excluir(['x'], ctx)).rejects.toMatchObject({ status: 422 });
+		expect(b.executar).not.toHaveBeenCalled();
+	});
+	test('catálogos: colunas padrão, tags sem ordenação e opções das listas', () => {
+		const f = require('../../services/vendas/gestao_vendas/modelos_email_filtros');
+		const grid = require('../../utils/colunas_grid');
+		expect(grid.colunasPadrao(f.colunas())).toEqual(['codigo', 'descricao', 'empresa', 'destinatario', 'formato', 'data_cadastro']);
+		expect(grid.catalogoPublico(f.colunas()).filter((c) => !c.ordem).map((c) => c.coluna)).toEqual(['tags', 'tags_sem_valor']);
+		expect(f.opcoes([{ codigo: 1, texto: '01 - X' }])).toMatchObject({ empresa: [{ valor: '1', texto: '01 - X' }], formato: [{ valor: 'M' }, { valor: 'H' }] });
+	});
+});
+
 describe('cadastros simples (Catálogos e Frotas)', () => {
 	let b;
 	let simples;
@@ -225,7 +301,7 @@ describe('rotas de gravação (permissões, 422/409, empresas liberadas e audito
 				excluir: jest.fn(async () => ({ antes: lote })),
 			},
 			etiquetas: { gerar: jest.fn(async () => ({ lote: { id: 3, envio: null }, pdf: Buffer.from('%PDF'), etiquetas: 2, paginas: 1, marcados: 2, avisos: [] })) },
-			modelos: { salvar: jest.fn(async (id) => ({ antes: id ? { ...modelo, descricao: 'ANTIGO' } : null, depois: modelo })), excluir: jest.fn(async () => ({ antes: modelo })) },
+			modelos: { salvar: jest.fn(async (id) => ({ antes: id ? { ...modelo, descricao: 'ANTIGO' } : null, depois: modelo })), excluir: jest.fn(async () => ({ antes: [modelo, { ...modelo, id: 7 }] })) },
 			email: {
 				enviar: jest.fn(async () => ({ para: 'teste@exemplo.com', cliente: { codigo: 50 }, texto_log: 'EMAIL PERSONALIZADO ENVIADO - Cliente: 50' })),
 				registrarContato: jest.fn(async () => {}),
@@ -313,6 +389,10 @@ describe('rotas de gravação (permissões, 422/409, empresas liberadas e audito
 		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ tabela: 'catalogos_lote', registroId: 3, acao: 'E' }));
 		await pedir(controller.lotes.etiquetas);
 		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ tabela: 'catalogos_lote', acao: 'A', antes: { envio: 'não enviado' } }));
+		res = await pedir(controller.modelos.excluir, { params: { id: '4,7' } });
+		expect(gv.modelos.excluir).toHaveBeenLastCalledWith(['4', '7'], expect.anything());
+		expect(res.corpo).toEqual({ excluidos: [4, 7], message: '2 modelos excluídos.' });
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ tabela: 'configuracao_modelo_email', registroId: 7, acao: 'E', depois: {} }));
 		await pedir(controller.modelos.novo);
 		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
 			tabela: 'configuracao_modelo_email', registroId: 4, acao: 'I', depois: expect.objectContaining({ destinatario: 'Clientes', formato: 'Texto' }),

@@ -1,0 +1,9 @@
+{
+  "titulo": "Modelos de e-mail: filtros, colunas, exportação e cópia",
+  "descricao": "A tela Configuração de Email ganhou novos recursos para organizar os modelos de texto.\nEscolha as colunas da lista, ordene pelo título da coluna e use o filtro avançado, que também procura dentro do texto do modelo. A lista sai em Excel, CSV ou PDF.\nNo menu Mais ações dá para duplicar um modelo e revisar a cópia antes de gravar, ou abrir o Enviar Email Personalizado com o modelo já escolhido. Nada é enviado sem a sua confirmação.\nMarque vários modelos para remover de uma vez.\nPara duplicar é preciso a permissão 484.02 e, para enviar e-mail, a 477.03.\nOnde fica: Venda e Faturamento > Gestão de Vendas > Configuração de e-mail.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-configuracao-de-email/",
+  "imagens": ["1.png", "2.png"]
+}

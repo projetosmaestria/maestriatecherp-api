@@ -1046,6 +1046,11 @@ const TELAS = {
 		const f = require('../parametro/eventos_impressao_filtros');
 		return { nome: 'Eventos de impressão de usuário', campos: f.campos(), permitido: f.permitido };
 	},
+	// Venda e Faturamento > Gestão de Vendas > Configuração de Email (modelos de e-mail)
+	gestao_vendas_modelos: () => {
+		const f = require('../../services/vendas/gestao_vendas/modelos_email_filtros');
+		return { nome: 'Modelos de e-mail', campos: f.campos(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Tabela IBPT
 	ibpt: () => {
 		const f = require('../parametro/ibpt_filtros');

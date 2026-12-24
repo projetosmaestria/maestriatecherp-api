@@ -3,6 +3,8 @@ const filiais = require('../../utils/filiais_usuario');
 const b = require('../../services/financeiro/baixa/banco');
 const { criarTela } = require('./rota_tela');
 const gv = require('../../services/vendas/gestao_vendas');
+const filtrosModelo = require('../../services/vendas/gestao_vendas/modelos_email_filtros');
+const { catalogoPublico } = require('../../utils/filtro_avancado');
 
 /*
  * Venda e Faturamento > Gestão de Vendas (pasta GESTAOVENDAS do desktop): só a parte HTTP das telas Catálogos, Frotas,
@@ -12,7 +14,8 @@ const gv = require('../../services/vendas/gestao_vendas');
  *   /gestao_vendas/frotas          idem                                                       (481.01-.04)
  *   /gestao_vendas/lotes           GET opcoes | GET lista | GET individuais | GET contatos | GET :id | POST | PUT :id |
  *                                  DELETE :id | POST :id/etiquetas (PDF base64)                    (480.01-.07)
- *   /gestao_vendas/modelos         GET opcoes | GET lista | GET :id | POST previa | POST | PUT :id | DELETE :id (484.01-.04)
+ *   /gestao_vendas/modelos         GET opcoes | GET filtros | GET lista | GET :id | POST previa | POST | PUT :id | DELETE :id[,id...]
+ *                                  (484.01-.04)
  *   /gestao_vendas/email           GET opcoes | GET cliente/:id | POST montar | POST enviar    (477.03)
  *   /gestao_vendas/contatos_efetuados  GET opcoes | GET lista | GET relatorio                  (482.05; 482.09 = outros vendedores)
  *   /gestao_vendas/dashboard       GET opcoes | GET resumo | GET carteira | GET cliente/:id     (483.01; 478.01 = outro vendedor,
@@ -148,6 +151,10 @@ module.exports.modelos = {
 		empresas: await opcoesEmpresas(req), tags: gv.regrasEmail.TAGS, destinatarios: gv.tabelas.DESTINATARIOS, formatos: gv.tabelas.FORMATOS, pode: podeDe(u),
 	})),
 	index: tm.rota('consultar os modelos', {}, async (req, res) => res.json(await gv.modelos.listar(req.query, await ctxModelo(req)))),
+	filtros: tm.rota('carregar os filtros', {}, async (req, res) => {
+		const opcoes = filtrosModelo.opcoes(await opcoesEmpresas(req));
+		res.json({ campos: catalogoPublico(filtrosModelo.campos()).map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c)), atalhos: filtrosModelo.ATALHOS });
+	}),
 	detalhe: tm.rota('carregar o modelo', {}, async (req, res, u) => res.json({ ...(await gv.modelos.ler(req.params.id, await ctxModelo(req))), pode: podeDe(u) })),
 	previa: tm.rota('montar a prévia', {}, async (req, res) => res.json({
 		texto: gv.modelos.previa((req.body || {}).configuracao, b.agora().data), tags_sem_valor: gv.regrasEmail.semValor((req.body || {}).configuracao),
@@ -163,9 +170,11 @@ module.exports.modelos = {
 		res.json({ ...r.depois, message: 'Operação realizada com sucesso!' });
 	}),
 	excluir: tm.rota('excluir o modelo', { exige: 'excluir', acao: 'excluir modelos de e-mail' }, async (req, res) => {
-		const r = await gv.modelos.excluir(req.params.id, await ctxModelo(req));
-		await auditoria.registrar(req, { tabela: 'configuracao_modelo_email', entidade: 'Modelo de e-mail', registroId: r.antes.id, acao: 'E', antes: logModelo(r.antes), depois: {}, rotulos: ROTULOS_MODELO, descricao: `Modelo de e-mail ${r.antes.id} excluído` });
-		res.json({ excluido: r.antes.id, message: 'Modelo excluído.' });
+		const { antes } = await gv.modelos.excluir(String(req.params.id).split(','), await ctxModelo(req));
+		for (const m of antes) {
+			await auditoria.registrar(req, { tabela: 'configuracao_modelo_email', entidade: 'Modelo de e-mail', registroId: m.id, acao: 'E', antes: logModelo(m), depois: {}, rotulos: ROTULOS_MODELO, descricao: `Modelo de e-mail ${m.id} excluído` });
+		}
+		res.json({ excluidos: antes.map((m) => m.id), message: antes.length === 1 ? 'Modelo excluído.' : `${antes.length} modelos excluídos.` });
 	}),
 };
 

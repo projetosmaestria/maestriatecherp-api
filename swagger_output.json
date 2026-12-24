@@ -20908,57 +20908,119 @@
     },
     "/gestao_vendas/modelos/opcoes": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Empresas liberadas, tags, destinatários, formatos e permissões da tela Configuração de Email. Exige 484.01.",
         "responses": {
           "default": {
             "description": ""
           }
-        },
+        }
+      }
+    },
+    "/gestao_vendas/modelos/filtros": {
+      "get": {
         "tags": [
-          "Vendas"
-        ]
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Catálogo do filtro avançado dos modelos de e-mail. Exige 484.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/gestao_vendas/modelos/previa": {
       "post": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Texto do modelo com as tags trocadas por dados de exemplo e as tags que não têm valor no envio. Exige 484.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "configuracao": {
+                  "type": "string",
+                  "example": "Olá, »C1[000]"
+                }
+              }
+            }
+          }
+        ],
         "responses": {
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       }
     },
     "/gestao_vendas/modelos": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Modelos de e-mail das empresas liberadas. Exige 484.01. Aceita texto (descrição ou código), destinatario (C = clientes, F = fornecedores), empresa, avancado (JSON; 422 se inválido), colunas=a,b, ordem, offset, limit (-1 = todos) e somente_total=1.",
         "responses": {
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       },
       "post": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Inclui um modelo de e-mail. destinatario: C ou F; formato: M (texto) ou H (HTML). Exige 484.02; 422 com os problemas.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "Boas-vindas"
+                },
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                },
+                "destinatario": {
+                  "type": "string",
+                  "example": "C"
+                },
+                "formato": {
+                  "type": "string",
+                  "example": "M"
+                },
+                "configuracao": {
+                  "type": "string",
+                  "example": "Olá, »C1[000]"
+                }
+              }
+            }
+          }
+        ],
         "responses": {
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       }
     },
     "/gestao_vendas/modelos/{id}": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Modelo de e-mail com o texto e as tags sem valor no envio. Exige 484.01; 404 se for de empresa não liberada.",
         "parameters": [
           {
             "name": "id",
@@ -20971,32 +21033,61 @@
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       },
       "put": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Altera o modelo de e-mail. Exige 484.03.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "Boas-vindas"
+                },
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                },
+                "destinatario": {
+                  "type": "string",
+                  "example": "C"
+                },
+                "formato": {
+                  "type": "string",
+                  "example": "M"
+                },
+                "configuracao": {
+                  "type": "string",
+                  "example": "Olá, »C1[000]"
+                }
+              }
+            }
           }
         ],
         "responses": {
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       },
       "delete": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Exclui um ou vários modelos (códigos separados por vírgula), tudo ou nada. Exige 484.04; 409 quando algum dos códigos não existe ou é de empresa não liberada: nenhum é excluído.",
         "parameters": [
           {
             "name": "id",
@@ -21009,10 +21100,7 @@
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       }
     },
     "/gestao_vendas/email/opcoes": {
@@ -130545,6 +130633,9 @@
     },
     {
       "name": "Vendas - Colaboradores"
+    },
+    {
+      "name": "Vendas - Configuração de Email"
     },
     {
       "name": "Vendas - Conhecimentos de Transporte Qive"
