@@ -49,7 +49,7 @@ beforeEach(() => {
 describe('filtros (desktop RelMvtoInterno)', () => {
 	test('WHERE com tipo, período, situações e os códigos escolhidos', () => {
 		const { where, repl } = servico.montarFiltro({ ...PERIODO, tipos: ['T'], situacoes: ['A', 'R'], requerente: 7, origem: 1, destino: 2, centro_custo: 3, condicaoVisivel: ' AND (VISIVEL)' });
-		expect(where).toMatch(/r\.TIPO_MOV IN \(:tipos\) AND r\.DATA_MOV BETWEEN :data_inicial AND :data_final AND r\.SITUACAO IN \(:situacoes\)/);
+		expect(where).toMatch(/r\.TIPO_MOV IN \(:tipos\) AND r\.DATA_MOV >= :data_inicial AND r\.DATA_MOV <= :data_final AND r\.SITUACAO IN \(:situacoes\)/);
 		expect(where).toMatch(/r\.REQUERENTE = :requerente.*r\.ORIGEM = :origem.*r\.DESTINO = :destino.*r\.CENTRO_CUSTO = :centro_custo/);
 		expect(where.endsWith(' AND (VISIVEL)')).toBe(true);
 		expect(repl).toEqual({ tipos: ['T'], ...PERIODO, situacoes: ['A', 'R'], requerente: 7, origem: 1, destino: 2, centro_custo: 3 });
@@ -69,6 +69,50 @@ describe('filtros (desktop RelMvtoInterno)', () => {
 	test('códigos codificados das buscas (COD_HASHED) são decodificados', () => {
 		helper.verificarDecodificarPk.mockImplementation((v) => (v === 'abc' ? '7' : v));
 		expect(controller.lerFiltros({ ...PERIODO, requerente: 'abc', origem: 'x' })).toMatchObject({ requerente: 7, origem: 0 });
+	});
+});
+
+describe('ordem de produção e pedido', () => {
+	test('filtros: OP, só com OP e pedido', () => {
+		let f = servico.montarFiltro(controller.lerFiltros({ ...PERIODO, com_producao: '1' }));
+		expect(f.where).toContain('r.PRODUCAO_ID > 0');
+		f = servico.montarFiltro(controller.lerFiltros({ ...PERIODO, producao: '1001', com_producao: '1', pedido: '55' }));
+		expect(f.where).toMatch(/r\.PRODUCAO_ID = :producao AND r\.PEDIDO_ID = :pedido/);
+		expect(f.where).not.toContain('PRODUCAO_ID > 0');
+		expect(f.repl).toMatchObject({ producao: 1001, pedido: 55 });
+	});
+
+	test('com OP ou pedido o período é opcional; "só com OP" não basta', () => {
+		const f = servico.montarFiltro(controller.lerFiltros({ producao: '1001' }));
+		expect(f.where).not.toContain('DATA_MOV');
+		expect(f.repl).toEqual({ tipos: ['T'], producao: 1001 });
+		expect(servico.montarFiltro(controller.lerFiltros({ pedido: '55', data_inicial: '2026-11-01' })).where).toMatch(/DATA_MOV >= :data_inicial AND r\.PEDIDO_ID/);
+		expect(() => controller.lerFiltros({ com_producao: '1' })).toThrow(/Informe a data inicial/);
+		expect(() => controller.lerFiltros({ producao: '1001', data_inicial: '2026-12-01', data_final: '2026-11-01' })).toThrow(/não pode ser depois/);
+	});
+
+	test('código ou data ilegível é recusado, nunca vira "sem filtro"', () => {
+		expect(() => controller.lerFiltros({ ...PERIODO, producao: 'abc' })).toThrow(/Ordem de produção inválid/);
+		expect(() => controller.lerFiltros({ ...PERIODO, pedido: '-3' })).toThrow(/Pedido inválid/);
+		expect(() => controller.lerFiltros({ producao: '1001', data_inicial: '2026-02-30' })).toThrow(/Data inicial inválida/);
+	});
+
+	test('cada linha traz o produto da OP; OP excluída fica só com o número', async () => {
+		banco([movBanco({ producao: 1001, pedido: 55 }), movBanco({ codigo: 502, producao: 9 }), movBanco({ codigo: 503 })],
+			[{ codigo: 1001, cod_producao: ' 0001001 ', produto: 90, descricao: 'Mesa Exemplo' }]);
+		const l = await servico.listar({ ...PERIODO, tipos: ['T'] });
+		expect(sqlDa(1)).toContain('dp_producao.producoes p');
+		expect(replDa(1)).toEqual({ ops: [1001, 9] });
+		expect(l[0]).toMatchObject({ producao: 1001, producao_codigo: '0001001', producao_produto: 90, producao_descricao: 'Mesa Exemplo', pedido: 55 });
+		expect(l[1]).toMatchObject({ producao: 9, producao_produto: 0, producao_descricao: '' });
+		expect(l[2]).toMatchObject({ producao: 0, producao_descricao: '' });
+	});
+
+	test('sem o banco de produção, o relatório sai com o número da OP', async () => {
+		jest.spyOn(console, 'error').mockImplementation(() => {});
+		db.query.mockResolvedValueOnce([movBanco({ producao: 1001 })]).mockRejectedValueOnce(new Error('sem banco'));
+		expect(await servico.listar({ ...PERIODO, tipos: ['T'] })).toMatchObject([{ producao: 1001, producao_descricao: '' }]);
+		console.error.mockRestore();
 	});
 });
 
