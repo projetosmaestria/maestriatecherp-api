@@ -1,8 +1,10 @@
 // Guia GNRE no demo (docs/gnre/01_levantamento.md): cadastros da GNRE do RJ, SP e SC, o fornecedor e a conta do plano
-// financeiro, os parâmetros da empresa 1 e seis notas FICTÍCIAS da empresa 1, copiadas da nota 63006 (só o cabeçalho):
+// financeiro, os parâmetros da empresa 1 e nove notas FICTÍCIAS da empresa 1, copiadas da nota 63006 (só o cabeçalho):
 //   88101 RJ, ICMS-ST, sem guia            88102 RJ, ICMS-ST, guia rejeitada pelo portal
 //   88103 RJ, DIFAL, guia autorizada       88104 SP, DIFAL, sem guia (SP não recebe pela transmissão)
 //   88105 RJ, ICMS-ST, guia pronta para transmitir      88106 RJ, ICMS-ST, guia enviada que ficou sem resposta
+//   Para o lote: 88107 RJ, ICMS-ST, sem receita, documento e produto (vão com o padrão da UF)
+//   88108 RJ, DIFAL, que o portal simulado rejeita (213)      88109 RJ, ICMS-ST, com o vencimento passado
 // Direto por SQL; a transmissão e a consulta vão ao portal simulado (demo/gnre_simulado.js). Reexecutável.
 //
 // Uso: node demo/dados/gnre.js [--limpar]     (depois de nota_saida_produtos.js e ressarcimento_st.js)
@@ -90,6 +92,9 @@ async function gerar(ctx = { contagem: {} }) {
 	await nota(88104, -1, { ...sp, VALOR_DIFAL: 92.92 });
 	const pronta = await nota(88105, -1, { ...rj, VALOR_ICMS_SUB: 268.45 });
 	const semResposta = await nota(88106, -2, { ...rj, VALOR_ICMS_SUB: 97.6 });
+	const semDados = await nota(88107, -1, { ...rj, VALOR_ICMS_SUB: 186.35 });
+	const recusada = await nota(88108, -1, { ...rj, TRANSACAO: 906, VALOR_ICMS_SUB: 0, VALOR_DIFAL: 74.2 });
+	const vencida = await nota(88109, -12, { ...rj, VALOR_ICMS_SUB: 143.9 });
 
 	const [serie] = await u.sql(`SELECT SERIE s FROM ${T('principal', 'cad_nf')} WHERE CODIGO = ?`, [rejeitada]);
 	const guia = async (codigo, numero, dias, valor, campos, vence = 5) => {
@@ -107,8 +112,11 @@ async function gerar(ctx = { contagem: {} }) {
 	await guia(autorizada, 88103, -5, 132.43, { TIPO_IMPOSTO: 'DIFAL', TRANSMITIR_INSCRICAO_ESTADUAL: 'N', ...difalRj, NUMERO_LOTE: 2, RECIBO_RETORNO: '2600000002', XML_RESPOSTA: resposta, CODIGO_RETORNO: '402', DESCRICAO_RETORNO: 'Lote processado com sucesso (ambiente de testes)' });
 	await guia(pronta, 88105, -1, 268.45, { TIPO_IMPOSTO: 'ICMS', TRANSMITIR_INSCRICAO_ESTADUAL: 'S', ...st, XML_ENVIO: null });
 	await guia(semResposta, 88106, -2, 97.6, { TIPO_IMPOSTO: 'ICMS', TRANSMITIR_INSCRICAO_ESTADUAL: 'S', ...st, NUMERO_LOTE: 3 });
-	if (ctx && ctx.contagem) ctx.contagem['notas com GNRE'] = 6;
-	return 6;
+	await guia(semDados, 88107, -1, 186.35, { TIPO_IMPOSTO: 'ICMS', TRANSMITIR_INSCRICAO_ESTADUAL: 'S', XML_ENVIO: null });
+	await guia(recusada, 88108, -1, 74.2, { TIPO_IMPOSTO: 'DIFAL', TRANSMITIR_INSCRICAO_ESTADUAL: 'N', ...st, PRODUTO_GNRE_ID: null, XML_ENVIO: null });
+	await guia(vencida, 88109, -12, 143.9, { TIPO_IMPOSTO: 'ICMS', TRANSMITIR_INSCRICAO_ESTADUAL: 'S', ...st, XML_ENVIO: null }, -2);
+	if (ctx && ctx.contagem) ctx.contagem['notas com GNRE'] = 9;
+	return 9;
 }
 
 module.exports = { gerar, limpar };

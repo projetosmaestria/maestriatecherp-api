@@ -1,0 +1,9 @@
+{
+  "titulo": "Faturamentos: transmitir a guia GNRE em lote",
+  "descricao": "Agora várias guias GNRE podem ser enviadas de uma vez. Marque as notas na lista ou use os filtros, e abra a seta ao lado de Transmitir.\nAntes do envio, a tela mostra quais guias estão prontas e o que falta nas outras. Só as prontas são enviadas, e o resultado de cada uma aparece na mesma janela.\nReceita, documento e produto vazios são preenchidos com o padrão da UF, quando ele é do mesmo imposto da guia.\nA relação de divergências sai em PDF.\nAo faturar uma nota com valor de GNRE, o SAX Web também pergunta se você quer gerar a guia na hora.\nSão precisas as permissões 710.01 para transmitir em lote e 710.02 para a relação de divergências. Elas ficam na aba Contábil, em 710 - Lote de Lançamentos.\nOnde fica: Venda e Faturamento > Faturamento > Faturamentos.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png"]
+}

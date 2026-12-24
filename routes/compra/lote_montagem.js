@@ -49,9 +49,8 @@ router.get('/:id', verificarjwt, (req, res) => {
 /* POST lote_montagem/:id/efetivar — finaliza o lote e movimenta o estoque (rotina única de estoque) */
 router.post('/:id/efetivar', verificarjwt, (req, res) => {
     // #swagger.tags = ['Lotes de montagem']
-    /* #swagger.description = `Finaliza o lote (063.07) e movimenta o estoque: entra o que falta produzir e saem os componentes. Faltando lote/série, responde 422 com lotes_necessarios. Em lote de "Criar Montagem", os itens do pedido de venda são trocados pelo produto montado na mesma gravação: se o total do pedido mudar ou o cálculo dos impostos tiver avisos, responde 422 com codigo confirmar_montagem e a lista confirmacoes; repita com as chaves em confirmacoes para gravar.` */
+    /* #swagger.description = `Finaliza o lote (063.07) e movimenta o estoque: entra o que falta produzir e saem os componentes. Faltando lote/série, responde 422 com lotes_necessarios. Em lote de "Criar Montagem", os itens do pedido de venda são trocados pelo produto montado na mesma gravação: se o total do pedido mudar ou o cálculo dos impostos tiver avisos, responde 422 com codigo confirmar_montagem e a lista confirmacoes; repita com as chaves em confirmacoes para gravar. em_lote=true: finalização de vários lotes da listagem, que recusa (422) o lote de Criar Montagem por fazer.` */
     lote_montagem.efetivar(req, res);
-    /* #swagger.parameters['body'] = { in: 'body', description: 'lotes: lotes/séries informados. em_lote=true: finalização de vários lotes da listagem, que recusa (422) o lote de Criar Montagem por fazer.', schema: { em_lote: false } } */
 });
 router.post('/:id/reabrir', verificarjwt, (req, res) => {
     // #swagger.tags = ['Lotes de montagem']
