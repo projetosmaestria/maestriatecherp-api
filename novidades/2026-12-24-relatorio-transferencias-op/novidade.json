@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório de transferências por ordem de produção e por pedido",
+  "descricao": "Agora dá para ver tudo o que foi transferido para uma ordem de produção (OP) ou para um pedido. No relatório de transferências, digite o número ou use a lupa; com a OP ou o pedido escolhido, o período pode ficar em branco. A opção \"Só com OP\" lista as movimentações do período ligadas a alguma ordem de produção.\nA OP, o produto fabricado e o pedido aparecem na tela, no PDF, no Excel e no CSV.\nAtalho: em Transferências entre setores, use Mais ações > Relatório da OP.\nOnde fica: Compra e Estoque > Extratos e relatórios > Relatório de transferências.\nPermissão: 052.01 (Aba Venda e Faturamento > Estoque > Movimentação interna > 052 - Relatório > Acessar); o custo usa a 053.08.",
+  "modulo": 2,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-de-transferencias/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

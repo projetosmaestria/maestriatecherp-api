@@ -33,7 +33,7 @@ O botão Imprimir monta um relatório em texto (132 colunas). Quando há relató
 | Datas podiam ficar em branco (todas as datas) | Período obrigatório (padrão: mês atual) e exportação até 20.000 movimentações | Evita uma consulta de anos sem querer; o relatório na tela é paginado |
 | Total geral só com "Exibir produtos" | Totais do filtro inteiro sempre (movimentações, itens e, com valor, o valor) | Padrão das telas de relatório |
 | Visibilidade: todas as movimentações | Só de setores das empresas liberadas, com as regras das telas de Requisições e de Transferências | Visibilidade por empresa do SAX Web |
-| Filtros de pedido e de ordem de produção e "Exibir séries/lotes" | Não entram | Só eram usados pelos relatórios FastReport, que nenhuma base cadastrou |
+| "Exibir séries/lotes" | Não entra | Só era usado pelos relatórios FastReport. Os filtros de ordem de produção e de pedido entraram em 24/12/2026 (abaixo) |
 | Só impressão | Grid paginada, PDF (agrupado como o desktop, com os produtos), Excel e CSV | Padrão das telas de relatório |
 
 ## Banco
@@ -48,3 +48,26 @@ movimentações (quase todas transferências), line2015 com 25.511, zangraf com 
 `GET /relatorio_transferencias` (filtro, página, produtos e totais) e `GET /relatorio_transferencias/opcoes` (tipos,
 situações, setores das empresas liberadas, centros de custo, permissões do valor e tabelas de preço). A visibilidade usa
 `requisicoes.condicaoVisivelDosDoisTipos`, a mesma das duas telas. Testes em `test/compra/relatorio_transferencias.test.js`.
+
+## Ordem de produção e pedido (24/12/2026)
+
+Origem: relatório próprio "Transferência de Produção" (`relatorioTransferenciaProducao.fr3`), cadastrado no desktop na
+consulta de Transferências (`relatorio_formularios`, encontrado só na engepad). É este relatório com o filtro por
+produção, o filtro por pedido, a coluna Produção e os produtos com o custo. Por isso não virou tela nova.
+
+Uso conferido em 24/12/2026: line2015 com 6.146 transferências com OP e 3.067 com pedido; eletran2015 com 4 e 640;
+engepad com 644 e 1.
+
+| Decisão | Como ficou |
+|---|---|
+| Filtros | OP (`producao`), "Só com OP" (`com_producao=1`) e pedido (`pedido`), digitados ou pela busca |
+| Período | Opcional com uma OP ou um pedido; "Só com OP" sozinho continua exigindo o período |
+| Colunas | OP com o produto fabricado e pedido, na tela, no PDF, no Excel e no CSV. Com "Exibir produtos", a tela mostra os dois abaixo da origem e do destino |
+| OP excluída | A movimentação continua com o número, sem o produto (1.386 das 6.146 na line2015) |
+| Código inválido | 422, nunca "sem filtro" |
+| Custo | Segue a 053.08; o relatório do desktop mostrava sem conferir |
+| Atalho | Transferências entre setores > Mais ações > Relatório da OP (052.01) |
+| Busca de OP | `GET /ordens_producao/lista` aceita também a 052.01, porque a busca do relatório usa a mesma lista |
+
+O filtro usa a OP do cabeçalho (`movinterno.PRODUCAO_ID`, com índice). A OP gravada só no item (`prod_movint.ORDEM_PRODUCAO_ID`)
+não conta: na line2015 são 15 itens. Sem script de banco e sem permissão nova.
