@@ -289,6 +289,16 @@ const EMAIL_DOCUMENTOS_EMPRESA = {
 	GERAR_PDF: { ...SN, vazioSim: true, rotulo: 'Anexar o PDF ao e-mail', ajuda: 'Com "Sim", o e-mail da NF-e, da NFC-e, da NFS-e e do CT-e leva também o PDF do documento (DANFE, DANFCE, DANFSE ou DACTE). No SAX Web, o PDF vai quando a empresa emite o documento pelo SysNF. Com "Não", vai só o XML.' },
 };
 
+/*
+ * Valor aproximado dos tributos (IBPT) na NF-e e na NFC-e do SAX desktop (VENDAS/NFe.pas, PDV/NFe.pas). O SAX Web ainda não
+ * usa a tabela na NF-e; na NFS-e ele usa a Tabela IBPT, mas o desktop não lê estes parâmetros nela.
+ */
+const NF_IBPT_DESKTOP = ' (Só no SAX desktop: a NF-e emitida pelo SAX Web ainda não usa este parâmetro.)';
+const IBPT_EMPRESA = {
+	IMPRIMIR_IBPT_PESSOA: { tipo: 'lista', opcoes: { A: 'Físicas e jurídicas', F: 'Só pessoas físicas', J: 'Só pessoas jurídicas' }, rotulo: 'Mostrar os tributos em cada item para', ajuda: `Nas notas de venda, escreve "Valor aproximado tributos" abaixo de cada produto quando o cliente é do tipo escolhido. Não vale para clientes do exterior.${NF_IBPT_DESKTOP}` },
+	IMPRIMIR_IBPT_CONSUMIDOR_FINAL: { ...SN, rotulo: 'Mostrar os tributos só para consumidor final', ajuda: `Com "Sim", o valor aproximado dos tributos (o de cada item e o total nas observações da nota) só aparece para o cliente marcado como consumidor final no cadastro. O de cada item só segue esta regra quando o parâmetro acima é só pessoas físicas ou só jurídicas.${NF_IBPT_DESKTOP}` },
+	IMPRIMIR_IBPT_ZERADO: { ...SN, rotulo: 'Mostrar o total dos tributos zerado', ajuda: `Com "Sim", a nota não mostra os tributos abaixo de cada produto e as observações saem com "Valor aproximado total dos tributos R$ 0,00". Este parâmetro prevalece sobre os dois acima.${NF_IBPT_DESKTOP}` },
+};
 const FATURAMENTOS_EMPRESA = {
 	cte_cfop_entrada: { tipo: 'texto', max: 5, formato: 'cfop_entrada', padrao: '', tabela: 'param_cte', coluna: 'CFOP_CTE_PADRAO_ENTRADA', rotulo: 'CFOP padrão na entrada de CT-e', ajuda: 'CFOP usado ao lançar o CT-e recebido como nota de frete quando a transação não tem a relação de CFOP (ex.: 1.353). O primeiro dígito acompanha o do CT-e: 1 dentro do estado, 2 de outro estado, 3 do exterior. Em branco, vale o CFOP do próprio CT-e. É o "CFOP padrão" da janela de faturar CT-e do SAX desktop; vale nos dois.' },
 	SERVICO_PADRAO_IMPORTACAO_XML: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Serviço padrão na importação de XML (código)', ajuda: 'Serviço usado ao importar o XML da NFS-e na nota de entrada. No SAX Web, vale para o fornecedor que ainda não tem nota de serviço lançada; para os outros, a tela sugere o serviço da última nota dele. Vale no SAX desktop e no SAX Web.' },
@@ -1215,6 +1225,7 @@ const ASSUNTOS = {
 	pedagogico: { rotulo: 'Pedagógico: contratos de alunos e turmas', icone: 'fa-graduation-cap', empresa: PEDAGOGICO_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
+	ibpt: { rotulo: 'Faturamentos: tributos aproximados (IBPT)', icone: 'fa-percent', empresa: IBPT_EMPRESA },
 	email_documentos: { rotulo: 'Faturamentos: e-mail da NF-e e do CT-e', icone: 'fa-envelope', empresa: EMAIL_DOCUMENTOS_EMPRESA },
 	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },
 	separacao: { rotulo: 'Separação e conferência de pedidos', icone: 'fa-dolly-flatbed', sistema: SEPARACAO_SISTEMA, empresa: SEPARACAO_EMPRESA },

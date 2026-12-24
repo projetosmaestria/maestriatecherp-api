@@ -232,6 +232,7 @@ module.exports = function (app) {
     app.use('/atividade', require('./routes/parametro/atividade'));
     app.use('/novidade', require('./routes/parametro/novidade'));
     app.use('/eventos_impressao', require('./routes/parametro/eventos_impressao'));
+    app.use('/ibpt', require('./routes/parametro/ibpt'));
     app.use('/eventos_custos', require('./routes/parametro/eventos_custos'));
     app.use('/empresas_grupos', require('./routes/parametro/empresas_grupos'));
     app.use('/textos_empresa', require('./routes/parametro/textos_empresa'));
