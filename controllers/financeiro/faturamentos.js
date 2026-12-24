@@ -27,6 +27,8 @@ const FaturamentoFotos = require("./faturamento_fotos");
 const FaturamentoExclusao = require("../../services/financeiro/faturamento_exclusao");
 const EstoqueMovimento = require("../../services/estoque/movimento");
 const Unidades = require("../../services/estoque/unidades");
+const rastreabilidadeNfe = require("../../services/financeiro/rastreabilidade_nfe");
+const composicaoNota = require("../../services/vendas/nota_saida/composicao");
 const auditoria = require("../../utils/auditoria");
 const db_principal = require("../../databases/sq_principal");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
@@ -587,8 +589,14 @@ async function detalhesDaNota(faturamento, req = null) {
        LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = m.PRODUTO
       WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F' ORDER BY m.ITEM`, { codigo }));
   const lotes = await lotesDaNota(codigo, req);
+  // Só na saída: rastreabilidade da NF-e e composição gravadas em cada item (somente consulta)
+  const saida = !!transacao && String(transacao.ent_sai).toUpperCase() === 'S' && itens.length > 0;
+  const rastros = saida ? await rastreabilidadeNfe.daNota(codigo).catch(() => new Map()) : new Map();
+  const composicoes = saida ? await composicaoNota.daNota(codigo).catch(() => new Map()) : new Map();
   const itensDoc = itens.map((i) => ({
     ...i, ...Unidades.camposItem(i),
+    ...(rastros.has(Number(i.item)) ? { rastreabilidade: rastros.get(Number(i.item)) } : {}),
+    ...(composicoes.has(Number(i.item)) ? { composicao: composicoes.get(Number(i.item)) } : {}),
     ...(lotes.porItem.has(Number(i.item)) ? { lotes: lotes.porItem.get(Number(i.item)) } : {}),
   }));
 

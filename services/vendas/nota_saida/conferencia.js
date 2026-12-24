@@ -17,6 +17,8 @@ const dados = require('./dados');
 const regras = require('./regras');
 const regrasNotaDebito = require('../nota_debito_antecipacao/regras');
 const { gruposDigitados } = require('../../fiscal/tributacao/digitados');
+const ibscbsDigitado = require('../../fiscal/tributacao/ibscbs_digitado');
+const rastreabilidade = require('../../financeiro/rastreabilidade_nfe');
 
 /*
  * Conferência da nota de saída manual antes de gravar (e na prévia): decisão 7 da etapa 2 do faturamento de saída.
@@ -204,9 +206,21 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 		const digitado = tributos && !tributos.grupos ? tributacaoNota.colunasDigitadas(tributos, rot) : { colunas: null, erros: [] };
 		erros.push(...digitado.erros);
 		if (digitado.colunas) erros.push(...conferirTributosDigitados({ rotulo, cst: digitado.colunas.CST, cfop: p.cfop, regime: empresa && empresa.REGIME_TRIBUT }));
+		// IBS/CBS digitado: no lugar da regra só dele (o CST e a classificação são conferidos nas tabelas pelo cálculo)
+		const ibscbs = notaDebito ? { digitado: null, erros: [] } : ibscbsDigitado.ler(p.ibscbs, rot);
+		erros.push(...ibscbs.erros);
+		if (ibscbs.digitado) {
+			if (!sn(tr && tr.TRANSF_IMPOSTOS)) exigir(PERMISSOES.tributos, 'alterar o IBS/CBS dos itens da nota');
+			if (tr && texto(tr.TRIBUT).toUpperCase() === 'N') erros.push(`${rotulo}: a transação ${tr.CODIGO} - ${texto(tr.NOME)} não calcula tributos; retire o IBS/CBS digitado.`);
+		}
+		// Rastreabilidade digitada (lote, quantidade, fabricação e validade): vale no lugar da que sairia dos lotes do item
+		const rastro = rastreabilidade.lerDigitado(notaDebito ? null : p.rastreabilidade, { quantidade: p.quantidade, rotulo, ligado: sn(par.INFORMAR_RASTREABILIDADE_VENDAS) });
+		erros.push(...rastro.erros);
+		avisos.push(...rastro.avisos);
 		if (complementar && !digitado.colunas && !(bruto > 0)) erros.push(`${rotulo}: na complementar, informe o valor ou os impostos a complementar.`);
 		produtos.push({
 			...p, cad, rotulo, bruto, movimenta: !complementar && !notaDebito && p.regraSituacao.estoque && movimenta(tr, cad), tributosDigitados: digitado.colunas, tributosGrupos: porGrupo.grupos ? tributos : null,
+			ibscbs: ibscbs.digitado ? p.ibscbs : null, ibscbsDigitado: ibscbs.digitado, rastro: rastro.linha,
 			cfop: tributacaoNota.cfopComPonto(p.cfop),
 		});
 	}

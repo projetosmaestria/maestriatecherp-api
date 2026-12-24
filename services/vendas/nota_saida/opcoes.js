@@ -51,11 +51,13 @@ async function opcoes({ filial = 0 } = {}, { req } = {}) {
 	}
 	const par = (await b.consultar(`SELECT * FROM ${b.PRI()}.parametros LIMIT 1`, {}).catch(() => []))[0] || {};
 	const multiplasMoedas = sn(par.UTILIZA_MULTIPLAS_MOEDAS);
+	// Rastreabilidade da NF-e digitada no item (Parâmetros do sistema > Lotes e séries)
+	const rastreabilidade = sn(par.INFORMAR_RASTREABILIDADE_VENDAS);
 	const moedas = multiplasMoedas
 		? (await b.consultar(`SELECT ID, DESCRICAO FROM ${b.PRI()}.moedas WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY DESCRICAO`, {}).catch(() => []))
 			.map((m) => ({ id: num(m.ID), descricao: texto(m.DESCRICAO) }))
 		: [];
-	if (!escolhida) return { empresas, filial: 0, transacoes: [], moedas, multiplas_moedas: multiplasMoedas };
+	if (!escolhida) return { empresas, filial: 0, transacoes: [], moedas, multiplas_moedas: multiplasMoedas, rastreabilidade };
 
 	const liberadas = req ? await transacaoVenda.liberadasAoVendedor(req, escolhida) : null;
 	const linhas = liberadas && !liberadas.length ? [] : await b.consultar(`SELECT * FROM ${b.PRI()}.transacoes
@@ -83,7 +85,7 @@ async function opcoes({ filial = 0 } = {}, { req } = {}) {
 		projeto: vinculo(projetos, t.PROJETO_ID), atividade: num(t.ATIVIDADE_ID) || null,
 		series: [1, 2, 3, 4, 5].map((n) => porCodigo.get(num(t[`SERIE${n}`]))).filter(Boolean),
 	}));
-	return { empresas, filial: escolhida, transacoes, moedas, multiplas_moedas: multiplasMoedas };
+	return { empresas, filial: escolhida, transacoes, moedas, multiplas_moedas: multiplasMoedas, rastreabilidade };
 }
 
 /** Itens da nota de origem com o saldo que ainda pode ser devolvido (na unidade do item). */

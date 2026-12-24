@@ -203,6 +203,7 @@ async function gerar(codigoNota, corpo, { req }) {
 			throw new ErroGnre(409, 'O faturamento mudou enquanto a guia era gerada. Abra a guia de novo e confira os dados.');
 		}
 		if ((await guias(codigoNota, { t })).some((g) => g.tipo_imposto === calculo)) throw new ErroGnre(409, `Esta nota já tem a guia de ${r.IMPOSTOS[calculo]}.`);
+		// baixas-somente-leitura: título novo em aberto (VALOR_PAGO 0, sem data de pagamento nem caixa), como o desktop
 		const codigo = await b.inserir(`INSERT INTO ${FIN()}.ct_pagar (FILIAL, DOCUMENTO, FORNECEDOR, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO, PARCIAL,
 				PERC_MULTA, PERC_JUROS, DATA_LANCAMENTO, DESCONTO, JUROS, CHAVE_MVTO, PARCELA, ACEITE, TIPO_PAGAMENTO, COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO)
 			VALUES (:filial, :documento, :fornecedor, :valor, :vencimento, :historico, :plano, :serie, :centro, 0, 'N', 0, 0, :lancamento, 0, 0, :nota, 0, ' ', :tipo, :competencia, 'N', 0, 0)`, {

@@ -134,3 +134,27 @@ test('parcela do pedido com o ano errado (21/02/0027): 422 com a parcela, antes 
 	expect(gravar).toHaveBeenCalledTimes(1);
 	gravar.mockRestore();
 });
+
+describe('rastreabilidade digitada no item', () => {
+	const rastreabilidade = { lote: 'L1', fabricacao: '2026-01-10', validade: '2027-01-10' };
+	const { rastrosDigitados } = require('../../services/vendas/faturar_pedido/gravacao');
+	const ligado = () => ({ ...pedido(), parametros: { INFORMAR_RASTREABILIDADE_VENDAS: 'S' } });
+
+	test('vale a quantidade que está sendo faturada; sem o parâmetro, recusa', async () => {
+		const itens = [{ tipo: 'P', sequencia: 1, quantidade: 4, rastreabilidade }];
+		const c = await conferir(ligado(), { serie: 1, itens }, { req: {} });
+		expect(c.produtos[0].rastro).toEqual({ numeroLote: 'L1', quantidade: 4, fabricacao: '2026-01-10', validade: '2027-01-10' });
+		expect((await erroDe(pedido(), { itens })).erros).toEqual([expect.stringMatching(/Informar rastreabilidade nas vendas/)]);
+		expect((await conferir(ligado(), { serie: 1 }, { req: {} })).produtos[0].rastro).toBeNull();
+	});
+	test('incompleta: 422; quantidade maior que a do item: aviso', async () => {
+		expect((await erroDe(ligado(), { itens: [{ tipo: 'P', sequencia: 1, rastreabilidade: { lote: 'L1' } }] })).erros).toHaveLength(2);
+		const c = await conferir(ligado(), { serie: 1, itens: [{ tipo: 'P', sequencia: 1, quantidade: 4, rastreabilidade: { ...rastreabilidade, quantidade: 5 } }] }, { req: {} });
+		expect(c.pedidos[0].avisos).toHaveLength(1);
+	});
+	test('vários pedidos: cada rastro no seu pedido; serviço não tem', () => {
+		const corpo = { itens: [{ pedido: 7, sequencia: 1, rastreabilidade }, { pedido: 8, sequencia: 1 }, { pedido: 7, tipo: 'S', sequencia: 2, rastreabilidade }] };
+		expect([...rastrosDigitados(corpo, 7, false).keys()]).toEqual(['P:1']);
+		expect(rastrosDigitados(corpo, 8, false).size).toBe(0);
+	});
+});

@@ -5,6 +5,7 @@ const Faturamento = require('../../../models/financeiro/faturamentos');
 const Produto = require('../../../models/compra/produto');
 const Transacoes = require('../../../models/geral/transacoes');
 const nucleo = require('../../financeiro/nota_nucleo');
+const rastreabilidade = require('../../financeiro/rastreabilidade_nfe');
 const lotesEstoque = require('../../estoque/lotes');
 const tributacaoNota = require('../../fiscal/tributacao/nota');
 const { ErroCalculo } = require('../../fiscal/tributacao/contexto');
@@ -105,6 +106,12 @@ function escolhas(corpo, pedido = 0, unico = true) {
 	return m;
 }
 
+/** Rastreabilidade digitada nos produtos (`itens[].rastreabilidade`), pela mesma chave de `escolhas`: Map 'P:3' → { lote, quantidade?, fabricacao, validade }. */
+function rastrosDigitados(corpo, pedido = 0, unico = true) {
+	const comRastro = (Array.isArray(corpo.itens) ? corpo.itens : []).filter((i) => i && i.rastreabilidade && String(i.tipo || 'P').toUpperCase() !== 'S');
+	return escolhas({ itens: comRastro.map((i) => ({ ...i, quantidade: i.rastreabilidade })) }, pedido, unico);
+}
+
 // Contrato (cad_orca.TIPO 4): só pela ordem de faturamento, que fatura a parcela do mês (a situação do contrato não muda)
 const ehContrato = (p) => String(p && p.TIPO) === '4';
 // Contrato na ordem de faturamento: o aprovado continua "em aberto" (EA, como o desktop) ou aprovado (AI...); fora
@@ -143,6 +150,8 @@ function conferirItens(d, tr, corpo, { varios, empresa, recebimento = false }) {
 	const erros = [];
 	const aFaturar = dados.itensAFaturar(d, tr, { semEstoque: recebimento });
 	const escolha = escolhas(corpo, num(p.CODIGO), !varios);
+	const rastros = rastrosDigitados(corpo, num(p.CODIGO), !varios);
+	const avisos = [];
 	const doPedido = varios ? `Pedido ${num(p.CODIGO)}, ` : '';
 	const produtos = [];
 	for (const i of aFaturar.produtos) {
@@ -152,7 +161,10 @@ function conferirItens(d, tr, corpo, { varios, empresa, recebimento = false }) {
 		if (!(q.quantidade > 0)) continue;
 		if (sn(i.linha.PERMUTA)) erros.push(`${rotulo}: item em permuta não pode ser faturado pelo pedido.`);
 		if (sn(i.linha.BLOQ_RECALC)) erros.push(`${rotulo}: o produto está bloqueado para recálculo de preço.`);
-		produtos.push({ ...i, quantidade: q.quantidade, rotulo, pedido: num(p.CODIGO) });
+		const rastro = rastreabilidade.lerDigitado(rastros.get(`P:${i.sequencia}`), { quantidade: q.quantidade, rotulo, ligado: sn(d.parametros && d.parametros.INFORMAR_RASTREABILIDADE_VENDAS) });
+		erros.push(...rastro.erros);
+		avisos.push(...rastro.avisos);
+		produtos.push({ ...i, quantidade: q.quantidade, rotulo, pedido: num(p.CODIGO), rastro: rastro.linha });
 	}
 	const servicos = [];
 	for (const i of aFaturar.servicos) {
@@ -175,7 +187,7 @@ function conferirItens(d, tr, corpo, { varios, empresa, recebimento = false }) {
 			if (liq <= 0) erros.push(`${i.rotulo}: a empresa não fatura itens com valor zero.`);
 		}
 	}
-	return { produtos, servicos, erros };
+	return { produtos, servicos, erros, avisos };
 }
 
 /**
@@ -229,7 +241,7 @@ async function conferirVarios(ds, corpo, { req, transaction, integracao = false,
 	for (const d of ds) {
 		const r = conferirItens(d, tr, corpo, { varios, empresa: base.empresa, recebimento: !!ganchos.recebimento });
 		erros.push(...r.erros);
-		pedidos.push({ d, produtos: r.produtos, servicos: r.servicos });
+		pedidos.push({ d, produtos: r.produtos, servicos: r.servicos, avisos: r.avisos });
 	}
 	const todosProdutos = pedidos.flatMap((x) => x.produtos);
 
@@ -597,6 +609,7 @@ async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos =
 		const lotesUsados = new Map();
 		const avisos = [];
 		avisos.push(...nucleoSaida.avisosCredito(credito));
+		avisos.push(...c.pedidos.flatMap((x) => x.avisos || []));
 		avisos.push(...previsao.avisos);
 		if (fretePg.aviso) avisos.push(fretePg.aviso);
 		if (ganchos.recebimento && todosProdutos.length) avisos.push('Os produtos entraram na nota sem movimentar o estoque: a nota do recebimento não consome o pedido.');
@@ -622,7 +635,7 @@ async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos =
 				produto, produtoId: i.produto, quantidade: i.quantidade, unitario: num(l.UNITARIO), desconto,
 				total: arred(i.quantidade * num(l.UNITARIO)), cfop: '', numero: indice + 1, lotes,
 				unid: { item: num(l.ITEM_UNID), fatorQtde: num(l.FATOR_QTDE) || 1, fatorVal: num(l.FATOR_VAL) || 1, sigla: texto(l.UNIDADE) || 'UN' },
-				tributosDigitados: recalcula ? null : digitadosDoPedido(l, i.rotulo),
+				tributosDigitados: recalcula ? null : digitadosDoPedido(l, i.rotulo), rastro: i.rastro || null,
 				// Dados do item do pedido, gravados pela rotina única no INSERT do movimento
 				colunasSeExistirem: {
 					VEIO_PED: 'S', COMPLEMENTO: texto(l.COMPLEMENTO), PRECO_TABELA: num(l.PRECO_TABELA), GRADE: num(l.GRADE), PADRONIZADO: num(l.PADRONIZADO),
@@ -705,10 +718,11 @@ async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos =
 		avisos.push(...notaDebito.avisos);
 		for (const [i, d] of ds.entries()) {
 			const outros = codigosPedidos.filter((x) => x !== num(d.pedido.CODIGO));
+			const rastros = rastreabilidade.descrever(c.pedidos[i].produtos.map((x) => ({ numero: x.sequencia, rastro: x.rastro })));
 			await auditoria.registrar(req, {
 				tabela: 'cad_orca', entidade: 'Pedido de venda', registroId: num(d.pedido.CODIGO), acao: 'A',
-				antes: { situacao: texto(d.pedido.SITUACAO) }, depois: { situacao: situacoes[i].situacao },
-				rotulos: { situacao: 'Situação' },
+				antes: { situacao: texto(d.pedido.SITUACAO) }, depois: { situacao: situacoes[i].situacao, ...(rastros ? { rastreabilidade: rastros } : {}) },
+				rotulos: { situacao: 'Situação', rastreabilidade: 'Rastreabilidade digitada na nota' },
 				descricao: `faturado na nota ${texto(c.serie.NOME)}-${numeracao.numero}${outros.length ? ` junto com o(s) pedido(s) ${outros.join(', ')}` : ''}${credito && credito.liberado ? ' com o bloqueio de venda liberado' : ''}${previsao.historico.has(num(d.pedido.CODIGO)) ? `, ${previsao.historico.get(num(d.pedido.CODIGO))}` : ''}${freteTitulo && i === 0 ? `, conta a pagar do frete ${freteTitulo.titulo} gerada` : ''}${fretePg.proposta && !freteTitulo && fretePg.alterado && i === 0 ? ', conta a pagar do frete não gerada (escolhido no faturamento)' : ''}`,
 			});
 		}
@@ -732,4 +746,4 @@ async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos =
 	return r;
 }
 
-module.exports = { faturar, conferir, gravarTitulos, conferirVarios, conferirCredito, conferirPrevisao, conferirFretePagar, conferirSituacao, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas };
+module.exports = { faturar, conferir, gravarTitulos, conferirVarios, conferirCredito, conferirPrevisao, conferirFretePagar, conferirSituacao, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas, rastrosDigitados };
