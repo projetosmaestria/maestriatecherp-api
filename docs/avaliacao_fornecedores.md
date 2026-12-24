@@ -21,6 +21,10 @@ do sistema "Usar a avaliação de fornecedores". Decisões: `saxweb-ia/decisoes/
   excluir recalcula o fornecedor (`calculo.recalcularFornecedor`, do mês da ocorrência até o corrente).
   Encerrar pede o resultado do plano de ação, gravado em `RESULTADO` (`script_fornecedor_ocorrencia_resultado.sql`,
   desktop 4.3.0.8); reabrir mantém o resultado, que pode ser revisto no próximo encerramento.
+- **Prévia e Mais ações das ocorrências** (24/12/2026, 10 decisões): clique na linha abre a prévia; encerrar e reabrir
+  também pela listagem (1030.06); "Imprimir ocorrência" em PDF com espaço para assinaturas (1030.05); sem envio por
+  e-mail por enquanto. Pedido e nota de empresa não liberada aparecem só com um aviso, e a gravação recusa um vínculo novo
+  com eles (o vínculo já gravado é mantido). Sem mudança de banco nem de permissões.
 - **Notas manuais** (`services/compras/avaliacao_fornecedor/notas.js`): 1 a 5, uma por pedido, tipo e usuário.
   Atendimento (A) ao finalizar o orçamento (`nota_atendimento` no corpo de `/orcamentos_compra/:id/finalizar`) ou em
   "Avaliar o fornecedor" do pedido; conformidade da entrega (C) ao encerrar a conferência do recebimento
@@ -113,6 +117,7 @@ engepad em 13/11/2026: coleta de 3.821 pedidos em 53 s; cálculo de 273 forneced
 | POST/PUT/DELETE | `/fornecedor_homologacao/:fornecedor/documentos[/:id]` | 002.03 | documentos (arquivo nos anexos do fornecedor) |
 | GET | `/fornecedor_homologacao/:fornecedor/documentos/:id/arquivo` | 002.01 ou 1029.01 | arquivo |
 | * | `/fornecedor_ocorrencia` | 1030 | ocorrências (listagem, cadastro, encerrar/reabrir) |
+| GET | `/fornecedor_ocorrencia/:id/resumo` | 1030.01 (`imprimir=1`: 1030.05) | prévia: contato (002.01), classe do mês (1029.01), pedido, nota e outras ocorrências |
 
 Telas registradas em `TELAS` de `filtro_salvo.js` e `grid_preferencia.js` como `avaliacao_fornecedor`.
 
