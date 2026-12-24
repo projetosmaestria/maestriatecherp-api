@@ -8,6 +8,7 @@ const { compilar, catalogoPublico, ErroFiltro } = require('../../utils/filtro_av
 const fontes = require('../../services/relatorios/fontes');
 const definicoes = require('../../services/relatorios/definicao');
 const motor = require('../../services/relatorios/motor');
+const modelos = require('../../services/relatorios/modelos');
 const execucao = require('../../services/relatorios/execucao');
 const filtrosTela = require('./relatorio_personalizado_filtros');
 
@@ -182,6 +183,29 @@ module.exports.fontes = rota('carregar os assuntos', async (req, res) => {
 	res.json({ data: saida });
 });
 
+/** Modelos prontos, com a permissão que falta para usar cada um (a do assunto ou a de um campo). */
+module.exports.modelos = rota('carregar os modelos', async (req, res) => {
+	const porFonte = new Map();
+	const saida = [];
+	for (const m of modelos.todos()) {
+		const fonte = fontes.obter(m.fonte);
+		if (!porFonte.has(m.fonte)) {
+			const acesso = await fonte.acesso(req);
+			porFonte.set(m.fonte, { negado: acesso.negado || null, permitido: acesso.negado ? null : await permitidoNaFonte(req, fonte, acesso) });
+		}
+		const { negado, permitido } = porFonte.get(m.fonte);
+		let bloqueado = negado;
+		if (!negado) {
+			try { definicoes.validar(m.definicao, fonte, { permitido, paraSalvar: true, hoje: hoje() }); } catch (erro) {
+				if (!(erro instanceof definicoes.ErroRelatorio)) throw erro;
+				bloqueado = `Este modelo usa campos que não estão liberados para você.<br><br>${erro.message}`;
+			}
+		}
+		saida.push({ ...m, modulo: fonte.modulo, fonte_nome: fonte.nome, bloqueado });
+	}
+	res.json({ data: saida });
+});
+
 const paraLista = (obj) => Object.entries(obj).map(([valor, v]) => ({ valor, texto: v.rotulo || v, ...(v.ajuda ? { ajuda: v.ajuda } : {}) }));
 
 /** Colunas e totais com que a montagem começa, só com o que o usuário pode usar. */
@@ -207,7 +231,7 @@ module.exports.fonte = rota('carregar os campos do assunto', async (req, res) =>
 		})),
 		filtros, datas: paraLista(fonte.datas), opcoes: paraLista(fonte.opcoes || {}),
 		inicial: montagemInicial(fonte, permitido),
-		periodos: paraLista(definicoes.PERIODOS), intervalos: paraLista(definicoes.INTERVALOS), funcoes: paraLista(definicoes.FUNCOES),
+		periodos: paraLista(definicoes.PERIODOS), intervalos: paraLista(definicoes.INTERVALOS), graficos: paraLista(definicoes.GRAFICOS), funcoes: paraLista(definicoes.FUNCOES),
 		limites: { colunas: definicoes.MAX_COLUNAS, grupos: definicoes.MAX_GRUPOS, totais: definicoes.MAX_TOTAIS, meses: definicoes.MAX_MESES, previa: motor.LIMITE_PREVIA, arquivo: motor.LIMITE_ARQUIVO },
 	});
 });
@@ -274,6 +298,8 @@ function montagem(def, fonte) {
 	if (p) partes.push(['Período', `${definicoes.PERIODOS[p.tipo] || ''}${p.inicio ? ` (${br(p.inicio)} a ${br(p.fim)})` : ''} por ${fonte && fonte.datas[p.data] ? fonte.datas[p.data].rotulo.toLowerCase() : p.data}`]);
 	if ((def.grupos || []).length) partes.push(['Grupos', def.grupos.map((g) => nome(g.campo)).join(', ')]);
 	if ((def.totais || []).length) partes.push(['Totais', def.totais.map((t) => (t.campo && campos[t.campo] ? motor.rotuloTotal(t, campos) : t.campo || 'Quantidade')).join(', ')]);
+	const g = def.grafico;
+	if (g) partes.push(['Gráfico', `${definicoes.GRAFICOS[g.tipo] || g.tipo} de ${g.campo && campos[g.campo] ? motor.rotuloTotal(g, campos).toLowerCase() : g.campo || 'quantidade'}`]);
 	if ((def.colunas || []).length) partes.push(['Colunas', def.colunas.map(nome).join(', ')]);
 	let condicoes = 0;
 	const contar = (g) => ((g && g.itens) || []).forEach((i) => { if (Array.isArray(i.itens)) contar(i); else condicoes++; });
