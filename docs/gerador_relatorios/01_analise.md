@@ -127,7 +127,7 @@ No banco `${DB_PREFIX}_principal`, InnoDB, utf8mb4. O desktop não lê nenhuma d
 linhas, origem (`TELA`, `EXPORTACAO`, `AGENDAMENTO`) e situação (`CONCLUIDA`, `CANCELADA_POR_TEMPO`, `ERRO`). Serve para
 achar relatório pesado. Registros com mais de 90 dias são apagados.
 
-O agendamento terá tabela própria na etapa 3. A definição guarda chaves do catálogo, nunca SQL: campo desconhecido ou
+O agendamento tem tabelas próprias (seção 14). A definição guarda chaves do catálogo, nunca SQL: campo desconhecido ou
 sem permissão é recusado ao salvar e ao rodar.
 
 ## 6. Proteção do banco
@@ -159,7 +159,8 @@ altera e exclui. O código entra também no `PERMISSOES.xml` e nos `.TRV` do des
 
 1. Motor, seis fontes, tabelas, permissão, telas, testes, wiki e novidade.
 2. Gráficos, modelos prontos e atalho nos módulos.
-3. Envio agendado por e-mail e novas fontes.
+3. Envio agendado por e-mail (seção 14).
+4. Novas fontes: ainda a definir com o usuário.
 
 Dentro da etapa 1, a primeira entrega é o motor com Contas a receber, que tem as regras de acesso mais completas. As
 outras cinco fontes seguem o mesmo molde.
@@ -219,7 +220,6 @@ banco devolvia as linhas em ordem diferente a cada consulta e a planilha não ba
 - Exportação do relatório inteiro em XLSX (abas Linhas e Totais), CSV e PDF (até 5.000 linhas). Acima de 1.000 linhas,
   roda em segundo plano e o sino avisa.
 - A permissão 1071 fica nas abas Venda e Faturamento, Contábil e Escrita e Financeiro (os módulos com a 065).
-- Etapa seguinte: envio agendado (3, função 1071.07).
 
 ## 13. Modelos prontos e gráficos (etapa 2)
 
@@ -235,3 +235,32 @@ Sem mudança no banco: os modelos ficam no código e o gráfico, na definição 
   maiores, com aviso. Em soma e quantidade, dia ou mês sem registro entra com zero.
 - Pizza só com soma ou quantidade, e sem valores negativos (a tela avisa).
 - No PDF o gráfico sai sempre em barras (o Dompdf não desenha os outros). XLSX e CSV levam só os números.
+
+## 14. Envio agendado por e-mail (etapa 3)
+
+Aprovado em 24/12/2026. Um relatório salvo pode ter vários envios: todos os dias, em dias da semana ou uma vez por mês,
+num horário, em XLSX, CSV ou PDF.
+
+- **Banco:** `scripts_banco/script_relatorio_agendamento.sql`, com três tabelas: o envio, os destinatários e a fila, que
+  também é o histórico (90 dias). A chave única da fila (envio, horário e pessoa) impede o envio em dobro.
+- **Rotas:** em `/relatorios_personalizados` (`controllers/geral/relatorio_agendamento.js`), com a permissão 1071.07.
+  Inclusão, alteração e exclusão ficam no histórico do relatório.
+- **Rotina:** `services/relatorios/agendamento/cron.js`, a cada minuto. Só roda com `RELATORIOS_AGENDADO=S`, nas empresas
+  de `ROTINAS_EMPRESAS`. Ligue em um servidor só por empresa. "Enviar agora" funciona mesmo com a rotina desligada.
+
+Regras aprovadas:
+
+1. Destinatários: até 10 colaboradores ativos com e-mail no cadastro. E-mail de fora não é aceito.
+2. O relatório é gerado de novo para cada destinatário, com as permissões e as empresas dele. Quem não tem acesso não
+   recebe, e quem agendou é avisado pelo sino.
+3. Se quem agendou fica inativo ou perde a 1071.07, o envio é suspenso.
+4. Sai pela conta de e-mail de orçamentos da empresa escolhida ou, sem ela, pela de notas. A resposta vai para quem agendou.
+5. As respostas das perguntas ficam gravadas. O período relativo ("mês atual") é recalculado a cada envio; com datas
+   fixas a tela avisa.
+6. Limites: 50.000 linhas em XLSX e CSV, 5.000 em PDF e 10 MB de anexo.
+7. Relatório sem registros não é enviado, a menos que se marque "Enviar mesmo sem registros".
+8. Falha: 3 tentativas, com 15 minutos entre elas, e aviso no sino. Cinco envios seguidos com falha suspendem o
+   agendamento. Se a API estava parada no horário, o envio sai quando ela volta, no mesmo dia.
+
+O arquivo do e-mail é montado na API (`agendamento/arquivo.js` e `pdf.js`, com pdfkit), sem passar pelo SAX Web. Mudança
+no conteúdo do PDF ou da planilha da tela precisa ser feita também neles.

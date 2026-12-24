@@ -103253,6 +103253,178 @@
         "security": []
       }
     },
+    "/relatorios_personalizados/agendamentos/opcoes": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Opções do envio agendado: empresas com a conta de e-mail que envia, limite de destinatários e <code>rotina_ligada</code> (RELATORIOS_AGENDADO no servidor).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/agendamentos/{agendamento}/envios": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Histórico dos envios do agendamento nos últimos 90 dias, por destinatário (<code>offset</code>, <code>limit</code>). Só de quem agendou ou de supervisor.",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/agendamentos/{agendamento}/enviar": {
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Envia agora aos destinatários, sem mudar o próximo envio (1071.07). Responde 202 e o resultado aparece no histórico; 409 com um envio em andamento.",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/agendamentos/{agendamento}": {
+      "put": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Altera o agendamento (1071.07; só quem agendou ou um supervisor). Aceita só <code>{ ativo }</code> para pausar e reativar.",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "null1",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/{id}/agendamentos": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Envios agendados do relatório: os do usuário ou, para supervisor, todos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Agenda o envio do relatório por e-mail </code>. Cada destinatário recebe os dados que as próprias permissões liberam; <code>avisos</code> traz quem não vai receber e por quê.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": []
+      }
+    },
     "/relatorios_personalizados/{id}": {
       "get": {
         "tags": [
@@ -103308,7 +103480,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "null0",
+        "description": "Exclui um ou vários relatórios (códigos separados por vírgula; 1071.04). Só quem criou ou um supervisor; se algum não puder, nenhum é excluído.",
         "parameters": [
           {
             "name": "id",
