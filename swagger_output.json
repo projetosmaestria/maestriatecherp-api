@@ -35654,6 +35654,91 @@
         ]
       }
     },
+    "/faturamentos/entrada/parametros": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Parâmetros do sistema que valem na nota de entrada (só leitura; exige 032.01): <code>agrupar_repetido</code> (somar a quantidade ao lançar de novo um produto que já está na nota), <code>setor_da_empresa</code> (a busca de setor mostra só os setores da empresa da nota) e <code>codigo_produto</code> (código mostrado nos itens: 0 código, 1 nº do fabricante, 2 nº original, 3 outro código).",
+        "responses": {
+          "200": {
+            "description": "Parâmetros.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "agrupar_repetido": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "setor_da_empresa": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "codigo_produto": {
+                  "type": "number",
+                  "example": 1
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/entrada/codigos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Código dos produtos conforme o parâmetro \"Código do produto nas consultas de compras\", para os itens da nota de entrada (só leitura; exige 032.01). Vêm só os produtos com o código preenchido; com o parâmetro em \"Código do produto\", a lista vem vazia.",
+        "parameters": [
+          {
+            "name": "produtos",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Códigos dos produtos, separados por vírgula (até 1.000).",
+            "example": "50,51"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Código exibido de cada produto.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "object",
+                  "properties": {
+                    "50": {
+                      "type": "string",
+                      "example": "7890000000017"
+                    }
+                  }
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/faturamentos/entrada/pedidos": {
       "get": {
         "tags": [
@@ -35824,7 +35909,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Apoio da tela \"Nota de saída\" (só leitura; exige 031.01): empresas liberadas ao usuário (código, nome, UF, presença), as transações de saída que a nota manual faz na empresa (venda, outras saídas, devolução e complementar; liberadas ao vendedor; sem integração obrigatória) com destinatário, produtos/serviços, financeiro, crédito, setor, plano, centro de custo, projeto, transmissão automática e as séries de cada uma com a numeração (<code>num_auto</code>, <code>numero</code> sugerido, <code>numero_editavel</code>, <code>numero_obrigatorio</code>) e o efeito da situação do item em cada uma (<code>situacoes: { produtos: { C, G, D }, servicos: { C, G, D } }</code>, cada letra com <code>{ cobra, estoque, comissao }</code>: C cortesia, G garantia, D repasse direto), e as moedas com \"Utiliza múltiplas moedas\". <code>rastreabilidade</code>: true com o parâmetro \"Informar rastreabilidade nas vendas\" ligado (o produto aceita <code>rastreabilidade</code>). Sem <code>filial</code>, a primeira empresa liberada; empresa não liberada: 404.",
+        "description": "null0",
         "parameters": [
           {
             "name": "filial",
@@ -35866,6 +35951,53 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/saida/composicao/{produto(\\\\d+)}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Composição que a nota de saída manual grava sozinha para o item (só leitura; exige 031.01): os componentes do primeiro nível da estrutura do produto com a quantidade para o item. Resposta: <code>{ componentes: [{ seq, subproduto, descricao, quantidade, unidade }] }</code>; vazia = produto sem estrutura. Na nota gravada, GET /faturamentos/:id devolve em <code>itens[].composicao</code>. Quantidade zero ou negativa: 422.",
+        "parameters": [
+          {
+            "name": "produto(\\\\d+)",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "quantidade",
+            "in": "query",
+            "type": "number",
+            "description": "Quantidade do item, na unidade dele (padrão 1).",
+            "example": 2
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "Sigla da unidade do item; sem ela, a padrão de saída.",
+            "example": "CX"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
           },
           "500": {
             "description": "Internal Server Error"
@@ -35989,7 +36121,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Grava a nota de saída manual (sem pedido) numa transação só: transações de venda (V), outras saídas (O), devolução (D) e complementar (L); modelos 55, 99 e não fiscal (01); destinatário cliente ou fornecedor. Itens pela rotina única de estoque com o setor do item (lotes inclusive), impostos pelo serviço único, títulos a receber (com responsável financeiro) ou contas a pagar com rateio, crédito/débito pela transação (GERA_CREDITO), notas referenciadas, exportação (local e UF de embarque, drawback nos CFOPs 7.127/7.211, moeda) e comissões. A transmissão fica fora (chame depois, se \\`transmitir_automatico\\`).<br><br>  <b>Corpo</b>: <code>{ filial, transacao, serie, numero_nf?, data_emissao?, destinatario: { tipo: 'C'|'F', codigo }, responsavel_financeiro?, setor?, plano?, depart?, projeto?, atividade?, forma_pagamento?, tabela?, vendedores?: [codigos], produtos: [{ produto, quantidade, valor_unitario, desconto?, situacao?: 'A'|'C'|'G'|'D', cfop?, unidade_id?, setor?, lotes?: [{ lote_serie_id, quantidade }], custo_unitario?, tributos?, ibscbs?, rastreabilidade?: { lote, quantidade?, fabricacao, validade }, credito_presumido?: { codigo, percentual, valor }, drawback?, complemento?, origem?: { nota, item } }], servicos: [{ servico, quantidade, valor_unitario, desconto?, situacao?: 'A'|'C'|'G'|'D', complemento?, cfop?, custo_unitario?, tributos?: { iss?: { aliquota, reter: 'S'|'N', percentual_base? }, pis_cofins?: { cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll?, reter?: 'S'|'N', totaliza_em_csll?: 'S'|'N' }, ibscbs? } }], subtrair_iss_retido?: 'S'|'N', desconto_geral?, nota_devolvida?, referenciadas?: [notas], transporte?: { frete, transportadora, placa, uf_placa, rntc, valor_frete, valor_seguro, outras_despesas, volumes: { quantidade, especie, marca, numero, peso_bruto, peso_liquido } }, composicao_despesas?, exportacao?: { local_embarque, uf_embarque }, moeda?: { id, indice }, adicional_financeiro?, parcelas?: [{ parcela, valor, vencimento, tipo_recebimento|tipo_pagamento, rateio?: [{ plano, centro, projeto, atividade, valor|percentual }] }], historico_parcelas?: { todas?: texto, \"1\"?: texto }, observacoes?, dados_adicionais?, consumidor_final?, presenca?, liberar_credito? }</code><br><br>  <b>Situação do item</b> (<code>situacao</code>, padrão A): A aprovado, C cortesia, G garantia, D repasse direto. O cadastro da transação define, para C, G e D, se o item é cobrado, se sai do estoque e se gera comissão (ver <code>situacoes</code> em GET /faturamentos/saida/opcoes). O item que não é cobrado é gravado com unitário e desconto zerados, mesmo que venham no corpo; o que não sai do estoque dispensa lotes e saldo. Outra letra: 422. Com \"Faturar itens com valor zero\" desligado na empresa, o item sem cobrança também é recusado.<br>  <b>Tributos do produto</b>: <code>tributos</code> inteiro (cst com a origem, alíquotas; o item deixa de seguir a regra fiscal e precisa do CFOP) ou por grupo, <code>tributos: { grupos: { origem?: '0'-'8', icms?: { cst, aliquota, incidencia, aliquota_st, margem_st, incidencia_st }, ipi?: { cst, aliquota, tipo: 'A'|'V' }, pis_cofins?: { cst_pis, aliquota_pis, cst_cofins, aliquota_cofins } } }</code>: só o grupo informado é trocado e o resto (CFOP, DIFAL, FCP, IBS/CBS) continua pela regra. Os dois exigem 033.19.<br>  <b>IBS/CBS</b>: <code>ibscbs</code> no produto ou em <code>tributos</code> do serviço vale no lugar da regra de IBS/CBS, só nele: <code>{ cst, classificacao (6 dígitos), ibs_estadual, ibs_municipal, cbs: { aliquota, reducao, diferimento, devolucao: 'S'|'N' }, regular?: { cst, classificacao, ibs_estadual, ibs_municipal, cbs } }</code>, percentuais de 0 a 100 com até 2 casas; as listas estão em GET /fiscal/impostos/ibscbs. Exige 033.19, dispensada quando a transação permite digitar os impostos; transação que não calcula tributos: 422.<br>  <b>Rastreabilidade</b>: <code>rastreabilidade</code> do produto (também do que não controla lote): lote com até 20 caracteres, fabricação e validade (AAAA-MM-DD) obrigatórias e quantidade (vazia = a do item). Vai para o rastro da NF-e no lugar do que sairia dos lotes do item. Só com \"Informar rastreabilidade nas vendas\" ligado; senão, 422.<br>  <b>Crédito presumido</b>: <code>credito_presumido</code> do produto: código do benefício fiscal da UF (8 ou 10 letras e números), percentual (0 a 100) e valor (maior que zero). Vai para a NF-e do item e para o SPED Fiscal; não muda os impostos nem o total. Inválido: 422.<br>  <b>Histórico das parcelas</b>: <code>historico_parcelas</code> vai para o título de cada parcela (até 500 caracteres), também com as parcelas da forma de pagamento; sem ele, os títulos a receber levam as observações da nota.<br><br>  <b>Serviços</b>: em <code>tributos</code>, o grupo informado (ISS ou PIS/COFINS) vale no lugar da regra fiscal e o outro continua pela regra. O ISS retido só sai do total da nota e das parcelas com <code>subtrair_iss_retido: 'S'</code>. O item da lista de serviço e a tributação do município (NFS-e) vêm da regra de ISS ou do cadastro do serviço; se faltarem, a resposta avisa.<br><br>  <b>Permissões</b>: 031.01 sempre; quando o corpo usa o recurso: 031.02 (outra forma de pagamento), 031.03 (outro vendedor), 031.06 (preço abaixo do mínimo), 031.07 (data de emissão), 031.11 (forma personalizada), 031.13 (outra tabela), 031.14 (responsável financeiro), 031.15 (custo), 031.19 (vencimentos da forma), 031.21 (adicional financeiro), 031.22 (abaixo do custo), 033.19 (tributos digitados), 115.21 (rateio), 115.22 (teto de gastos). Sem a permissão: 403 com o caminho. A liberação do bloqueio de venda (<code>liberar_credito</code>) exige 031.08, mas sem ela a resposta continua 409 do bloqueio, com <code>pode_liberar: false</code> e a permissão com o caminho em <code>permissao</code>.<br>  <b>Respostas</b>: 201 <code>{ message, nota, numero, serie: { codigo, nome, modelo, tipo }, total, titulos, comissoes, transmitir_automatico, credito_liberado, avisos }</code> (<code>comissoes</code>: quantas comissões com valor a nota gerou); 403 permissão; 404 empresa ou nota de origem/referenciada não liberada; 409 número repetido na série ou bloqueio de venda (<code>codigo: 'credito', motivos, pode_liberar, permissao</code>; com 031.08 ou supervisor, <code>pode_liberar: true</code> e grava de novo com <code>liberar_credito: true</code>; sem ela, 409 mesmo com <code>liberar_credito</code>); 422 lista completa dos problemas em <code>erros</code>. Nada é gravado em caso de erro.",
+        "description": "Grava a nota de saída manual (sem pedido) numa transação só: transações de venda (V), outras saídas (O), devolução (D) e complementar (L); modelos 55, 99 e não fiscal (01); destinatário cliente ou fornecedor. Itens pela rotina única de estoque com o setor do item (lotes inclusive), impostos pelo serviço único, títulos a receber (com responsável financeiro) ou contas a pagar com rateio, crédito/débito pela transação (GERA_CREDITO), notas referenciadas, exportação (local e UF de embarque, drawback nos CFOPs 7.127/7.211, moeda) e comissões. A transmissão fica fora (chame depois, se \\`transmitir_automatico\\`).<br><br>  <b>Corpo</b>: <code>{ filial, transacao, serie, numero_nf?, data_emissao?, destinatario: { tipo: 'C'|'F', codigo }, responsavel_financeiro?, setor?, plano?, depart?, projeto?, atividade?, forma_pagamento?, tabela?, vendedores?: [codigos], produtos: [{ produto, quantidade, valor_unitario, desconto?, situacao?: 'A'|'C'|'G'|'D', cfop?, unidade_id?, setor?, lotes?: [{ lote_serie_id, quantidade }], custo_unitario?, tributos?, ibscbs?, rastreabilidade?: { lote, quantidade?, fabricacao, validade }, credito_presumido?: { codigo, percentual, valor }, drawback?, complemento?, origem?: { nota, item } }], servicos: [{ servico, quantidade, valor_unitario, desconto?, situacao?: 'A'|'C'|'G'|'D', complemento?, cfop?, custo_unitario?, tributos?: { iss?: { aliquota, reter: 'S'|'N', percentual_base? }, pis_cofins?: { cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll?, reter?: 'S'|'N', totaliza_em_csll?: 'S'|'N' }, ibscbs? } }], subtrair_iss_retido?: 'S'|'N', desconto_geral?, nota_devolvida?, referenciadas?: [notas], transporte?: { frete, transportadora, placa, uf_placa, rntc, valor_frete, valor_seguro, outras_despesas, volumes: { quantidade, especie, marca, numero, peso_bruto, peso_liquido } }, composicao_despesas?, exportacao?: { local_embarque, uf_embarque }, moeda?: { id, indice }, adicional_financeiro?, parcelas?: [{ parcela, valor, vencimento, tipo_recebimento|tipo_pagamento, rateio?: [{ plano, centro, projeto, atividade, valor|percentual }] }], historico_parcelas?: { todas?: texto, \"1\"?: texto }, observacoes?, dados_adicionais?, consumidor_final?, presenca?, liberar_credito? }</code><br><br>  <b>Situação do item</b> (<code>situacao</code>, padrão A): A aprovado, C cortesia, G garantia, D repasse direto. O cadastro da transação define, para C, G e D, se o item é cobrado, se sai do estoque e se gera comissão (ver <code>situacoes</code> em GET /faturamentos/saida/opcoes). O item que não é cobrado é gravado com unitário e desconto zerados, mesmo que venham no corpo; o que não sai do estoque dispensa lotes e saldo. Outra letra: 422. Com \"Faturar itens com valor zero\" desligado na empresa, o item sem cobrança também é recusado.<br>  <b>Tributos do produto</b>: <code>tributos</code> inteiro (cst com a origem, alíquotas; o item deixa de seguir a regra fiscal e precisa do CFOP) ou por grupo, <code>tributos: { grupos: { origem?: '0'-'8', icms?: { cst, aliquota, incidencia, aliquota_st, margem_st, incidencia_st }, ipi?: { cst, aliquota, tipo: 'A'|'V' }, pis_cofins?: { cst_pis, aliquota_pis, cst_cofins, aliquota_cofins } } }</code>: só o grupo informado é trocado e o resto (CFOP, DIFAL, FCP, IBS/CBS) continua pela regra. Os dois exigem 033.19.<br>  <b>IBS/CBS</b>: <code>ibscbs</code> no produto ou em <code>tributos</code> do serviço vale no lugar da regra de IBS/CBS, só nele: <code>{ cst, classificacao (6 dígitos), ibs_estadual, ibs_municipal, cbs: { aliquota, reducao, diferimento, devolucao: 'S'|'N' }, regular?: { cst, classificacao, ibs_estadual, ibs_municipal, cbs } }</code>, percentuais de 0 a 100 com até 2 casas; as listas estão em GET /fiscal/impostos/ibscbs. Exige 033.19, dispensada quando a transação permite digitar os impostos; transação que não calcula tributos: 422.<br>  <b>Rastreabilidade</b>: <code>rastreabilidade</code> do produto (também do que não controla lote): lote com até 20 caracteres, fabricação e validade (AAAA-MM-DD) obrigatórias e quantidade (vazia = a do item). Vai para o rastro da NF-e no lugar do que sairia dos lotes do item. Só com \"Informar rastreabilidade nas vendas\" ligado; senão, 422.<br>  <b>Veículo novo</b>: <code>dados_veiculo</code> do produto (grupo veicProd da NF-e, um veículo por item; chassi repetido na nota = 422). Obrigatórios: <code>chassi</code> (17), <code>codigo_cor_montadora</code>, <code>descricao_cor_montadora</code>, <code>codigo_cor_denatran</code> (01 a 16), <code>codigo_marca_modelo</code> (até 6 números), <code>ano_modelo</code>, <code>ano_fabricacao</code>, <code>tipo_veiculo</code>, <code>especie_veiculo</code> (1 a 6) e <code>tipo_combustivel</code> (01 a 18). Opcionais: <code>tipo_operacao</code> (0 a 3), <code>condicao_vin</code> (N, R), <code>condicao_veiculo</code> (1 a 3), <code>restricao</code> (0 a 4, 9), <code>potencia_cavalos</code>, <code>cilindradas</code>, <code>peso_liquido</code>, <code>peso_bruto</code>, <code>capacidade_maxima_tracao</code>, <code>distancia_eixos</code>, <code>lotacao</code>, <code>serial</code>, <code>numero_motor</code> e <code>tipo_pintura</code>.<br>  <b>Crédito presumido</b>: <code>credito_presumido</code> do produto: código do benefício fiscal da UF (8 ou 10 letras e números), percentual (0 a 100) e valor (maior que zero). Vai para a NF-e do item e para o SPED Fiscal; não muda os impostos nem o total. Inválido: 422.<br>  <b>Histórico das parcelas</b>: <code>historico_parcelas</code> vai para o título de cada parcela (até 500 caracteres), também com as parcelas da forma de pagamento; sem ele, os títulos a receber levam as observações da nota.<br><br>  <b>Serviços</b>: em <code>tributos</code>, o grupo informado (ISS ou PIS/COFINS) vale no lugar da regra fiscal e o outro continua pela regra. O ISS retido só sai do total da nota e das parcelas com <code>subtrair_iss_retido: 'S'</code>. O item da lista de serviço e a tributação do município (NFS-e) vêm da regra de ISS ou do cadastro do serviço; se faltarem, a resposta avisa.<br><br>  <b>Permissões</b>: 031.01 sempre; quando o corpo usa o recurso: 031.02 (outra forma de pagamento), 031.03 (outro vendedor), 031.06 (preço abaixo do mínimo), 031.07 (data de emissão), 031.11 (forma personalizada), 031.13 (outra tabela), 031.14 (responsável financeiro), 031.15 (custo), 031.19 (vencimentos da forma), 031.21 (adicional financeiro), 031.22 (abaixo do custo), 033.19 (tributos digitados), 115.21 (rateio), 115.22 (teto de gastos). Sem a permissão: 403 com o caminho. A liberação do bloqueio de venda (<code>liberar_credito</code>) exige 031.08, mas sem ela a resposta continua 409 do bloqueio, com <code>pode_liberar: false</code> e a permissão com o caminho em <code>permissao</code>.<br>  <b>Respostas</b>: 201 <code>{ message, nota, numero, serie: { codigo, nome, modelo, tipo }, total, titulos, comissoes, transmitir_automatico, credito_liberado, avisos }</code> (<code>comissoes</code>: quantas comissões com valor a nota gerou); 403 permissão; 404 empresa ou nota de origem/referenciada não liberada; 409 número repetido na série ou bloqueio de venda (<code>codigo: 'credito', motivos, pode_liberar, permissao</code>; com 031.08 ou supervisor, <code>pode_liberar: true</code> e grava de novo com <code>liberar_credito: true</code>; sem ela, 409 mesmo com <code>liberar_credito</code>); 422 lista completa dos problemas em <code>erros</code>. Nada é gravado em caso de erro.",
         "parameters": [
           {
             "name": "body",
@@ -36303,7 +36435,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Retorna uma nota de faturamento específica pelo código, com série e cliente associados embutidos no resultado. O campo observacoes (armazenado como blob) é decodificado para texto na resposta. Na nota de saída, cada item traz, quando houver, <code>rastreabilidade</code> { lote, quantidade, fabricacao, validade } (o rastro da NF-e gravado) e <code>composicao</code> [{ seq, subproduto, descricao, quantidade, unidade }] (os componentes gravados com a nota).",
+        "description": "Retorna uma nota de faturamento específica pelo código, com série e cliente associados embutidos no resultado. O campo observacoes (armazenado como blob) é decodificado para texto na resposta. Na nota de saída, cada item traz, quando houver, <code>rastreabilidade</code> { lote, quantidade, fabricacao, validade } (o rastro da NF-e gravado), <code>dados_veiculo</code> (o veículo novo gravado, com os campos de POST /faturamentos/saida) e <code>composicao</code> [{ seq, subproduto, descricao, quantidade, unidade }] (os componentes gravados com a nota).",
         "parameters": [
           {
             "name": "id",
@@ -36313,14 +36445,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -36334,7 +36460,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Exclui uma ou mais notas de faturamento (códigos separados por vírgula em :id), tudo ou nada: junto com a nota saem os itens (com o estoque devolvido), tributos, vendedores, rejeições da NF-e, fotos, envios do WhatsApp e os títulos em aberto que ela gerou. A nota de compra que atualizou o custo dos produtos volta o custo e os preços de antes.<br><br>  O pedido (de venda ou de compra) ligado à nota volta a ter o saldo, a separação ou conferência, os lotes e a situação de antes.<br><br>  Permissões: 033.09 (Excluir - Entrada) ou 033.04 (Excluir - Saída) e, para nota lançada antes de um balanço encerrado, 033.43 (403 com o caminho).<br>  Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo médio alterado depois da nota, SPED, guia GNRE transmitida ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br>  Com o armazém (WMS) ligado, o endereçamento das notas volta aos endereços na mesma transação; <code>avisos</code> (quando houver) traz o que foi desfeito e o que não pôde ser baixado do endereço.<br><br>  <b>Exemplo</b>: <code>DELETE /faturamentos/12,13,14</code>",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -36942,7 +37068,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null0",
+        "description": "Prévia do cancelamento de um faturamento de saída, sem gravar: documento eletrônico (<code>eletronico</code>: tipo, situação e se a empresa o emite pelo SysNF), <code>orgao</code> (<code>sysnf</code> cancela no órgão pelo SysNF, <code>nenhuma</code> nota sem documento eletrônico, <code>ja_cancelada</code> já cancelada no órgão), <code>ignorada</code> (a nota já está cancelada) e, com <code>cancela</code> = false, os <code>motivos</code> (nota de entrada, não transmitida, autorizada fora do SysNF, título pago, comissão paga, balanço encerrado...). Exige 033.03 (Cancelar - Saída).",
         "parameters": [
           {
             "name": "id",
@@ -99222,7 +99348,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Fatura o pedido (tipos 1 a 3, aprovado ou faturado em parte) numa transação: { transacao, serie, numero_nf? (série com numeração digitada ou editável), plano?, setor?, itens?: [{ tipo: P|S, sequencia, quantidade, rastreabilidade?: { lote, quantidade?, fabricacao, validade } }] (sem ele, tudo o que falta; <code>rastreabilidade</code> só nos produtos e com o parâmetro ligado, vai para o rastro da NF-e no lugar do que sairia dos lotes; quantidade vazia = a que está sendo faturada), atualizar_situacao? (transação que pergunta), liberar_credito? (017.21), observacoes?, pedidos? (vários pedidos do mesmo cliente, empresa, transação e responsável numa nota, até 50: cad_nf.PEDIDO = 0 e um vínculo por pedido; itens com <code>pedido</code>), forma_pagamento? e tipo_recebimento? (vários pedidos: obrigatória quando as formas dos pedidos são diferentes; refaz as parcelas a partir de hoje) }. Grava cad_nf, vendedores, produtos pela rotina única de estoque (com os lotes separados no pedido), serviços, tributos pelo serviço de tributação (empresa sem recalcular: os do pedido como digitados), títulos a receber das parcelas do pedido (total diferente: reparte pela cobrança do frete; com responsável financeiro, o título dele pelo agrupamento), pedidos_nf/itens_ped_fatur/lotes_series_ped_fatur, quantidades e situação do pedido (FP/FI) e datas de compra do cliente; depois as comissões. 201 com <code>nota</code>, <code>numero</code>, <code>serie</code>, <code>total</code>, <code>titulos</code>, <code>situacao</code>, <code>transmitir_automatico</code> e <code>avisos</code>. 403 sem 019.16; 422 com a lista dos problemas; 409 número repetido na série, venda bloqueada (<code>codigo</code>=credito, <code>motivos</code>, <code>pode_liberar</code>), viagens acima das previstas para o tipo do veículo da placa sem a 031.11 (<code>codigo</code>=previsao_viagem, <code>permissao</code>) ou confirmação pendente (<code>codigo</code>=confirmar, <code>confirmacoes</code> [{ chave, titulo, mensagem }]: previsao_acima com a 031.11, fob_sem_frete com frete FOB zerado; reenvie com <code>confirmacoes</code>: [chaves]). Previsão do tipo Outro devolve o aviso de conferir o CT-e. Conta a pagar do frete (parâmetro da empresa com o plano; CIF e FOB): título em aberto na mesma transação, para o proprietário do veículo da placa (sem ele, a transportadora do veículo; sem ela, a do pedido), com o valor da viagem do tipo, vencimento na emissão + dias do parâmetro, documento = número da nota e CHAVE_MVTO = nota; veículo próprio, sem placa, sem tipo ou sem fornecedor não gera e avisa. <code>frete_pagar</code>? { gerar, fornecedor, valor, vencimento } troca os dados ou não gera (exige 1054.01: 403 com <code>permissao</code>); título inválido = 422. A resposta traz <code>frete_pagar</code> { titulo, fornecedor, valor, vencimento, historico, alterado } ou null.",
+        "description": "Fatura o pedido (tipos 1 a 3, aprovado ou faturado em parte) numa transação: { transacao, serie, numero_nf? (série com numeração digitada ou editável), plano?, setor?, itens?: [{ tipo: P|S, sequencia, quantidade, rastreabilidade?: { lote, quantidade?, fabricacao, validade }, dados_veiculo? }] (sem ele, tudo o que falta; <code>rastreabilidade</code> só nos produtos e com o parâmetro ligado, vai para o rastro da NF-e no lugar do que sairia dos lotes; quantidade vazia = a que está sendo faturada; <code>dados_veiculo</code> só nos produtos, com os campos de POST /faturamentos/saida), atualizar_situacao? (transação que pergunta), liberar_credito? (017.21), observacoes?, pedidos? (vários pedidos do mesmo cliente, empresa, transação e responsável numa nota, até 50: cad_nf.PEDIDO = 0 e um vínculo por pedido; itens com <code>pedido</code>), forma_pagamento? e tipo_recebimento? (vários pedidos: obrigatória quando as formas dos pedidos são diferentes; refaz as parcelas a partir de hoje) }. Grava cad_nf, vendedores, produtos pela rotina única de estoque (com os lotes separados no pedido), serviços, tributos pelo serviço de tributação (empresa sem recalcular: os do pedido como digitados), títulos a receber das parcelas do pedido (total diferente: reparte pela cobrança do frete; com responsável financeiro, o título dele pelo agrupamento), pedidos_nf/itens_ped_fatur/lotes_series_ped_fatur, quantidades e situação do pedido (FP/FI) e datas de compra do cliente; depois as comissões. 201 com <code>nota</code>, <code>numero</code>, <code>serie</code>, <code>total</code>, <code>titulos</code>, <code>situacao</code>, <code>transmitir_automatico</code> e <code>avisos</code>. 403 sem 019.16; 422 com a lista dos problemas; 409 número repetido na série, venda bloqueada (<code>codigo</code>=credito, <code>motivos</code>, <code>pode_liberar</code>), viagens acima das previstas para o tipo do veículo da placa sem a 031.11 (<code>codigo</code>=previsao_viagem, <code>permissao</code>) ou confirmação pendente (<code>codigo</code>=confirmar, <code>confirmacoes</code> [{ chave, titulo, mensagem }]: previsao_acima com a 031.11, fob_sem_frete com frete FOB zerado; reenvie com <code>confirmacoes</code>: [chaves]). Previsão do tipo Outro devolve o aviso de conferir o CT-e. Conta a pagar do frete (parâmetro da empresa com o plano; CIF e FOB): título em aberto na mesma transação, para o proprietário do veículo da placa (sem ele, a transportadora do veículo; sem ela, a do pedido), com o valor da viagem do tipo, vencimento na emissão + dias do parâmetro, documento = número da nota e CHAVE_MVTO = nota; veículo próprio, sem placa, sem tipo ou sem fornecedor não gera e avisa. <code>frete_pagar</code>? { gerar, fornecedor, valor, vencimento } troca os dados ou não gera (exige 1054.01: 403 com <code>permissao</code>); título inválido = 422. A resposta traz <code>frete_pagar</code> { titulo, fornecedor, valor, vencimento, historico, alterado } ou null.",
         "parameters": [
           {
             "name": "id",
@@ -129806,138 +129932,6 @@
         },
         "tags": [
           "Geral"
-        ]
-      }
-    },
-    "/faturamentos/entrada/parametros": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Parâmetros do sistema que valem na nota de entrada (só leitura; exige 032.01): <code>agrupar_repetido</code> (somar a quantidade ao lançar de novo um produto que já está na nota), <code>setor_da_empresa</code> (a busca de setor mostra só os setores da empresa da nota) e <code>codigo_produto</code> (código mostrado nos itens: 0 código, 1 nº do fabricante, 2 nº original, 3 outro código).",
-        "responses": {
-          "200": {
-            "description": "Parâmetros.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "agrupar_repetido": {
-                  "type": "boolean",
-                  "example": false
-                },
-                "setor_da_empresa": {
-                  "type": "boolean",
-                  "example": false
-                },
-                "codigo_produto": {
-                  "type": "number",
-                  "example": 1
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
-    "/faturamentos/entrada/codigos": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Código dos produtos conforme o parâmetro \"Código do produto nas consultas de compras\", para os itens da nota de entrada (só leitura; exige 032.01). Vêm só os produtos com o código preenchido; com o parâmetro em \"Código do produto\", a lista vem vazia.",
-        "parameters": [
-          {
-            "name": "produtos",
-            "in": "query",
-            "type": "string",
-            "required": true,
-            "description": "Códigos dos produtos, separados por vírgula (até 1.000).",
-            "example": "50,51"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Código exibido de cada produto.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "codigos": {
-                  "type": "object",
-                  "properties": {
-                    "50": {
-                      "type": "string",
-                      "example": "7890000000017"
-                    }
-                  }
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
-    "/faturamentos/saida/composicao/{produto(\\\\d+)}": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "null0",
-        "parameters": [
-          {
-            "name": "produto(\\\\d+)",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "quantidade",
-            "in": "query",
-            "type": "number",
-            "description": "Quantidade do item, na unidade dele (padrão 1).",
-            "example": 2
-          },
-          {
-            "name": "unidade",
-            "in": "query",
-            "type": "string",
-            "description": "Sigla da unidade do item; sem ela, a padrão de saída.",
-            "example": "CX"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
         ]
       }
     }
