@@ -90,6 +90,7 @@ O tipo vem da transação (`transacoes.TIPO_NOTA_DEBITO` / `TIPO_NOTA_CREDITO`, 
 - Inutilização de numeração (`POST /api/v1/nfe/inutilizar` e `/api/v1/nfce/inutilizar`): em Cadastros > Séries
   (`services/vendas/serie_inutilizacao.js`, permissão 037.07). O XML (`ProcInutNFe`) vem no campo `xml` da resposta do SysNF.
 - XML e e-mail da nota: `nota_xml_email.md`.
+- Situação da SEFAZ (no ar ou parada): `situacao_sefaz.md`.
 - A NFC-e exige o CSC cadastrado no SysNF (a `param_nfce.TOKEN` da base de testes está vazia).
 
 ## Perguntas em aberto

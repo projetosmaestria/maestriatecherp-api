@@ -1,0 +1,9 @@
+{
+  "titulo": "Faturamentos: veja se a SEFAZ está no ar",
+  "descricao": "O botão \"Situação da SEFAZ\" mostra se a SEFAZ está recebendo a NF-e e a NFC-e da empresa. Se o serviço estiver parado, a janela informa a previsão de volta, quando a SEFAZ divulga.\nUse antes de transmitir ou quando uma nota ficar sem resposta. A consulta não altera nenhuma nota.\nVale para as empresas que emitem pelo SysNF. As outras continuam consultando pelo SAX desktop.\nÉ preciso a permissão \"Nota Fiscal Eletrônica (NF-e)\", em 033 - Gerenciador de faturamentos.\nOnde fica: Venda e Faturamento > Faturamento > Faturamentos, no alto da tela, no menu \"Mais ações\" de cada nota e na visualização da nota.",
+  "modulo": 1,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png"]
+}
