@@ -19,27 +19,27 @@ router.get('/filtros', verificarjwt, (req, res) => {
 });
 router.get('/busca/:lista', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de Cofins, PIS/Pasep e CSLL']
-	   #swagger.description = 'Busca de itens para as listas (P produtos, C classificações fiscais, G grupos de produtos, Z padronizados, S serviços, GS grupos de serviços, CF regras de CFOP, T transações com ?filial=, F fornecedores): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.' */
+	   #swagger.description = 'Busca de itens para as listas (P produtos, C classificações fiscais, G grupos de produtos, Z padronizados, S serviços, GS grupos de serviços, CF regras de CFOP, T transações com ?filial=, só das empresas liberadas, F fornecedores): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.' */
 	regra.busca(req, res);
 });
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de Cofins, PIS/Pasep e CSLL']
-	   #swagger.description = 'Regra completa: transação, emitente, destinatário (UFs), produtos, serviços, CFOP, transações, PIS, Cofins e CSLL. Exige 355.01.' */
+	   #swagger.description = 'Regra completa: transação, emitente, destinatário (UFs), produtos, serviços, CFOP, transações (transacoes.ocultas = quantas são de empresas não liberadas ao usuário), PIS, Cofins e CSLL. Exige 355.01.' */
 	regra.read(req, res);
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de Cofins, PIS/Pasep e CSLL']
-	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. Exige 355.02.' */
+	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. 422 com transação de empresa não liberada ao usuário. Exige 355.02.' */
 	regra.create(req, res);
 });
 router.put('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de Cofins, PIS/Pasep e CSLL']
-	   #swagger.description = 'Altera a regra (mesmo corpo do POST). Exige 355.03.' */
+	   #swagger.description = 'Altera a regra (mesmo corpo do POST). As transações ocultas continuam na regra. Exige 355.03.' */
 	regra.update(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de Cofins, PIS/Pasep e CSLL']
-	   #swagger.description = 'Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) regra gravada em vendas, espelhos, pré-notas ou orçamentos. Exige 355.04.' */
+	   #swagger.description = 'Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) regra gravada em vendas, espelhos, pré-notas ou orçamentos. 422 com transações de empresas não liberadas ao usuário. Exige 355.04.' */
 	regra.delete(req, res);
 });
 

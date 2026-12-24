@@ -25,7 +25,7 @@ router.get('/busca/:lista', verificarjwt, (req, res) => {
 });
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de CFOP']
-	   #swagger.description = 'Regra completa: CFOP, entrada/saída, condições, produtos (com a lista ou as condições), serviços e as transações que a usam. Exige 036.01.' */
+	   #swagger.description = 'Regra completa: CFOP, entrada/saída, condições, produtos (com a lista ou as condições), serviços e as transações que a usam (só as das empresas liberadas ao usuário; transacoes_ocultas = quantas são das outras). Exige 036.01.' */
 	regra.read(req, res);
 });
 router.post('/', verificarjwt, (req, res) => {

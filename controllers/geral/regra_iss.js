@@ -63,7 +63,7 @@ const consulta = (contexto, executar) => async (req, res) => {
 };
 
 /** GET /regra_iss — listagem (texto, avancado, somente_total, colunas, ordem, offset, limit). */
-module.exports.index = consulta('carregar as regras de ISS', async (req) => regras.listar(req.query, { permitido: await filtrosRegra.permitido(req) }));
+module.exports.index = consulta('carregar as regras de ISS', async (req) => regras.listar(req.query, { permitido: await filtrosRegra.permitido(req), req }));
 
 /** GET /regra_iss/filtros — catálogo do filtro avançado da listagem. */
 module.exports.filtros = (req, res) => filtrosRegra.catalogo(req, res);
@@ -76,7 +76,7 @@ module.exports.servicos = consulta('buscar os serviços', (req) => regras.buscar
 module.exports.grupos = consulta('buscar os grupos de serviços', (req) => regras.buscarGrupos(req.query));
 module.exports.filiais = consulta('buscar as filiais', (req) => regras.filiais(req));
 
-module.exports.read = consulta('carregar a regra de ISS', (req) => regras.ler(Number(helper.verificarDecodificarPk(req.params.id)) || 0));
+module.exports.read = consulta('carregar a regra de ISS', (req) => regras.ler(Number(helper.verificarDecodificarPk(req.params.id)) || 0, req));
 
 module.exports.create = async function (req, res) {
 	try {
@@ -94,7 +94,7 @@ module.exports.update = async function (req, res) {
 		if (await barrarSemPermissao(req, res, PERMISSAO.alterar)) return;
 		const { antes, depois } = await regras.alterar(req.params.id, req.body, req);
 		await auditoria.registrar(req, { ...LOG, registroId: depois.codigo, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: depois.descricao });
-		res.json(depois);
+		res.json(await regras.ler(Number(helper.verificarDecodificarPk(depois.codigo)) || 0, req));
 	} catch (erro) {
 		responderErro(res, erro, 'alterar a regra de ISS');
 	}
@@ -104,7 +104,7 @@ module.exports.update = async function (req, res) {
 module.exports.delete = async function (req, res) {
 	try {
 		if (await barrarSemPermissao(req, res, PERMISSAO.excluir)) return;
-		const excluidas = await regras.excluir(req.params.id);
+		const excluidas = await regras.excluir(req.params.id, req);
 		for (const regra of excluidas) {
 			await auditoria.registrar(req, { ...LOG, registroId: regra.codigo, acao: 'E', antes: paraLog(regra), descricao: regra.descricao });
 		}

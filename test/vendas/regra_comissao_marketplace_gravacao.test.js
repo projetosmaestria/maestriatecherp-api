@@ -24,6 +24,7 @@ jest.mock('../../services/vendas/regra_comissao_marketplace/consulta', () => {
 	const regra = (id, itens) => ({ id, descricao: `Regra ${id}`, uso: { itens, pedidos: itens ? 2 : 0 } });
 	return {
 		estrutura: async () => e,
+		visivel: (r) => !!r, ocultas: () => [], // por empresa: test/geral/regras_listas_filiais.test.js
 		existentes: async (dim, lista, itens) => new Set(itens.filter((x) => x.codigo !== 404).map((x) => `${x.codigo}/${x.grupo}`)),
 		ler: async (id) => (id === 1 ? regra(1, 5) : id === 2 ? regra(2, 0) : id === 77 ? regra(77, 0) : null),
 	};
