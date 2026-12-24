@@ -17,8 +17,9 @@ router.get('/', verificarjwt, (req, res) => {
 });
 
 // Tela PPCP > Ordens de produção: listagem com filtros, filtro avançado e colunas escolhidas (424.01)
-// Também com 1038.01: a busca de OP do Ajuste de empenho usa esta lista (consulta de modal de busca não é bloqueada)
-router.get('/lista', verificarjwt, exigir(['424.01', '1038.01']), consulta.lista);
+// Também com 1038.01 e 052.01: a busca de OP do Ajuste de empenho e a do Relatório de transferências usam esta lista
+// (consulta de modal de busca não é bloqueada)
+router.get('/lista', verificarjwt, exigir(['424.01', '1038.01', '052.01']), consulta.lista);
 // Exportar > Planilha diária de controle (relatorioPlanilhaDiariaPCP do desktop)
 router.get('/planilha_diaria', verificarjwt, exigir('424.04'), planilha.planilhaDiaria);
 router.get('/filtros', verificarjwt, exigir('424.01'), filtros.catalogo);
