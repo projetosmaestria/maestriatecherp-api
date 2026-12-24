@@ -554,3 +554,43 @@ describe('serviços: tributos digitados, CFOP, custo e dados da NFS-e', () => {
 		expect(entradaDoCalculo(c).entrada.servico.subtrair.iss).toBe('S');
 	});
 });
+
+describe('IBS/CBS e rastreabilidade digitados (24/12/2026)', () => {
+	const t = (aliquota) => ({ aliquota, reducao: 0, diferimento: 0, devolucao: 'N' });
+	const ibscbs = { cst: '000', classificacao: '000001', ibs_estadual: t(0.1), ibs_municipal: t(0), cbs: t(0.9) };
+	const rastreabilidade = { lote: 'L1', fabricacao: '2026-01-10', validade: '2027-01-10' };
+	const produto = (extra) => corpo({ produtos: [{ produto: 50, quantidade: 10, valor_unitario: 10, ...extra }] });
+
+	test('IBS/CBS do produto vai ao cálculo e ao log; exige 033.19', async () => {
+		await notaSaida.gravar(produto({ ibscbs }), { req });
+		expect(tributacaoNota.gravarTributos.mock.calls[0][1].ibscbsProdutos.get(1)).toEqual(ibscbs);
+		expect(auditoria.registrar.mock.calls.map((c) => c[1]).find((a) => a.tabela === 'cad_nf').depois.ibscbs_produtos).toMatch(/^Item 1: IBS\/CBS CST 000, classificação 000001, IBS estadual 0,1%, IBS municipal 0%, CBS 0,9%$/);
+		mock.negadas.add('033.19');
+		expect(await erroDe(produto({ ibscbs }))).toMatchObject({ status: 403 });
+		mock.tr.TRANSF_IMPOSTOS = 'S';
+		expect(await erroDe(produto({ ibscbs }))).toBeNull();
+	});
+	test('IBS/CBS inválido ou em transação sem tributos: 422', async () => {
+		expect((await erroDe(produto({ ibscbs: { ...ibscbs, classificacao: '1' } }))).erros).toEqual([expect.stringMatching(/classificação tributária/)]);
+		mock.tr.TRIBUT = 'N';
+		expect((await erroDe(produto({ ibscbs }))).erros).toEqual([expect.stringMatching(/não calcula tributos; retire o IBS\/CBS/)]);
+	});
+	test('IBS/CBS do serviço entra no log', () => {
+		const { digitados } = require('../../services/fiscal/tributacao/digitados').servicoDigitado({ ibscbs }, 'Serviço 1');
+		expect(regras.descreverTributosServicos([{ numero: 1, tributosDigitados: digitados }])).toMatch(/^Serviço 1: IBS\/CBS CST 000/);
+	});
+	test('rastreabilidade: só com o parâmetro ligado, com a quantidade do item', async () => {
+		expect((await erroDe(produto({ rastreabilidade }))).erros).toEqual([expect.stringMatching(/Informar rastreabilidade nas vendas/)]);
+		mock.par.INFORMAR_RASTREABILIDADE_VENDAS = 'S';
+		nucleo.gravarItem.mockClear();
+		await notaSaida.gravar(produto({ rastreabilidade }), { req });
+		expect(nucleo.gravarItem.mock.calls[0][0].item.rastro).toEqual({ numeroLote: 'L1', quantidade: 10, fabricacao: '2026-01-10', validade: '2027-01-10' });
+		expect((await erroDe(produto({ rastreabilidade: { lote: 'L1' } }))).erros).toHaveLength(2);
+	});
+	test('prévia: devolve o cálculo completo do IBS/CBS para a janela', () => {
+		const { ibsCbsDaTela } = require('../../services/vendas/nota_saida/previa');
+		const calculo = { cst: '000', classificacaoTributaria: '000001', base: 10, cbs: { aliquota: 1, reducao: 10, aliquotaEfetiva: 0.9, valor: 0.09 } };
+		expect(ibsCbsDaTela(calculo)).toMatchObject({ cst: '000', cbs: { aliquota: 0.9, valor: 0.09 }, calculo });
+		expect(ibsCbsDaTela({ cst: '' })).toBeNull();
+	});
+});

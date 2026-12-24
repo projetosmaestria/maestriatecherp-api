@@ -13,6 +13,7 @@ const credito = require('../../financeiro/baixa/credito');
 const creditoFornecedor = require('../../financeiro/baixa/credito_fornecedor');
 const composicaoDespesa = require('../composicao_despesa');
 const { gravarComposicao } = require('./composicao');
+const rastreabilidade = require('../../financeiro/rastreabilidade_nfe');
 const auditoria = require('../../../utils/auditoria');
 const nucleoSaida = require('../nota_saida_nucleo');
 const { conferir, ErroNotaSaida, pode } = require('./conferencia');
@@ -114,7 +115,7 @@ async function gravarProdutos(t, { c, nf, req, hoje }) {
 		const item = {
 			produto: modelos.get(p.produto), produtoId: p.produto, quantidade: p.quantidade, unitario: p.unitario, desconto: p.desconto,
 			total: p.bruto, cfop: p.cfop, numero: p.numero, lotes: p.movimenta ? p.lotes : undefined, unid: p.unid,
-			tributosDigitados: p.tributosDigitados, ...(p.custo !== null ? { custoInformado: p.custo } : {}),
+			tributosDigitados: p.tributosDigitados, rastro: p.rastro, ...(p.custo !== null ? { custoInformado: p.custo } : {}),
 			// Colunas extras do item, gravadas pela rotina única no INSERT do movimento (só as que o banco tem)
 			colunasSeExistirem: {
 				CODIGO_DRAWBACK: p.drawback || undefined, CODIGO_NF_REFERENCIADA: p.origem && p.origem.nota ? p.origem.nota : undefined,
@@ -325,6 +326,7 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 		try {
 			tributos = await tributacaoNota.gravarTributos(chave, {
 				transaction: t, tributosProdutos: new Map(c.produtos.map((p, i) => [i + 1, p.tributosGrupos])),
+				ibscbsProdutos: new Map(c.produtos.map((p, i) => [i + 1, p.ibscbs])),
 				tributosServicos: new Map(c.servicos.map((s, i) => [i + 1, s.tributosDigitados ? s.tributos : null])),
 			});
 		} catch (e) {
@@ -396,11 +398,13 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 			tabela: 'cad_nf', entidade, registroId: chave, acao: 'I', antes: null,
 			depois: {
 				numero: `${nomeSerie}-${numero}`, transacao: `${c.tr.CODIGO} - ${texto(c.tr.NOME)}`, destinatario: `${d.codigo} - ${d.nome}`,
-				total, itens: c.produtos.length + c.servicos.length, situacoes: regras.descreverSituacoes(c.produtos, c.servicos), creditos_presumidos: regras.descreverCreditos(c.produtos), tributos_servicos: regras.descreverTributosServicos(c.servicos), origem: c.origem ? `${texto(c.origem.SERIE_NOME)}-${c.origem.NUMERO_NF}` : '',
+				total, itens: c.produtos.length + c.servicos.length, situacoes: regras.descreverSituacoes(c.produtos, c.servicos), creditos_presumidos: regras.descreverCreditos(c.produtos), tributos_servicos: regras.descreverTributosServicos(c.servicos),
+				ibscbs_produtos: regras.descreverIbsCbs(c.produtos), rastreabilidade: rastreabilidade.descrever(c.produtos), origem: c.origem ? `${texto(c.origem.SERIE_NOME)}-${c.origem.NUMERO_NF}` : '',
 				referenciadas: refs.join(', '), credito_liberado: cred && cred.liberado ? 'Sim' : 'Não',
 			},
 			rotulos: {
 				numero: 'Número', transacao: 'Transação', destinatario: n.cliFor === 'F' ? 'Fornecedor' : 'Cliente', total: 'Total', itens: 'Itens', situacoes: 'Situação dos itens', creditos_presumidos: 'Crédito presumido', tributos_servicos: 'Tributos digitados nos serviços',
+				ibscbs_produtos: 'IBS/CBS digitado nos produtos', rastreabilidade: 'Rastreabilidade digitada',
 				origem: 'Nota de origem', referenciadas: 'Notas referenciadas', credito_liberado: `Bloqueio de venda liberado (${permLiberar.codigo})`,
 			},
 			descricao: `${c.notaDebito ? 'nota de débito de pagamento antecipado' : entidade.toLowerCase()} ${nomeSerie}-${numero} gravada${cred && cred.liberado ? ` com o bloqueio de venda liberado (${permLiberar.codigo})` : ''}`,

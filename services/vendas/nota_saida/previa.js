@@ -27,7 +27,7 @@ function entradaDoCalculo(c) {
 	if (c.produtos.length) {
 		entrada.produtos = c.produtos.map((p, i) => {
 			if (p.tributosDigitados) regrasInformadas.set(i, tributacaoNota.regrasDigitadas({ REGRA_ICMS: 0, ...p.tributosDigitados }));
-			return { sequencia: i + 1, produto: p.produto, quantidade: p.quantidade, valor_unitario: p.unitario, valor_produtos: p.bruto, desconto: p.desconto, ...(p.tributosGrupos ? { tributos: p.tributosGrupos } : {}) };
+			return { sequencia: i + 1, produto: p.produto, quantidade: p.quantidade, valor_unitario: p.unitario, valor_produtos: p.bruto, desconto: p.desconto, ...(p.tributosGrupos ? { tributos: p.tributosGrupos } : {}), ...(p.ibscbs ? { ibscbs: p.ibscbs } : {}) };
 		});
 		const o = c.outrasDespesas;
 		entrada.cabecalho = { frete: arred(n.valorFrete), seguro: arred(n.valorSeguro), outras: o ? arred(o.outras) : 0 };
@@ -41,11 +41,11 @@ function entradaDoCalculo(c) {
 	return { entrada, regrasInformadas };
 }
 
-/** IBS/CBS do item calculado no formato da tela (null sem regra). Pura. */
+/** IBS/CBS do item calculado no formato da tela (null sem regra); `calculo`: o completo, para a janela de digitação abrir preenchida. Pura. */
 function ibsCbsDaTela(x) {
 	if (!x || !(x.cst || x.classificacaoTributaria)) return null;
 	const t = (v) => ({ aliquota: num(v && v.aliquotaEfetiva), valor: num(v && v.valor) });
-	return { cst: texto(x.cst), classificacao: texto(x.classificacaoTributaria), base: num(x.base), ibs_estadual: t(x.ibsEstadual), ibs_municipal: t(x.ibsMunicipal), cbs: t(x.cbs) };
+	return { cst: texto(x.cst), classificacao: texto(x.classificacaoTributaria), base: num(x.base), ibs_estadual: t(x.ibsEstadual), ibs_municipal: t(x.ibsMunicipal), cbs: t(x.cbs), calculo: x };
 }
 
 /** Impostos do item no formato em que a tela os digita, para as janelas abrirem com o que está valendo. Pura. */
@@ -124,7 +124,7 @@ async function montar(corpo, { req } = {}) {
 			numero: p.numero, produto: p.produto, cfop: texto(p.cfop) || tributacaoNota.cfopComPonto(cfopRegra), quantidade: p.quantidade, unitario: p.unitario,
 			desconto: p.desconto, total: arred(p.bruto - p.desconto), unidade: p.unid ? p.unid.sigla : '', setor: p.setor || 0,
 			icms: num(it.icms && it.icms.valor), st: num(it.icmsSt && it.icmsSt.valor), ipi: num(it.ipi && it.ipi.valor),
-			// Para as ações do item na tela (etapa 2b): CST do ICMS pela regra e o IBS/CBS calculado (só consulta)
+			// Para as ações do item na tela (etapa 2b): CST do ICMS pela regra e o IBS/CBS calculado
 			cst: texto((it.regras && it.regras.icms && it.regras.icms.cst) || (it.icms && it.icms.cst) || ''),
 			ibscbs: ibsCbsDaTela(it.ibscbs),
 			tributos: tributosDoItem(it), difal: difalDaTela(it), situacao: p.situacao, efeito_situacao: { ...p.regraSituacao, estoque: p.movimenta },
