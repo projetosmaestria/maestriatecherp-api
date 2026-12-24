@@ -32,4 +32,8 @@ hora. Ordem encerrada é só consulta (409). Tudo entra no histórico da ordem.
 
 O PDF da ordem traz as características e as imagens JPG; o PDF anexado é só citado.
 
-Fora desta entrega: características como coluna da listagem e no filtro avançado.
+Na listagem (24/12/2026, `controllers/ppcp/ordens_producao_filtros.js`):
+
+- Colunas: Características ("Comprimento: 1.180 MM; Cor: Preto fosco"), Imagens (quantidade), Componentes separados (componentes com lote separado em Separar estoque) e Encerrado parcialmente (o que a última operação apontou e já entrou no estoque).
+- Filtro avançado: Características (nome ou valor; procura em cada uma, com ou sem o ponto de milhar), Valor de uma característica (só as do tipo número; a ordem que não tem a característica fica de fora, `semRegistroFora` de `utils/filtro_avancado.js`), Com imagens ou PDF, Com estoque separado, Com encerramento parcial e Quantidade encerrada parcialmente.
+- Na base sem `VALOR_TEXTO`, só as características do tipo número aparecem e são filtradas.

@@ -3,6 +3,7 @@ const dbProducao = require('../../databases/sq_producao');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
+const caracteristicas = require('../../services/ppcp/caracteristicas_producao');
 
 /*
  * Filtro avançado e colunas da grid da listagem de Ordens de produção (PPCP > Ordens de produção do SAX Web,
@@ -49,6 +50,25 @@ const VENDEDORES = () => `(SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(TRIM(v.A
 	FROM ped_prod pp JOIN ${PRI()}.cad_orca o ON o.CODIGO = pp.PEDIDO JOIN ${PUB()}.cad_vend v ON v.CODIGO = o.VENDEDOR WHERE pp.PRODUCAO = p.CODIGO)`;
 const SETOR_ACABADO = () => `(SELECT TRIM(s.NOME) FROM ${PRI()}.setores s WHERE s.CODIGO = p.SETOR_PRODUTO_ACABADO_ID)`;
 
+/*
+ * Características da ordem (producao.carac_prod, services/ppcp/caracteristicas_producao.js), como a tela mostra:
+ * "Comprimento: 1.180 MM", "Cor: Preto fosco". As do tipo texto dependem de VALOR_TEXTO (textoNaBase, conferida em
+ * permitido()); sem a coluna na base, só entram as do tipo número.
+ */
+const UTF8 = (expr) => `CONVERT(TRIM(${expr}) USING utf8mb4)`; // os textos do banco são latin1 e não se misturam com o FORMAT
+const NUMERO_CARAC = "TRIM(TRAILING ',' FROM TRIM(TRAILING '0' FROM FORMAT(cp.VALOR, 7, 'de_DE')))";
+const VALOR_CARAC = () => (caracteristicas.textoNaBase() ? `IF(c.TIPO = 'TEXTO', IFNULL(${UTF8('cp.VALOR_TEXTO')}, ''), ${NUMERO_CARAC})` : NUMERO_CARAC);
+const UNIDADE_CARAC = `IF(TRIM(c.UNIDADE) = '' OR (c.TIPO = 'TEXTO' AND TRIM(c.UNIDADE) IN ('UN', 'UND')), '', CONCAT(' ', ${UTF8('c.UNIDADE')}))`;
+const TEXTO_CARAC = () => `CONCAT(${UTF8('c.DESCRICAO')}, ': ', ${VALOR_CARAC()}, ${UNIDADE_CARAC})`;
+const DE_CARAC = () => `FROM carac_prod cp JOIN ${PUB()}.caracteristicas c ON c.CODIGO = cp.CARAC
+	WHERE cp.PRODUCAO = p.CODIGO${caracteristicas.textoNaBase() ? '' : " AND COALESCE(c.TIPO, 'NUMERO') <> 'TEXTO'"}`;
+const CARACTERISTICAS = () => `(SELECT GROUP_CONCAT(${TEXTO_CARAC()} ORDER BY cp.ITEM, cp.CARAC SEPARATOR '; ') ${DE_CARAC()})`;
+const IMAGENS = () => `(SELECT COUNT(*) FROM ${PUB()}.fotos_producao f WHERE f.PRODUCAO = p.CODIGO)`;
+// Separar estoque (424.05): lotes separados para os componentes (SEQUENCIA = ajuste_empenho.ITEM), até o encerramento
+const SEPARADOS = () => `(SELECT COUNT(DISTINCT l.SEQUENCIA) FROM ${PRI()}.lotes_series_orca l WHERE l.LIG_ID_PRODUCAO = p.CODIGO AND l.QTDE_SEPARADA > 0)`;
+// Encerrado parcialmente: o que a última operação apontou e já entrou no estoque, como quantidadeEntrada() do encerramento
+const PARCIAL = PRODUZIDO.replace('WHERE a.PRODUCAO', "WHERE d.ENCERRAMENTO_PARCIAL = 'S' AND a.PRODUCAO");
+
 /** Campos do filtro avançado. */
 function campos() {
 	return {
@@ -72,6 +92,23 @@ function campos() {
 		get grupo_produto() { return { rotulo: 'Grupo do produto', grupo: 'Produto', tipo: 'lista', sql: PRODUTO('GRUPO')() }; },
 		quantidade: { rotulo: 'Quantidade a produzir', grupo: 'Produto', tipo: 'numero', sql: 'p.QUANTIDADE' },
 
+		// Características: o texto procura em cada uma (nome, valor ou os dois), com ou sem o ponto de milhar
+		get caracteristicas() {
+			return {
+				rotulo: 'Características (nome ou valor)', grupo: 'Características e imagens', tipo: 'texto', sql: CARACTERISTICAS(),
+				ajuda: 'Procura em cada característica da ordem, ex.: "Preto fosco", "Comprimento: 1180" ou "Cor".',
+				semValor: `(NOT EXISTS (SELECT 1 ${DE_CARAC()}))`,
+				algumTexto: (condicao) => `EXISTS (SELECT 1 ${DE_CARAC()}
+					AND (${[TEXTO_CARAC(), VALOR_CARAC(), `REPLACE(${TEXTO_CARAC()}, '.', '')`, `REPLACE(${VALOR_CARAC()}, '.', '')`].map(condicao).join(' OR ')}))`,
+			};
+		},
+		caracteristica_valor: {
+			rotulo: 'Valor de uma característica', grupo: 'Características e imagens', tipo: 'numero', parametro: { rotulo: 'Nome da característica' }, semRegistroFora: true,
+			ajuda: 'Só as características do tipo número. A ordem que não tem a característica fica de fora.',
+			sql: (codigo) => `(SELECT MAX(cp.VALOR) FROM carac_prod cp WHERE cp.PRODUCAO = p.CODIGO AND cp.CARAC = ${codigo})`,
+		},
+		get com_imagens() { return { rotulo: 'Com imagens ou PDF', grupo: 'Características e imagens', tipo: 'sn', sql: `IF(${IMAGENS()} > 0, 'S', 'N')` }; },
+
 		// Andamento
 		ops_total: { rotulo: 'Quantidade de operações', grupo: 'Andamento', tipo: 'numero', sql: OPS_TOTAL },
 		ops_concluidas: { rotulo: 'Operações finalizadas', grupo: 'Andamento', tipo: 'numero', sql: OPS_CONCLUIDAS },
@@ -83,6 +120,10 @@ function campos() {
 		produzido: { rotulo: 'Quantidade produzida (última operação)', grupo: 'Andamento', tipo: 'numero', sql: PRODUZIDO },
 		perdido: { rotulo: 'Quantidade perdida', grupo: 'Andamento', tipo: 'numero', sql: PERDIDO },
 		com_apontamento: { rotulo: 'Com apontamentos', grupo: 'Andamento', tipo: 'sn', sql: "IF(EXISTS (SELECT 1 FROM apontamento_detalhe d JOIN apontamento a ON a.COD_BARRAS = d.LIG_ID_OPERACAO WHERE a.PRODUCAO = p.CODIGO), 'S', 'N')" },
+
+		get com_separacao() { return { rotulo: 'Com estoque separado', grupo: 'Andamento', tipo: 'sn', sql: `IF(${SEPARADOS()} > 0, 'S', 'N')` }; },
+		com_parcial: { rotulo: 'Com encerramento parcial', grupo: 'Andamento', tipo: 'sn', sql: `IF(${PARCIAL} > 0, 'S', 'N')` },
+		encerrado_parcial: { rotulo: 'Quantidade encerrada parcialmente', grupo: 'Andamento', tipo: 'numero', sql: PARCIAL },
 
 		// Datas
 		inicio: { rotulo: 'Início', grupo: 'Datas', tipo: 'data', sql: 'DATE(p.INICIO)' },
@@ -135,6 +176,10 @@ function colunas() {
 		celulas: { rotulo: 'Célula de trabalho', grupo: 'Andamento', tipo: 'texto', sql: CELULAS },
 		produzido: { rotulo: 'Produzido', grupo: 'Andamento', tipo: 'quantidade', sql: PRODUZIDO },
 		perdido: { rotulo: 'Perdido', grupo: 'Andamento', tipo: 'quantidade', sql: `NULLIF(${PERDIDO}, 0)` },
+		encerrado_parcial: { rotulo: 'Encerrado parcialmente', grupo: 'Andamento', tipo: 'quantidade', sql: `NULLIF(${PARCIAL}, 0)` },
+		get separados() { return { rotulo: 'Componentes separados', grupo: 'Andamento', tipo: 'numero', sql: `NULLIF(${SEPARADOS()}, 0)` }; },
+		get caracteristicas() { return { rotulo: 'Características', grupo: 'Características e imagens', tipo: 'texto', sql: CARACTERISTICAS(), ordem: false }; },
+		get imagens() { return { rotulo: 'Imagens', grupo: 'Características e imagens', tipo: 'numero', sql: `NULLIF(${IMAGENS()}, 0)` }; },
 		get pedidos() { return { rotulo: 'Pedidos de origem', grupo: 'Pedidos de origem', tipo: 'texto', sql: PEDIDOS(), ordem: false }; },
 		get clientes() { return { rotulo: 'Clientes', grupo: 'Pedidos de origem', tipo: 'texto', sql: CLIENTES(), ordem: false }; },
 		get vendedores() { return { rotulo: 'Vendedores', grupo: 'Pedidos de origem', tipo: 'texto', sql: VENDEDORES(), ordem: false }; },
@@ -149,18 +194,20 @@ const ATALHOS = [
 	{ nome: 'Urgentes em aberto', definicao: { op: 'E', itens: [{ campo: 'urgente', operador: 'sim' }, { campo: 'situacao', operador: 'nao_em', valor: ['E'] }] } },
 	{ nome: 'Pausadas', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['P'] }] } },
 	{ nome: 'Abertas sem apontamento', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'nao_em', valor: ['E'] }, { campo: 'com_apontamento', operador: 'nao' }] } },
+	{ nome: 'Abertas com encerramento parcial', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'nao_em', valor: ['E'] }, { campo: 'com_parcial', operador: 'sim' }] } },
 	{ nome: 'Encerradas nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'termino', operador: 'ultimos_dias', valor: 30 }] } },
 ];
 
-/** Todos os campos valem para quem consulta a tela. */
+/** Todos os campos valem para quem consulta a tela. Confere antes se a base tem as características de texto (CARACTERISTICAS). */
 async function permitido() {
+	await caracteristicas.temTexto();
 	return () => true;
 }
 
 /** GET /ordens_producao/filtros — campos, operadores, opções das listas e filtros prontos. */
 async function catalogo(req, res) {
 	try {
-		const [empresas, usuarios, setores, grupos, celulas, projetos] = await Promise.all([
+		const [empresas, usuarios, setores, grupos, celulas, projetos, caracs] = await Promise.all([
 			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${PRI()}.empresas WHERE 1 = 1${await filiais.condicao(req, 'FILIAL')} ORDER BY FILIAL`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(COALESCE(NULLIF(TRIM(NOME), ''), APELIDO), ' (inativo)'), COALESCE(NULLIF(TRIM(NOME), ''), APELIDO)) texto
 				FROM ${PUB()}.cad_vend WHERE COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) <> '' ORDER BY ATIVO = 'N', 2`).catch(() => []),
@@ -169,6 +216,8 @@ async function catalogo(req, res) {
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(NOME), ' (inativa)'), TRIM(NOME)) texto FROM celulas_trab ORDER BY ATIVO = 'N', NOME`).catch(() => []),
 			consultar(`SELECT ID_PROJETO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativo)'), TRIM(DESCRICAO)) texto
 				FROM ${PUB()}.projeto WHERE ID_PROJETO > 0 AND TRIM(DESCRICAO) <> '' ORDER BY ATIVO = 'N', DESCRICAO`).catch(() => []),
+			consultar(`SELECT CODIGO valor, CONCAT(TRIM(DESCRICAO), IF(TRIM(UNIDADE) = '', '', CONCAT(' (', TRIM(UNIDADE), ')'))) texto
+				FROM ${PUB()}.caracteristicas WHERE COALESCE(TIPO, 'NUMERO') <> 'TEXTO' ORDER BY DESCRICAO, CODIGO`).catch(() => []),
 		]);
 		const opcoes = {
 			filial: empresas, responsavel: usuarios, setor_acabado: setores, grupo_produto: grupos, celula: celulas, projeto: projetos,
@@ -176,6 +225,8 @@ async function catalogo(req, res) {
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
+			.map((c) => (c.campo === 'caracteristica_valor' ? { ...c, parametro: { ...c.parametro, opcoes: caracs } } : c))
+			.filter((c) => !c.parametro || c.parametro.opcoes.length)
 			.filter((c) => c.tipo !== 'lista' || (c.opcoes && c.opcoes.length));
 		res.json({ campos: lista, atalhos: ATALHOS });
 	} catch (erro) {
@@ -186,5 +237,5 @@ async function catalogo(req, res) {
 
 module.exports = {
 	campos, colunas, permitido, catalogo, SITUACOES,
-	sql: { SITUACAO, ATRASADA, OPS_TOTAL, OPS_CONCLUIDAS, PRODUZIDO, PERDIDO, OPERACAO_ATUAL, CELULAS, RESPONSAVEL, EMPRESA, PEDIDOS, CLIENTES, VENDEDORES, dataSql },
+	sql: { SITUACAO, ATRASADA, OPS_TOTAL, OPS_CONCLUIDAS, PRODUZIDO, PERDIDO, OPERACAO_ATUAL, CELULAS, RESPONSAVEL, EMPRESA, PEDIDOS, CLIENTES, VENDEDORES, CARACTERISTICAS, IMAGENS, SEPARADOS, PARCIAL, dataSql },
 };
