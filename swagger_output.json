@@ -14579,7 +14579,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra e (422) empresa ou transação de empresa não liberada ao usuário. Exige 357.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/IPI_II/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra e (422) empresa ou transação de empresa não liberada ao usuário. Exige 357.02.",
         "responses": {
           "default": {
             "description": ""
@@ -14645,7 +14645,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Regra de empresa não liberada responde 404; as transações ocultas continuam na regra. Exige 357.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Regra de empresa não liberada responde 404; as transações ocultas continuam na regra. Exige 357.03.",
         "parameters": [
           {
             "name": "id",
@@ -14664,7 +14664,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) regra gravada em vendas, espelhos, compras ou orçamentos. Exige 357.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) também a regra com alteração pendente. Recusa (409) regra gravada em vendas, espelhos, compras ou orçamentos. Exige 357.04.",
         "parameters": [
           {
             "name": "id",
@@ -14802,7 +14802,7 @@
         "tags": [
           "Tributações - Alterações das regras"
         ],
-        "description": "Recalcula até 50 notas recentes (só as que o usuário pode ver) com as regras atuais e com a regra enviada, sem gravar nada. Corpo: \t { codigo (vazio = regra nova), regra (mesmo corpo do POST/PUT da regra), filtros: { inicio, fim, transacao, filial } }. Devolve quantas notas mudam, os totais \t por imposto antes e depois, a lista das notas e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS, CFOP, FCP, ISS, CONTRIB_PREV, ICMS e IBS_CBS \t (CTE_ICMS e CTE_PIS_COFINS ainda não simulam: 422). Na regra de uma empresa, só as notas dela. 404 se a regra é de empresa não liberada ao usuário. Exige a permissão \t Nova (.02) ou Alterar (.03) da tela da regra.",
+        "description": "Recalcula até 50 notas recentes (só as que o usuário pode ver) com as regras atuais e com a regra enviada, sem gravar nada. Corpo: \t { codigo (vazio = regra nova), regra (mesmo corpo do POST/PUT da regra), filtros: { inicio, fim, transacao, filial } }. Devolve quantas notas mudam, os totais \t por imposto antes e depois, a lista das notas e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS, CFOP, FCP, ISS, CONTRIB_PREV, ICMS, IPI_II e IBS_CBS \t (CTE_ICMS e CTE_PIS_COFINS ainda não simulam: 422). Na regra de uma empresa, só as notas dela. 404 se a regra é de empresa não liberada ao usuário. Exige a permissão \t Nova (.02) ou Alterar (.03) da tela da regra.",
         "parameters": [
           {
             "name": "imposto",

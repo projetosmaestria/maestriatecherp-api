@@ -15,6 +15,7 @@ const agrupamento = require('../../financeiro/agrupamento');
 const balanco = require('../../estoque/balanco');
 const auditoria = require('../../../utils/auditoria');
 const nucleoSaida = require('../nota_saida_nucleo');
+const contaCorrenteVendedor = require('../conta_corrente_vendedor/faturamento');
 const dados = require('./dados');
 const regras = require('./regras');
 const notaSaidaRegras = require('../nota_saida/regras');
@@ -646,7 +647,7 @@ async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos =
 				tributosDigitados: recalcula ? null : digitadosDoPedido(l, i.rotulo), rastro: i.rastro || null, veiculo: i.veiculo || null,
 				// Dados do item do pedido, gravados pela rotina única no INSERT do movimento
 				colunasSeExistirem: {
-					VEIO_PED: 'S', COMPLEMENTO: texto(l.COMPLEMENTO), PRECO_TABELA: num(l.PRECO_TABELA), GRADE: num(l.GRADE), PADRONIZADO: num(l.PADRONIZADO),
+					VEIO_PED: 'S', COMPLEMENTO: texto(l.COMPLEMENTO), PRECO_TABELA: num(l.PRECO_TABELA), COD_TABELA: num(l.TABELA) || undefined, GRADE: num(l.GRADE), PADRONIZADO: num(l.PADRONIZADO),
 				},
 			};
 			const g = await nucleo.gravarItem({
@@ -718,6 +719,9 @@ async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos =
 			situacoes.push(await atualizarSituacao(t, { d: x.d, c, corpo, hoje, recebimento: !!ganchos.recebimento }));
 		}
 		await nucleoSaida.datasDeCompra(t, { cliente: num(p.CLIENTE), total, hoje, atualizaRede: sn(ds[0].parametros.ATUALIZA_DATA_COMPRA_REDE_GRUPO) });
+		// Conta corrente do vendedor, na transação da nota e depois dos vínculos com o pedido (o crédito aprovado usa o faturado)
+		const contaCorrente = await contaCorrenteVendedor.lancar(t, { nota: chave });
+		avisos.push(...contaCorrente.avisos);
 		if (ganchos.aposGravar) await ganchos.aposGravar(t, { ds, c, nota: chave, numero: numeracao.numero, total });
 
 		const codigosPedidos = ds.map((d) => num(d.pedido.CODIGO));
@@ -741,7 +745,7 @@ async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos =
 			total, titulos: titulos.titulos, situacao: sitBase.situacao, situacao_separacao: sitBase.sitSepar,
 			pedidos: situacoes.map((x) => ({ pedido: x.pedido, situacao: x.situacao, situacao_separacao: x.sitSepar })),
 			transmitir_automatico: sn(c.tr.TRANSMITE_SEFAZ_AUTOMATICAMENTE), credito_liberado: !!(credito && credito.liberado),
-			frete_pagar: freteTitulo, avisos, comissaoDoPedido: sn(ds[0].parametros.COMIS_ORC), codigosPedidos,
+			frete_pagar: freteTitulo, avisos, comissaoDoPedido: sn(ds[0].parametros.COMIS_ORC), codigosPedidos, contaCorrente,
 		};
 	});
 	// Com responsável financeiro, o número do grupo dos títulos é reservado (trava nomeada, como o agrupamento)
@@ -750,6 +754,8 @@ async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos =
 	// Depois da nota gravada: comissões (falha não desfaz a nota; vira aviso), pelo núcleo comum
 	const comissoes = await nucleoSaida.gerarComissoes({ notas: [r.nota], req, pedidos: r.comissaoDoPedido ? r.codigosPedidos : [] });
 	r.avisos.push(...comissoes.avisos);
+	await contaCorrenteVendedor.registrarLogs(req, r.contaCorrente);
+	delete r.contaCorrente;
 	delete r.comissaoDoPedido;
 	delete r.codigosPedidos;
 	return r;
