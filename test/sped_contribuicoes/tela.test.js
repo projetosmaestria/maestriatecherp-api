@@ -138,6 +138,33 @@ describe('geração', () => {
 	});
 });
 
+describe('marcar como transmitido com o estoque de abertura da CBS', () => {
+	const preparar = (totais, estoque) => b.consultar.mockImplementation(async (sql) => {
+		if (/sped_contrib_estoque/.test(sql)) return estoque ? [estoque] : [];
+		return [{ ID: 1, SITUACAO: 'CONCLUIDA', TOTAIS: JSON.stringify(totais) }];
+	});
+	const gravou = (tabela) => b.executar.mock.calls.filter(([sql]) => sql.includes(`UPDATE demo_principal.${tabela} `));
+	const marcar = () => geracao.marcarTransmitida(1, { data: '2027-01-20' });
+	const FECHADO = { ID: 9, SITUACAO: 'FECHADO', FECHADO_EM: '2027-01-05 10:00:00' };
+
+	test('grava a data no estoque, que não reabre mais', async () => {
+		preparar({ estoque: { id: 9, fechado_em: '2027-01-05 10:00:00' } }, FECHADO);
+		expect((await marcar()).estoque).toBe(9);
+		expect(gravou('sped_contrib_estoque')[0][1]).toEqual({ id: 9, data: '2027-01-20' });
+		expect(gravou('sped_contrib_geracao')).toHaveLength(1);
+	});
+	test.each([['reaberto', { ...FECHADO, SITUACAO: 'ABERTO', FECHADO_EM: null }], ['fechado de novo', { ...FECHADO, FECHADO_EM: '2027-01-08 09:00:00' }]])('estoque %s depois do arquivo: recusa', async (_, estoque) => {
+		preparar({ estoque: { id: 9, fechado_em: '2027-01-05 10:00:00' } }, estoque);
+		await expect(marcar()).rejects.toMatchObject({ tipo: 'em_uso' });
+		expect(gravou('sped_contrib_geracao')).toHaveLength(0);
+	});
+	test('arquivo sem o estoque não mexe nele', async () => {
+		preparar({ estoque: null }, FECHADO);
+		expect((await marcar()).estoque).toBeNull();
+		expect(gravou('sped_contrib_estoque')).toHaveLength(0);
+	});
+});
+
 describe('só com todas as empresas do CNPJ liberadas', () => {
 	test('sem uma delas não valida, não gera e não aparece', async () => {
 		await expect(execucao.validar(req([1]), PEDIDO)).rejects.toMatchObject({ tipo: 'nao_encontrado' }); // a 2 não é liberada
