@@ -106063,6 +106063,27 @@
         }
       }
     },
+    "/expedicoes/{id}/canhotos": {
+      "get": {
+        "tags": [
+          "Vendas - Expedição"
+        ],
+        "description": "Dados dos canhotos das notas não canceladas da expedição, na ordem de entrega: emitente, destinatário, número, série, emissão e valor. Exige 356.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/expedicoes/{id}/entregar": {
       "post": {
         "tags": [

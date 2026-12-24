@@ -161,8 +161,11 @@ async function entregar(codigo, dados, { req, transacao = null }) {
 		const x = await consulta.bruta(codigo, tr, { travar: true });
 		if (!x) throw regras.erro(404, `Expedição ${codigo} não encontrada.`);
 		regras.exigir('entregar', x);
-		if ((await consulta.parametros(tr)).separar_caixas && x.SIT_SEPAR !== 'I') {
-			throw regras.erro(409, 'Você deve separar as caixas para alterar a situação dessa expedição (a separação de caixas é feita no SAX desktop).');
+		// Só bloqueia quando há caixa por separar: o desktop bloqueava também a expedição sem caixa nenhuma, que nunca saía
+		const exigeCaixas = (await consulta.parametros(tr)).separar_caixas;
+		const caixas = exigeCaixas ? await consulta.caixasDa(codigo, tr) : { total: 0, pendentes: 0 };
+		if (caixas.pendentes) {
+			throw regras.erro(409, `Você deve separar as caixas para alterar a situação dessa expedição: falta(m) ${caixas.pendentes} de ${caixas.total} (a separação de caixas é feita no SAX desktop).`);
 		}
 		if (!e.rastreio) throw regras.erro(422, 'Este banco não tem o rastreio das notas (codigo_rastreamento). Atualize o SAX desktop.');
 		const notas = await notasParaEntrega(codigo, tr);
@@ -217,7 +220,7 @@ async function entregar(codigo, dados, { req, transacao = null }) {
 			const m = await estoque.expedirItemFaturamento({ codigoMvto: item.codigo, setor: Number(item.setor), expedicao: codigo }, { transaction: tr, req });
 			if (m) movimentos.push(m);
 		}
-		return { antes: x, entregues: ids, marcadas, retiradas: pendentes.map((n) => n.codigo), integracoes, estoque: movimentos.length };
+		return { antes: x, entregues: ids, marcadas, retiradas: pendentes.map((n) => n.codigo), integracoes, estoque: movimentos.length, semCaixas: exigeCaixas && !caixas.total };
 	});
 }
 

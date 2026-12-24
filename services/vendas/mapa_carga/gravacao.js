@@ -92,8 +92,8 @@ async function mudarSituacao(codigo, acao) {
 		regras.exigir(acao, mapa);
 		let retirados = [];
 		if (acao === 'entregar') {
-			const par = await consulta.parametros(tr);
-			if (par.separar_caixas && mapa.SIT_SEPAR !== 'I') throw regras.erro(409, 'Você deve separar as caixas para alterar a situação desse mapa de carga (no SAX desktop).');
+			// O parâmetro "Separar as caixas antes da entrega" não vale aqui: "Separar caixas" do mapa no desktop grava na expedição de
+			// mesmo número e nada marca o mapa como separado, então o bloqueio nunca saía
 			await b.executar(`UPDATE ${b.PRI()}.mapa_carga SET SITUACAO = 'E' WHERE CODIGO = :codigo`, { codigo }, tr);
 			// Entregue1Click: o pedido entregue sai de qualquer outro mapa ainda aguardando entrega
 			const pedidos = (await b.consultar(`SELECT PEDIDO AS p FROM ${b.PRI()}.pedido_mapa_carga WHERE MAPA = :codigo`, { codigo }, tr)).map((x) => Number(x.p));
