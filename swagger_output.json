@@ -119039,13 +119039,22 @@
     },
     "/apontamento/barras/{codBarras}": {
       "get": {
-        "description": "",
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Operação da ordem de produção pelo código de barras. Com o parâmetro \"Entrada automática na operação\" ligado, a primeira leitura lança a entrada da operação com a quantidade da ordem; com somente_localizar=1 a consulta não grava nada.",
         "parameters": [
           {
             "name": "codBarras",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "somente_localizar",
+            "in": "query",
+            "type": "string",
+            "description": "1 = só localiza a operação, sem lançar a entrada automática"
           }
         ],
         "responses": {
@@ -119055,10 +119064,7 @@
           "400": {
             "description": "Bad Request"
           }
-        },
-        "tags": [
-          "PPCP"
-        ]
+        }
       }
     },
     "/apontamento/rfid/{hex}": {

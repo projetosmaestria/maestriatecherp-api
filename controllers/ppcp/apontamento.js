@@ -59,6 +59,7 @@ async function operacaoDoRegistro(tabela, colunaId, id) {
 }
 
 // GET /apontamento/barras/:codBarras - equivalente de Tdm_operacao.PesquisarOperacao
+// ?somente_localizar=1: só consulta, sem lançar a entrada automática (ex.: PPCP > Etiquetas, que usa o código para achar a OP)
 module.exports.buscarPorCodigoBarras = async function (req, res) {
     try {
         const codBarras = String(req.params.codBarras || '').trim();
@@ -70,7 +71,8 @@ module.exports.buscarPorCodigoBarras = async function (req, res) {
         if (!contexto) return naoEncontrada(res, codBarras);
 
         // Entrada automática (ENTRADA_AUTOMATICA_PRODUCAO) na primeira leitura, como o desktop
-        if (String(contexto.OP_SITUACAO || '').toUpperCase() !== 'E') {
+        const somenteLocalizar = String((req.query || {}).somente_localizar || '') === '1';
+        if (!somenteLocalizar && String(contexto.OP_SITUACAO || '').toUpperCase() !== 'E') {
             const criada = await servico.emTransacao(async (t) => {
                 const p = await servico.parametros(t);
                 const ctx = await servico.contexto({ codBarras }, { req, t, travar: true });

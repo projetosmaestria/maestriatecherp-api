@@ -10,6 +10,9 @@ router.get('/motivos-parada', verificarjwt, (req, res) => {
 
 /* GET consulta de operação pelo código de barras */
 router.get('/barras/:codBarras', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['PPCP']
+       #swagger.description = 'Operação da ordem de produção pelo código de barras. Com o parâmetro "Entrada automática na operação" ligado, a primeira leitura lança a entrada da operação com a quantidade da ordem; com somente_localizar=1 a consulta não grava nada.'
+       #swagger.parameters['somente_localizar'] = { in: 'query', type: 'string', description: '1 = só localiza a operação, sem lançar a entrada automática' } */
     apontamento.buscarPorCodigoBarras(req, res);
 });
 
