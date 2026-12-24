@@ -186,4 +186,23 @@ supervisor e para um usuário restrito.
 - Conferido no demo: quantidade e soma iguais às da tela Contas a receber, com e sem títulos agrupados, para supervisor,
   colaborador que só vê os próprios títulos e colaborador que vê os de todos.
 
-Faltam: as fontes Contas a pagar, Pedidos, Itens de pedidos, Faturamento por item e Estoque, e as telas do SAX Web.
+### As seis fontes
+
+| Fonte | Permissão | Regra de acesso (a mesma função da tela) |
+|---|---|---|
+| Contas a receber | 102.01 | seção 3 |
+| Contas a pagar | 115.01 | `condicoesVisibilidade` de `contas_pagar.js`: fornecedores do colaborador, origem do título e aprovação |
+| Pedidos de venda | 019.03 / 019.04 | `filtrosDaTela('pedidos')` de `pedido_venda.js`: origem, outros vendedores (019.09), empresas e setor |
+| Itens de pedidos | 026.01 e a dos pedidos | a dos pedidos, mais restrita que a tela 026 |
+| Faturamento por item | 321.01 | `condicao` de `faturamento_acoes.js` (033.17 e 033.36), mais restrita que a tela 321; o relatório avisa o limite |
+| Estoque atual | 051.01 | empresas dos setores e `setoresDoUsuario` de `movimentacao_estoque.js` |
+
+- Custo, lucro e margem (faturamento e estoque), e os filtros que os revelam, exigem a 009.11.
+- Estoque não tem período (`datas: {}`): é a posição gravada agora, na unidade base.
+- Percentual e preço médio usam `razao`: calculados sobre as somas de cada nível, nunca pela soma ou média das linhas.
+- Impostos do faturamento só juntam `mvto_tributos` quando algum deles é usado (`precisa`).
+- Conferido no demo (ano de 2026, supervisor e dois colaboradores): quantidades e somas iguais às das telas, e menores só
+  onde a decisão A restringe mais. Diferença conhecida: o **valor do estoque** é calculado setor a setor, e a tela de
+  movimentação abate o saldo negativo de um setor no de outro (demo: 3.739.612,08 no relatório, 3.728.455,54 na tela).
+
+Faltam as telas do SAX Web.

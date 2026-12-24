@@ -3,9 +3,10 @@
  * não cruza tabelas. Uma fonte nova entra só aqui e no arquivo dela:
  *
  *   chave, nome, descricao, nivel          como aparece na tela ("cada linha é um título")
- *   datas        { chave: { rotulo, sql } } datas do período obrigatório (coluna sem função, para usar o índice)
+ *   datas        { chave: { rotulo, sql } } datas do período obrigatório (coluna sem função, para usar o índice); {} = sem
+ *                período (posição atual)
  *   opcoes       { chave: { rotulo, ajuda } } opções sim/não próprias da fonte
- *   de()         o FROM
+ *   de(precisa)  o FROM; precisa = Set com o `precisa` dos campos usados (junções opcionais, ex.: tributos)
  *   campos()     { chave: { rotulo, grupo, tipo, sql, ... } }, ver abaixo
  *   filtros()    catálogo do filtro avançado (utils/filtro_avancado.js)
  *   listas(req)  { campo: [{ valor, texto }] } das listas do filtro
@@ -15,14 +16,21 @@
  * O acesso() reaproveita as funções da tela de origem (nunca uma cópia da regra): quem monta ou abre um relatório só vê
  * o que as permissões do próprio colaborador liberam, inclusive nos relatórios compartilhados (decisão de 24/12/2026).
  *
- * Campo: tipo texto | numero | quantidade | moeda | data | sn
+ * Campo: tipo texto | numero | quantidade | moeda | percentual | data | sn
  *   sql      valor exibido             data   coluna de data para agrupar por dia, mês, trimestre ou ano
  *   chave    o que agrupa (ex.: o código do cliente: dois clientes com o mesmo nome não se misturam)
  *   vazio    texto do grupo sem valor  medida expressão numérica dos totais; somar: false = só média, menor e maior
+ *   distintos  rótulo do total "quantidade sem repetir" (ex.: 'Pedidos'), contado pela chave
+ *   razao    { parte, total, vezes } percentual ou média calculada sobre as somas de cada nível
  *   agrupa   false = não serve de grupo  permissao código exigido para usar o campo (ex.: custos)
  */
 const FONTES = {
 	contas_receber: () => require('./contas_receber'),
+	contas_pagar: () => require('./contas_pagar'),
+	pedidos: () => require('./pedidos'),
+	pedidos_itens: () => require('./pedidos_itens'),
+	faturamento_itens: () => require('./faturamento_itens'),
+	estoque: () => require('./estoque'),
 };
 
 const obter = (chave) => (Object.prototype.hasOwnProperty.call(FONTES, String(chave)) ? FONTES[chave]() : null);

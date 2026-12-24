@@ -195,7 +195,7 @@ module.exports.fonte = rota('carregar os campos do assunto', async (req, res) =>
 		fonte: fonte.chave, nome: fonte.nome, nivel: fonte.nivel, aviso: acesso.aviso || null,
 		campos: Object.entries(fonte.campos()).filter(([k, c]) => permitido(k, c)).map(([campo, c]) => ({
 			campo, rotulo: c.rotulo, grupo: c.grupo, tipo: c.tipo, ajuda: c.ajuda || '', agrupa: c.agrupa !== false,
-			funcoes: c.medida ? Object.keys(definicoes.FUNCOES).filter((f) => f !== 'contagem' && (f !== 'soma' || c.somar !== false)) : [],
+			funcoes: definicoes.funcoesDoCampo(c), distintos: c.distintos || null,
 		})),
 		filtros, datas: paraLista(fonte.datas), opcoes: paraLista(fonte.opcoes || {}),
 		periodos: paraLista(definicoes.PERIODOS), intervalos: paraLista(definicoes.INTERVALOS), funcoes: paraLista(definicoes.FUNCOES),
@@ -260,8 +260,8 @@ function resumo(def, fonte) {
 	const campos = fonte ? fonte.campos() : {};
 	const nome = (c) => (campos[c] ? campos[c].rotulo : c);
 	const partes = [];
-	const p = def.periodo || {};
-	partes.push(`Período: ${definicoes.PERIODOS[p.tipo] || ''}${p.inicio ? ` (${p.inicio} a ${p.fim})` : ''} por ${fonte && fonte.datas[p.data] ? fonte.datas[p.data].rotulo.toLowerCase() : p.data}`);
+	const p = def.periodo;
+	if (p) partes.push(`Período: ${definicoes.PERIODOS[p.tipo] || ''}${p.inicio ? ` (${p.inicio} a ${p.fim})` : ''} por ${fonte && fonte.datas[p.data] ? fonte.datas[p.data].rotulo.toLowerCase() : p.data}`);
 	if ((def.grupos || []).length) partes.push(`Grupos: ${def.grupos.map((g) => nome(g.campo)).join(', ')}`);
 	if ((def.totais || []).length) partes.push(`Totais: ${def.totais.map((t) => (t.campo ? `${definicoes.FUNCOES[t.funcao]} de ${nome(t.campo)}` : 'Quantidade')).join(', ')}`);
 	if ((def.colunas || []).length) partes.push(`Colunas: ${def.colunas.map(nome).join(', ')}`);

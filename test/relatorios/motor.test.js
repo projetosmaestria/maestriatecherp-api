@@ -70,3 +70,45 @@ describe('resultado do relatório personalizado', () => {
 		expect(consultar).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('totais calculados e fonte sem período', () => {
+	const extra = {
+		...campos,
+		pedido: { rotulo: 'Pedido', tipo: 'numero', sql: 't.PED', distintos: 'Pedidos' },
+		margem: { rotulo: '% de lucro', tipo: 'percentual', sql: 't.M', razao: { parte: 't.LUCRO', total: 't.VALOR', vezes: 100 }, agrupa: false },
+		icms: { rotulo: 'ICMS', tipo: 'moeda', sql: 'tt.ICMS', medida: 'tt.ICMS', agrupa: false, precisa: 'tributos' },
+	};
+	const outra = { ...fonte, campos: () => extra, de: (precisa) => `tabela t${precisa.has('tributos') ? ' LEFT JOIN trib tt' : ''}` };
+	const def = (d, f = outra) => validar({ periodo: { data: 'vencimento', tipo: 'mes_atual' }, colunas: ['valor'], ...d }, f, { hoje: '2026-12-24' });
+
+	test('percentual sai das somas do nível, e a contagem sem repetir da chave', () => {
+		const s = montar(def({ grupos: [{ campo: 'cliente' }], totais: [{ campo: 'margem', funcao: 'razao' }, { campo: 'pedido', funcao: 'distintos' }] }), outra).nivel(1);
+		expect(s).toContain('SUM(m0) / SUM(d0) * 100');
+		expect(s).toContain('t.LUCRO AS m0');
+		expect(s).toContain('COUNT(DISTINCT m1)');
+	});
+
+	test('percentual não aceita soma nem média', () => {
+		for (const funcao of ['soma', 'media']) expect(() => def({ totais: [{ campo: 'margem', funcao }] })).toThrow(/não aceita|Calculado|cálculo/);
+	});
+
+	test('a junção opcional só entra quando um campo dela é usado', () => {
+		expect(montar(def({}), outra).nivel(0)).not.toContain('trib tt');
+		expect(montar(def({ totais: [{ campo: 'icms', funcao: 'soma' }] }), outra).nivel(0)).toContain('LEFT JOIN trib tt');
+	});
+
+	test('fonte sem datas dispensa o período', () => {
+		const semData = { ...outra, datas: {} };
+		const d = def({ periodo: undefined }, semData);
+		expect(d.periodo).toBeNull();
+		expect(montar(d, semData, ['t.FILIAL IN (1)']).nivel(0)).not.toContain('BETWEEN');
+	});
+});
+
+describe('valores das telas no SQL da fonte', () => {
+	const { comValores } = require('../../services/relatorios/fontes/comum');
+	test('escapa os valores e recusa nome sem valor', () => {
+		expect(comValores('c.TIPO IN (:tipos) AND c.V = :usuario', { tipos: ['1', "2'"], usuario: 7 })).toBe("c.TIPO IN ('1', '2\\'') AND c.V = 7");
+		expect(() => comValores('c.V = :outro', {})).toThrow(/outro/);
+	});
+});

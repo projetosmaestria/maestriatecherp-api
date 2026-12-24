@@ -849,5 +849,5 @@ module.exports.SITUACOES = SITUACOES;
 module.exports.interno = {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
 	registroParaAcao, podeVer, apelidoUsuario, gravarObservacao, ehContrato, contratoFinalizado, permissaoConsulta, TIPOS,
-	trocarStatus, consultaDaTela,
+	trocarStatus, consultaDaTela, filtrosDaTela,
 };
