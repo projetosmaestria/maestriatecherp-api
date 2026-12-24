@@ -1,0 +1,9 @@
+{
+  "titulo": "Encerramento contábil pelo SAX Web",
+  "descricao": "Agora a competência é encerrada pelo SAX Web, sem abrir o SAX desktop.\nAntes de gravar, a prévia mostra as contas de resultado que serão zeradas e o lucro ou prejuízo do período.\nSe algo impedir o encerramento, como um mês anterior aberto ou um lançamento em conta sintética, a tela diz o que corrigir.\nO encerramento pode ser mensal ou anual, conforme a empresa.\nO estorno começa sempre pelo último período encerrado.\nAntes de usar, informe as contas em Parâmetros da empresa > Regras das telas > Contábil: encerramento.\nOnde fica: Contábil e Escrita > Lançamentos > Competências > Mais ações > Encerrar competência.\nPermissão: 176 - Apuração de Resultados > Acessar.",
+  "modulo": 4,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-competencias-contabeis/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

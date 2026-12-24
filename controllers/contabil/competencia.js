@@ -1,18 +1,20 @@
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const competencias = require('../../services/contabil/competencia');
+const encerramento = require('../../services/contabil/encerramento');
 const filtrosCompetencia = require('./competencia_filtros');
 
 /*
  * Contábil > Competências: só a parte HTTP (permissão, leitura da requisição, resposta e auditoria). As regras ficam
- * em services/contabil/competencia.js. Permissões como no desktop: a 163.01 (Competências > Consultar) abre a tela e
- * libera incluir, alterar e excluir (o desktop não confere outra função no cadastro); o estorno do encerramento usa a
- * 176.01 (Apuração de Resultados), a mesma da apuração. A consulta (GET) não é barrada: a lista também serve de busca.
+ * em services/contabil/competencia.js e services/contabil/encerramento.js. Permissões como no desktop: a 163.01 (Competências > Consultar) abre a tela e
+ * libera incluir, alterar e excluir (o desktop não confere outra função no cadastro); o encerramento, a prévia
+ * dele e o estorno usam a 176.01 (Apuração de Resultados), a mesma da apuração do desktop. A consulta (GET) não é barrada: a lista também serve de busca.
  */
 
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Contábil e Escrita &gt; Contábil';
 const PERMISSAO = {
 	gravar: { codigo: '163.01', caminho: `${CAMINHO} &gt; 163 - Competências &gt; Marcar Consultar (163.01)`, acao: 'cadastrar, alterar ou excluir competências' },
+	encerrar: { codigo: '176.01', caminho: `${CAMINHO} &gt; 176 - Apuração de Resultados &gt; Marcar Acessar (176.01)`, acao: 'encerrar competências' },
 	estornar: { codigo: '176.01', caminho: `${CAMINHO} &gt; 176 - Apuração de Resultados &gt; Marcar Acessar (176.01)`, acao: 'estornar o encerramento de competências' },
 };
 const STATUS_DO_ERRO = { invalido: 422, nao_encontrado: 404, em_uso: 409, encerrada: 409 };
@@ -111,16 +113,44 @@ module.exports.delete = async function (req, res) {
 module.exports.estornar = async function (req, res) {
 	try {
 		if (await barrarSemPermissao(req, res, PERMISSAO.estornar)) return;
-		const { antes, depois, lotes, lancamentos } = await competencias.estornar(req, req.params.id);
+		const { antes, depois, lotes, lancamentos, meses } = await competencias.estornar(req, req.params.id);
 		const detalhe = lotes.length
 			? `${lotes.length} lote(s) de encerramento excluído(s) (${lotes.join(', ')}), com ${lancamentos.toLocaleString('pt-BR')} lançamento(s)`
 			: 'nenhum lote de encerramento encontrado no período';
 		await auditoria.registrar(req, {
 			...LOG, registroId: depois.codigo, acao: 'A', antes: paraLog(antes), depois: paraLog(depois),
-			descricao: `${competencias.descrever(depois)} - estorno do encerramento: ${detalhe}`,
+			descricao: `${competencias.descrever(depois)} - estorno do encerramento${meses.length > 1 ? ` do ano (${meses[0]} a ${meses[meses.length - 1]})` : ''}: ${detalhe}`,
 		});
-		res.json({ message: `Encerramento da competência ${depois.competencia} estornado: ${detalhe}.`, competencia: depois, lotes, lancamentos });
+		const alvo = meses.length > 1 ? `das competências ${meses[0]} a ${meses[meses.length - 1]}` : `da competência ${depois.competencia}`;
+		res.json({ message: `Encerramento ${alvo} estornado: ${detalhe}.`, competencia: depois, lotes, lancamentos, meses });
 	} catch (erro) {
 		responderErro(res, erro, 'estornar o encerramento');
+	}
+};
+
+/** GET /competencia/:id/encerramento — prévia do encerramento (nada é gravado). */
+module.exports.previaEncerramento = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.encerrar)) return;
+		res.json(await encerramento.previa(req, req.params.id));
+	} catch (erro) {
+		responderErro(res, erro, 'preparar o encerramento');
+	}
+};
+
+/** POST /competencia/:id/encerrar { conferencia } — apura o resultado e encerra o mês (ou o ano), tudo ou nada. */
+module.exports.encerrar = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.encerrar)) return;
+		const { antes, depois, lote, meses, resultado, proxima, periodo_texto: periodo } = await encerramento.encerrar(req, req.params.id, req.body);
+		const valor = Math.abs(resultado).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+		const detalhe = `${resultado > 0 ? `lucro de ${valor}` : resultado < 0 ? `prejuízo de ${valor}` : 'sem resultado'}, ${lote ? `lote ${lote}` : 'sem lote de encerramento'}`;
+		await auditoria.registrar(req, {
+			...LOG, registroId: depois.codigo, acao: 'A', antes: paraLog(antes), depois: paraLog(depois),
+			descricao: `${competencias.descrever(depois)} - encerramento${meses.length > 1 ? ` do ano (${meses[0]} a ${meses[meses.length - 1]})` : ''}: ${detalhe}`,
+		});
+		res.json({ message: `Encerramento concluído (${periodo}): ${detalhe}. Próxima competência: ${proxima}.`, competencia: depois, lote, meses, resultado, proxima });
+	} catch (erro) {
+		responderErro(res, erro, 'encerrar a competência');
 	}
 };

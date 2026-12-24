@@ -21,13 +21,14 @@ const INTERVALO_SQL = {
 function montar({ definicao, periodo, compilado }, fonte, onde = []) {
 	const campos = fonte.campos();
 	const { grupos, totais, colunas, ordem } = definicao;
-	const data = fonte.datas[periodo.data].sql;
 	const condicoes = [
-		`${data} BETWEEN ${mysql.escape(periodo.inicio)} AND ${mysql.escape(periodo.fim)}`,
+		periodo && `${fonte.datas[periodo.data].sql} BETWEEN ${mysql.escape(periodo.inicio)} AND ${mysql.escape(periodo.fim)}`,
 		...fonte.condicoes(definicao.opcoes), ...onde,
 		compilado && compilado.sql ? sqlComValores(compilado, (v) => mysql.escape(v)) : '',
 	].filter(Boolean).map((c) => `(${c})`).join('\n   AND ');
-	const origem = `FROM ${fonte.de()}\n WHERE ${condicoes}`;
+	// Junções opcionais da fonte: só as que os campos usados pedem (campo.precisa)
+	const precisa = new Set([...colunas, ...[...grupos, ...totais, ...ordem].map((x) => x.campo)].map((k) => k && campos[k].precisa).filter(Boolean));
+	const origem = `FROM ${fonte.de(precisa)}\n WHERE ${condicoes}`;
 
 	const deGrupo = grupos.map((g, i) => {
 		const c = campos[g.campo];
@@ -37,8 +38,19 @@ function montar({ definicao, periodo, compilado }, fonte, onde = []) {
 		const chave = g.intervalo ? texto : (c.chave || (c.tipo === 'texto' ? `UPPER(NULLIF(${c.sql}, ''))` : c.sql));
 		return { chave: `${chave} AS g${i}k`, texto: `${texto} AS g${i}t` };
 	});
-	const medidas = totais.map((t, i) => (t.funcao === 'contagem' ? null : `${campos[t.campo].medida} AS m${i}`)).filter(Boolean);
-	const calculos = totais.map((t, i) => (t.funcao === 'contagem' ? `COUNT(*) AS t${i}` : `${FUNCAO_SQL[t.funcao]}(m${i}) AS t${i}`));
+	const medidas = totais.flatMap((t, i) => {
+		const c = campos[t.campo];
+		if (t.funcao === 'contagem') return [];
+		if (t.funcao === 'razao') return [`${c.razao.parte} AS m${i}`, `${c.razao.total} AS d${i}`];
+		return [`${t.funcao === 'distintos' ? c.chave || c.sql : c.medida} AS m${i}`];
+	});
+	const calculos = totais.map((t, i) => {
+		if (t.funcao === 'contagem') return `COUNT(*) AS t${i}`;
+		if (t.funcao === 'distintos') return `COUNT(DISTINCT m${i}) AS t${i}`;
+		// Percentual ou média ponderada: sobre as somas do nível, nunca a soma ou a média das linhas
+		if (t.funcao === 'razao') return `IF(SUM(d${i}) > 0, SUM(m${i}) / SUM(d${i}) * ${Number(campos[t.campo].razao.vezes) || 1}, NULL) AS t${i}`;
+		return `${FUNCAO_SQL[t.funcao]}(m${i}) AS t${i}`;
+	});
 
 	/** Totais do nível: 0 = geral, 1 = primeiro grupo... `n` é a quantidade de registros. */
 	function nivel(quantos, limite = 0) {
@@ -49,7 +61,7 @@ function montar({ definicao, periodo, compilado }, fonte, onde = []) {
 		return `SELECT ${fora.join(', ')}\n  FROM (SELECT ${dentro.length ? dentro.join(',\n       ') : '1 AS um'}\n ${origem}) x${chaves.length ? `\n GROUP BY ${chaves.join(', ')}` : ''}${limite ? `\n LIMIT ${Number(limite)}` : ''}`;
 	}
 
-	/** Linhas detalhadas, na ordem dos grupos e depois na escolhida. */
+	/** Linhas detalhadas, na ordem dos grupos, na escolhida e, por fim, pela data do período. */
 	function linhas(limite) {
 		const selecao = [...deGrupo.flatMap((g) => [g.chave, g.texto]), ...colunas.map((c, i) => `${campos[c].sql} AS c${i}`)];
 		const ordens = grupos.flatMap((g, i) => {
@@ -62,6 +74,8 @@ function montar({ definicao, periodo, compilado }, fonte, onde = []) {
 			selecao.push(`${c.ordenaPelaChave ? c.chave : c.sql} AS o${i}`);
 			ordens.push(`o${i} IS NULL`, `o${i} ${o.direcao.toUpperCase()}`);
 		});
+		// Desempate: pela data do período e pelo registro, para a tela, a planilha e o PDF saírem na mesma ordem
+		ordens.push(...(periodo ? [fonte.datas[periodo.data].sql] : []), ...(fonte.registro || []));
 		return `SELECT ${selecao.join(',\n       ')}\n  ${origem}${ordens.length ? `\n ORDER BY ${ordens.join(', ')}` : ''}\n LIMIT ${Number(limite)}`;
 	}
 

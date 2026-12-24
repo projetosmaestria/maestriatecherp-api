@@ -289,6 +289,16 @@ const EMAIL_DOCUMENTOS_EMPRESA = {
 	GERAR_PDF: { ...SN, vazioSim: true, rotulo: 'Anexar o PDF ao e-mail', ajuda: 'Com "Sim", o e-mail da NF-e, da NFC-e, da NFS-e e do CT-e leva também o PDF do documento (DANFE, DANFCE, DANFSE ou DACTE). No SAX Web, o PDF vai quando a empresa emite o documento pelo SysNF. Com "Não", vai só o XML.' },
 };
 
+/*
+ * Valor aproximado dos tributos (IBPT) na NF-e e na NFC-e do SAX desktop (VENDAS/NFe.pas, PDV/NFe.pas). O SAX Web ainda não
+ * usa a tabela na NF-e; na NFS-e ele usa a Tabela IBPT, mas o desktop não lê estes parâmetros nela.
+ */
+const NF_IBPT_DESKTOP = ' (Só no SAX desktop: a NF-e emitida pelo SAX Web ainda não usa este parâmetro.)';
+const IBPT_EMPRESA = {
+	IMPRIMIR_IBPT_PESSOA: { tipo: 'lista', opcoes: { A: 'Físicas e jurídicas', F: 'Só pessoas físicas', J: 'Só pessoas jurídicas' }, rotulo: 'Mostrar os tributos em cada item para', ajuda: `Nas notas de venda, escreve "Valor aproximado tributos" abaixo de cada produto quando o cliente é do tipo escolhido. Não vale para clientes do exterior.${NF_IBPT_DESKTOP}` },
+	IMPRIMIR_IBPT_CONSUMIDOR_FINAL: { ...SN, rotulo: 'Mostrar os tributos só para consumidor final', ajuda: `Com "Sim", o valor aproximado dos tributos (o de cada item e o total nas observações da nota) só aparece para o cliente marcado como consumidor final no cadastro. O de cada item só segue esta regra quando o parâmetro acima é só pessoas físicas ou só jurídicas.${NF_IBPT_DESKTOP}` },
+	IMPRIMIR_IBPT_ZERADO: { ...SN, rotulo: 'Mostrar o total dos tributos zerado', ajuda: `Com "Sim", a nota não mostra os tributos abaixo de cada produto e as observações saem com "Valor aproximado total dos tributos R$ 0,00". Este parâmetro prevalece sobre os dois acima.${NF_IBPT_DESKTOP}` },
+};
 const FATURAMENTOS_EMPRESA = {
 	cte_cfop_entrada: { tipo: 'texto', max: 5, formato: 'cfop_entrada', padrao: '', tabela: 'param_cte', coluna: 'CFOP_CTE_PADRAO_ENTRADA', rotulo: 'CFOP padrão na entrada de CT-e', ajuda: 'CFOP usado ao lançar o CT-e recebido como nota de frete quando a transação não tem a relação de CFOP (ex.: 1.353). O primeiro dígito acompanha o do CT-e: 1 dentro do estado, 2 de outro estado, 3 do exterior. Em branco, vale o CFOP do próprio CT-e. É o "CFOP padrão" da janela de faturar CT-e do SAX desktop; vale nos dois.' },
 	SERVICO_PADRAO_IMPORTACAO_XML: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Serviço padrão na importação de XML (código)', ajuda: 'Serviço usado ao importar o XML da NFS-e na nota de entrada. No SAX Web, vale para o fornecedor que ainda não tem nota de serviço lançada; para os outros, a tela sugere o serviço da última nota dele. Vale no SAX desktop e no SAX Web.' },
@@ -1044,6 +1054,35 @@ const CONTABIL_INADIMPLENCIA_EMPRESA = {
 		ajuda: 'Códigos reduzidos das contas do plano contábil que formam o faturamento da empresa na Taxa de inadimplência (Contábil e Escrita > Contabilidade), separados por vírgula (ex.: 13 ou 13, 45). O faturamento de cada mês é a soma dos lançamentos contábeis a débito nessas contas na competência do lote, sem os lotes de apuração e de encerramento; conta sintética soma as analíticas abaixo dela. Em branco, a empresa aparece na taxa com o faturamento zerado e um aviso. Só vale no SAX Web: no SAX desktop o relatório usa sempre a conta 13 e as empresas 1 e 2.',
 	},
 };
+// Contábil > Competências > Encerrar (desktop CONTABIL/forms_cadastro/u_ApuracaoResultados.pas; na tela da empresa do
+// desktop, aba Contabilidade/SPED, bloco "Apuração de resultados"). docs/contabil/balanco_dre_encerramento/01_levantamento.md
+const CONTABIL_ENCERRAMENTO_EMPRESA = {
+	contabil_tipo_competencia: {
+		tipo: 'lista', opcoes: { M: 'Mensal', A: 'Anual' }, padrao: 'M', tabela: 'contabil_estrutura', coluna: 'TIPO_COMPETENCIA',
+		rotulo: 'Encerramento contábil: mensal ou anual',
+		ajuda: 'De quanto em quanto tempo as contas de resultado são zeradas em Contábil > Competências > Encerrar. Mensal: cada mês é encerrado, com o lançamento no último dia dele. Anual: o ano inteiro é encerrado de uma vez, com o lançamento em 31/12. O balancete segue a mesma opção para saber de onde parte o saldo das contas de resultado. Confirme com o contador antes de mudar no meio do ano. O SAX desktop usa uma opção só para todas as empresas (a da primeira que foi cadastrada); no SAX Web vale a da empresa.',
+	},
+	contabil_conta_apuracao: {
+		tipo: 'cadastro', cadastro: 'conta_contabil', min: 0, max: 999999999, padrao: null, tabela: 'contabil_parametros', coluna: 'ID_CONTA_RESULTADO_EXERCICIO',
+		rotulo: 'Conta de apuração do resultado',
+		ajuda: 'Conta analítica que recebe o saldo de todas as receitas e despesas no encerramento e fica zerada logo depois, quando o resultado vai para a conta de lucro ou prejuízo. Sem ela, a competência não pode ser encerrada. Vale no SAX desktop e no SAX Web.',
+	},
+	contabil_conta_resultado: {
+		tipo: 'cadastro', cadastro: 'conta_contabil', patrimonial: true, min: 0, max: 999999999, padrao: null, tabela: 'contabil_parametros', coluna: 'ID_CONTA_LUCRO_PREJUIZO_EXERCICIO',
+		rotulo: 'Conta de lucro ou prejuízo do exercício',
+		ajuda: 'Conta analítica do patrimônio líquido que recebe o resultado do encerramento: o lucro entra a crédito e o prejuízo, a débito, na mesma conta. Não pode ser uma conta de resultado nem a conta de apuração. Sem ela, a competência não pode ser encerrada. Vale no SAX desktop e no SAX Web.',
+	},
+	contabil_historico_apuracao: {
+		tipo: 'cadastro', cadastro: 'historico_contabil', min: 0, max: 999999999, padrao: null, tabela: 'contabil_parametros', coluna: 'ID_HISTO_RESULTADO_EXERCICIO',
+		rotulo: 'Histórico do zeramento das contas de resultado',
+		ajuda: 'Histórico contábil ligado aos lançamentos que zeram as receitas e as despesas no encerramento. O texto do lançamento é sempre "Zeramento das contas de resultado" com o mês ou o ano; em branco, ele fica sem o código do histórico. Vale no SAX desktop e no SAX Web.',
+	},
+	contabil_historico_resultado: {
+		tipo: 'cadastro', cadastro: 'historico_contabil', min: 0, max: 999999999, padrao: null, tabela: 'contabil_parametros', coluna: 'ID_HISTO_LUCRO_PREJUIZO_EXERCICIO',
+		rotulo: 'Histórico do lucro ou prejuízo do exercício',
+		ajuda: 'Histórico contábil ligado ao lançamento que leva o resultado para a conta de lucro ou prejuízo. O texto do lançamento é sempre "Resultado do período" com o mês ou o ano; em branco, ele fica sem o código do histórico. Vale no SAX desktop e no SAX Web.',
+	},
+};
 // Contábil e Escrita > Exportação > Cordilheira (services/contabil/cordilheira). No desktop o nome é digitado a cada
 // arquivo; só do SAX Web, em empresa_parametros (script_exportacao_cordilheira.sql).
 const CONTABIL_CORDILHEIRA_EMPRESA = {
@@ -1215,6 +1254,7 @@ const ASSUNTOS = {
 	pedagogico: { rotulo: 'Pedagógico: contratos de alunos e turmas', icone: 'fa-graduation-cap', empresa: PEDAGOGICO_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
+	ibpt: { rotulo: 'Faturamentos: tributos aproximados (IBPT)', icone: 'fa-percent', empresa: IBPT_EMPRESA },
 	email_documentos: { rotulo: 'Faturamentos: e-mail da NF-e e do CT-e', icone: 'fa-envelope', empresa: EMAIL_DOCUMENTOS_EMPRESA },
 	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },
 	separacao: { rotulo: 'Separação e conferência de pedidos', icone: 'fa-dolly-flatbed', sistema: SEPARACAO_SISTEMA, empresa: SEPARACAO_EMPRESA },
@@ -1239,6 +1279,7 @@ const ASSUNTOS = {
 	contabil: { rotulo: 'Contábil: plano contábil', icone: 'fa-sitemap', sistema: CONTABIL_SISTEMA },
 	contabil_lancamentos: { rotulo: 'Contábil: lotes, razão e diário', icone: 'fa-book', sistema: CONTABIL_LANCAMENTOS_SISTEMA },
 	inventarios: { rotulo: 'Contábil: inventários', icone: 'fa-clipboard-list', sistema: INVENTARIOS_SISTEMA, empresa: INVENTARIOS_EMPRESA },
+	contabil_encerramento: { rotulo: 'Contábil: encerramento', icone: 'fa-lock', empresa: CONTABIL_ENCERRAMENTO_EMPRESA },
 	contabil_inadimplencia: { rotulo: 'Contábil: taxa de inadimplência', icone: 'fa-percent', empresa: CONTABIL_INADIMPLENCIA_EMPRESA },
 	contabil_cordilheira: { rotulo: 'Contábil: exportação para o Cordilheira', icone: 'fa-file-export', empresa: CONTABIL_CORDILHEIRA_EMPRESA },
 	sped_fiscal: { rotulo: 'Contábil: SPED Fiscal', icone: 'fa-file-code', empresa: SPED_FISCAL_EMPRESA },
