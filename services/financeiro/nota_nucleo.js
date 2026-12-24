@@ -165,9 +165,10 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
         fornecedor: fornecedor || 0,
     }, { transaction, req, filial });
 
-    // Rastro da NF-e (mvto_produtos_rastreabilidade) a partir dos lotes do item de saída, com INFORMAR_RASTREABILIDADE_VENDAS = 'S'
+    // Rastro da NF-e (mvto_produtos_rastreabilidade): o digitado no item (item.rastro) ou, sem ele, o dos lotes do item de
+    // saída, com INFORMAR_RASTREABILIDADE_VENDAS = 'S'
     const rastro = await rastreabilidade.gravarDoItem({
-        nota: nf.codigo, item: indice + 1, entSai, quantidade: item.quantidade, lotes: mov.lotes,
+        nota: nf.codigo, item: indice + 1, entSai, quantidade: item.quantidade, lotes: mov.lotes, digitado: item.rastro || null,
         rotulo: `Item ${item.numero || indice + 1} (produto ${item.produtoId})`,
     }, { transaction });
 

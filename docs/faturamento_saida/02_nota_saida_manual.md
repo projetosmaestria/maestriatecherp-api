@@ -268,4 +268,28 @@ Ações "Alterar Crédito Presumido" do produto e de todos os produtos (`NF.pas`
 
 **Não testado:** transmissão real à SEFAZ com crédito presumido.
 
-**Fora desta entrega (baixa prioridade):** ver ou trocar a composição do item (017.34) e separar a composição.
+**Fora desta entrega:** ver a composição do item e separar a composição (decididas em 24/12/2026, abaixo).
+
+## IBS/CBS digitado, rastreabilidade e composição (24/12/2026)
+
+Levantamento das ações que ainda faltavam do menu do desktop (`NF.pas`), com nove decisões aprovadas em 24/12/2026:
+
+| # | Ação do desktop | Decisão |
+|---|---|---|
+| 1 | IBS/CBS do produto | No item e nos marcados, com a janela da nota de entrada; 033.19 (dispensada com `TRANSF_IMPOSTOS = 'S'`); no histórico |
+| 2 | IBS/CBS do serviço | O mesmo, gravando de fato (o desktop abre a tela e descarta o que foi digitado, l. 6603 a 6720) |
+| 3 | Rastreabilidade | No item e nos marcados, também em produto sem controle de lote, com o parâmetro `INFORMAR_RASTREABILIDADE_VENDAS` ligado; em lote, cada item usa a própria quantidade |
+| 4 | Rastreabilidade ao faturar pedido | A mesma janela |
+| 5 | Dados do veículo por item | Segunda entrega, também ao faturar pedido |
+| 6 | Composição do produto | Só mostra a que a nota grava sozinha (`comp_nf`), sem edição |
+| 7 | Separar composição | Não se aplica |
+| 8 | Excluir produtos padronizados | Não se aplica |
+| 9 | Histórico da nota | Já atendido |
+
+- **IBS/CBS:** `produtos[].ibscbs` e `servicos[].tributos.ibscbs` = `{ cst, classificacao, ibs_estadual, ibs_municipal, cbs }` (cada um com `aliquota`, `reducao`, `diferimento` e `devolucao`) e a tributação regular opcional. Troca só a regra do IBS/CBS; a base continua a do cálculo. Grava em `mvto_produtos_ibscbs` e `mvto_servico_ibscbs`. Transação que não calcula tributos recusa (422). "Voltar à regra fiscal" também desfaz.
+- **Rastreabilidade:** `produtos[].rastreabilidade` (e `itens[].rastreabilidade` no faturar pedido) = `{ lote, quantidade?, fabricacao, validade }`. Lote com até 20 caracteres; sem quantidade, vale a do item; quantidade maior que a do item só avisa; validade anterior à fabricação é recusada. Fica no lugar da que sairia dos lotes do item e não muda o estoque.
+- **Leitura:** `GET /faturamentos/:id` devolve `itens[].rastreabilidade` e `itens[].composicao` na nota de saída; `GET /faturamentos/saida/composicao/:produto` mostra os componentes antes de gravar.
+- **Limite:** um lote de rastreabilidade por item, como o desktop.
+- Sem mudança de banco.
+
+**Não testado:** transmissão real à SEFAZ de NF-e com IBS/CBS ou rastreabilidade digitados.

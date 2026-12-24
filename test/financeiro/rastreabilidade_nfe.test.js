@@ -6,7 +6,7 @@
 process.env.MULTI_EMPRESA = 'N';
 process.env.DB_PREFIX = 'teste';
 
-const { montarRastro, gravarDoItem } = require('../../services/financeiro/rastreabilidade_nfe');
+const { montarRastro, lerDigitado, descrever, gravarDoItem } = require('../../services/financeiro/rastreabilidade_nfe');
 
 describe('montarRastro', () => {
 	test('um lote com fabricação e validade: uma linha com a quantidade do item', () => {
@@ -17,10 +17,10 @@ describe('montarRastro', () => {
 		const r = montarRastro({ lotes: [{ lote: 'L1', serie: 'S1', fabricacao: '2026-01-10', validade: '2027-01-10' }, { lote: 'l1', serie: 'S2', fabricacao: '2026-01-10', validade: '2027-01-10' }], quantidade: 2 });
 		expect(r.linha).toMatchObject({ numeroLote: 'L1', quantidade: 2 });
 	});
-	test('mais de um lote: nada e aviso para informar pelo desktop', () => {
+	test('mais de um lote: nada e aviso de como informar', () => {
 		const r = montarRastro({ lotes: [{ lote: 'A', fabricacao: '2026-01-10', validade: '2027-01-10' }, { lote: 'B', fabricacao: '2026-01-10', validade: '2027-01-10' }], quantidade: 2, rotulo: 'Item 1' });
 		expect(r.linha).toBeNull();
-		expect(r.aviso).toMatch(/Item 1 saiu de 2 lotes .* um rastro por item: informe o rastro pelo SAX desktop/);
+		expect(r.aviso).toMatch(/Item 1 saiu de 2 lotes .* um rastro por item: informe a rastreabilidade do item antes de gravar/);
 	});
 	test('sem fabricação ou validade: aviso (a NF-e exige as duas datas)', () => {
 		const r = montarRastro({ lotes: [{ lote: 'A', fabricacao: '0000-00-00', validade: '2027-01-10' }], quantidade: 1 });
@@ -47,7 +47,43 @@ function transacao({ parametro = 'S', lotes = [] } = {}) {
 	return { transaction: { sequelize: { query } }, inserts, query };
 }
 
+describe('lerDigitado', () => {
+	const ok = { lote: ' L-9 ', fabricacao: '2026-01-10', validade: '2027-01-10' };
+	test('sem quantidade vale a do item; com quantidade, a digitada (3 casas)', () => {
+		expect(lerDigitado(ok, { quantidade: 12 })).toEqual({ linha: { numeroLote: 'L-9', quantidade: 12, fabricacao: '2026-01-10', validade: '2027-01-10' }, erros: [], avisos: [] });
+		expect(lerDigitado({ ...ok, quantidade: '1,2345' }, { quantidade: 12 }).linha.quantidade).toBe(1.235);
+	});
+	test('nada digitado: sem linha e sem erro, mesmo com o parâmetro desligado', () => {
+		for (const v of [undefined, null, {}, { lote: ' ', quantidade: 3 }]) expect(lerDigitado(v, { ligado: false })).toEqual({ linha: null, erros: [], avisos: [] });
+	});
+	test('parâmetro desligado: recusa', () => {
+		expect(lerDigitado(ok, { quantidade: 1, ligado: false, rotulo: 'Item 2' }).erros).toEqual([expect.stringMatching(/^Item 2: .*Informar rastreabilidade nas vendas/)]);
+	});
+	test('lista todos os problemas', () => {
+		expect(lerDigitado({ lote: 'X'.repeat(21), fabricacao: '2026-02-30', quantidade: 0 }, { quantidade: 5 }).erros).toHaveLength(4);
+		expect(lerDigitado({ ...ok, validade: '2025-12-31' }, { quantidade: 1 }).erros).toEqual([expect.stringMatching(/anterior à fabricação/)]);
+		expect(lerDigitado({ ...ok, lote: '' }, { quantidade: 1 }).erros).toEqual([expect.stringMatching(/número do lote/)]);
+		expect(lerDigitado({ ...ok, quantidade: 'abc' }, { quantidade: 1 }).erros).toEqual([expect.stringMatching(/maior que zero/)]);
+		expect(lerDigitado([ok], { quantidade: 1 }).erros).toHaveLength(1);
+	});
+	test('quantidade maior que a do item: grava e avisa', () => {
+		const r = lerDigitado({ ...ok, quantidade: 6 }, { quantidade: 5 });
+		expect(r.linha.quantidade).toBe(6);
+		expect(r.avisos).toEqual([expect.stringMatching(/ficou com 6 e o item tem 5/)]);
+	});
+	test('texto do log', () => {
+		expect(descrever([{ numero: 1, rastro: null }, { numero: 2, rastro: lerDigitado(ok, { quantidade: 1.5 }).linha }])).toBe('Item 2: lote L-9, 1,5, fabricação 10/01/2026, validade 10/01/2027');
+	});
+});
+
 describe('gravarDoItem', () => {
+	test('digitado: vale no lugar dos lotes, também sem lote e sem movimentar o estoque', async () => {
+		const t = transacao({ lotes: [] });
+		const digitado = { numeroLote: 'D1', quantidade: 4, fabricacao: '2026-01-10', validade: '2027-01-10' };
+		expect(await gravarDoItem({ nota: 10, item: 3, entSai: 'X', quantidade: 4, lotes: [{ lote_serie: 7 }, { lote_serie: 8 }], digitado }, t)).toEqual({ gravado: true, aviso: '' });
+		expect(t.inserts).toEqual([{ nota: 10, item: 3, numero: 'D1', quantidade: 4, fabricacao: '2026-01-10', validade: '2027-01-10' }]);
+		expect(t.query).toHaveBeenCalledTimes(1);
+	});
 	const lote = { CODIGO: 7, LOTE: 'L7', SERIE: '', FABRIC: '2026-02-01', VALID: '2027-02-01' };
 
 	test('saída com o parâmetro ligado: grava uma linha do item', async () => {
