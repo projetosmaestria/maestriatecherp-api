@@ -54,7 +54,6 @@ const USOS = () => [
 	{ nome: 'sucata', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.lancamento_sucata WHERE CLIENTE_ID = :codigo` },
 	{ nome: 'liberações de venda', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.liberar_venda WHERE CLIENTE = :codigo` },
 	{ nome: 'observações', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.obs_cli WHERE CLIENTE = :codigo` },
-	{ nome: 'dispositivos', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.device WHERE CLIENTE_ID = :codigo` },
 	{ nome: 'veículos', sql: 'SELECT COUNT(*) qtd FROM cad_veic WHERE CLIENTE = :codigo' },
 	{ nome: 'produtos que o cliente possui', sql: 'SELECT COUNT(*) qtd FROM prod_clie WHERE CLIENTE = :codigo' },
 	{ nome: 'colaboradores vinculados', sql: 'SELECT COUNT(*) qtd FROM cad_vend WHERE CLIENTE_ID = :codigo' },
