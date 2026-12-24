@@ -102,3 +102,75 @@ SPED, contabilidade). API: `GET /contabil_area_contador?filial=&mes=` (`services
 
 **Correção da etapa 1**: o contador só via as notas em que era o vendedor (033.17) e das transações dele (033.36), então a
 Exportação em Lote dele saía vazia. `faturamento_acoes.condicao` agora aplica ao contador só o limite das empresas liberadas.
+
+## Etapa 4: regras de imposto com simulação, vigência, aviso e aprovação (24/12/2026)
+
+Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins, PIS/Pasep e CSLL** (355), **CFOP** (036),
+**FCP** (391), **ISS** (1020), **contribuição previdenciária** (378), **ICMS** (034), **IBS e CBS** (716) e, sem simulação,
+**ICMS do CT-e** (712) e **PIS/COFINS do CT-e** (713). Falta o **IPI**, que espera a trava por empresa; ele entra pelo
+registro `impostos.js`, sem mudar o fluxo.
+
+### Decisões aprovadas
+
+1. **Simulação** nas 50 notas mais recentes que o usuário pode ver (empresas liberadas), com período e transação opcionais.
+2. Obrigatória para o contador; opcional para os demais.
+3. **Aviso** no sino dos supervisores, menos quem alterou e quem aprovou.
+4. Quando avisar: parâmetro do sistema `regra_imposto_aviso` (só do contador, o padrão; todas; nenhuma). Vale para exclusões.
+5. **Vigência** de hoje ou futura (até dois anos), nunca passada; uma alteração pendente por regra, que pode ser cancelada.
+6. Regra mudada por outra pessoa ou pelo desktop antes da data: não grava por cima, fica "Não aplicada" e avisa quem
+   programou e os supervisores.
+7. **Aprovação**: parâmetro do sistema `regra_imposto_aprovacao` (não exigir, o padrão; do contador; de todos os não supervisores).
+8. Só supervisor aprova ou recusa, sem permissão nova. A recusa pede o motivo.
+9. CT-e: vigência, aviso e aprovação primeiro; a simulação depois, porque o cálculo é outro.
+10. Ordem: PIS/COFINS; depois CFOP, FCP, ISS e contribuição previdenciária; IPI, ICMS, IBS/CBS e CT-e depois da trava por empresa.
+
+### Como funciona
+
+- **Simular**: a regra é gravada dentro de uma transação sempre desfeita e as notas são recalculadas com
+  `gravarTributos(..., { somenteCalcular: true })`. Só roda com as tabelas da regra em InnoDB. Compara cálculo com cálculo, e
+  não com o que está gravado na nota. Limite de 20 segundos em cada passada; a tela diz quantas notas ficaram de fora.
+- **Comprovante**: a simulação devolve um texto assinado (usuário, empresa, imposto, regra e conteúdo; 2 horas). Mudar um
+  campo invalida, então o contador só grava exatamente o que simulou. A API confere, não só a tela.
+- **Vigência**: as tabelas de regra não têm data e o desktop lê as mesmas. A alteração futura fica em
+  `principal.regra_imposto_alteracao` e a rotina (`cron.js`, a cada 15 minutos) a grava no dia. A linha fica travada, e duas
+  instâncias da API não aplicam duas vezes. O log sai no nome de quem programou.
+
+### Particularidades de cada regra
+
+- **CFOP**: a simulação recalcula só as notas das transações que usam a regra e mostra o CFOP que as regras escolhem
+  (5.102 → 5.405), porque na nota emitida prevalece o CFOP gravado. Regra nova não muda nenhuma nota até entrar numa
+  transação, e a tela diz isso.
+- **FCP**: recalcula notas com produtos. O FCP do destino aparece somado ao DIFAL.
+- **ISS**: recalcula notas com serviços. A regra aplicada por filiais só aceita as filiais liberadas ao usuário; isso é
+  conferido quando a alteração é pedida, e não de novo no dia em que ela entra.
+- **Contribuição previdenciária**: a regra já tem vigência própria, usada no cálculo pela data de emissão. A "Data de
+  início" é outra coisa: quando a alteração entra no sistema.
+
+- **ICMS e IBS/CBS**: a regra pode ser de uma empresa; nesse caso a simulação recalcula só as notas dela (se a alteração
+  troca a empresa, recalcula as de todas). A regra de IBS/CBS do CT-e não recalcula notas, e a tela diz isso.
+- **CT-e**: sem simulação (`simula: false`), porque o cálculo do conhecimento não passa por `tributacao/nota.js`. O contador
+  grava sem simular; vigência, aviso e aprovação valem igual.
+
+### Regras com empresa (ICMS, IBS/CBS e CT-e)
+
+`regra_alteracao/empresas.js` leva a trava de `regras_filiais.js` ao fluxo:
+
+- Regra de empresa não liberada responde 404 ao simular, gravar e excluir, antes de dizer se há alteração pendente.
+- "Alterações programadas" mostra a alteração só se a empresa da regra está liberada antes e depois dela. As transações de
+  outras empresas aparecem só como quantidade.
+- A alteração programada guarda as empresas de quem a pediu (`filiais`). No dia, a gravação repete a mesma conferência com
+  elas, e as transações que a pessoa não via continuam na regra. Perder a liberação depois de programar não cancela a
+  alteração: um supervisor pode cancelá-la.
+
+### Limites conhecidos
+
+- Alteração feita no SAX desktop vale na hora, sem simulação, aviso nem aprovação.
+- Nota com data anterior, mas lançada ou recalculada depois da virada, usa a regra nova: o cálculo não olha a data da nota.
+- Com a API parada na virada, a alteração entra quando ela voltar.
+- Excluir regra (só a que nunca foi usada) avisa, mas não passa por aprovação.
+- Cofins/PIS, CFOP, FCP e contribuição previdenciária não têm empresa: valem para todas, e a tela diz isso (o ISS pode ser
+  aplicado por filiais).
+
+### Ao publicar
+
+Aplicar `script_regra_imposto_alteracao.sql` antes da API. Sem a tabela, gravar na hora continua funcionando.

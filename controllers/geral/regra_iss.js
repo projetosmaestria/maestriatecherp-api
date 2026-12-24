@@ -1,6 +1,8 @@
 const helper = require('../../utils/helper.util');
-const auditoria = require('../../utils/auditoria');
+const alteracoes = require('../../services/geral/regra_alteracao');
+const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
 const regras = require('../../services/geral/regra_iss');
+const t = require('../../services/geral/regra_iss_tabelas');
 const filtrosRegra = require('./regra_iss_filtros');
 
 /*
@@ -16,7 +18,6 @@ const PERMISSAO = {
 	excluir: { codigo: '1020.04', funcao: 'Excluir (1020.04)', acao: 'excluir' },
 };
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Legislações &gt; Municipais &gt; 1020 - Regras de tributação do ISS';
-const STATUS_DO_ERRO = { invalido: 422, nao_encontrado: 404, em_uso: 409, sem_tabela: 409, sem_acesso: 403 };
 
 // Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
 const LOG = { tabela: 'regras_issqn', entidade: 'Regra de ISS', rotulos: {
@@ -27,13 +28,34 @@ const LOG = { tabela: 'regras_issqn', entidade: 'Regra de ISS', rotulos: {
 	reter_issqn: 'Reter ISS', resp_retencao_iss: 'Responsável pelo recolhimento', item_lista_servico: 'Item da lista de serviços',
 	tributacao_municipio: 'Tributação do município', situacao_iss_londrina: 'Situação do ISS (Londrina)',
 } };
-/** Campos que vão para o log: listas viram texto para a comparação antes/depois ficar legível. */
+const APLICACAO_CURTA = { G: 'Geral', E: 'Específica' };
+const CIDADE_CURTA = { GERAL: 'Geral', ESPECIFICA: 'Específica' };
+const texto = (mapa, valor) => mapa[valor] || valor;
+/** Campos que vão para o log: códigos e listas viram texto para a comparação antes/depois ficar legível. */
 const paraLog = ({ codigo, data_regra, item_lista_codigo, item_lista_descricao, tributacao_municipio_id, itens, cidades, ...campos }) => ({
 	...campos,
+	tipo_trans: texto(t.TRANSACOES, campos.tipo_trans),
+	uf_emit: texto(t.SIM_NAO, campos.uf_emit),
+	regime_emit: texto(t.REGIMES, campos.regime_emit),
+	sufr_emit: texto(t.SIM_NAO, campos.sufr_emit),
+	ativ_emit: texto(t.ATIVIDADES, campos.ativ_emit),
+	uf_dest: texto(t.SIM_NAO, campos.uf_dest),
+	consum_final: texto(t.SIM_NAO, campos.consum_final),
+	contrib: texto(t.SIM_NAO, campos.contrib),
+	sufr_dest: texto(t.SIM_NAO, campos.sufr_dest),
+	ativ_dest: texto(t.ATIVIDADES, campos.ativ_dest),
+	aplic_serv: texto(APLICACAO_CURTA, campos.aplic_serv),
+	subaplic_serv: campos.aplic_serv === 'E' ? texto(t.TIPOS_ITEM, campos.subaplic_serv) : '',
+	aplicacao_cidade: texto(CIDADE_CURTA, campos.aplicacao_cidade),
+	aliq_issqn: `${String(campos.aliq_issqn).replace('.', ',')}%`,
+	resp_retencao_iss: texto(t.RESPONSAVEIS, campos.resp_retencao_iss),
+	situacao_iss_londrina: texto(t.SITUACOES_LONDRINA, campos.situacao_iss_londrina),
 	item_lista_servico: campos.item_lista_servico ? `${item_lista_codigo || campos.item_lista_servico} - ${item_lista_descricao || ''}`.trim() : '',
 	itens: (itens || []).map((i) => `${i.codigo} - ${i.nome}`).join('; '),
 	cidades: (cidades || []).map((c) => `${c.codigo_ibge} - ${c.nome}/${c.uf}${c.codigo_servico_municipio ? ` serv. ${c.codigo_servico_municipio}` : ''}${c.codigo_beneficio_municipio ? ` benef. ${c.codigo_beneficio_municipio}` : ''}`).join('; '),
 });
+
+const codigoDe = (id) => Number(helper.verificarDecodificarPk(String(id).trim())) || 0;
 
 /** 403 com o caminho da permissão; null quando o usuário pode fazer a ação. */
 async function barrarSemPermissao(req, res, permissao) {
@@ -45,8 +67,8 @@ async function barrarSemPermissao(req, res, permissao) {
 }
 
 function responderErro(res, erro, contexto) {
-	if (erro instanceof regras.ErroRegraIss) {
-		return res.status(STATUS_DO_ERRO[erro.tipo] || 422).json({ message: erro.message, ...erro.detalhes });
+	if (erro instanceof ErroBaixa) {
+		return res.status(erro.status).json({ message: erro.message, ...erro.detalhes });
 	}
 	console.error(`Regras de ISS: erro ao ${contexto}:`, erro);
 	return res.status(500).json({ message: `Erro ao ${contexto}.` });
@@ -76,38 +98,29 @@ module.exports.servicos = consulta('buscar os serviços', (req) => regras.buscar
 module.exports.grupos = consulta('buscar os grupos de serviços', (req) => regras.buscarGrupos(req.query));
 module.exports.filiais = consulta('buscar as filiais', (req) => regras.filiais(req));
 
-module.exports.read = consulta('carregar a regra de ISS', (req) => regras.ler(Number(helper.verificarDecodificarPk(req.params.id)) || 0));
+module.exports.read = consulta('carregar a regra de ISS', (req) => regras.ler(codigoDe(req.params.id)));
 
-module.exports.create = async function (req, res) {
+/** Simulação exigida do contador, vigência, aprovação, log e aviso: services/geral/regra_alteracao. 202 = ficou para depois. */
+async function gravar(req, res, codigo) {
+	const acao = codigo === null ? 'novo' : 'alterar';
 	try {
-		if (await barrarSemPermissao(req, res, PERMISSAO.novo)) return;
-		const regra = await regras.incluir(req.body, req);
-		await auditoria.registrar(req, { ...LOG, registroId: regra.codigo, acao: 'I', depois: paraLog(regra), descricao: regra.descricao });
-		res.status(201).json(regra);
+		if (await barrarSemPermissao(req, res, PERMISSAO[acao])) return;
+		if (codigo === 0) return res.status(404).json({ message: 'Regra de ISS não encontrada.' });
+		const r = await alteracoes.gravar(req, 'ISS', codigo || 0, req.body || {});
+		if (r.situacao !== 'APLICADA') return res.status(202).json(r);
+		res.status(codigo ? 200 : 201).json({ ...await regras.ler(r.codigo), situacao: r.situacao, message: r.message });
 	} catch (erro) {
-		responderErro(res, erro, 'cadastrar a regra de ISS');
+		responderErro(res, erro, `${codigo ? 'alterar' : 'cadastrar'} a regra de ISS`);
 	}
-};
-
-module.exports.update = async function (req, res) {
-	try {
-		if (await barrarSemPermissao(req, res, PERMISSAO.alterar)) return;
-		const { antes, depois } = await regras.alterar(req.params.id, req.body, req);
-		await auditoria.registrar(req, { ...LOG, registroId: depois.codigo, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: depois.descricao });
-		res.json(depois);
-	} catch (erro) {
-		responderErro(res, erro, 'alterar a regra de ISS');
-	}
-};
+}
+module.exports.create = (req, res) => gravar(req, res, null);
+module.exports.update = (req, res) => gravar(req, res, codigoDe(req.params.id));
 
 /** DELETE /regra_iss/:id — um ou vários códigos separados por vírgula, tudo ou nada (409 com as que estão em uso). */
 module.exports.delete = async function (req, res) {
 	try {
 		if (await barrarSemPermissao(req, res, PERMISSAO.excluir)) return;
-		const excluidas = await regras.excluir(req.params.id);
-		for (const regra of excluidas) {
-			await auditoria.registrar(req, { ...LOG, registroId: regra.codigo, acao: 'E', antes: paraLog(regra), descricao: regra.descricao });
-		}
+		const excluidas = await alteracoes.excluir(req, 'ISS', String(req.params.id).split(',').map(codigoDe), () => regras.excluir(req.params.id));
 		res.json({ message: excluidas.length === 1 ? `Regra de ISS ${excluidas[0].descricao} excluída.` : `${excluidas.length} regras de ISS excluídas.` });
 	} catch (erro) {
 		responderErro(res, erro, 'excluir a(s) regra(s) de ISS');
@@ -115,3 +128,5 @@ module.exports.delete = async function (req, res) {
 };
 
 module.exports.PERMISSAO = PERMISSAO;
+module.exports.paraLog = paraLog;
+module.exports.LOG = LOG;

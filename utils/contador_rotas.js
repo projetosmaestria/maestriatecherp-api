@@ -73,6 +73,7 @@ const ROTAS = [
 	['/regra_contribprev', crud('378')],
 	['/regra_icms_cte', crud('712')],
 	['/regra_pis_cofins_cte', crud('713')],
+	['/regra_imposto', { GET: LIVRE, POST: LIVRE }], // simulação e alterações programadas: o controller confere a permissão da regra
 
 	// XML em lote: baixar sim; enviar e-mail aos clientes da empresa, não
 	['/exportacao_lote', tela('368.01', '368.01')],
@@ -92,6 +93,8 @@ const ROTAS = [
 	['/contabil_razao', consulta('166.01')],
 	['/contabil_diario', consulta('165.01')],
 	['/contabil_balancete', consulta('167.01')],
+	['/contabil_balanco', consulta('167.04')],
+	['/contabil_dre', tela(['167.05', '167.06'], '167.06')],
 	['/contabil_resumo_balancete', tela(['167.02', '167.03'])],
 	['/contabil_demonstrativo_anual', tela(['169.02', '169.03'])],
 	['/contabil_previsto_realizado', consulta('169.02')],
