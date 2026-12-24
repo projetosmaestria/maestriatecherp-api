@@ -594,6 +594,27 @@ module.exports.finalizarParada = async function (req, res) {
     }
 };
 
+// DELETE /apontamento/paradas/:id - exclui uma pausa lançada por engano (400.09); a pausa aberta devolve a operação para em andamento
+module.exports.excluirParada = async function (req, res) {
+    try {
+        if (!(await exigir(req, res, '400.09'))) return;
+
+        const id = Number(ID(req.params.id)) || 0;
+        if (!(await contextoVisivel(req, res, await operacaoDoRegistro('apontamento_parada', 'ID_PARADA', id)))) return;
+        const r = await servico.emTransacao((t) => servico.excluirParada(id, { req }, t));
+
+        const p = r.parada;
+        const hora = (h) => String(h || '').slice(0, 5);
+        const periodo = `${p.data_inicio || ''} ${hora(p.hora_inicio)}${p.aberta ? ', em andamento' : ` a ${hora(p.hora_fim)}`}`.trim();
+        await servico.registrarAuditoria(req, r.ctx, { tabela: 'apontamento_parada', registroId: id, acao: 'E', antes: { parada: `${p.motivo || 'sem motivo'} (${periodo})` } });
+        if (r.situacao) await servico.registrarAuditoria(req, r.ctx, { antes: { situacao: servico.nomeSituacao(r.situacao.de) }, depois: { situacao: servico.nomeSituacao(r.situacao.para) }, descricao: 'pausa excluída' });
+
+        res.json({ success: true, message: r.situacao ? 'Pausa excluída: a operação voltou para em andamento.' : 'Pausa excluída com sucesso.', situacao: r.ctx.SITUACAO });
+    } catch (err) {
+        responderErro(res, err, 'Erro ao excluir a pausa');
+    }
+};
+
 // GET /status?mostrar_motivo_pausa=1 - lookup de motivos de pausa (cad_status, sq_publico)
 module.exports.listarMotivosParada = async function (req, res) {
     try {

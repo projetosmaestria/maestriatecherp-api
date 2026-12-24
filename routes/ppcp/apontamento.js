@@ -38,6 +38,13 @@ router.post('/paradas/:id/finalizar', verificarjwt, (req, res) => {
     apontamento.finalizarParada(req, res);
 });
 
+/* DELETE excluir parada (pausa) */
+router.delete('/paradas/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['PPCP']
+       #swagger.description = 'Exclui uma pausa da operação. Se ela estava em andamento e não há outra aberta, a operação volta para em andamento. Operação finalizada ou ordem encerrada: 409. Exige 400.09.' */
+    apontamento.excluirParada(req, res);
+});
+
 /* GET lista de entradas de material da operação */
 router.get('/:codBarras/entradas', verificarjwt, (req, res) => {
     apontamento.listarEntradas(req, res);
