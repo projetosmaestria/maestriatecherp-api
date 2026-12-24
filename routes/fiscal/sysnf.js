@@ -5,6 +5,7 @@ const sysnf = require('../../controllers/fiscal/sysnf');
 const nfse = require('../../controllers/fiscal/sysnf_nfse');
 const notas = require('../../controllers/fiscal/sysnf_nfe');
 const documento = require('../../controllers/fiscal/sysnf_documento');
+const sefaz = require('../../controllers/fiscal/sysnf_sefaz');
 
 /* Fiscal > Integração SysNF (NFS-e, NFC-e e NF-e). Configuração e cadastro do emitente: só supervisor ou acesso restrito. */
 
@@ -132,6 +133,15 @@ router.get('/nfe/:id/xml', verificarjwt, (req, res) => {
 	notas.nfe.xml(req, res);
 });
 
+router.get('/sefaz/situacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = `Situação do serviço da SEFAZ (no ar ou parado) para a NF-e e a NFC-e de uma empresa, consultada pelo SysNF. Só consulta: não emite nem grava nada.
+	   Devolve { filial, empresa, uf, usa_sysnf, mensagem, documentos: [{ tipo, nome, situacao, situacao_texto, mensagem, cstat, motivo, ambiente, autorizador, previsao_retorno, observacao, consultado_em }], empresas }.
+	   situacao: operando, paralisada, recusada, sem_resposta ou nao_consultada. A resposta da SEFAZ vale por 1 minuto. Empresa sem o SysNF volta com usa_sysnf false. Exige 033.20 (403); empresa não liberada: 404.`
+	   #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Empresa (sem ela, a primeira liberada que usa o SysNF)' } */
+	sefaz.situacao(req, res);
+});
 router.get('/faturamento/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
 	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]

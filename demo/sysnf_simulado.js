@@ -15,9 +15,11 @@
 //   GET  /api/v1/consultar?numero=&serie=&cnpj=       { chave_acesso }
 //   GET  /api/v1/consultar-sefaz?chave=               situação na "SEFAZ" (217 quando não consta)
 //   POST /api/v1/cancelar/:numero                     cancelamento
+//   GET  /api/v1/sefaz/status?uf=&cnpj=&modelo=nfe|nfce   situação da SEFAZ (107, ou o cStat configurado)
 //   POST /api/v1/nfe/inutilizar e /api/v1/nfce/inutilizar   inutilização de numeração (homologada, 102; repetida, 563)
 // Controle dos testes:
 //   POST /_simular/configurar { modo: autorizar|rejeitar|pendente, contingencia: true|false (false = rota nova não existe) }
+//   POST /_simular/configurar { sefaz: { nfe: '107'|'108'|'109'|'sem_resposta', nfce: ... }, sysnf_antigo: true }   situação da SEFAZ (antigo = ignora o modelo)
 //   GET  /_simular/estado      notas e chamadas
 //   POST /_simular/xml { chave, xml }   XML devolvido para a chave
 //   POST /_simular/limpar
@@ -138,6 +140,15 @@ function criar() {
 				const nProt = String(protocolo += 1);
 				const xml = `<?xml version="1.0" encoding="UTF-8"?><ProcInutNFe xmlns="${NS_NFE}" versao="4.00"><inutNFe versao="4.00"><infInut Id="${id}"><xJust>${String(j.justificativa || '').replace(/[&<>]/g, ' ')}</xJust></infInut></inutNFe><retInutNFe versao="4.00"><infInut><cStat>102</cStat><nProt>${nProt}</nProt></infInut></retInutNFe></ProcInutNFe>`;
 				return json(200, { sucesso: true, cStat: '102', mensagem: '102 - Inutilizacao de numero homologado', protocolo: nProt, ambiente: 'homologacao', id_inutilizacao: id, xml });
+			}
+			if (p === '/api/v1/sefaz/status') {
+				const modelo = conf.sysnf_antigo ? 'nfce' : u.searchParams.get('modelo') || 'nfce';
+				const uf = u.searchParams.get('uf');
+				const cStat = (conf.sefaz || {})[modelo] || '107';
+				const base = { uf, emitente_cnpj: u.searchParams.get('cnpj'), ...(conf.sysnf_antigo ? {} : { modelo, ambiente: 'homologacao' }) };
+				if (cStat === 'sem_resposta') return json(503, { sucesso: false, ...base, mensagem: 'Tempo esgotado ao falar com a SEFAZ', dados: { uf } });
+				const xMotivo = { 107: 'Servico em Operacao', 108: 'Servico Paralisado Momentaneamente (curto prazo)', 109: 'Servico Paralisado sem Previsao' }[cStat] || 'Rejeicao: teste do simulador';
+				return json(cStat === '107' ? 200 : 503, { sucesso: cStat === '107', ...base, mensagem: `${cStat} - ${xMotivo}`, dados: { uf, autorizador: uf, ambiente: 'homologacao', cStat, xMotivo, previsao_retorno: cStat === '107' ? null : conf.previsao_retorno || null, observacao: null } });
 			}
 			if (p === '/api/v1/emitir' && req.method === 'POST') {
 				const chave = chaveNormal(j.empresa_cnpj || '0', j.serie || 1, j.numero || 1);
