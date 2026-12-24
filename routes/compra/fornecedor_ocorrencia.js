@@ -65,5 +65,11 @@ router.delete('/:id', verificarjwt, (req, res) => {
     /* #swagger.description = `Exclui ocorrências (ids separados por vírgula; 1030.04). Tudo ou nada: com alguma encerrada, 409 e nenhuma é excluída.` */
     ocorrencia.destroy(req, res);
 });
+router.get('/:id/resumo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Prévia da ocorrência (1030.01): registro, <code>contato</code> do fornecedor (002.01), <code>avaliacao</code> do mês (1029.01; nulo com a avaliação desligada), <code>pedido_dados</code> e <code>nota_dados</code> (só <code>restrito</code> quando são de empresa não liberada) e <code>outras</code> ocorrências do fornecedor. Bloco sem permissão volta com <code>bloqueado</code> e a mensagem. <code>imprimir=1</code> (PDF da ocorrência) exige 1030.05.` */
+    ocorrencia.resumo(req, res);
+});
 
 module.exports = router;
