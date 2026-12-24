@@ -1,0 +1,42 @@
+/*
+ * Rotas da guia GNRE: cada endereço chega ao handler certo (num texto comum '(\d+)' perde a barra e a rota nunca casa).
+ * Rodar: npx jest test/fiscal/gnre_rotas
+ */
+process.env.MULTI_EMPRESA = 'N';
+process.env.DB_PREFIX = 'teste';
+jest.mock('../../middlewares/verificarjwt', () => (req, res, next) => next());
+jest.mock('../../controllers/fiscal/gnre', () => {
+	const eco = (nome) => (req, res) => res.json({ nome, params: req.params });
+	return { abrir: eco('abrir'), gerar: eco('gerar'), alterar: eco('alterar'), parametros: eco('parametros'), gravarParametros: eco('gravarParametros') };
+});
+
+const express = require('express');
+const http = require('http');
+
+let servidor;
+beforeAll((pronto) => {
+	const app = express();
+	app.use('/faturamentos', require('../../routes/financeiro/faturamentos'));
+	app.use('/faturamentos', require('../../routes/fiscal/gnre_faturamento'));
+	app.use('/gnre', require('../../routes/fiscal/gnre'));
+	servidor = app.listen(0, '127.0.0.1', pronto);
+});
+afterAll((pronto) => { servidor.close(pronto); });
+
+const chamar = (method, path) => new Promise((ok, erro) => {
+	http.request({ host: '127.0.0.1', port: servidor.address().port, method, path }, (r) => {
+		let t = '';
+		r.on('data', (d) => { t += d; });
+		r.on('end', () => ok({ status: r.statusCode, corpo: r.statusCode === 200 ? JSON.parse(t) : t }));
+	}).on('error', erro).end();
+});
+
+test.each([
+	['GET', '/faturamentos/15/gnre', 'abrir', { id: '15' }],
+	['POST', '/faturamentos/15/gnre', 'gerar', { id: '15' }],
+	['PUT', '/faturamentos/15/gnre/9', 'alterar', { id: '15', guia: '9' }],
+	['GET', '/gnre/parametros/1', 'parametros', { filial: '1' }],
+	['PUT', '/gnre/parametros/1', 'gravarParametros', { filial: '1' }],
+])('%s %s', async (metodo, caminho, nome, params) => {
+	expect(await chamar(metodo, caminho)).toEqual({ status: 200, corpo: { nome, params } });
+});

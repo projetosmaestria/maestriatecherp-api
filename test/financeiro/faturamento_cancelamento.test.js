@@ -22,7 +22,7 @@ const mockReset = () => Object.assign(mockBanco, {
 	colunasNf: ['CANCELADA', 'DATA_CANCELAMENTO', 'JUSTIFICATIVA_CANCELAMENTO', 'VENDEDOR_ID_CANCELAMENTO'],
 	nota: { codigo: 501, numero_nf: 15, filial: 1, serie: 2, serie_nome: 'NF', situacao_nfe: 'A', cli_for: 'C', codigo_cli_for: 70, dt_saida_entrada: '2026-12-20', total_nf: 150.5, nf_devolvida: 0, ent_sai: 'S' },
 	cancelada: 'N', receber: [], pagar: [], comissaoPaga: false, itens: [{ CODIGO: 9001 }, { CODIGO: 9002 }], falharDesfazer: false, sql: [],
-	wms: 'N', historico: [], endereco: null,
+	wms: 'N', historico: [], endereco: null, guias: [], guiaTransmitida: false,
 });
 mockReset();
 
@@ -30,6 +30,8 @@ jest.mock('../../databases/sq_principal', () => ({
 	query: jest.fn(async (sql, opcoes = {}) => {
 		mockBanco.sql.push({ sql, r: opcoes.replacements || {} });
 		if (mockBanco.falharDesfazer && /UPDATE teste_principal\.cad_nf SET CANCELADA/.test(sql)) throw new Error('falha simulada');
+		if (/SELECT ID AS id, TIPO_IMPOSTO AS imposto/.test(sql)) return mockBanco.guias;
+		if (/teste_principal\.gnre WHERE NOTA_FISCAL_ID/.test(sql) && /RECIBO_RETORNO/.test(sql)) return mockBanco.guiaTransmitida ? [{ achou: 1 }] : [];
 		if (/information_schema\.TABLES/.test(sql)) return mockBanco.tabelas.map((t) => ({ s: `teste_${t.split('.')[0]}`, t: t.split('.')[1] }));
 		if (/information_schema\.COLUMNS .*TABLE_NAME = 'cad_nf'/s.test(sql)) return mockBanco.colunasNf.map((c) => ({ c }));
 		if (/information_schema\.COLUMNS/.test(sql)) return [{ c: 'PARCELA_ID' }];
@@ -198,6 +200,23 @@ describe('cancelar', () => {
 		expect(executou(/amz_historico WHERE ID_FATURA/)).toBe(false);
 		expect(executou(/amz_endereco_produto/)).toBe(false);
 	});
+	test('guia GNRE: transmitida impede antes do órgão; não transmitida sai antes da conta a pagar, com auditoria', async () => {
+		mockBanco.tabelas.push('principal.gnre');
+		mockBanco.guias = [{ id: 9, imposto: 'ICMS', conta: 501 }];
+		mockBanco.guiaTransmitida = true;
+		const a = await cancelamento.analisar(501, { roteador: roteador(NFE_SYSNF) });
+		expect(a.pode).toBe(false);
+		expect(a.motivos.join(' | ')).toMatch(/guia GNRE transmitida/);
+
+		mockBanco.guiaTransmitida = false;
+		mockBanco.sql = [];
+		await cancelamento.cancelar(501, { justificativa: JUST, req: {}, roteador: roteador(NFE_SYSNF) });
+		const ordem = (re) => mockBanco.sql.findIndex((x) => re.test(x.sql));
+		expect(ordem(/DELETE FROM teste_principal\.gnre WHERE NOTA_FISCAL_ID/)).toBeGreaterThan(-1);
+		expect(ordem(/DELETE FROM teste_principal\.gnre/)).toBeLessThan(ordem(/DELETE FROM teste_financeiro\.ct_pagar/));
+		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tabela: 'gnre', registroId: 9, acao: 'E' }));
+	});
+
 	test('justificativa curta: 422 antes de qualquer leitura', async () => {
 		await expect(cancelamento.cancelar(501, { justificativa: 'errado' })).rejects.toMatchObject({ status: 422 });
 		expect(mockBanco.sql).toHaveLength(0);

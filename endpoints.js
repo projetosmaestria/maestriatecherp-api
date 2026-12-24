@@ -361,6 +361,7 @@ module.exports = function (app) {
     app.use('/competencia', require('./routes/contabil/competencia'));
     app.use('/contabil_lote', require('./routes/contabil/lote'));
     app.use('/contabil_lancamento', require('./routes/contabil/lancamento'));
+    app.use('/contabil_cordilheira', require('./routes/contabil/cordilheira'));
     app.use('/contabil_historico', require('./routes/contabil/historico'));
     app.use('/contabil_razao', require('./routes/contabil/razao'));
     app.use('/contabil_balancete', require('./routes/contabil/balancete'));
@@ -387,6 +388,7 @@ module.exports = function (app) {
     app.use('/contabil_apuracao_icms', require('./routes/contabil/apuracao_icms'));
     app.use('/contabil_apuracao_ncm', require('./routes/contabil/apuracao_ncm'));
     app.use('/contabil_apuracao_pis_cofins', require('./routes/contabil/apuracao_pis_cofins'));
+    app.use('/contabil_faturamento_detalhado', require('./routes/contabil/faturamento_detalhado'));
     app.use('/contabil_livro_fiscal', require('./routes/contabil/livro_fiscal'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
     app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
@@ -409,6 +411,9 @@ module.exports = function (app) {
     app.use('/fiscal/impostos', require('./routes/fiscal/impostos'));
     // Vendas > Documentos fiscais recebidos (MD-e e Distribuição DF-e de NF-e e CT-e; services/fiscal/dfe)
     app.use('/dfe', require('./routes/fiscal/dfe'));
+    // Guia GNRE do faturamento (/faturamentos/:id/gnre) e parâmetros da GNRE por empresa (services/fiscal/gnre)
+    app.use('/faturamentos', require('./routes/fiscal/gnre_faturamento'));
+    app.use('/gnre', require('./routes/fiscal/gnre'));
     // Contábil e Escrita > Créditos de CBS/IBS (services/fiscal/credito_ibscbs)
     app.use('/credito_ibscbs', require('./routes/fiscal/credito_ibscbs'));
     // Contábil e Escrita > Débitos de CBS (services/fiscal/debito_cbs)

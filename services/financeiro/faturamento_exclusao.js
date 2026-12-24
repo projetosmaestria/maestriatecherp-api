@@ -24,7 +24,7 @@ const documentoRecebido = require('../compra/documento_recebido/vinculo');
  * ct_receb) ainda em aberto. Desde a etapa 1 do faturamento de saída (05/12/2026): os serviços da nota e as comissões
  * ainda não pagas também são apagados, e a nota faturada de um pedido devolve ao pedido as quantidades, os lotes, as
  * parcelas e a situação (services/vendas/faturar_pedido/estorno.js, como o desktop). Qualquer outro vínculo (NF-e autorizada, título pago ou com baixa, comissão,
- * custo, SPED, GNRE, etiquetas, pedidos integrados...) bloqueia a nota, e se uma das
+ * custo, SPED, GNRE transmitida, etiquetas, pedidos integrados...) bloqueia a nota, e se uma das
  * selecionadas estiver bloqueada nenhuma é excluída. Nota lançada antes de um balanço encerrado exige
  * também a permissão 033.43.
  * Desde a etapa 2 do faturamento de saída (nota de saída manual, decisão 17 de 05/12/2026): também saem as notas
@@ -43,6 +43,7 @@ const documentoRecebido = require('../compra/documento_recebido/vinculo');
  * l. 5081-5160) e ao estornar a ordem (OrdensFatur.pas l. 331-360) — services/estoque/wms_nota.js.
  * Custos (22/12/2026, docs/nota_entrada/01_levantamento.md): a nota de entrada que atualizou o custo dos produtos volta o
  * custo de antes, se ele não mudou depois dela (services/precos/nota_entrada.js); se mudou, a nota não é excluída.
+ * GNRE (24/12/2026, docs/gnre/01_levantamento.md): a guia não transmitida sai com a nota e a conta a pagar em aberto dela.
  * Documentos recebidos (22/12/2026, docs/nota_entrada/04_documentos_recebidos.md): a nota de frete (CT-e de terceiros em
  * transação de entrada) sai com as linhas de mvto_cte, e o documento recebido volta a ficar sem lançamento.
  */
@@ -53,6 +54,9 @@ const consultar = (sql, replacements, transaction) => db_principal.query(sql, { 
 // Situações da NF-e que ainda podem ser excluídas: não transmitida e rejeitada
 const SITUACOES_EXCLUIVEIS = ['N', 'R', ''];
 const SITUACOES = { T: 'transmitida (aguardando a Receita)', P: 'pendente na Receita', A: 'autorizada', D: 'denegada', C: 'cancelada' };
+
+// Guia GNRE já enviada ao portal (com o XML de envio ou o recibo): impede; a que só gerou a conta a pagar sai com a nota
+const GNRE_TRANSMITIDA = "(IFNULL(XML_ENVIO, '') <> '' OR IFNULL(RECIBO_RETORNO, '') <> '')";
 
 /* Vínculos da nota que impedem a exclusão: [banco, tabela, coluna, descrição, condição extra] */
 const VINCULOS_NOTA = [
@@ -70,7 +74,7 @@ const VINCULOS_NOTA = [
     // Só o CT-e emitido pela empresa: na nota de frete (entrada) as linhas são apagadas com a nota
     ['principal', 'mvto_cte', 'CHAVE_MVTO', 'conhecimento de transporte (CT-e)', { saida: true }],
     ['principal', 'cad_mdfe_xml', 'chave_mvto', 'MDF-e'],
-    ['principal', 'gnre', 'NOTA_FISCAL_ID', 'GNRE'],
+    ['principal', 'gnre', 'NOTA_FISCAL_ID', 'guia GNRE transmitida', GNRE_TRANSMITIDA],
     ['principal', 'num_inut_serie', 'CHAVE_NF', 'inutilização de numeração'],
     ['principal', 'nf_antiga', 'CHAVE_MVTO', 'nota antiga referenciada'],
     ['principal', 'codigo_rastreamento', 'COD_NF', 'código de rastreamento'],
@@ -140,6 +144,7 @@ const APAGAR_COM_A_NOTA = [
     ['principal', 'desp_fatur', 'FATUR'],
     ['principal', 'adic_fatur', 'FATUR'],
     ['principal', 'di_fatur', 'FATUR'],
+    ['principal', 'gnre', 'NOTA_FISCAL_ID'], // antes dos títulos: a guia aponta para a conta a pagar
 ];
 
 let tabelasExistentes = null;
@@ -365,6 +370,12 @@ async function balancoPosterior(nota) {
     return balanco || null;
 }
 
+/** Guias GNRE da nota (para a auditoria do que sai com ela). */
+async function guiasGnre(codigo) {
+    if (!(await existentes()).has(nomeTabela('principal', 'gnre').toLowerCase())) return [];
+    return consultar(`SELECT ID AS id, TIPO_IMPOSTO AS imposto, CONTA_PAGAR_ID AS conta FROM ${P()}_principal.gnre WHERE NOTA_FISCAL_ID = :codigo`, { codigo });
+}
+
 /**
  * Analisa as notas: { notas, naoEncontradas, bloqueios: [{ nota, motivos }], balancos: [{ nota, balanco }] }.
  * Cada nota volta com os títulos (para a auditoria).
@@ -377,6 +388,7 @@ async function analisar(ids) {
     const balancos = [];
     for (const nota of notas) {
         nota.titulos = await titulosDaNota(nota.codigo);
+        nota.guiasGnre = await guiasGnre(nota.codigo);
         const motivos = await motivosDaNota(nota, nota.titulos);
         if (motivos.length) bloqueios.push({ nota, motivos });
         const balanco = await balancoPosterior(nota);
@@ -515,6 +527,12 @@ async function auditar(req, notas, { logNf = LOG_NF_EXCLUSAO, descricaoNota = de
         }
         // Pedidos de compra que voltaram a ter saldo
         for (const registro of pedidoNaNota.auditorias(nota.pedidosCompra, `devolvido pela exclusão da nota de entrada ${descricaoNota(nota)}`)) await auditoria.registrar(req, registro);
+        for (const guia of nota.guiasGnre || []) {
+            await auditoria.registrar(req, {
+                tabela: 'gnre', entidade: 'Guia GNRE', registroId: guia.id, acao: 'E', rotulos: { imposto: 'Imposto', conta: 'Conta a pagar' },
+                antes: { imposto: guia.imposto, conta: guia.conta }, descricao: `excluída com o faturamento ${descricaoNota(nota)}`,
+            });
+        }
         for (const titulo of nota.titulos) {
             const preservado = Number(titulo.preservar);
             await auditoria.registrar(req, {
@@ -531,4 +549,4 @@ async function auditar(req, notas, { logNf = LOG_NF_EXCLUSAO, descricaoNota = de
 
 module.exports = { analisar, excluir, auditar, descricaoNotaExcluida, desmarcarDevolvida, estornarCreditoFornecedor, desligarDaOrdem, condicaoTituloPreservado, condicaoTituloRecebimento, titulosDaNota, motivosDaNota,
     // Usados pelo cancelamento do faturamento (services/financeiro/faturamento_cancelamento.js)
-    existentes, nomeTabela, lerNotas, creditosDaNota, balancoPosterior, documentoNota, VINCULOS_TITULO, SITUACOES };
+    existentes, nomeTabela, lerNotas, creditosDaNota, balancoPosterior, documentoNota, VINCULOS_TITULO, SITUACOES, GNRE_TRANSMITIDA, guiasGnre };

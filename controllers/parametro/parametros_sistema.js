@@ -155,6 +155,11 @@ function validar(cat, body) {
 			v = String(v ?? '').trim();
 			if (v && !/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(v)) { problemas.push(`${def.rotulo}: informe só o IP ou o nome do computador, sem "http://" e sem a porta (ex.: 192.168.0.20)`); continue; }
 			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
+		} else if (def.tipo === 'texto' && def.formato === 'sigla') {
+			// Só letras e números sem acento (entra em nome de arquivo); vazio = sem sigla
+			v = String(v ?? '').trim();
+			if (v && !/^[A-Za-z0-9]+$/.test(v)) { problemas.push(`${def.rotulo}: use só letras e números, sem espaço nem acento`); continue; }
+			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
 		} else if (def.tipo === 'texto' && def.formato === 'cfop_entrada') {
 			// CFOP de entrada como o desktop grava (1.353); vazio = nenhum
 			const c = String(v ?? '').trim();
