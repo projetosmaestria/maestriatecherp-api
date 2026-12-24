@@ -5,6 +5,7 @@ const filiais = require('../../utils/filiais_usuario');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const lotes = require('./lote');
+const envios = require('./cordilheira/envios');
 const filtros = require('../../controllers/contabil/lancamento_filtros');
 
 /*
@@ -405,6 +406,7 @@ async function alterar(req, id, corpo) {
 		const linha = { ...dados };
 		await lotes.complementos([linha], transaction);
 		const documento = (await lotes.documentoDoTitulo(antes.tipo, antes.titulo, transaction)) || antes.documento || '';
+		if (antes.lote_exportacao > 0) await envios.registrar({ ids: [codigo] }, transaction);
 		await executar(`UPDATE contabil_lote_mvto SET LIG_ID_DEBITO = :debito, LIG_ID_CREDITO = :credito, VALOR = :valor, HISTORICO = :complemento,
 			LIG_ID_HISTORICO = :historico, DOCUMENTO = :documento, LOTE_EXPORTACAO = 0 WHERE ID_MVTO = :codigo`, {
 			debito: linha.conta_debito, credito: linha.conta_credito, valor: linha.valor, complemento: linha.complemento,

@@ -28,7 +28,15 @@ function responder(regras) {
 	});
 }
 
-const gravacoes = () => executados.filter((e) => /^(INSERT|UPDATE|DELETE)\b/.test(e.sql));
+// Envio guardado antes de o lançamento exportado voltar para a fila (services/contabil/cordilheira/envios.js)
+const ehEnvio = (e) => /^INSERT IGNORE INTO contabil_lote_exportacao_envio/.test(e.sql);
+function esperarEnvioAntes(comando) {
+	const sql = executados.map((e) => e.sql);
+	const envio = sql.findIndex((s) => ehEnvio({ sql: s }));
+	expect(envio).toBeGreaterThanOrEqual(0);
+	expect(envio).toBeLessThan(sql.findIndex((s) => s.startsWith(comando)));
+}
+const gravacoes = () => executados.filter((e) => /^(INSERT|UPDATE|DELETE)\b/.test(e.sql) && !ehEnvio(e));
 const hojeBr = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).split('-').reverse().join('/');
 const so = (lancs, f) => lancs.map(f);
 const resumo = (l) => `${l.lig_id_debito}|${l.lig_id_credito}|${l.valor.toFixed(2)}|${l.chave_mvto}|${l.cod_baixa}|${l.tipo_lancamento}`;
@@ -431,6 +439,7 @@ describe('aplicarRecalculo', () => {
 		expect(g[0].replacements).toEqual({ v_LIG_ID_CONTROLE: 11, v_PERC_TAXA_ADM: 10, w_ID_CONTROLE: 12 });
 		expect(g[1].replacements).toEqual({ remover: [500] });
 		expect(g[2].replacements).toEqual({ id: 100 });
+		esperarEnvioAntes('DELETE FROM contabil_lote_mvto');
 		expect(g[3].replacements).toMatchObject({ lote: 100, debito: 5, credito: 6000, valor: 400, chave: 500, documento: 'DOC-500', tipo: 'R', cod_baixa: 900, lig_id_historico: 4, servico: 1, ordem: 70 });
 		expect(g[4].replacements).toMatchObject({ valor: 400.1, documento: 'DOC-500' });
 		expect(g[5].replacements).toEqual({ lote: 100, mvto: 3000, servico: 1, tipo: 'P', valor: 400, titulo: 500 });
