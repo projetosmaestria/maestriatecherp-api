@@ -1,5 +1,6 @@
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const filiais = require('../../utils/filiais_usuario');
 const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
@@ -17,6 +18,9 @@ const { aliquotasDaData } = require('../../services/fiscal/datas_reforma');
  *   POST   /regra_ibscbs               nova (716.02)
  *   PUT    /regra_ibscbs/:id           alterar (716.03)
  *   DELETE /regra_ibscbs/:ids          excluir, tudo ou nada (716.04)
+ *
+ * Empresas (filiais): o usuário vê as regras de todas as empresas e as das empresas liberadas a ele
+ * (utils/filiais_usuario.js); a de outra empresa responde 404. O cálculo do imposto não muda.
  */
 
 const PERMISSOES = {
@@ -99,7 +103,7 @@ module.exports.index = async function (req, res) {
 	try {
 		const catalogo = servico.catalogo.colunas();
 		const pedidas = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas) : colunasGrid.colunasPadrao(catalogo);
-		res.json(await servico.listar(req.query, { extras: pedidas.filter((c) => catalogo[c].sql) }));
+		res.json(await servico.listar(req.query, { extras: pedidas.filter((c) => catalogo[c].sql), filiais: await filiais.permitidas(req) }));
 	} catch (erro) {
 		responderErro(res, erro, 'carregar as regras de IBS e CBS');
 	}
@@ -107,7 +111,8 @@ module.exports.index = async function (req, res) {
 
 module.exports.filtros = async function (req, res) {
 	try {
-		const [empresas, ctx] = await Promise.all([servico.opcoesEmpresas().catch(() => []), servico.contexto()]);
+		const liberadas = await filiais.permitidas(req);
+		const [empresas, ctx] = await Promise.all([servico.opcoesEmpresas(liberadas).catch(() => []), servico.contexto()]);
 		const csts = ctx.listaSituacoes.map((s) => ({ valor: s.cst, texto: `${s.cst} - ${s.descricao}` }));
 		const opcoes = servico.catalogo.opcoesFiltro(empresas, csts);
 		const campos = catalogoPublico(servico.catalogo.campos()).map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c));
@@ -130,7 +135,7 @@ module.exports.filtros = async function (req, res) {
 module.exports.busca = async function (req, res) {
 	if (!await permitido(req, res, 'consultar')) return;
 	try {
-		res.json(await servico.buscar(req.params.lista, req.query));
+		res.json(await servico.buscar(req.params.lista, req.query, await filiais.permitidas(req)));
 	} catch (erro) {
 		responderErro(res, erro, 'buscar os itens da lista');
 	}
@@ -139,7 +144,7 @@ module.exports.busca = async function (req, res) {
 module.exports.read = async function (req, res) {
 	if (!await permitido(req, res, 'consultar')) return;
 	try {
-		const r = await servico.ler(codigoDe(req.params.id));
+		const r = await servico.ler(codigoDe(req.params.id), null, { filiais: await filiais.permitidas(req) });
 		if (!r) return res.status(404).json({ message: 'Regra de IBS e CBS não encontrada.' });
 		res.json({ ...r, historico_id: helper.verificarCodificarPk(r.codigo) });
 	} catch (erro) {
@@ -150,7 +155,7 @@ module.exports.read = async function (req, res) {
 async function gravar(req, res, codigo) {
 	if (!await permitido(req, res, codigo ? 'alterar' : 'nova')) return;
 	try {
-		const { antes, depois } = await servico.gravar(codigo, req.body || {});
+		const { antes, depois } = await servico.gravar(codigo, req.body || {}, { filiais: await filiais.permitidas(req) });
 		await auditoria.registrar(req, { ...LOG, registroId: depois.codigo, acao: antes ? 'A' : 'I', antes: paraLog(antes), depois: paraLog(depois), descricao: `${depois.codigo} - ${depois.descricao}` });
 		res.status(antes ? 200 : 201).json({ codigo: depois.codigo, historico_id: helper.verificarCodificarPk(depois.codigo), message: `Regra ${depois.codigo} - ${depois.descricao} gravada.` });
 	} catch (erro) {
@@ -163,7 +168,7 @@ module.exports.update = (req, res) => gravar(req, res, codigoDe(req.params.id));
 module.exports.delete = async function (req, res) {
 	if (!await permitido(req, res, 'excluir')) return;
 	try {
-		const excluidas = await servico.excluir(String(req.params.id).split(',').map(codigoDe).filter((n) => n > 0));
+		const excluidas = await servico.excluir(String(req.params.id).split(',').map(codigoDe).filter((n) => n > 0), { filiais: await filiais.permitidas(req) });
 		for (const r of excluidas) await auditoria.registrar(req, { ...LOG, registroId: r.codigo, acao: 'E', antes: paraLog(r), descricao: `${r.codigo} - ${r.descricao}` });
 		res.json({ message: `${excluidas.length} regra(s) de IBS e CBS excluída(s).`, excluidas: excluidas.map((r) => r.codigo) });
 	} catch (erro) {

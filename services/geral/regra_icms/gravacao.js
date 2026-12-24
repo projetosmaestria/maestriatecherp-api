@@ -2,6 +2,7 @@ const b = require('../../financeiro/baixa/banco');
 const t = require('./tabelas');
 const regras = require('./regras');
 const consulta = require('./consulta');
+const rf = require('../regras_filiais');
 
 /*
  * Gravação das regras de ICMS (CadRegraICMS.btnGravarClick/GravaRegraCTM e u_consultaRegraIcms.btnExcluirClick do
@@ -21,7 +22,8 @@ const consulta = require('./consulta');
  */
 
 /** Confere a estrutura do banco, a empresa e os itens das listas. Lança ErroBaixa(422) com o que não cabe ou não existe. */
-async function conferir(tr, nova, e) {
+async function conferir(tr, nova, e, ocultas = []) {
+	const jaEstava = new Set(ocultas.map((x) => `${x.codigo}/${x.filial}`));
 	const problemas = [];
 	const c = nova.colunas;
 	if (e.colunas.has('BASE_CALCULO_ALIQUOTA_ICMSST') && !e.basesSt.includes(c.BASE_CALCULO_ALIQUOTA_ICMSST)) {
@@ -34,7 +36,7 @@ async function conferir(tr, nova, e) {
 	}
 	const listas = [['L', 'L', 'Cidades'], ['T', 'T', 'Transações'], ['P', c.SUBAPLIC_PROD, `Produtos (${(t.LISTAS_PRODUTO[c.SUBAPLIC_PROD] || '').toLowerCase()})`]];
 	for (const [tipo, fonte, rotulo] of listas) {
-		const itens = nova.itens.filter((x) => x.tipo === tipo);
+		const itens = nova.itens.filter((x) => x.tipo === tipo && !(tipo === 'T' && jaEstava.has(`${x.codigo}/${x.filial}`)));
 		if (!itens.length) continue;
 		const mapa = await consulta.nomes(fonte, itens, tr);
 		const faltam = itens.filter((x) => !mapa.has(`${x.codigo}/${x.filial || 0}`));
@@ -74,13 +76,16 @@ async function gravarListas(tr, codigo, nova) {
 }
 
 /** Grava a regra (nova sem `codigo`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log). */
-async function gravar(codigo, dados) {
-	const nova = regras.normalizar(dados);
+async function gravar(codigo, dados, { filiais = null } = {}) {
 	return b.emTransacao(null, async (tr) => {
 		const gravada = codigo ? await consulta.bruta(codigo, tr, { travar: true }) : null;
-		if (codigo && !gravada) throw regras.erro(404, `Regra de ICMS ${codigo} não encontrada.`);
+		if (codigo && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de ICMS ${codigo} não encontrada.`);
+		const corpo = dados && typeof dados === 'object' ? dados : {};
+		rf.conferirEmpresa(regras.inteiro(corpo.empresa), filiais, regras.erro);
+		const ocultas = consulta.transacoesOcultas(gravada, filiais);
+		const nova = regras.normalizar(rf.aplicarTransacoes(corpo, { ocultas, filiais, erro: regras.erro }));
 		const e = await consulta.estrutura(tr);
-		await conferir(tr, nova, e);
+		await conferir(tr, nova, e, ocultas);
 		for (const c of await candidatas(tr, nova.colunas, codigo)) {
 			const outra = await consulta.bruta(c.codigo, tr);
 			const comuns = regras.conflito(nova, outra);
@@ -112,16 +117,20 @@ async function gravar(codigo, dados) {
  * Exclui as regras (tudo ou nada): itens, UFs, CNAEs e a regra. Recusa (409) as gravadas em vendas, espelhos,
  * compras, orçamentos ou no PDV. Devolve as excluídas (para o log).
  */
-async function excluir(codigos) {
+async function excluir(codigos, { filiais = null } = {}) {
 	const lista = [...new Set(codigos.map(Number).filter((n) => n > 0))];
 	if (!lista.length) throw regras.erro(422, 'Escolha ao menos uma regra.');
 	return b.emTransacao(null, async (tr) => {
 		const alvos = [];
+		const deOutras = [];
 		for (const codigo of lista) {
-			const r = await consulta.ler(codigo, tr);
+			const g = await consulta.bruta(codigo, tr);
+			const r = consulta.visivel(g, filiais) ? await consulta.ler(codigo, tr) : null;
 			if (!r) throw regras.erro(404, `Regra de ICMS ${codigo} não encontrada.`);
+			if ((consulta.transacoesOcultas(g, filiais)).length) deOutras.push(`${r.codigo} - ${r.descricao}`);
 			alvos.push(r);
 		}
+		rf.recusarExclusao(deOutras, regras.erro);
 		const emUso = await consulta.usos(lista, tr);
 		if (emUso.size) {
 			const texto = [...emUso.entries()].map(([c, usos]) => `regra ${c} (${usos.join(', ')})`).join('; ');
