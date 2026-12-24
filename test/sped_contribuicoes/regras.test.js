@@ -98,6 +98,8 @@ describe('leiaute', () => {
 		expect(leiaute.versaoPorData('2026-09-30')).toBe('006');
 		expect(leiaute.versaoPorData('2027-02-28')).toBe('006');
 		expect(() => leiaute.versaoPorData('2027-03-31')).toThrow('O PIS e a COFINS valem até 28/02/2027');
+		expect(() => leiaute.versaoPorData('2027-06-30')).toThrow('depende da versão de 2027');
+		expect(() => leiaute.versaoPorData('2027-07-31')).toThrow(/31\/07\/2027\.$/);
 		expect(() => leiaute.versaoPorData('2019-12-31')).toThrow('Não há leiaute');
 		expect(leiaute.versaoPorData('2027-03-31', [{ cod_ver: '006', inicio: '2020-01-01', fim: null }])).toBe('006');
 	});

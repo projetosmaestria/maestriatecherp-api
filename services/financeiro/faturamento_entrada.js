@@ -25,6 +25,7 @@ const tetoGastos = require('./teto_gastos');
 const composicaoDespesa = require('../vendas/composicao_despesa');
 const balanco = require('../estoque/balanco');
 const clienteNaNota = require('./nota_entrada_cliente');
+const parametrosDaNota = require('./nota_entrada_parametros');
 const rateio = require('./rateio');
 const servicosNaNota = require('./nota_entrada_servicos');
 const nucleoSaida = require('../vendas/nota_saida_nucleo');
@@ -83,6 +84,7 @@ const PERMISSAO_RATEIO = {
     C: { codigo: '102.33', nome: 'Ratear', financeiro: 'Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral' },
 };
 const PERMISSAO_DATA_EMISSAO = { codigo: '032.02', nome: 'Alterar Data de Emissão', entrada: true };
+const PERMISSAO_DATA_ENTRADA = { codigo: '032.03', nome: 'Alterar Data de Saída/Entrada', entrada: true };
 
 /** Chave de acesso já lançada em outra nota da empresa (409). */
 class ErroChaveRepetida extends Error {
@@ -146,7 +148,7 @@ async function existe(Model, codigo, extra = {}) {
 }
 
 /** Lê e valida o corpo; devolve os dados prontos para gravar ou lança ErroValidacao com todos os problemas. */
-async function preparar(corpo, { req, origemApp, xml = null, nfse = null } = {}) {
+async function preparar(corpo, { req, usuarioId, origemApp, xml = null, nfse = null } = {}) {
     const erros = [...(xml ? xml.erros : []), ...(nfse ? nfse.erros : [])];
     const filial = inteiro(corpo.filial);
     const serie = inteiro(corpo.serie);
@@ -171,12 +173,27 @@ async function preparar(corpo, { req, origemApp, xml = null, nfse = null } = {})
         if (!transacao) erros.push(`Transação ${transacaoCodigo} não encontrada.`);
     }
 
+    // Data de entrada: até hoje; na nota de entrada, diferente de hoje pede a 032.03, como o desktop
+    const hojeData = hojeLocal().data;
+    const informada = dataIso(corpo.dt_saida_entrada);
+    const notaDeEntrada = Boolean(transacao) && String(transacao.ent_sai || '').toUpperCase() === 'E';
+    const dataEntrada = parametrosDaNota.dataEntrada({
+        informada, hoje: hojeData, entrada: notaDeEntrada, origemApp,
+        permitido: notaDeEntrada && informada && informada !== hojeData ? await helper.verificarPermissao(PERMISSAO_DATA_ENTRADA.codigo, usuarioId) : false,
+    });
+    if (dataEntrada.erro) erros.push(dataEntrada.erro);
+    corpo = { ...corpo, dt_saida_entrada: dataEntrada.data };
+
     if (!['F', 'C'].includes(cliFor)) erros.push('Tipo de cliente/fornecedor inválido.');
     let fornecedor = null;
     if (!codigoCliFor) erros.push(cliFor === 'C' ? 'Informe o cliente.' : 'Informe o fornecedor.');
     else if (cliFor === 'F') {
         fornecedor = await Fornecedor.findOne({ where: { codigo: codigoCliFor } });
         if (!fornecedor) erros.push(`Fornecedor ${codigoCliFor} não encontrado.`);
+        else {
+            const bloqueado = await parametrosDaNota.conferirFornecedor(req, codigoCliFor);
+            if (bloqueado) erros.push(bloqueado);
+        }
     } else if (cliFor === 'C' && !(await existe(Cliente, codigoCliFor))) {
         erros.push(`Cliente ${codigoCliFor} não encontrado.`);
     }
@@ -377,7 +394,7 @@ async function preparar(corpo, { req, origemApp, xml = null, nfse = null } = {})
     }
 
     if (erros.length) throw new ErroValidacao(erros);
-    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice, outrasDespesas, documento, cliente, servicos };
+    return { dataEntrada, filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice, outrasDespesas, documento, cliente, servicos };
 }
 
 async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) {
@@ -441,8 +458,10 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         if (!(e instanceof nfseNaNota.ErroXml)) throw e;
         throw e.lancada ? new ErroChaveRepetida(e.lancada, e.message) : new ErroValidacao([e.message]);
     });
-    const dados = await preparar(corpo, { req, origemApp, xml, nfse });
+    const dados = await preparar(corpo, { req, usuarioId, origemApp, xml, nfse });
     const hoje = hojeLocal();
+    if (dados.dataEntrada.exigePermissao) throw new ErroPermissao('alterar a data de entrada da nota', PERMISSAO_DATA_ENTRADA);
+    corpo = { ...corpo, dt_saida_entrada: dados.dataEntrada.data };
     // Impostos digitados: transação de impostos digitados (TRANSF_IMPOSTOS = 'S') ou permissão 033.19, como o desktop
     if ((dados.itens.some((i) => (i.tributosDigitados && !i.tributosXml) || i.ibscbs) || dados.servicos.servicos.some((s) => s.tributosDigitados && !(nfse && nfse.doXml.has(s.numero)))) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
         && !(await helper.verificarPermissao(PERMISSAO_TRIBUTOS_DIGITADOS.codigo, usuarioId))) {
@@ -477,8 +496,9 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     });
     if (movimenta && !setor) throw new ErroValidacao(['Informe o setor de estoque: a transação movimenta o estoque dos produtos.']);
     if (setor) {
-        const [s] = await db_principal.query(`SELECT CODIGO FROM ${P()}_principal.setores WHERE CODIGO = :setor`, { type: QueryTypes.SELECT, replacements: { setor } });
-        if (!s) throw new ErroValidacao([`Setor de estoque ${setor} não encontrado.`]);
+        // Setor inativo ou não liberado só barra quando a nota movimenta o estoque dele
+        const problema = await parametrosDaNota.conferirSetor(movimenta ? req : null, setor);
+        if (problema && (movimenta || /não encontrado/.test(problema))) throw new ErroValidacao([problema]);
     }
     // Balanço de inventário e corretor de estoque abertos (ou balanço encerrado depois da data) nos itens que movimentam
     if (movimenta && setor) {
@@ -616,8 +636,10 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
 
         const avisos = [...dados.documento.avisos, ...compra.avisos];
         const lotesGravados = new Map();
+        // O estoque se movimenta na data de entrada da nota, como o desktop
+        const diaDoMovimento = { ...hoje, data: cabecalho.dt_saida_entrada };
         for (let i = 0; i < dados.itens.length; i++) {
-            const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.itens[i].casasQtde || dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0, despesas: dados.outrasDespesas ? dados.outrasDespesas.itens[i] : null });
+            const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje: diaDoMovimento, transaction, req, filial: dados.filial, casasQtde: dados.itens[i].casasQtde || dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0, despesas: dados.outrasDespesas ? dados.outrasDespesas.itens[i] : null });
             avisos.push(...g.avisos, ...await textosDoItem.gravarObservacoes(nf.codigo, i + 1, dados.itens[i].observacoes, transaction));
             lotesGravados.set(dados.itens[i].numero, g.lotes);
         }

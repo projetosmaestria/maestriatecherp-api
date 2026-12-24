@@ -301,3 +301,41 @@ test('leitura: estabelecimentos da mesma raiz do CNPJ, matriz primeiro, e só SE
 	expect(sqls.every((s) => /^\s*SELECT/.test(s))).toBe(true);
 	await expect(leitura.ler({ filial: 9, dtIni: '2026-09-01', dtFin: '2026-09-30' })).rejects.toThrow('não encontrada');
 });
+
+describe('estoque de abertura da CBS (F150)', () => {
+	const nacional = { descricao_estoque: 'CUMULATIVO_NACIONAL', valor_estoque: 1500, valor_base: 1200, valor_pis: 19.8, valor_cofins: 91.2 };
+	const pedido = (estoque, outros = {}) => ({ ...ctx([], {}, { empresa: { LUCRO: 'P' }, ...outros, informados: { creditos: { arquivo: '2026-12-01', linhas: [] }, ...outros.informados } }), ano: 2027, mes: 1, leiaute: leiaute.comEstoque('006'), estoque });
+	const fechado = (linhas) => ({ id: 9, fechado: true, fechado_em: '2027-01-05 10:00:00', linhas });
+
+	test('sai debaixo do F010 da matriz no lucro presumido e não entra na apuração', async () => {
+		const r = await motor.gerar(pedido(fechado([nacional])));
+		expect([r.erros, r.bloqueios]).toEqual([[], []]);
+		expect(r.texto).toContain('|F010|11222333000181|\r\n|F150|18|1500,00|300,00|1200,00|100,00|50|1,6500|1,65|50|7,6000|7,60|1||\r\n');
+		expect(r.estoque).toEqual({ id: 9, fechado_em: '2027-01-05 10:00:00', credito: 111 });
+		expect(r.totais.F150).toBe(1);
+		expect(porReg(r, 'M100')).toEqual([]);
+		expect(r.saldos).toEqual([]);
+	});
+	test('com outros lançamentos fica entre o F100 e o F600, no F010 que já existe', async () => {
+		const lancamento = (TIPO, FILIAL) => ({ TIPO, FILIAL, DESCRICAO: 'Teste', CST: '01', VALOR: 10, BASE_PIS: 10, BASE_COFINS: 10, ALIQUOTA_PIS: 0.65, ALIQUOTA_COFINS: 3, VALOR_PIS: 1, VALOR_COFINS: 2, CNPJ: '11444777000161', CONTA: 50 });
+		const r = await motor.gerar(pedido(fechado([nacional]), {
+			estabelecimentos: [{ empresa: { ...EMPRESA, LUCRO: 'P' }, notas: [], ctes: [] }, { empresa: { ...FILIAL2, LUCRO: 'P' }, notas: [], ctes: [] }],
+			informados: { lancamentos: [lancamento('OUTRA_OPERACAO', 1), lancamento('RETENCAO', 1), lancamento('OUTRA_OPERACAO', 2)] },
+		}));
+		expect(r.registros.filter((x) => x.REG[0] === 'F').map((x) => x.REG)).toEqual(['F010', 'F100', 'F150', 'F600', 'F010', 'F100']);
+		expect(r.erros).toEqual([]);
+	});
+	test('sem o F150 no leiaute do banco, o mês do estoque fica bloqueado', async () => {
+		const v = await validacao.validar({ ...pedido(fechado([nacional])), leiaute: leiaute.doArquivo('006') });
+		expect(v.bloqueios.map((x) => x.mensagem).join()).toContain('falta a versão de 2027 do programa validador');
+		expect(v.resultado.registros.some((x) => x.REG === 'F150')).toBe(false);
+		expect(v.resultado.estoque).toBeNull();
+	});
+	test('estoque ainda aberto não entra e avisa; mês sem estoque não muda nada', async () => {
+		const aberto = await motor.gerar(pedido({ id: 9, fechado: false, linhas: [] }));
+		expect(textos(aberto.avisos)).toContain('ainda não foi fechado');
+		expect([aberto.bloqueios, aberto.estoque]).toEqual([[], null]);
+		const nada = await motor.gerar(pedido(null));
+		expect([porReg(nada, 'F010'), nada.estoque]).toEqual([[], null]);
+	});
+});

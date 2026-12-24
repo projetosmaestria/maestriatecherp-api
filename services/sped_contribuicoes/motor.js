@@ -6,6 +6,7 @@ const bloco0 = require('./bloco0');
 const blocoF = require('./blocoF');
 const apuracao = require('./apuracao');
 const informados = require('./informados');
+const f150 = require('./estoque_abertura/f150');
 const totais = require('./totais');
 const { CST_SEM_TRIBUTACAO } = require('./tabelas');
 const { Contas } = require('./contas');
@@ -27,7 +28,7 @@ const { periodo } = require('../sped_fiscal/motor');
  *   finalidade '0' | '1' e reciboAnterior, atividade, contador (como no SPED Fiscal),
  *   contas { receita, credito, cfop } no lugar das gravadas e dispensaEcd (contas.js),
  *   naturezas { '<nota>|<item>' ou '<nota>': natureza } (decisão 6), fretes { '<nota>': { indNatFrt, cst } } (decisão 7).
- * Opcional (testes): ctx.leiaute, ctx.dados (o de leitura.ler) e ctx.informados (o de informados.ler).
+ * Opcional (testes): ctx.leiaute, ctx.dados (o de leitura.ler), ctx.informados (o de informados.ler) e ctx.estoque (o de f150.ler).
  */
 
 const texto = (v) => String(v ?? '').trim();
@@ -90,6 +91,9 @@ async function gerar(ctx) {
 		...base, rateio: regime !== REGIME.CUMULATIVO && String(opcoes.apropriacao ?? '2') !== '1', lancamentos: digitado.lancamentos, naturezas: digitado.naturezas, creditosAnteriores: digitado.creditos,
 		ncm: await lerNcm([...partes.C]), cnpjs: new Map(dados.estabelecimentos.map((e) => [Number(e.empresa.FILIAL), documento(e.empresa.CNPJ, 14)])),
 	}, [...partes.A, ...partes.C, ...partes.D, ...partes.F]);
+	// Depois da apuração: o crédito do estoque de abertura é da CBS e não entra nos blocos M e 1
+	const abertura = f150.incluir(partes.F, ctx.estoque || (ctx.dados ? null : await f150.ler(leitura.raizCnpj(matriz.CNPJ), dtIni)), { leiaute: lay, matriz, estabelecimentos, bloqueios, avisos });
+	partes.F = abertura.F;
 	avisarRetencoes(partes.A, digitado.lancamentos, avisos);
 	const zero = await bloco0.montar(base, matriz, estabelecimentos, resumo);
 	for (const [tipo, cfops] of contas.faltas) {
@@ -105,7 +109,7 @@ async function gerar(ctx) {
 	escritor.bloco('1', apurado['1']);
 	const arquivo = escritor.finalizar();
 	return {
-		dtIni, dtFin, codVer: lay.codVer, regime, completo: true, ...arquivo, avisos, bloqueios, resumo, saldos: apurado.saldos,
+		dtIni, dtFin, codVer: lay.codVer, regime, completo: true, ...arquivo, avisos, bloqueios, resumo, saldos: apurado.saldos, estoque: abertura.estoque,
 		registros: [...zero, ...partes.A, ...partes.C, ...partes.D, ...partes.F, ...apurado.M, ...apurado['1']], dados,
 	};
 }

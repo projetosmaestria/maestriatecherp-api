@@ -85,7 +85,17 @@ async function concluir(g, r) {
 /** Encerra com erro. detalhe = { mensagem, bloqueios?, avisos? }. */
 const falhar = (id, detalhe) => b.executar(`UPDATE ${PRI()}.sped_contrib_geracao SET SITUACAO = 'ERRO', DATA_FIM = NOW(), MENSAGEM_ERRO = :mensagem WHERE ID = :id AND SITUACAO = 'PROCESSANDO'`, { id, mensagem: JSON.stringify(detalhe) });
 
-/** Marca a geração concluída como transmitida. dados = { data 'AAAA-MM-DD', recibo }. Devolve { antes, depois }. */
+/** Arquivo com o estoque de abertura da CBS: ele não pode ter mudado depois da geração, e não reabre mais. Devolve o código ou null. */
+async function transmitirEstoque(g, data, transaction) {
+	const gerado = (g.TOTAIS && g.TOTAIS.estoque) || null;
+	if (!gerado) return null;
+	const [e] = await b.consultar(`SELECT ID, SITUACAO, DATE_FORMAT(DATA_FECHAMENTO, '%Y-%m-%d %H:%i:%s') FECHADO_EM FROM ${PRI()}.sped_contrib_estoque WHERE ID = :id FOR UPDATE`, { id: gerado.id }, transaction);
+	if (!e || e.SITUACAO !== 'FECHADO' || e.FECHADO_EM !== gerado.fechado_em) throw emUso('O estoque de abertura da CBS foi reaberto depois deste arquivo. Feche o estoque e gere o arquivo de novo.');
+	await b.executar(`UPDATE ${PRI()}.sped_contrib_estoque SET DATA_TRANSMISSAO = IFNULL(DATA_TRANSMISSAO, :data) WHERE ID = :id`, { id: gerado.id, data }, transaction);
+	return gerado.id;
+}
+
+/** Marca a geração concluída como transmitida. dados = { data 'AAAA-MM-DD', recibo }. Devolve { antes, depois, estoque }. */
 async function marcarTransmitida(id, dados = {}) {
 	const data = String(dados.data || '').trim();
 	const recibo = lerRecibo(dados.recibo);
@@ -95,8 +105,9 @@ async function marcarTransmitida(id, dados = {}) {
 		const antes = await ler(id, transaction);
 		if (!antes) throw new ErroSpedContrib('nao_encontrado', 'Geração não encontrada.');
 		if (antes.SITUACAO !== 'CONCLUIDA') throw emUso(antes.SITUACAO === 'TRANSMITIDA' ? 'Este arquivo já está marcado como transmitido.' : 'Só um arquivo concluído pode ser marcado como transmitido.');
+		const estoque = await transmitirEstoque(antes, data, transaction);
 		await b.executar(`UPDATE ${PRI()}.sped_contrib_geracao SET SITUACAO = 'TRANSMITIDA', DATA_TRANSMISSAO = :data, RECIBO = :recibo WHERE ID = :id`, { id: Number(id), data, recibo: recibo || null }, transaction);
-		return { antes, depois: { ...antes, SITUACAO: 'TRANSMITIDA', DATA_TRANSMISSAO: data, RECIBO: recibo || null } };
+		return { antes, depois: { ...antes, SITUACAO: 'TRANSMITIDA', DATA_TRANSMISSAO: data, RECIBO: recibo || null }, estoque };
 	});
 }
 

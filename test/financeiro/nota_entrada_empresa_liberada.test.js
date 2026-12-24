@@ -28,6 +28,7 @@ jest.mock('../../models/geral/cliente', () => ({ findOne: jest.fn() }));
 jest.mock('../../models/vendas/colaborador', () => ({ findOne: jest.fn() }));
 jest.mock('../../models/compra/produto', () => ({ findAll: jest.fn(async () => []) }));
 jest.mock('../../models/financeiro/vend_nf', () => ({ create: jest.fn() }));
+jest.mock('../../utils/fornecedor_colaborador', () => ({ liberado: jest.fn(async () => true) }));
 jest.mock('../../services/financeiro/teto_gastos', () => ({ exigir: jest.fn(async () => {}), ErroTetoGastos: class extends Error {} }));
 jest.mock('../../utils/helper.util', () => ({
 	verificarDecodificarPk: (v) => v, verificarCodificarPk: (v) => v, verificarPermissao: jest.fn(async () => true),

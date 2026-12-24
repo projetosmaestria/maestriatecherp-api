@@ -1,6 +1,7 @@
 # Estoque de abertura da CBS (F150) (etapa 5, entrega 4)
 
-- Data: 23/12/2026. Situação: **decisões aprovadas em 23/12/2026; parte 1 (banco, cálculo e testes) feita** (seção 7).
+- Data: 23/12/2026. Situação: **decisões aprovadas em 23/12/2026; partes 1 a 3 feitas, com o arquivo bloqueado até o validador
+  de 2027**.
 - Fontes lidas no original: Nota Técnica EFD-Contribuições 013/2026 (anexos III, IV e V) e Decreto 12.955/2026, arts. 605 a
   613, com a redação do Decreto 13.194/2026. Base de testes consultada só para leitura.
 
@@ -149,5 +150,32 @@ O valor baixo no cumulativo vem dessa base: as notas de entrada de 2021 e 2022 n
 - NCM 8507.10.00 da Lei 10.485 virou 8507.10.10 e 8507.10.90: esses códigos vão para conferir.
 - Dados fictícios em `demo/dados/estoque_abertura_cbs.js` (empresas 33 e 34, lucro presumido).
 
-Falta para a próxima parte: registro F150, base e alíquota dos importados no arquivo e o preenchimento de
-`DATA_TRANSMISSAO` (3).
+## Parte 3: F150 no arquivo (24/12/2026)
+
+Pronto e bloqueado (decisão 14). Em 24/12/2026 o validador publicado era o 6.2.1 (16/12/2026), sem o F150 de 2027.
+
+- `estoque_abertura/f150.js` lê o estoque fechado para o mês e monta o F150 no F010 da matriz, depois do F130, também no lucro
+  presumido. Entra depois da apuração: não vai para os blocos M e 1 (decisão 10).
+- **Bloqueio:** enquanto `sped_contrib_leiaute` não tiver o F150, o mês escolhido no fechamento não gera arquivo. Os outros meses não
+  mudam. Estoque previsto para o mês e ainda aberto só avisa.
+- **Leiaute:** os 14 campos da nota técnica estão em `leiaute/f150_2027.json`, fora do banco. Os testes usam `leiaute.comEstoque`.
+- **Transmitido:** marcar o arquivo como transmitido grava `DATA_TRANSMISSAO` no estoque, que não reabre mais. Se o estoque foi reaberto
+  depois da geração, a marcação é recusada (409).
+- **Totais da tela:** usam as mesmas contas do arquivo (`regras.partesDoArquivo`). Nos importados mudam centavos.
+
+### A confirmar com o contador
+
+| Assunto | Como ficou | Por quê |
+|---|---|---|
+| Base dos importados | Valor pago ÷ alíquotas. A diferença até o valor do estoque vai no campo 04 | O crédito é o valor pago, mas o campo 09 tem de ser base × alíquota |
+| Base dos importados maior que o estoque | Bloqueia | O campo 04 ficaria negativo |
+| Alíquotas de importação diferentes | Um registro por par de alíquotas | O registro só tem uma alíquota de cada |
+| CST | 50 em todos | A nota aceita de 50 a 56 e não diz qual usar |
+| Conta contábil (campo 14) | Vazia | É opcional |
+
+### Para liberar, quando o validador de 2027 sair
+
+1. Conferir os campos e o código da versão do leiaute (`COD_VER`). A nota técnica não informa um código novo.
+2. Passar o F150 de `f150_2027.json` para `registros.json`, gerar o script (`scripts/sped_contrib_leiaute_sql.js`) e aplicar.
+3. Março a junho: a vigência termina em 28/02/2027. Definir a do arquivo só com o F150 e o que mais ele leva nesses meses.
+4. Passar um arquivo do demo no validador e ver se o F150 entra nos blocos M.
