@@ -99865,6 +99865,95 @@
         }
       }
     },
+    "/pedidos_venda/{id}/conta_corrente": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Aprovação pela conta corrente do vendedor: itens com a diferença para a tabela, o limite e o crédito de cada um, saldo do vendedor (atual, do registro e final), aprovação gravada e se pode gravar ou retirar. Custo e margem só com a 464.13. Exige 464.11.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Aprova { itens: [{ id, valor }], observacao?, confirmar_margem? }: crédito de cada item até a diferença abaixo da tabela, lançado sem aceite ao faturar. Exige 464.11. 409 se o registro estiver cancelado, reprovado, baixado ou faturado, for contrato, não gerar débito ou já tiver sido faturado em parte com o crédito; 422 com os itens inválidos ou, com codigo margem_minima, quando a margem fica abaixo da mínima da empresa (repita com confirmar_margem: true).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "observacao": {
+                  "example": "any"
+                },
+                "itens": {
+                  "example": "any"
+                },
+                "confirmar_margem": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Retira a aprovação pela conta corrente do vendedor, antes de faturar. Exige 464.11; 409 sem aprovação ou com produtos já faturados.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/pedidos_venda/{id}/anexos": {
       "get": {
         "tags": [
@@ -100175,7 +100264,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Cota o frete na Datafrete com os volumes (corpo <code>volumes</code> ou os gravados) e o total dos produtos dividido entre eles; não grava nada. <code>empresa_escolhida</code> quando a API pediu (409 escolher_empresa). Mesma resposta de POST /datafrete/cotar. Exige 433.111 e 433.114.",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -100259,7 +100348,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null2",
+        "description": "Baixa manual do pedido (AI/AP/FP -> BM): separação volta a N, grava data/hora da baixa e libera os lotes/séries reservados. Exige 019.12.",
         "parameters": [
           {
             "name": "id",
@@ -100399,7 +100488,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Gera o link de pagamento do orçamento/pedido. <code>valor</code> é o total cobrado (vazio = total do registro). O título nasce já baixado quando o pagamento é confirmado. Só orçamentos e pedidos não cancelados; 409 se já houver link aguardando. Exige 1027.07.",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -100548,7 +100637,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null1",
+        "description": "Registra o envio do link online <code>{ canal: C (copiado) | W (WhatsApp Web), para }</code>. Exige 017.09/019.08.",
         "parameters": [
           {
             "name": "id",
@@ -101003,7 +101092,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Autoriza o pedido de faturamento do contrato em aberto (módulo Pedagógico): vira pedido (AI) e, com CRIAR_PARCELA_APROVAR_CONTRATO = S, gera um título por parcela sem título, com o plano e o centro de custo da condição da parcela; { plano } vale para as parcelas sem condição. Para desfazer, use <code>POST /pedidos_venda/{id}/estornar</code>. Exige 017.11.",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -101081,7 +101170,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Inclui um adendo (o que copiar). 409 para adendo de adendo. Exige 017.12.",
         "parameters": [
           {
             "name": "id",
@@ -101340,7 +101429,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada . Orçamentos e pedidos só mostram o item \"Assinatura eletrônica\" com ela ativa, como o desktop.",
+        "description": "null1",
         "responses": {
           "200": {
             "description": "OK"
@@ -101429,7 +101518,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "D4Sign: cofres da conta (GET /safes) e as pastas (GET /folders/{cofre}/find) do cofre pedido em ?cofre= ou, sem ele, do cofre padrão da empresa (Integrações > D4Sign) ou do primeiro. Resposta { cofres: [{ uuid, nome }], pastas: [{ uuid, nome }], cofre, pasta, cofre_padrao, pasta_padrao }. 409 sem a D4Sign ativa na empresa do registro. Exige 017.86.",
         "parameters": [
           {
             "name": "id",
@@ -101620,7 +101709,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Estorna um pedido aprovado (AI/AP -> EA) que não tenha nada faturado. <code>motivo</code> obrigatório (\"Motivo do estorno : ...\" em obs_orc, como o desktop). Contrato com o módulo Pedagógico ativo: exclui os títulos em aberto dele, e responde 409 se algum estiver pago, em remessa, com boleto registrado ou agrupado. Exige 019.06 e, se já houve separação, 019.31.",
+        "description": "null2",
         "parameters": [
           {
             "name": "id",
@@ -101647,7 +101736,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Cancela um pedido aprovado (AI/AP -> CA) sem nada faturado nem separado; grava a data do cancelamento. <code>motivo</code> obrigatório. Exige 019.25.",
         "parameters": [
           {
             "name": "id",
