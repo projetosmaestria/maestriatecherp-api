@@ -110809,6 +110809,94 @@
         }
       }
     },
+    "/integracao/magento2/vinculos/{tipo}/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Marcação para o Magento 2 do registro (tipo = produto ou grade; id = código do SAX) em cada empresa com a integração e liberada ao usuário. { tipo, id, descricao, ativo, grade (só produto), pode_alterar, pode_enviar, lojas: [{ id, codigo_loja, descricao, ativo }], empresas: [{ empresa_id, empresa_nome, integracao_ativa (S/N), processado_por (WEB|DESKTOP), integrar (S/N), ativo (S/N), visibilidade (1 = não aparece sozinho, 4 = catálogo e pesquisa), sku (vazio = definido no primeiro envio), lojas: [ids das lojas; vazio = o site da integração], grade_marcada (S/N, só produto: a variação vai com a grade) }] }. 404 tipo ou registro inexistente; 422 código inválido. 1014.01, 315.01 ou 433.68.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava a marcação nas empresas enviadas . O que não vem fica como está. O registro marcado e alterado entra na fila do cadastro quando a integração está ligada (na_fila: [empresas]). Grava o log de alteração no registro. 422 com a lista dos problemas, inclusive SKU de outro produto ou grade da empresa (usados: [{ empresa, sku, tipo, registro, descricao }]) e loja inativa em marcação nova. 409 sem empresa com a integração. Responde como o GET, com message. 1014.03, 315.03 ou 433.68.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/magento2/vinculos/{tipo}/{id}/enviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Enviar agora: põe na fila o cadastro e as fotos do produto (com a grade marcada, se for variação) ou da grade, nas empresas liberadas, com a integração ligada e em que está marcado. { message, empresas: [{ empresa, grade, por (WEB|DESKTOP) }] }. 409 sem empresa marcada. 433.68.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/integracao/magento2/produto/{id}/enviar": {
       "post": {
         "tags": [

@@ -6,7 +6,7 @@ const { QueryTypes } = require('sequelize');
  *
  * Tabelas do SAX (só leitura): publico.cad_prod, grades, itens_grade, carac_grade, carac_prod, cad_pmar, cad_pgru,
  * subgrupos, fotos_prod, produto_magento2_filial, grade_magento2_filial; principal.produto_magento2_lojas /
- * grade_magento2_lojas + loja_magento2 (sites da loja escolhidos no desktop) e parametros (DEFINICAO_KILO_GRAMA).
+ * grade_magento2_lojas + loja_magento2 (sites da loja escolhidos em Mais ações > Magento 2 ou no desktop) e parametros (DEFINICAO_KILO_GRAMA).
  * Gravadas: publico.produto_magento2_ids e grade_magento2_ids (SKU na loja, como o desktop), principal.magento2_vinculo
  * (marca e categorias por empresa), magento2_foto (fotos enviadas) e a fila pendencias_integracao (preço, estoque e fotos
  * de um SKU novo).
@@ -85,7 +85,7 @@ const FILIAL = (tabela, coluna) => `SELECT INTEGRAR_MAGENTO2 AS integrar, IFNULL
 async function produtoFilial(empresa, produtoId) { return um(FILIAL('produto_magento2_filial', 'PRODUTO_ID'), { id: Number(produtoId) || 0, empresa: Number(empresa) }); }
 async function gradeFilial(empresa, gradeId) { return um(FILIAL('grade_magento2_filial', 'GRADE_ID'), { id: Number(gradeId) || 0, empresa: Number(empresa) }); }
 
-/** Sites (website_id) escolhidos no desktop para o produto/grade na empresa (produto_magento2_lojas + loja_magento2). */
+/** Sites (website_id) escolhidos para o produto/grade na empresa (produto_magento2_lojas + loja_magento2). */
 async function sites(empresa, tipo, id) {
     const [tabela, coluna] = tipo === 'grade' ? ['grade_magento2_lojas', 'GRADE_ID'] : ['produto_magento2_lojas', 'PRODUTO_ID'];
     try {
