@@ -54833,7 +54833,7 @@
         "tags": [
           "Lotes de montagem"
         ],
-        "description": "Finaliza o lote e movimenta o estoque (063.07). lotes: lotes/séries informados; em_lote=true: finalização de vários lotes da listagem, que recusa (422) o lote de Criar Montagem por fazer.",
+        "description": "",
         "parameters": [
           {
             "name": "id",
@@ -54844,20 +54844,13 @@
           {
             "name": "body",
             "in": "body",
+            "description": "lotes: lotes/séries informados. em_lote=true: finalização de vários lotes da listagem, que recusa (422) o lote de Criar Montagem por fazer.",
             "schema": {
               "type": "object",
               "properties": {
                 "em_lote": {
-                  "example": "any"
-                },
-                "composicao": {
-                  "example": "any"
-                },
-                "itens_composicao": {
-                  "example": "any"
-                },
-                "lotes": {
-                  "example": "any"
+                  "type": "boolean",
+                  "example": false
                 }
               }
             }
