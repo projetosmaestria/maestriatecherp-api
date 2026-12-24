@@ -1,4 +1,5 @@
 const b = require('./banco');
+const vencimentos = require('../../../utils/vencimento');
 
 /*
  * Conta a pagar do frete gerada ao faturar o pedido com previsão de viagem (chamado 51693, etapa 3, decisões de
@@ -152,6 +153,7 @@ async function decidir(p, pedido, { podeAlterar, filial, req, transaction: t = n
 	if (!final.fornecedor) erros.push('Informe o fornecedor.');
 	if (!(final.valor > 0)) erros.push('Informe o valor (maior que zero).');
 	if (!dataValida(final.vencimento)) erros.push('Informe o vencimento.');
+	else if (vencimentos.erro(final.vencimento)) erros.push(vencimentos.erro(final.vencimento));
 	const pl = await plano(p.plano.codigo, t);
 	if (!pl) erros.push(`O plano financeiro ${p.plano.codigo} do parâmetro da empresa não existe.`);
 	else if (!pl.ativo) erros.push(`O plano financeiro ${p.plano.codigo} do parâmetro da empresa está inativo.`);

@@ -21,6 +21,7 @@ const vendedoresPedido = require('../../services/vendas/comissao_motor/pedido_ve
 const previsaoViagem = require('../../services/vendas/previsao_viagem');
 const travas = require('./pedido_venda_travas');
 const entregaVenda = require('./pedido_venda_entrega');
+const vencimentos = require('../../utils/vencimento');
 
 /*
  * Gravação do formulário de Vendas (orçamento, ordem de serviço e pedido) do SAX Web:
@@ -472,6 +473,18 @@ async function gravarServicos(codigo, servicos, transaction, erros) {
 	if (remover.length) await executar(`DELETE FROM ${prin()}.ser_orca WHERE ORCAMENTO = :codigo AND SEQUENCIA IN (:remover)`, { codigo, remover }, transaction);
 }
 
+/** Vencimento das parcelas: ano de 2020 em diante; numa alteração, a data que já estava no pedido continua aceita. */
+async function conferirVencimentos(codigo, parcelas, erros) {
+	const fora = (parcelas || []).filter((p) => vencimentos.erro(p.vencimento));
+	if (!fora.length) return;
+	const gravados = codigo
+		? (await consultar(`SELECT DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') vencimento FROM ${prin()}.par_orca WHERE ORCAMENTO = :codigo`, { codigo })).map((g) => g.vencimento) : [];
+	for (const p of fora) {
+		const e = vencimentos.erro(p.vencimento, gravados);
+		if (e) erros.push(`Parcela ${p.parcela}: ${e}`);
+	}
+}
+
 async function gravarParcelas(codigo, parcelas, transaction, erros) {
 	const [faturadas] = await consultar(`SELECT COUNT(*) n FROM ${prin()}.par_orca WHERE ORCAMENTO = :codigo AND (FATURADO = 'S' OR ORDEM_FATUR > 0)`, { codigo }, transaction);
 	if (Number(faturadas.n) > 0) { erros.push('As parcelas já foram faturadas e não podem ser alteradas.'); return; }
@@ -816,6 +829,7 @@ async function incluir(req, res, corpo, { antesDeGravar = null, depoisDeGravar =
 		// Tabela do orçamento: a padrão do desktop (cliente → usuário → empresa); outra exige 017.36
 		await precosVenda.conferirTabelaCabecalho(req, { cab, informada: !vazio(corpo.tabela_id) && Number(cab.TABELA_PRECO_ID) > 0 }, erros);
 		await validarCodigos(cab, produtos, servicos, parcelas, erros, true);
+		await conferirVencimentos(0, parcelas, erros);
 		// Unidade informada nos produtos: do produto e com quantidade válida para ela (preço e pro_orca nela)
 		await resolverUnidades(produtos, erros);
 		if (!contrato && !unidadeLivre) await travas.unidade(req, { produtos }, erros);
@@ -1040,6 +1054,7 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 		// Pedido aprovado: itens e pagamento ficam como estão (para mudar, estorna)
 		const listas = aprovado ? { produtos: null, servicos: null, parcelas: null } : lerListas(corpo, erros);
 		await validarCodigos(cab, listas.produtos || [], listas.servicos || [], listas.parcelas || [], erros, false);
+		await conferirVencimentos(codigo, listas.parcelas, erros);
 		await resolverUnidades(listas.produtos, erros);
 		// Produtos sem a previsão no corpo (aplicativo): o unitário lido já tem o frete do CIF; sai aqui e a previsão
 		// gravada é rateada de novo nos produtos que ficam

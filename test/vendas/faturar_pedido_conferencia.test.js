@@ -31,7 +31,7 @@ jest.mock('../../services/vendas/faturar_pedido/dados', () => {
 jest.mock('../../services/fiscal/tributacao/transacao_venda', () => ({ validar: jest.fn(async () => []), listar: jest.fn(async () => []) }));
 
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
-const { conferir, ErroFaturar } = require('../../services/vendas/faturar_pedido/gravacao');
+const { conferir, gravarTitulos, ErroFaturar } = require('../../services/vendas/faturar_pedido/gravacao');
 
 const pedido = (extra = {}) => ({
 	pedido: { CODIGO: 702, TIPO: '1', SITUACAO: 'AI', FILIAL: 1, TRANSACAO: 1, SETOR: 0, CLIENTE: 2, ...extra.pedido },
@@ -116,4 +116,21 @@ test('plano financeiro inativo', async () => {
 	mockBanco.planoAtivo = 'N';
 	const e = await erroDe(pedido());
 	expect(e.erros.join(' ')).toMatch(/está inativo/);
+});
+
+test('parcela do pedido com o ano errado (21/02/0027): 422 com a parcela, antes de gravar os títulos', async () => {
+	const nucleoSaida = require('../../services/vendas/nota_saida_nucleo');
+	const gravar = jest.spyOn(nucleoSaida, 'gravarTitulosReceber').mockResolvedValue([]);
+	const titulos = (vencimento) => gravarTitulos({}, {
+		ds: [pedido({ parcelas: [{ CODIGO: 1, PARCELA: 1, VALOR: 25, VENCIMENTO: '2027-01-21' }, { CODIGO: 2, PARCELA: 2, VALOR: 25, VENCIMENTO: vencimento }] })],
+		c: { tr: {}, filial: 1, serie: mockSerie, plano: 10 }, nf: 1, numero: 1, total: 50, extras: {}, hoje: { data: '2026-12-24', competencia: '12/2026' },
+	});
+	const e = await titulos('0027-02-21').catch((x) => x);
+	expect(e).toBeInstanceOf(ErroFaturar);
+	expect(e.status).toBe(422);
+	expect(e.erros).toEqual(['Parcela 2: O vencimento 21/02/0027 é inválido: o ano deve ser de 2020 a 2099.']);
+	expect(gravar).not.toHaveBeenCalled();
+	await titulos('2027-02-21');
+	expect(gravar).toHaveBeenCalledTimes(1);
+	gravar.mockRestore();
 });

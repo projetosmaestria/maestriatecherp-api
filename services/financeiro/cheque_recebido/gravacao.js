@@ -2,6 +2,7 @@ const b = require('../baixa/banco');
 const caixa = require('../caixa_balcao');
 const regras = require('./regras');
 const consulta = require('./consulta');
+const vencimentos = require('../../../utils/vencimento');
 
 /*
  * Novo, Alterar e Excluir dos cheques recebidos (CADCHEQUES.pas e CHEQUES.pas do desktop). Cada gravação roda numa
@@ -73,6 +74,7 @@ async function conferir(t, dados, { pode, atual = null, comEmpresa, acesso = {} 
 	if (usar('vencimento')) {
 		v.vencimento = b.dataValida(dados.vencimento);
 		if (!v.vencimento) erros.push('Informe um vencimento válido.');
+		else if (vencimentos.erro(v.vencimento, atual && atual.vencimento)) erros.push(vencimentos.erro(v.vencimento));
 	}
 	if (usar('historico')) v.historico = String(dados.historico ?? '').trim().slice(0, 5000);
 	if (usar('filial') && comEmpresa) {

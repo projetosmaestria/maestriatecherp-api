@@ -90,6 +90,7 @@ class ErroChaveRepetida extends Error {
 const P = () => bancoEmpresa.prefixo();
 const pad2 = (n) => String(n).padStart(2, '0');
 const { hojeLocal, numero, inteiro, dataIso, arred, gravarItem, numeroDaSerie, ErroNumeracao } = require('./nota_nucleo');
+const vencimentos = require('../../utils/vencimento');
 
 /**
  * Data de emissão e chave da NF-e do fornecedor. Pura: { dataEmissao, chave, erros, avisos }.
@@ -343,6 +344,7 @@ async function preparar(corpo, { req, origemApp, xml = null } = {}) {
             const vencimento = dataIso(p && p.vencimento);
             if (!(valor > 0)) erros.push(`Parcela ${n}: informe o valor (maior que zero).`);
             if (!vencimento) erros.push(`Parcela ${n}: informe o vencimento.`);
+            else if (vencimentos.erro(vencimento)) erros.push(`Parcela ${n}: ${vencimentos.erro(vencimento)}`);
             const linhasRateio = p && Array.isArray(p.rateio) && p.rateio.length ? p.rateio : null;
             if (linhasRateio && valor > 0) erros.push(...rateio.normalizar(linhasRateio, arred(valor)).erros.map((e) => `Rateio da parcela ${n}: ${e}`));
             parcelas.push({ ...p, valor: arred(valor), vencimento, parcela: inteiro(p && p.parcela) || n, rateio: linhasRateio });
