@@ -1,0 +1,12 @@
+{
+  "titulo": "Meus relatórios: pedidos de compra",
+  "descricao": "Meus relatórios tem dois assuntos novos: Pedidos de compra e Itens de pedidos de compra. Dá para saber quanto foi comprado por fornecedor, comprador, mês ou produto, o que falta chegar e quais entregas estão atrasadas.\nComece por um dos quatro modelos prontos: Compras por fornecedor, Compras por mês, Produtos a receber e Entregas atrasadas dos fornecedores. Ajuste o que quiser e salve como seu.\nÉ preciso a permissão 1071 - Meus relatórios e a de consultar pedidos de compra (028.01).\nOnde fica: Compra e Estoque > Extratos e relatórios > Meus relatórios > Novo relatório.",
+  "modulo": 2,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-meus-relatorios/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

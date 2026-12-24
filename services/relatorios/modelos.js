@@ -107,6 +107,40 @@ const MODELOS = [
 		},
 	},
 	{
+		chave: 'compras_por_fornecedor', nome: 'Compras por fornecedor', fonte: 'pedidos_compra',
+		descricao: 'Fornecedores do maior para o menor valor comprado no ano.',
+		definicao: {
+			periodo: periodo('data_pedido', 'ano_atual'), grupos: [ranking('fornecedor')],
+			totais: [soma('total_geral'), QUANTIDADE], grafico: grafico('barras', soma('total_geral')),
+		},
+	},
+	{
+		chave: 'compras_por_mes', nome: 'Compras por mês', fonte: 'pedidos_compra',
+		descricao: 'Valor comprado, pedidos e fornecedores de cada mês, nos últimos 12 meses.',
+		definicao: {
+			periodo: periodo('data_pedido', 'ultimos_12_meses'), grupos: [porMes('data_pedido')],
+			totais: [soma('total_geral'), QUANTIDADE, distintos('fornecedor')], grafico: grafico('linha', soma('total_geral')),
+		},
+	},
+	{
+		chave: 'produtos_a_receber', nome: 'Produtos a receber', fonte: 'pedidos_compra_itens',
+		descricao: 'O que foi comprado e ainda não chegou, agrupado por produto.',
+		definicao: {
+			periodo: periodo('data_pedido', 'ultimos_12_meses'), filtro: onde({ campo: 'saldo', operador: 'maior', valor: 0 }),
+			grupos: [{ campo: 'produto', ordem: 'nome', direcao: 'asc' }], detalhe: 'S', colunas: ['pedido', 'previsao_entrega', 'fornecedor', 'quantidade', 'saldo', 'saldo_valor'],
+			totais: [soma('saldo'), soma('saldo_valor')],
+		},
+	},
+	{
+		chave: 'entregas_atrasadas', nome: 'Entregas atrasadas dos fornecedores', fonte: 'pedidos_compra',
+		descricao: 'Pedidos com a previsão de entrega vencida e ainda não recebidos por inteiro.',
+		definicao: {
+			periodo: periodo('previsao_entrega', 'ultimos_12_meses'), filtro: onde({ campo: 'data_recebimento', operador: 'atrasada' }),
+			grupos: [{ campo: 'fornecedor', ordem: 'nome', direcao: 'asc' }], detalhe: 'S', colunas: ['pedido', 'data_pedido', 'previsao_entrega', 'dias_atraso', 'comprador', 'total_geral'],
+			totais: [soma('total_geral'), QUANTIDADE, { campo: 'dias_atraso', funcao: 'maximo' }], ordem: [{ campo: 'dias_atraso', direcao: 'desc' }],
+		},
+	},
+	{
 		chave: 'valor_estoque_por_grupo', nome: 'Valor do estoque por grupo', fonte: 'estoque',
 		descricao: 'Quanto há parado em cada grupo de produtos, pelo custo médio.',
 		definicao: { grupos: [ranking('grupo')], totais: [soma('valor_estoque'), distintos('produto')], grafico: grafico('barras', soma('valor_estoque')) },

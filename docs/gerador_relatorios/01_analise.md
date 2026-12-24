@@ -187,7 +187,7 @@ supervisor e para um usuário restrito.
 - Conferido no demo: quantidade e soma iguais às da tela Contas a receber, com e sem títulos agrupados, para supervisor,
   colaborador que só vê os próprios títulos e colaborador que vê os de todos.
 
-### As seis fontes
+### As fontes e as permissões
 
 | Fonte | Permissão | Regra de acesso (a mesma função da tela) |
 |---|---|---|
@@ -196,9 +196,16 @@ supervisor e para um usuário restrito.
 | Pedidos de venda | 019.03 / 019.04 | `filtrosDaTela('pedidos')` de `pedido_venda.js`: origem, outros vendedores (019.09), empresas e setor |
 | Itens de pedidos | 026.01 e a dos pedidos | a dos pedidos, mais restrita que a tela 026 |
 | Faturamento por item | 321.01 | `condicao` de `faturamento_acoes.js` (033.17 e 033.36), mais restrita que a tela 321; o relatório avisa o limite |
+| Pedidos de compra | 028.01 | `visibilidade` e `TIPOS.pedido` de `orcamento_compra_regras.js`: empresas liberadas, fornecedores do colaborador e só pedidos (orçamentos ficam de fora) |
+| Itens de pedidos de compra | 028.01 | a dos pedidos de compra |
 | Estoque atual | 051.01 | empresas dos setores e `setoresDoUsuario` de `movimentacao_estoque.js` |
 
 - Custo, lucro e margem (faturamento e estoque), e os filtros que os revelam, exigem a 009.11.
+- Compras (24/12/2026, sem mudança no banco): **saldo a receber** = (`QUANTIDADE` − `QTDE_MOV`) × `FATOR_QTDE`, só em pedidos
+  aprovados ou faturados em parte; baixado e finalizado não esperam mais nada. As quantidades somadas ficam na unidade do
+  estoque. O preço de compra segue a tela (028.01); custo médio e último custo exigem a 009.11. Serviços do pedido entram no
+  total do pedido, mas não são itens. Plano financeiro e projeto ficaram de fora por quase não serem preenchidos.
+  Conferido no demo e na engepad local: quantidades e somas iguais às da tela Pedidos de compra.
 - Estoque não tem período (`datas: {}`): é a posição gravada agora, na unidade base.
 - Percentual e preço médio usam `razao`: calculados sobre as somas de cada nível, nunca pela soma ou média das linhas.
 - Impostos do faturamento só juntam `mvto_tributos` quando algum deles é usado (`precisa`).
@@ -225,7 +232,7 @@ banco devolvia as linhas em ordem diferente a cada consulta e a planilha não ba
 
 Sem mudança no banco: os modelos ficam no código e o gráfico, na definição do relatório.
 
-- **Modelos** (`services/relatorios/modelos.js`, `GET /relatorios_personalizados/modelos`): 13 montagens que o usuário abre
+- **Modelos** (`services/relatorios/modelos.js`, `GET /relatorios_personalizados/modelos`): 17 montagens que o usuário abre
   em "Novo relatório", ajusta e salva como dele. Valem as permissões de qualquer relatório; o modelo sem permissão aparece
   com cadeado e o caminho. Modelo novo: acrescente na lista; `test/relatorios/modelos.test.js` confere no catálogo da fonte.
 - **Gráfico** (`definicao.grafico: { tipo, campo, funcao }`, `services/relatorios/grafico.js`): colunas, barras, linha ou
