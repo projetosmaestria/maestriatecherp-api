@@ -219,4 +219,19 @@ banco devolvia as linhas em ordem diferente a cada consulta e a planilha não ba
 - Exportação do relatório inteiro em XLSX (abas Linhas e Totais), CSV e PDF (até 5.000 linhas). Acima de 1.000 linhas,
   roda em segundo plano e o sino avisa.
 - A permissão 1071 fica nas abas Venda e Faturamento, Contábil e Escrita e Financeiro (os módulos com a 065).
-- Etapas seguintes: gráficos e modelos prontos (2) e envio agendado (3, função 1071.07).
+- Etapa seguinte: envio agendado (3, função 1071.07).
+
+## 13. Modelos prontos e gráficos (etapa 2)
+
+Sem mudança no banco: os modelos ficam no código e o gráfico, na definição do relatório.
+
+- **Modelos** (`services/relatorios/modelos.js`, `GET /relatorios_personalizados/modelos`): 13 montagens que o usuário abre
+  em "Novo relatório", ajusta e salva como dele. Valem as permissões de qualquer relatório; o modelo sem permissão aparece
+  com cadeado e o caminho. Modelo novo: acrescente na lista; `test/relatorios/modelos.test.js` confere no catálogo da fonte.
+- **Gráfico** (`definicao.grafico: { tipo, campo, funcao }`, `services/relatorios/grafico.js`): colunas, barras, linha ou
+  pizza, com um ponto por grupo do primeiro nível e um dos totais do relatório. Os pontos saem dos subtotais completos,
+  antes do corte da prévia.
+- Até 20 pontos (6 na pizza, 92 em datas). O que passa vira "Outros" em soma e quantidade; nos outros cálculos ficam os
+  maiores, com aviso. Em soma e quantidade, dia ou mês sem registro entra com zero.
+- Pizza só com soma ou quantidade, e sem valores negativos (a tela avisa).
+- No PDF o gráfico sai sempre em barras (o Dompdf não desenha os outros). XLSX e CSV levam só os números.

@@ -1,4 +1,5 @@
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
+const { TIPOS: GRAFICOS, SOMAVEIS } = require('./grafico');
 
 /*
  * Definição de um relatório do gerador: validação e normalização. Só entram chaves do catálogo da fonte; nada do que
@@ -13,7 +14,8 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
  *     totais:  [{ campo, funcao: 'soma'|'media'|'minimo'|'maximo'|'distintos'|'razao' } | { funcao: 'contagem' }],
  *     ordem:   [{ campo, direcao }],                                ordem das linhas detalhadas
  *     detalhe: 'S' | 'N',                                           com grupos: mostra também as linhas
- *     opcoes:  { incluir_agrupados: 'S'|'N' }
+ *     opcoes:  { incluir_agrupados: 'S'|'N' },
+ *     grafico: { tipo: 'colunas'|'barras'|'linha'|'pizza', campo, funcao } | null    o total, por grupo do primeiro nível
  *   }
  */
 
@@ -187,6 +189,18 @@ function validar(definicao, fonte, { permitido = () => true, paraSalvar = false,
 		else if (!Number.isInteger(g.total) || g.total < 0 || g.total >= totais.length) erros.push('Escolha o total que ordena o grupo.');
 	}
 
+	// Gráfico: aponta para um dos totais, pelo campo e o cálculo
+	let grafico = null;
+	if (d.grafico && d.grafico.tipo) {
+		const { tipo, funcao } = d.grafico;
+		const alvo = totais.find((t) => t.funcao === funcao && (t.campo || null) === (d.grafico.campo || null));
+		if (!tem(GRAFICOS, tipo)) erros.push('Escolha um tipo de gráfico da lista.');
+		else if (!grupos.length) erros.push('O gráfico precisa de ao menos um grupo.');
+		else if (!alvo) erros.push('Escolha o total do gráfico.');
+		else if (tipo === 'pizza' && !SOMAVEIS.includes(funcao)) erros.push('O gráfico de pizza mostra partes de um todo: use um total de soma ou a quantidade de registros.');
+		else grafico = { tipo, campo: alvo.campo || null, funcao };
+	}
+
 	// Filtro
 	let filtro = null;
 	let compilado = null;
@@ -209,9 +223,9 @@ function validar(definicao, fonte, { permitido = () => true, paraSalvar = false,
 	const gravar = periodo && { ...periodo };
 	if (periodo && periodo.tipo !== 'personalizado') { delete gravar.inicio; delete gravar.fim; }
 	return {
-		definicao: { fonte: fonte.chave, periodo: gravar, filtro, colunas, grupos, totais, ordem, detalhe: grupos.length && detalhe ? 'S' : 'N', opcoes },
+		definicao: { fonte: fonte.chave, periodo: gravar, filtro, colunas, grupos, totais, ordem, detalhe: grupos.length && detalhe ? 'S' : 'N', opcoes, grafico },
 		periodo, compilado, detalhe,
 	};
 }
 
-module.exports = { funcoesDoCampo, validar, responder, perguntas, datasDoPeriodo, limiteDoPeriodo, ErroRelatorio, FUNCOES, INTERVALOS, PERIODOS, MAX_COLUNAS, MAX_GRUPOS, MAX_TOTAIS, MAX_MESES };
+module.exports = { GRAFICOS, funcoesDoCampo, validar, responder, perguntas, datasDoPeriodo, limiteDoPeriodo, ErroRelatorio, FUNCOES, INTERVALOS, PERIODOS, MAX_COLUNAS, MAX_GRUPOS, MAX_TOTAIS, MAX_MESES };
