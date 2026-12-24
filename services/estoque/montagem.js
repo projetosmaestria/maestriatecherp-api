@@ -206,9 +206,10 @@ async function abrirLote({ setor, usuario = 0, automatico = null, data, hora } =
 /**
  * Inclui um produto a montar no lote (pro_lote + comp_lote). composicao: [{ subproduto, quantidade (total do item),
  * separada? }]; sem ela, a do item do pedido (comp_orca, com pedido e sequência) ou a da engenharia × quantidade.
- * item: número do item (padrão: o próximo do lote).
+ * item: número do item (padrão: o próximo do lote). criarMontagem: ao finalizar o lote, os componentes saem do pedido e o
+ * produto entra no lugar deles (services/vendas/criar_montagem.js).
  */
-async function incluirItem(lote, { item = 0, produto, quantidade, pedido = 0, sequencia = 0, observacao = '', composicao } = {}, opcoes = {}) {
+async function incluirItem(lote, { item = 0, produto, quantidade, pedido = 0, sequencia = 0, observacao = '', composicao, criarMontagem = false } = {}, opcoes = {}) {
 	const t = transacao(opcoes);
 	const codigo = codigoDe(lote);
 	produto = numero(produto);
@@ -238,7 +239,7 @@ async function incluirItem(lote, { item = 0, produto, quantidade, pedido = 0, se
 	}
 	const obs = String(observacao ?? '').trim().slice(0, 255);
 	await exec(t, `INSERT INTO ${PRI()}.pro_lote (LOTE, ITEM, PEDIDO, SEQUENCIA, PRODUTO, QTDE, PRODUZIDO, OBSERVACAO, CRIAR_MONTAGEM)
-        VALUES (:codigo, :item, :pedido, :seq, :produto, :qtde, 0, :obs, 'N')`, { codigo, item, produto, qtde: quantidade, pedido, seq: sequencia, obs });
+        VALUES (:codigo, :item, :pedido, :seq, :produto, :qtde, 0, :obs, :criar)`, { codigo, item, produto, qtde: quantidade, pedido, seq: sequencia, obs, criar: criarMontagem ? 'S' : 'N' });
 	let seq = 0;
 	for (const c of comp) {
 		await exec(t, `INSERT INTO ${PRI()}.comp_lote (LOTE, ITEM, SEQ, SUBPRODUTO, QUANTIDADE, QTDE_SEPARADA, QTDE_MONTADA) VALUES (:codigo, :item, :seq, :sub, :qtd, :sep, 0)`,

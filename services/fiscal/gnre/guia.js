@@ -1,6 +1,7 @@
 const b = require('../dfe/banco');
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const r = require('./regras');
+const { pagamento } = require('./mensagens');
 
 /*
  * Guia GNRE do faturamento: proposta, geração (conta a pagar e guia na mesma transação) e alteração dos dados.
@@ -65,13 +66,13 @@ async function guias(codigoNota, { guia = 0, t = null } = {}) {
 			NULLIF(g.PRODUTO_GNRE_ID, 0) produto, NULLIF(g.DETALHAMENTO_GNRE_ID, 0) detalhamento, IFNULL(g.TRANSMITIR_INSCRICAO_ESTADUAL, 'N') transmitir_ie,
 			CAST(g.PERIODO_REFERENCIA_APURACAO AS CHAR) periodo, ${novas}
 			g.CODIGO_RETORNO codigo_retorno, g.DESCRICAO_RETORNO descricao_retorno, g.RECIBO_RETORNO recibo, g.PROTOCOLO_RETORNO protocolo, g.NUMERO_LOTE lote,
-			IF(IFNULL(g.XML_ENVIO, '') <> '' OR IFNULL(g.RECIBO_RETORNO, '') <> '', 1, 0) enviada,
+			IF(g.CODIGO_RETORNO = '402', g.XML_RESPOSTA, '') xml_resposta, IF(IFNULL(g.XML_ENVIO, '') <> '' OR IFNULL(g.RECIBO_RETORNO, '') <> '', 1, 0) enviada,
 			p.CODIGO conta_pagar, p.DOCUMENTO documento_pagar, p.VALOR valor, DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') vencimento, IF(p.DATA_PGTO > '1900-01-01', 1, 0) paga
 		FROM ${PRI()}.gnre g LEFT JOIN ${FIN()}.ct_pagar p ON p.CODIGO = g.CONTA_PAGAR_ID
 		WHERE g.NOTA_FISCAL_ID = :nota ${guia ? 'AND g.ID = :guia' : ''} ORDER BY g.ID`, { nota: num(codigoNota), guia: num(guia) }, t);
-	return lista.map((g) => {
+	return lista.map(({ xml_resposta: xml, ...g }) => {
 		const situacao = r.situacao(g);
-		return { ...g, id: num(g.id), valor: g.valor === null ? null : num(g.valor), paga: num(g.paga) === 1, enviada: num(g.enviada) === 1,
+		return { ...g, ...pagamento(xml), testes: r.emTestes(g), id: num(g.id), valor: g.valor === null ? null : num(g.valor), paga: num(g.paga) === 1, enviada: num(g.enviada) === 1,
 			situacao, situacao_nome: r.SITUACOES[situacao], imposto_nome: r.IMPOSTOS[g.tipo_imposto] || '', motivo_sem_alterar: r.motivoSemAlterar(g) };
 	});
 }
@@ -105,7 +106,9 @@ async function tiposPagamento(filial) {
 async function abrir(codigoNota) {
 	const n = await nota(codigoNota);
 	if (!n) throw new ErroGnre(404, 'Faturamento não encontrado.');
-	const lista = await guias(n.codigo);
+	const [parametro] = await b.consultar(`SELECT AMBIENTE ambiente FROM ${PRI()}.parametro_gnre WHERE EMPRESA_ID = :f ORDER BY ID LIMIT 1`, { f: num(n.filial) }).catch(() => []);
+	const producao = !!parametro && parametro.ambiente === 'PRODUCAO';
+	const lista = (await guias(n.codigo)).map((g) => ({ ...g, motivo_sem_transmitir: r.motivoSemTransmitir(g, n.uf, producao), motivo_sem_consultar: r.motivoSemConsultar(g), motivo_sem_imprimir: r.motivoSemImprimir(g) }));
 	const calculo = texto(n.calculo).toUpperCase();
 	let motivo = r.motivoSemGuia(n);
 	if (!motivo && lista.some((g) => g.tipo_imposto === calculo)) motivo = `Esta nota já tem a guia de ${r.IMPOSTOS[calculo]}.`;
@@ -114,7 +117,7 @@ async function abrir(codigoNota) {
 	const { mes, ano } = r.referenciaDaEmissao(n.emissao);
 	return {
 		nota: { codigo: num(n.codigo), filial: num(n.filial), descricao: descricaoNota(n), uf: n.uf, emissao: n.emissao, cliente: texto(n.cliente_nome) },
-		guias: lista, motivo,
+		ambiente: producao ? 'PRODUCAO' : 'HOMOLOGACAO', guias: lista, motivo,
 		proposta: motivo ? null : {
 			tipo_imposto: calculo, imposto_nome: r.IMPOSTOS[calculo], valor: r.valorDaGuia(calculo, n), documento_pagar: descricaoNota(n).slice(0, 30),
 			vencimento: n.emissao, lancamento: n.emissao, centro_custo: num(n.centro_custo) || null, centro_custo_nome: centro ? centro.nome : '',
@@ -240,4 +243,4 @@ async function alterar(codigoNota, codigoGuia, corpo) {
 	});
 }
 
-module.exports = { ErroGnre, abrir, gerar, alterar, guias, opcoes, conferirAuxiliares, estrutura };
+module.exports = { ErroGnre, abrir, gerar, alterar, guias, opcoes, conferirAuxiliares, estrutura, exigirEstrutura };

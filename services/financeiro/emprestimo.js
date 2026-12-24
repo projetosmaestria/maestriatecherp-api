@@ -3,6 +3,7 @@ const conta = require('./baixa/conta');
 const titulo = require('./baixa/titulo');
 const filiais = require('../../utils/filiais_usuario');
 const contasAcesso = require('./contas_acesso');
+const vencimentos = require('../../utils/vencimento');
 
 /*
  * Financiamentos e empréstimos (TForm_Emprestimo / Emprestimo.pas do SAX desktop, permissão 124.01).
@@ -152,6 +153,7 @@ function validarPedido(corpo = {}) {
 		else if (doc.length > 30) erros.push(`Parcela ${num}: documento aceita no máximo 30 caracteres.`);
 		if (!(val > 0)) erros.push(`Parcela ${num}: informe um valor maior que zero.`);
 		if (!venc) erros.push(`Parcela ${num}: informe uma data de vencimento válida.`);
+		else if (vencimentos.erro(venc)) erros.push(`Parcela ${num}: ${vencimentos.erro(venc)}`);
 		return { parcela: num, documento: doc, valor: val, vencimento: venc };
 	});
 

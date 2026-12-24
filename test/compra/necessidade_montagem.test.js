@@ -118,6 +118,7 @@ function banco({ comp = [], engenharia = true } = {}) {
 		if (/FROM `teste_principal`\.setores s LEFT JOIN `teste_principal`\.empresas e/.test(s)) return [{ codigo: 2, nome: 'Montagem', filial: 1, ativo: 'S', est_atual: 'X', empresa: 'Matriz' }, { codigo: 3, nome: 'Depósito', filial: 1, ativo: 'S', est_atual: '', empresa: 'Matriz' }];
 		if (/FROM `teste_principal`\.cad_orca O JOIN `teste_principal`\.pro_orca PO/.test(s)) return ITENS.filter((i) => r.setores.includes(i.setor) || (/O\.SETOR = 0/.test(s) && i.setor === 0));
 		if (/FROM `teste_principal`\.pro_lote PL JOIN `teste_principal`\.cad_lote L ON L\.CODIGO = PL\.LOTE WHERE L\.SITUACAO = 'A' AND PL\.PRODUTO IN/.test(s)) return [{ lote: 1, item: 1, produto: 147, setor: 2, pedido: 500, sequencia: 1, resto: 1 }];
+		if (/PL\.CRIAR_MONTAGEM = 'S'/.test(s)) return [{ lote: 40, pedido: 501, produto: 147, quantidade: 3 }];
 		if (/FROM `teste_principal`\.prod_setor/.test(s)) return [];
 		if (/FROM `teste_publico`\.cad_prod p WHERE p\.CODIGO IN \(:lista\)/.test(s)) return r.lista.map((c) => ({ codigo: c, descricao: c === 147 ? 'Quadro montado' : `Componente ${c}`, referencia: '', ativo: 'S', controla_lote: 'N', custo_medio: 0, unidade: 'UN', fracionavel: 'S' }));
 		if (/FROM `teste_principal`\.empresas WHERE FILIAL = :filial/.test(s)) return [{ casas: 2, separar: 'N' }];

@@ -16,6 +16,7 @@
 #  - AnyMarket simulada na porta 3104 (demo/anymarket_simulado.js; a integração AnyMarket da empresa 1 aponta para ela)
 #  - Xkey Marketplace (Plug4Market) simulada na porta 3093 (demo/plug4market_simulado.js; a integração da empresa 1 aponta para ela)
 #  - SEFAZ simulada na porta 3092 (a 3095 é do iFood simulado do módulo Food) (demo/sefaz_dfe_simulado.js; Distribuição DF-e e eventos dos documentos fiscais recebidos)
+#  - Portal GNRE simulado na porta 3108 (demo/gnre_simulado.js; transmissão e consulta da guia GNRE do faturamento)
 #  - Sicoob simulado na porta 3091 (demo/sicoob_simulado.js; cobrança registrada: a API demo chama o simulador no lugar do Sicoob)
 #  - Cresol simulada na porta 3092 (demo/cresol_simulado.js; a API demo chama o simulador no lugar da Cresol)
 #  - Inter simulado na porta 3089 e Itaú simulado na porta 3088 (demo/inter_simulado.js e demo/itau_simulado.js; cobrança registrada)
@@ -192,6 +193,14 @@ fi
 nohup node "$(dirname "$0")/sefaz_dfe_simulado.js" "$PORTA_SEFAZ" > "$RUN/sefaz_dfe.log" 2>&1 &
 echo $! > "$RUN/sefaz_dfe.pid"
 SEFAZ_SIM="https://127.0.0.1:$PORTA_SEFAZ"
+# --- Portal GNRE simulado (transmissão e consulta da guia do faturamento) ---
+PORTA_GNRE="${PORTA_GNRE:-3108}"
+if [ -f "$RUN/gnre.pid" ] && kill -0 "$(cat "$RUN/gnre.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/gnre.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/gnre_simulado.js" "$PORTA_GNRE" > "$RUN/gnre.log" 2>&1 &
+echo $! > "$RUN/gnre.pid"
+GNRE_SIM="https://127.0.0.1:$PORTA_GNRE"
 # Chave fictícia SÓ do demo para cifrar os certificados A1 fictícios gravados na base demo (nunca use em servidor real)
 DFE_CHAVE_DEMO="${DFE_CHAVE_DEMO:-64666520636861766520666963746963696120646f2064656d6f203030303031}"
 
@@ -317,6 +326,8 @@ ASSINATURA_LIBERADA= ASSINATURA_RETORNO_URL="http://127.0.0.1:$PORTA_API" \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \
 PROJURIS_URL_API="http://127.0.0.1:$PORTA_PROJURIS" PROJURIS_URL_AUTH="http://127.0.0.1:$PORTA_PROJURIS/auth/token" PROJURIS_LIBERADO= PROJURIS_AGENDADO= \
 DFE_LIBERADO= DFE_AGENDADO= DFE_CHAVE_CRIPTOGRAFIA="$DFE_CHAVE_DEMO" \
+GNRE_LIBERADO= GNRE_URL_RECEPCAO_HOMOLOGACAO="$GNRE_SIM/GnreLoteRecepcao" GNRE_URL_RECEPCAO_PRODUCAO="$GNRE_SIM/GnreLoteRecepcao" \
+GNRE_URL_RESULTADO_HOMOLOGACAO="$GNRE_SIM/GnreResultadoLote" GNRE_URL_RESULTADO_PRODUCAO="$GNRE_SIM/GnreResultadoLote" \
 DATAFRETE_LIBERADO= CBS_LIBERADO= CBS_AGENDADO= APURACAO_CBS_ATIVO=S CBS_URL_API="http://127.0.0.1:$PORTA_RECEITA_CBS" MONITOR_CBS_DEMO=S MONITOR_CBS_EMAIL= \
 DFE_URL_NFE_DIST_HOMOLOGACAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" DFE_URL_NFE_DIST_PRODUCAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" \
 DFE_URL_NFE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" DFE_URL_NFE_EVENTO_PRODUCAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" \

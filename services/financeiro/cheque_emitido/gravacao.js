@@ -3,6 +3,7 @@ const conta = require('../baixa/conta');
 const caixa = require('../caixa_balcao');
 const regras = require('./regras');
 const consulta = require('./consulta');
+const vencimentos = require('../../../utils/vencimento');
 
 /*
  * Novo, Alterar, Excluir e Cancelar dos cheques emitidos (CadChequesEmitidos.pas e ChequesEmitidos.pas do desktop).
@@ -78,6 +79,7 @@ async function novo(dados, acesso) {
 		if (!(valor > 0)) throw regras.erro(422, 'Informe um valor maior que zero.');
 		const vencimento = b.dataValida(dados.vencimento);
 		if (!vencimento) throw regras.erro(422, 'Informe o vencimento.');
+		if (vencimentos.erro(vencimento)) throw regras.erro(422, vencimentos.erro(vencimento));
 		const emissao = b.dataValida(dados.emissao) || b.agora().data;
 		const plano = await caixa.planoValido(t, dados.plano);
 		const centro = await exigirCentro(t, dados.centro);
@@ -108,6 +110,7 @@ async function alterar(codigo, dados, acesso) {
 		if (pode.has('vencimento') && dados.vencimento !== undefined) {
 			const v = b.dataValida(dados.vencimento);
 			if (!v) throw regras.erro(422, 'Informe o vencimento.');
+			if (vencimentos.erro(v, c.vencimento)) throw regras.erro(422, vencimentos.erro(v));
 			campos.VENCIMENTO = v;
 		}
 		const mudaPlano = pode.has('plano') && c.lancamento && (dados.plano !== undefined || dados.centro !== undefined);

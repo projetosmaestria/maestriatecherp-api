@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const ContasPagar = require('../../models/financeiro/contas_pagar');
 const db_financeiro = require('../../databases/sq_financeiro');
 const helper = require('../../utils/helper.util');
+const vencimentos = require('../../utils/vencimento');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const cadastro = require('./contas_pagar')._cadastro;
@@ -168,6 +169,7 @@ async function conferirLinhas(req, linhas, numeros = []) {
 		if (Number.isNaN(valor) || !(valor > 0)) erros.push('VALOR: informe um valor maior que zero.');
 		const vencimento = data(l[5]);
 		if (!vencimento) erros.push(vencimento === null ? `VENCIMENTO: data inválida (${texto(l[5])}).` : 'VENCIMENTO: informe a data.');
+		else if (vencimentos.erro(vencimento)) erros.push(`VENCIMENTO: ${vencimentos.erro(vencimento)}`);
 		const lancamento = data(l[9]);
 		if (lancamento === null) erros.push(`DATA_LANCAMENTO: data inválida (${texto(l[9])}).`);
 		const comp = competencia(l[11]);
@@ -205,7 +207,7 @@ async function conferirLinhas(req, linhas, numeros = []) {
 		// Mesmas regras do cadastro de Pagamentos (empresa liberada, fornecedor do colaborador, centro de custo obrigatório na empresa)
 		if (!erros.length) {
 			const k = `${titulo.filial}|${titulo.fornecedor}|${titulo.depart}`;
-			if (!regrasCache.has(k)) regrasCache.set(k, await cadastro.validar({ filial: titulo.filial, fornecedor: titulo.fornecedor, depart: titulo.depart, valor: 1, vencimento: '2000-01-01' }, true, req));
+			if (!regrasCache.has(k)) regrasCache.set(k, await cadastro.validar({ filial: titulo.filial, fornecedor: titulo.fornecedor, depart: titulo.depart, valor: 1, vencimento: hoje() }, true, req));
 			erros.push(...regrasCache.get(k).filter((e) => !erros.includes(e)));
 		}
 		if (!c.filiais.has(filial) && !erros.some((e) => e.startsWith('Empresa'))) erros.push(`FILIAL: a empresa ${filial} não existe.`);
