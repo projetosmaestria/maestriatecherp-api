@@ -29,17 +29,17 @@ router.get('/:id', verificarjwt, (req, res) => {
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de IPI e II']
-	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra e (422) empresa ou transação de empresa não liberada ao usuário. Exige 357.02.' */
+	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/IPI_II/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra e (422) empresa ou transação de empresa não liberada ao usuário. Exige 357.02.' */
 	regra.create(req, res);
 });
 router.put('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de IPI e II']
-	   #swagger.description = 'Altera a regra (mesmo corpo do POST). Regra de empresa não liberada responde 404; as transações ocultas continuam na regra. Exige 357.03.' */
+	   #swagger.description = 'Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Regra de empresa não liberada responde 404; as transações ocultas continuam na regra. Exige 357.03.' */
 	regra.update(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de IPI e II']
-	   #swagger.description = 'Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) regra gravada em vendas, espelhos, compras ou orçamentos. Exige 357.04.' */
+	   #swagger.description = 'Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) também a regra com alteração pendente. Recusa (409) regra gravada em vendas, espelhos, compras ou orçamentos. Exige 357.04.' */
 	regra.delete(req, res);
 });
 

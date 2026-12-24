@@ -106,9 +106,8 @@ Exportação em Lote dele saía vazia. `faturamento_acoes.condicao` agora aplica
 ## Etapa 4: regras de imposto com simulação, vigência, aviso e aprovação (24/12/2026)
 
 Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins, PIS/Pasep e CSLL** (355), **CFOP** (036),
-**FCP** (391), **ISS** (1020), **contribuição previdenciária** (378), **ICMS** (034), **IBS e CBS** (716) e, sem simulação,
-**ICMS do CT-e** (712) e **PIS/COFINS do CT-e** (713). Falta o **IPI**, que espera a trava por empresa; ele entra pelo
-registro `impostos.js`, sem mudar o fluxo.
+**FCP** (391), **ISS** (1020), **contribuição previdenciária** (378), **ICMS** (034), **IPI e II** (357), **IBS e CBS** (716) e, sem simulação,
+**ICMS do CT-e** (712) e **PIS/COFINS do CT-e** (713). Falta a simulação do CT-e.
 
 ### Decisões aprovadas
 
@@ -146,12 +145,12 @@ registro `impostos.js`, sem mudar o fluxo.
 - **Contribuição previdenciária**: a regra já tem vigência própria, usada no cálculo pela data de emissão. A "Data de
   início" é outra coisa: quando a alteração entra no sistema.
 
-- **ICMS e IBS/CBS**: a regra pode ser de uma empresa; nesse caso a simulação recalcula só as notas dela (se a alteração
+- **ICMS, IPI e II e IBS/CBS**: a regra pode ser de uma empresa; nesse caso a simulação recalcula só as notas dela (se a alteração
   troca a empresa, recalcula as de todas). A regra de IBS/CBS do CT-e não recalcula notas, e a tela diz isso.
 - **CT-e**: sem simulação (`simula: false`), porque o cálculo do conhecimento não passa por `tributacao/nota.js`. O contador
   grava sem simular; vigência, aviso e aprovação valem igual.
 
-### Regras com empresa (ICMS, IBS/CBS e CT-e)
+### Regras com empresa (ICMS, IPI e II, IBS/CBS e CT-e)
 
 `regra_alteracao/empresas.js` leva a trava de `regras_filiais.js` ao fluxo:
 

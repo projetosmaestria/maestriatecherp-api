@@ -26,6 +26,10 @@ const mockReset = () => Object.assign(mockBanco, {
 });
 mockReset();
 
+// Conta corrente do vendedor: testada em test/vendas/conta_corrente_vendedor_faturamento.test.js
+jest.mock('../../services/vendas/conta_corrente_vendedor/faturamento', () => ({
+	lancar: jest.fn(async () => ({ lancamentos: [], avisos: [] })), estornar: jest.fn(async () => ({ lancamentos: [], excluidos: [] })), registrarLogs: jest.fn(async () => {}),
+}));
 jest.mock('../../databases/sq_principal', () => ({
 	query: jest.fn(async (sql, opcoes = {}) => {
 		mockBanco.sql.push({ sql, r: opcoes.replacements || {} });
@@ -60,6 +64,7 @@ jest.mock('../../services/fiscal/sysnf', () => ({
 	nfce: { cancelar: jest.fn() }, nfse: { cancelar: jest.fn(async () => ({ situacao: 'C' })) },
 }));
 
+const contaCorrenteVendedor = require('../../services/vendas/conta_corrente_vendedor/faturamento');
 const sysnf = require('../../services/fiscal/sysnf');
 const estoque = require('../../services/estoque/movimento');
 const estornoPedido = require('../../services/vendas/faturar_pedido/estorno');
@@ -143,6 +148,9 @@ describe('cancelar', () => {
 		const nf = mockBanco.sql.find((x) => /UPDATE teste_principal\.cad_nf SET CANCELADA = 'S'/.test(x.sql));
 		expect(nf.sql).toMatch(/DATA_CANCELAMENTO = CURDATE\(\), JUSTIFICATIVA_CANCELAMENTO = :justificativa, VENDEDOR_ID_CANCELAMENTO = :usuario/);
 		expect(nf.r).toEqual({ codigo: 501, justificativa: JUST, usuario: 5 });
+		// a conta corrente do vendedor recebe os lançamentos contrários, na mesma transação
+		expect(contaCorrenteVendedor.estornar).toHaveBeenCalledWith(expect.anything(), { nota: 501, usuario: 5 });
+		expect(contaCorrenteVendedor.registrarLogs).toHaveBeenCalledWith(req, { lancamentos: [], excluidos: [] }, 'cancelamento do faturamento');
 		// a nota não é apagada
 		expect(executou(/DELETE FROM teste_principal\.cad_nf/)).toBe(false);
 		// o título recebido é só desligado (alteração), a nota vira cancelada (alteração)
