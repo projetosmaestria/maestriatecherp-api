@@ -78,6 +78,8 @@ async function montar(codigo, { req, transacao: escolhida = 0, pedidos = [], con
 		} : null,
 		series,
 		itens,
+		// Rastreabilidade da NF-e digitada por item (Parâmetros do sistema > Lotes e séries)
+		rastreabilidade: texto(d.parametros && d.parametros.INFORMAR_RASTREABILIDADE_VENDAS).toUpperCase() === 'S',
 		parcelas: parcelasDe(d),
 	};
 	// Previsão de viagem (chamado 51693, etapa 2): viagens previstas e já faturadas por tipo, o veículo da placa do pedido

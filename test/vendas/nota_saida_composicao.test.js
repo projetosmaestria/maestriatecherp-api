@@ -9,7 +9,10 @@ jest.mock('../../services/financeiro/baixa/banco', () => ({
 	consultar: jest.fn(async (sql, r, t) => { mockBanco.sql.push({ sql, r, t }); return mockBanco.estrutura; }),
 	executar: jest.fn(async (sql, r, t) => { mockBanco.sql.push({ sql, r, t }); }),
 }));
-const { gravarComposicao, linhasDaComposicao } = require('../../services/vendas/nota_saida/composicao');
+jest.mock('../../databases/sq_principal', () => ({}));
+jest.mock('../../services/estoque/unidades', () => ({ doProdutos: jest.fn(async (db, ids) => new Map(ids.map((p) => [p, [{ sigla: 'UN', fator_qtde: 1 }, { sigla: 'CX', fator_qtde: 12 }]]))) }));
+const banco = require('../../services/financeiro/baixa/banco');
+const { gravarComposicao, linhasDaComposicao, doProduto, daNota } = require('../../services/vendas/nota_saida/composicao');
 
 const estrutura = [
 	{ PRODUTO: 144, SEQ: 1, SUBPRODUTO: 143, QUANTIDADE: '1.0000000' },
@@ -47,4 +50,27 @@ test('sem estrutura não insere; complementar, nota de débito, SAX PDV e nota s
 		expect(await gravarComposicao({}, { c, nota: 77 })).toBe(0);
 	}
 	expect(mockBanco.sql).toHaveLength(0);
+});
+
+describe('consulta (só mostra)', () => {
+	const nomes = [{ CODIGO: 143, DESCRICAO: 'Folha do portão', UNIDADE: 'UN' }];
+	const responder = (composicao) => banco.consultar.mockImplementation(async (sql) => (/cad_prod/.test(sql) ? nomes : /comp_nf/.test(sql) ? composicao : mockBanco.estrutura));
+
+	test('antes de gravar: o mesmo cálculo da gravação, na unidade escolhida; sigla desconhecida vale a padrão', async () => {
+		responder([]);
+		expect(await doProduto(144, { quantidade: 2, unidade: 'cx' })).toEqual([
+			{ item: 1, seq: 1, subproduto: 143, quantidade: 24, descricao: 'Folha do portão', unidade: 'UN' },
+			{ item: 1, seq: 2, subproduto: 121, quantidade: 2.4, descricao: '', unidade: '' },
+		]);
+		expect((await doProduto(144, { quantidade: 2, unidade: 'XX' }))[0].quantidade).toBe(2);
+	});
+
+	test('nota gravada: componentes por item; sem composição, mapa vazio', async () => {
+		responder([{ SEQUENCIA: 2, SEQ: 1, SUBPRODUTO: 143, QUANTIDADE: '4.0000000' }]);
+		const m = await daNota(77);
+		expect([...m.keys()]).toEqual([2]);
+		expect(m.get(2)[0]).toMatchObject({ subproduto: 143, quantidade: 4, descricao: 'Folha do portão' });
+		responder([]);
+		expect((await daNota(77)).size).toBe(0);
+	});
 });

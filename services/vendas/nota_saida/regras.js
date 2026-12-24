@@ -169,6 +169,8 @@ function normalizar(corpo = {}) {
 			tributos: p && p.tributos && typeof p.tributos === 'object' ? p.tributos : null,
 			drawback: texto(p && p.drawback).slice(0, 20),
 			creditoPresumido: lerCreditoPresumido(p && p.credito_presumido),
+			ibscbs: (p && p.ibscbs) || null,
+			rastreabilidade: (p && p.rastreabilidade) || null,
 			complemento: texto(p && p.complemento),
 			tabela: inteiro(p && p.tabela),
 			ordemCompra: texto(p && p.ordem_compra).slice(0, 15),
@@ -367,14 +369,23 @@ function contarComissoes(resultado) {
 	return ((resultado && resultado.notas) || []).filter((n) => n.situacao === 'gerada').reduce((s, n) => s + (n.pagamentos || []).filter((p) => Math.abs(num(p.base)) > 0.01).length, 0);
 }
 
+/** IBS/CBS digitado (ibscbs_digitado.ler) em texto: "IBS/CBS CST 000, classificação 000001, IBS estadual 0,1%, ...". Pura. */
+function textoIbsCbs(d) {
+	const v = (x) => `${String(x).replace('.', ',')}%`;
+	const t = (nome, sufixo) => `${nome} ${v(d[`aliquota${sufixo}`])}${d[`reducaoAliquota${sufixo}`] ? ` com redução de ${v(d[`reducaoAliquota${sufixo}`])}` : ''}${d[`diferimento${sufixo}`] ? ` e diferimento de ${v(d[`diferimento${sufixo}`])}` : ''}`;
+	return `IBS/CBS CST ${d.situacaoTributaria}, classificação ${d.classificacaoTributariaCodigo}, ${t('IBS estadual', 'IbsEstadual')}, ${t('IBS municipal', 'IbsMunicipal')}, ${t('CBS', 'Cbs')}${d.situacaoTributariaRegular ? `, tributação regular CST ${d.situacaoTributariaRegular} e classificação ${d.classificacaoTributariaRegularCodigo}` : ''}`;
+}
+const descreverIbsCbs = (produtos) => (produtos || []).filter((p) => p.ibscbsDigitado).map((p) => `Item ${p.numero}: ${textoIbsCbs(p.ibscbsDigitado)}`).join(' | ');
+
 /** Impostos digitados nos serviços, em texto, para o log de alterações. Pura. */
 function descreverTributosServicos(servicos) {
 	const v = (x) => `${String(x).replace('.', ',')}%`;
 	return (servicos || []).filter((s) => s.tributosDigitados).map((s) => {
-		const { iss, cofins } = s.tributosDigitados;
+		const { iss, cofins, ibscbs } = s.tributosDigitados;
 		return `Serviço ${s.numero}: ${[
 			iss && `ISS ${v(iss.aliquota)}${iss.percentualBase ? ` sobre ${v(iss.percentualBase)}` : ''}${iss.reter ? ' retido' : ''}`,
 			cofins && `PIS ${cofins.cstPis} ${v(cofins.aliquotaPis)}, COFINS ${cofins.cstCofins} ${v(cofins.aliquotaCofins)}, CSLL ${v(cofins.aliquotaCsll)}${cofins.reterValor ? ' retidos' : ''}`,
+			ibscbs && textoIbsCbs(ibscbs),
 		].filter(Boolean).join('; ')}`;
 	}).join(' | ');
 }
@@ -382,7 +393,7 @@ function descreverTributosServicos(servicos) {
 module.exports = {
 	SITUACOES, regraSituacao, situacoesDaTransacao, aplicarSituacao, descreverSituacoes, aprovado, conferirCreditoPresumido, descreverCreditos, contarComissoes,
 	lerHistoricos, historicoDaParcela,
-	parcelasSemTipo, descreverTributosServicos,
+	parcelasSemTipo, descreverTributosServicos, descreverIbsCbs,
 	TIPOS, GERA_CREDITO, CFOPS_DRAWBACK, PERMISSOES, num, inteiro, texto, sn, arred, dataIso, informado, cfopDigitos,
 	normalizar, conferirTransacao, totalDasParcelas, parcelasDaForma, parcelasAlteradas, ratearDesconto,
 	conferirTransporte, conferirExportacao, conferirDrawback, vendedorInicial, letraFrete,

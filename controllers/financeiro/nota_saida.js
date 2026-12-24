@@ -1,5 +1,6 @@
 const helper = require('../../utils/helper.util');
 const notaSaida = require('../../services/vendas/nota_saida');
+const composicao = require('../../services/vendas/nota_saida/composicao');
 const EstoqueMovimento = require('../../services/estoque/movimento');
 const { ErroTetoGastos } = require('../../services/financeiro/teto_gastos');
 const b = require('../../services/financeiro/baixa/banco');
@@ -10,6 +11,7 @@ const b = require('../../services/financeiro/baixa/banco');
  *   POST /faturamentos/saida          grava a nota numa transação (services/vendas/nota_saida)
  *   GET  /faturamentos/saida/opcoes   empresas, transações de saída com as séries e moedas (apoio da tela, etapa 2b)
  *   GET  /faturamentos/saida/devolucao/:nota  itens da nota de origem com o saldo que ainda pode ser devolvido
+ *   GET  /faturamentos/saida/composicao/:produto  componentes que a nota grava para o item (só consulta)
  * Todas exigem 031.01 (Saídas > Acessar). As demais permissões (031.02/.03/.06/.07/.08/.11/.13/.14/.15/.19/.21/.22,
  * 033.19, 115.21, 115.22) são conferidas pelo serviço quando o corpo usa o recurso: 403 com o caminho da permissão.
  */
@@ -101,6 +103,20 @@ module.exports.devolucao = async function (req, res) {
 		if (responderErro(res, erro)) return;
 		console.error('Itens da devolução:', erro);
 		res.status(500).json({ message: 'Não foi possível carregar os itens da nota de origem agora.' });
+	}
+};
+
+/** Composição que a nota vai gravar para o produto (só consulta). */
+module.exports.composicao = async function (req, res) {
+	try {
+		if (!(await podeAcessar(req, res, 'emitir notas de saída'))) return;
+		const quantidade = Number(String(req.query.quantidade || '1').replace(',', '.'));
+		if (!(quantidade > 0)) return res.status(422).json({ message: 'Informe a quantidade do item.' });
+		res.json({ componentes: await composicao.doProduto(Number(req.params.produto), { quantidade, unidade: req.query.unidade }) });
+	} catch (erro) {
+		if (responderErro(res, erro)) return;
+		console.error('Composição do item da nota:', erro);
+		res.status(500).json({ message: 'Não foi possível consultar a composição do produto agora.' });
 	}
 };
 

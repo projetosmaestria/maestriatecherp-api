@@ -13,7 +13,9 @@ jest.mock('../../services/vendas/nota_saida', () => {
 		previa: jest.fn(async () => ({ pode_gravar: true })), gravar: jest.fn(),
 	};
 });
+jest.mock('../../services/vendas/nota_saida/composicao', () => ({ doProduto: jest.fn(async () => [{ subproduto: 143, quantidade: 4 }]) }));
 
+const composicao = require('../../services/vendas/nota_saida/composicao');
 const servico = require('../../services/vendas/nota_saida');
 const controller = require('../../controllers/financeiro/nota_saida');
 
@@ -80,4 +82,16 @@ test('erro inesperado: 500 sem gravar nada', async () => {
 	expect(res.statusCode).toBe(500);
 	expect(res.corpo.message).toMatch(/Nada foi gravado/);
 	spy.mockRestore();
+});
+
+test('composição do item: 403 sem a 031.01, 422 sem quantidade válida e a lista com a quantidade em vírgula', async () => {
+	const pedir = async (quantidade) => { const res = resposta(); await controller.composicao({ params: { produto: '144' }, query: { quantidade, unidade: 'CX' }, userId: 3 }, res); return res; };
+	mockPode.acessar = false;
+	expect((await pedir('2')).statusCode).toBe(403);
+	mockPode.acessar = true;
+	expect((await pedir('0')).statusCode).toBe(422);
+	expect((await pedir('x')).statusCode).toBe(422);
+	expect(composicao.doProduto).not.toHaveBeenCalled();
+	expect((await pedir('1,5')).corpo).toEqual({ componentes: [{ subproduto: 143, quantidade: 4 }] });
+	expect(composicao.doProduto).toHaveBeenCalledWith(144, { quantidade: 1.5, unidade: 'CX' });
 });
