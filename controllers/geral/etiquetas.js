@@ -12,7 +12,9 @@
  *            endereço do estoque com 1039.05 (Endereços › Relatórios e etiquetas; a tela de Endereços gera por
  *            POST /enderecamento/etiquetas, controllers/enderecamento/enderecamento.js);
  *            cliente da mala direta com 086.01 (Etiquetas – Clientes; a tela lista por GET /mala_direta/clientes);
- *            produto da mala direta com 023.01 (Etiquetas – Produtos; a tela lista por GET /mala_direta/produtos).
+ *            produto da mala direta com 023.01 (Etiquetas – Produtos; a tela lista por GET /mala_direta/produtos);
+ *            ordem de serviço com 017.27 (Orçamentos › Etiquetas); título a receber com 151.01 (Etiquetas – Recebimentos);
+ *            entrada, apontamento e ordem de produção com 400.08 (Operações › Imprimir etiquetas).
  *   Variáveis de custo com 009.11 (sem ela saem em branco, com aviso).
  */
 const helper = require('../../utils/helper.util');
@@ -34,7 +36,8 @@ const { gerarPdf } = require('../../services/etiquetas/pdf');
 const { ErroFiltro } = require('../../utils/filtro_avancado');
 const etiquetaFiltros = require('./etiqueta_filtros');
 
-const RAIZ = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; ';
+const RAIZ = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba ';
+const ABA_PADRAO = 'Venda e Faturamento';
 const PERMISSOES = {
 	'085.01': ['Configurações &gt; 085 - Configurações de etiquetas', 'Consultar (085.01)'],
 	'085.02': ['Configurações &gt; 085 - Configurações de etiquetas', 'Novo (085.02)'],
@@ -51,12 +54,15 @@ const PERMISSOES = {
 	'018.01': ['Utilitários &gt; Etiquetas &gt; 018 - Grades', 'Acessar (018.01)'],
 	'349.01': ['Utilitários &gt; Etiquetas &gt; 349 - Série/Lotes', 'Acessar (349.01)'],
 	'318.01': ['Utilitários &gt; Etiquetas &gt; 318 - Veículos', 'Acessar (318.01)'],
+	'151.01': ['Utilitários &gt; Etiquetas &gt; 151 - Recebimentos', 'Acessar (151.01)', 'Financeiro'],
+	'400.08': ['Cadastro &gt; 400 - Lista de Operações', 'Imprimir Etiquetas (400.08)', 'PPCP'],
 };
-const GERAR = { PEDIDO: ['322.01', '017.27'], CAIXA: ['322.01', '017.27'], FATURAMENTO: ['112.01', '033.11'], ENDERECO: ['1039.05'], CLIENTE: ['086.01'], PRODUTO: ['023.01'], GRADE: ['018.01'], SERIE_LOTE: ['349.01'], VEICULO: ['318.01'] };
+const GERAR = { PEDIDO: ['322.01', '017.27'], CAIXA: ['322.01', '017.27'], FATURAMENTO: ['112.01', '033.11'], ENDERECO: ['1039.05'], CLIENTE: ['086.01'], PRODUTO: ['023.01'], GRADE: ['018.01'], SERIE_LOTE: ['349.01'], VEICULO: ['318.01'],
+	ORDEM_SERVICO: ['017.27'], RECEBIMENTO: ['151.01'], ENTRADA: ['400.08'], APONTAMENTO: ['400.08'], ORDEM_PRODUCAO: ['400.08'] };
 const LISTA_ORIGENS = Object.keys(GERAR).join(', ').replace(/, (\w+)$/, ' ou $1');
 const CONFIGURAR = ['085.01', '085.02', '085.03'];
 
-const caminho = (codigo) => `${RAIZ}${PERMISSOES[codigo][0]} &gt; Marcar ${PERMISSOES[codigo][1]}`;
+const caminho = (codigo) => `${RAIZ}${PERMISSOES[codigo][2] || ABA_PADRAO} &gt; ${PERMISSOES[codigo][0]} &gt; Marcar ${PERMISSOES[codigo][1]}`;
 function semPermissao(res, acao, codigos) {
 	const lista = [].concat(codigos);
 	const caminhos = lista.map((c) => `<small>${caminho(c)}</small>`).join('<br><i>ou</i><br>');
@@ -445,7 +451,8 @@ module.exports.documentos = async function (req, res) {
 			faltam: registros.map((r) => r.id).filter((id) => !ids.has(id)),
 			data: docs.map((d) => ({
 				id: d.id, rotulo: d.rotulo, filial: d.filial, volumes: d.volumes,
-				cliente: d.valores['cliente.nome'] || d.valores['destinatario.nome'] || '', cidade_uf: d.valores['entrega.cidade_uf'] || '',
+				// origens sem cliente (produção) e o título a receber trazem o próprio resumo
+				cliente: d.resumo || d.valores['cliente.nome'] || d.valores['destinatario.nome'] || '', cidade_uf: d.resumo ? '' : d.valores['entrega.cidade_uf'] || '',
 				cancelada: d.cancelada || false, autorizada: d.autorizada, tem_chave: d.temChave,
 				itens: origem === 'CAIXA' ? undefined : (d.itens || []).map((i) => ({
 					seq: i.seq, codigo: i.valores['item.codigo'], descricao: i.valores['item.descricao'], unidade: i.valores['item.unidade'],

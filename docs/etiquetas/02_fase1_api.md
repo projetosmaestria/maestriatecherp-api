@@ -296,3 +296,25 @@ pedido), Endereço do estoque 100 × 50 ✔ (nome grande, área/setor, setor de 
    dos Correios ser criada pela API) e atualizar os posts das duas telas de parâmetros.
 9. **Outros**: regenerar o Swagger (`npm run swagger-autogen`) quando o `swagger_output.json` das outras frentes estiver
    estável; converter o script para `versao_script_sax` quando for liberar aos clientes.
+
+## 9. Origens da ordem de serviço, do recebimento e da produção (24/12/2026)
+
+Cinco origens novas, que cobrem os tipos de etiqueta do desktop sem equivalente no SAX Web. Ficou fora do escopo o lote de
+envio. Sem mudança de estrutura no banco (`ORIGEM` é varchar(20)): só entram os 5 modelos prontos.
+
+| Origem | Registro | Permissão (gerar) | Onde se imprime | Modelo pronto |
+|---|---|---|---|---|
+| ORDEM_SERVICO | `cad_orca.CODIGO` com `TIPO = 3` | 017.27 | Ordens de serviço: botão Etiquetas (marcadas), Mais ações e a visualização | Ordem de serviço 100 × 70 |
+| RECEBIMENTO | `ct_receb.CODIGO` | 151.01 | Recebimentos: Cobrança > Etiquetas (marcados) e Mais ações; Cobranças: Mais ações | Recebimento (cobrança) - Pimaco 6180 |
+| ENTRADA | `apontamento_entrada.ID_ENTRADA` | 400.08 | Operações/Apontamentos: Mais ações > Etiquetas das entradas | Entrada da operação 100 × 50 |
+| APONTAMENTO | `apontamento_detalhe.ID_APONTAMENTO` | 400.08 | Operações/Apontamentos: Mais ações > Etiquetas dos apontamentos | Apontamento da operação 100 × 50 |
+| ORDEM_PRODUCAO | `producoes.CODIGO` | 400.08 | Ordens de produção: botão Etiquetas (marcadas) e Mais ações > Etiquetas com modelo | Ordem de produção 100 × 50 |
+
+- Todas têm só a unidade DOCUMENTO: uma etiqueta por registro, vezes as cópias.
+- Variáveis em `services/etiquetas/variaveis_operacionais.js`; leitura em `services/etiquetas/dados_operacionais.js`. Valem
+  as mesmas regras de acesso das telas (empresas liberadas, visibilidade da OS, do título e da produção): registro sem
+  acesso responde como não encontrado.
+- `GET /documentos/:origem` devolve `resumo`, o texto que identifica o registro na janela de geração.
+- A etiqueta fixa da operação (code128 e impressora da célula) e a do produto da OP continuam como estavam.
+- Bases já implantadas: `scripts_banco/versao_sax/script_etiquetas_tipos_novos.sql`.
+- Testes: `test/etiquetas/operacionais.test.js` e `test/integracao/etiquetas_operacionais_demo.dourado.js`.
