@@ -122657,6 +122657,27 @@
         ]
       }
     },
+    "/apontamento/paradas/{id}": {
+      "delete": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Exclui uma pausa da operação. Se ela estava em andamento e não há outra aberta, a operação volta para em andamento. Operação finalizada ou ordem encerrada: 409. Exige 400.09.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/apontamento/{codBarras}/entradas": {
       "get": {
         "description": "",
