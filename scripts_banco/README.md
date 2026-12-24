@@ -705,6 +705,7 @@ Atualize a coluna ao aplicar em um cliente.
 | 4.5.0.6 | dre_variaveis_juros_multas, em `versao_sax/script_dre_variaveis_juros_multas.sql` (Variáveis do DRE: juros, multas e descontos dos títulos; Rodney; 23/12/2026, id 3534) |
 | 4.5.0.7 | integracao_tray, em `versao_sax/script_integracao_tray.sql` (configuração, pedidos, ligação das formas de pagamento, fotos enviadas e log da Tray; Rodney; 23/12/2026, id 3535) |
 | 4.5.0.9 | serie_inutilizar_permissao, em `versao_sax/script_serie_inutilizar_permissao.sql` (permissão 037.07 Inutilizar numeração; Rodney; 23/12/2026, id 3537) |
+| 4.5.1.0 | integracao_wapstore, em `versao_sax/script_integracao_wapstore.sql` (configuração, pedidos, fotos enviadas e log da Wapstore; Rodney; 24/12/2026, id 3538) |
 
 Já estavam na tabela (versões de 4.2.4.6 a 4.2.8.0): separacao_caixa_parametros, log_alteracao, vinculos_fornecedor,
 contas_movimento_open_finance, faturamento_app_whatsapp, filtro_salvo, integracao_conciliadora_unica,
