@@ -278,6 +278,7 @@ const ETAPAS = [
   ['Contábil: planejamento e realização em publicidade (fundo de promoção fictício na empresa 12: grupo 5 no plano contábil, lotes do ano com patrocínio, recuperação de despesa e um estorno, contas marcadas e saldo anterior pela API)', require('./dados/publicidade')],
   ['Parâmetros e Configurações, telas do Supervisor: relatórios impressos, custos e preços alterados com a composição do custo médio, acessos do SAX desktop, grupos de produtos das empresas 1 e 2 e o espelho dos CT-e desatualizado', require('./dados/parametros_supervisor')],
   ['Parâmetros e Configurações, textos dos documentos: declaração, recibo e holerite da empresa 1, modelos de notificação de tarefas e o índice dos produtos indexados', require('./dados/textos_documentos')],
+  ['Regras de Cofins e PIS programadas: uma alteração para o começo do próximo mês e uma regra nova para daqui a dez dias, pela API', require('./dados/regras_imposto_programadas')],
   ['Shopping: módulo liberado à empresa do demo', require('./dados/shopping')],
 ];
 
