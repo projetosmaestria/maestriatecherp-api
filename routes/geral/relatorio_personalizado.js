@@ -26,6 +26,13 @@ router.get('/fontes', verificarjwt, (req, res) => {
     relatorios.fontes(req, res);
 });
 
+router.get('/modelos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Geral'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Modelos prontos do gerador de relatórios, com a <code>definicao</code> para a montagem; <code>bloqueado</code> traz a permissão que falta ao usuário.` */
+    relatorios.modelos(req, res);
+});
+
 router.get('/fontes/:fonte', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Geral'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
