@@ -21,10 +21,10 @@ const rf = require('../regras_filiais');
 const titulo = (r) => `${r.codigo} - ${r.descricao}`;
 
 /** Grava a regra (nova sem `id`). Recusa (409) a regra equivalente a outra. Devolve { antes, depois } (para o log). */
-async function gravar(id, dados, { filiais = null } = {}) {
+async function gravar(id, dados, { filiais = null, transaction = null } = {}) {
 	const nova = regras.normalizar(dados);
 	const c = nova.colunas;
-	return b.emTransacao(null, async (tr) => {
+	return b.emTransacao(transaction, async (tr) => {
 		const gravada = id ? await consulta.bruta(id, tr, { travar: true }) : null;
 		if (id && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de ICMS do CT-e ${id} não encontrada.`);
 		rf.conferirEmpresa(c.EMPRESA_ID, filiais, regras.erro);

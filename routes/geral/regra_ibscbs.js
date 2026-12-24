@@ -30,17 +30,17 @@ router.get('/:id', verificarjwt, (req, res) => {
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de IBS e CBS']
-	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 716.02.' */
+	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/IBS_CBS/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 716.02.' */
 	regra.create(req, res);
 });
 router.put('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de IBS e CBS']
-	   #swagger.description = 'Altera a regra (mesmo corpo do POST; o documento fiscal não muda). 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 716.03.' */
+	   #swagger.description = 'Altera a regra (mesmo corpo do POST; o documento fiscal não muda). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 716.03.' */
 	regra.update(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de IBS e CBS']
-	   #swagger.description = 'Exclui as regras (códigos separados por vírgula, tudo ou nada) com as listas. Recusa (409) regra gravada em vendas, orçamentos, pré-notas ou CT-e. 404 com regra de empresa não liberada ao usuário e 422 com transações de empresas não liberadas. Exige 716.04.' */
+	   #swagger.description = 'Exclui as regras (códigos separados por vírgula, tudo ou nada) com as listas. Recusa (409) também a regra com alteração pendente. Recusa (409) regra gravada em vendas, orçamentos, pré-notas ou CT-e. 404 com regra de empresa não liberada ao usuário e 422 com transações de empresas não liberadas. Exige 716.04.' */
 	regra.delete(req, res);
 });
 

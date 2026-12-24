@@ -14,14 +14,55 @@ const consulta = require('./consulta');
  *   - os códigos das listas e a empresa são conferidos, e todas as transações precisam ser da empresa da regra (o
  *     desktop pulava a primeira linha da grid nessa conferência);
  *   - SQL com parâmetros (uma aspa na descrição ou na justificativa quebrava a gravação);
+ *   - o usuário só grava regra e transação das empresas liberadas a ele (utils/filiais_usuario.js; o desktop não conferia);
  *   - a regra gravada em vendas, espelhos, compras ou orçamentos não é excluída, e a exclusão leva as UFs junto.
  */
 
 const COLUNAS = Object.keys(regras.normalizar({ descricao: 'x', ipi: { cst: '53' } }).colunas);
 
-/** Confere a empresa e os itens das listas. Lança ErroBaixa(422) com o que não existe. */
-async function conferir(tr, nova) {
-	const problemas = [];
+const nTransacoes = (n) => (n === 1 ? '1 transação de empresa não liberada' : `${n} transações de empresas não liberadas`);
+
+/**
+ * Empresas liberadas ao usuário (`filiais`: null = todas): a regra e as transações que ele inclui precisam ser delas
+ * (422). As transações de outras empresas que a regra já tinha (`ocultas`) continuam nela; enquanto existirem, a regra
+ * segue de todas as empresas e por transações específicas. Devolve os dados com as ocultas de volta na lista.
+ */
+function aplicarFiliais(dados, ocultas, filiais) {
+	if (filiais === null || filiais === undefined) return dados;
+	const d = dados && typeof dados === 'object' ? dados : {};
+	const filial = regras.inteiro(d.filial);
+	if (!consulta.liberada(filial, filiais)) throw regras.erro(422, `Empresa ${filial} não liberada para você.`, [`Empresa ${filial} não liberada para você.`]);
+	const trans = d.transacoes || {};
+	const itens = Array.isArray(trans.itens) ? trans.itens : [];
+	const recusadas = trans.tipo === 'E' ? itens.filter((x) => x && typeof x === 'object' && !consulta.liberada(regras.inteiro(x.filial), filiais)) : [];
+	if (recusadas.length) {
+		const texto = `Transações: ${recusadas.map((x) => `${regras.inteiro(x.codigo)} (empresa ${regras.inteiro(x.filial)})`).join(', ')} de empresa não liberada para você.`;
+		throw regras.erro(422, texto, [texto]);
+	}
+	if (!ocultas.length) return dados;
+	if (filial || trans.tipo !== 'E') {
+		const texto = `A regra tem ${nTransacoes(ocultas.length)} para você: mantenha "Todas as empresas" e as transações específicas, ou peça a alteração a quem tem acesso a essas empresas.`;
+		throw regras.erro(422, texto, [texto]);
+	}
+	return { ...d, transacoes: { ...trans, itens: [...itens, ...ocultas.map((x) => ({ codigo: x.codigo, filial: x.filial }))] } };
+}
+
+/**
+ * A tabela guarda cada código de transação uma vez por regra (índice único REGRA, TIPO, COD_ITEM, sem a empresa): o
+ * mesmo código de duas empresas não cabe na mesma regra. Devolve os problemas, sem dizer a empresa das `jaEstava`.
+ */
+function repetidas(itens, jaEstava) {
+	const porCodigo = new Map();
+	for (const x of itens.filter((i) => i.tipo === 'T')) porCodigo.set(x.codigo, [...(porCodigo.get(x.codigo) || []), x.filial]);
+	return [...porCodigo].filter(([, filiais]) => filiais.length > 1).map(([codigo, filiais]) => (filiais.some((f) => jaEstava.has(`${codigo}/${f}`))
+		? `Transação ${codigo}: o código já está nesta regra por uma empresa não liberada para você. Crie outra regra para a sua empresa.`
+		: `Transação ${codigo}: escolha só uma empresa (${filiais.join(', ')}). Para usar o mesmo código em outra empresa, crie outra regra.`));
+}
+
+/** Confere a empresa e os itens das listas (menos as transações `ocultas`, que já estavam na regra). Lança ErroBaixa(422) com o que não existe. */
+async function conferir(tr, nova, ocultas = []) {
+	const jaEstava = new Set(ocultas.map((x) => `${x.codigo}/${x.filial}`));
+	const problemas = repetidas(nova.itens, jaEstava);
 	const c = nova.colunas;
 	if (c.FILIAL) {
 		const [e] = await b.consultar(`SELECT FILIAL FROM ${b.PRI()}.empresas WHERE FILIAL = :f`, { f: c.FILIAL }, tr);
@@ -32,7 +73,7 @@ async function conferir(tr, nova) {
 		[c.SUBAPLIC_PROD, ['P', 'O'], `Produtos (${t.LISTAS_PRODUTO[c.SUBAPLIC_PROD].rotulo.toLowerCase()})`],
 	];
 	for (const [lista, tipos, rotulo] of listas) {
-		const itens = nova.itens.filter((x) => tipos.includes(x.tipo));
+		const itens = nova.itens.filter((x) => tipos.includes(x.tipo) && !(x.tipo === 'T' && jaEstava.has(`${x.codigo}/${x.filial}`)));
 		if (!itens.length) continue;
 		const mapa = await consulta.nomes(lista, itens, tr);
 		const faltam = itens.filter((x) => !mapa.has(`${x.codigo}/${x.filial || 0}`));
@@ -48,13 +89,14 @@ function candidatas(tr, colunas, codigo) {
 		{ ...Object.fromEntries(chaves.map((k) => [k, colunas[k]])), codigo: Number(codigo) || 0 }, tr);
 }
 
-/** Grava a regra (nova sem `codigo`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log). */
-async function gravar(codigo, dados) {
-	const nova = regras.normalizar(dados);
+/** Grava a regra (nova sem `codigo`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log, com todas as transações). Regra que o usuário não vê responde 404. */
+async function gravar(codigo, dados, { filiais = null } = {}) {
 	return b.emTransacao(null, async (tr) => {
 		const gravada = codigo ? await consulta.bruta(codigo, tr, { travar: true }) : null;
-		if (codigo && !gravada) throw regras.erro(404, `Regra de IPI ${codigo} não encontrada.`);
-		await conferir(tr, nova);
+		if (codigo && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de IPI ${codigo} não encontrada.`);
+		const ocultas = consulta.transacoesOcultas(gravada, filiais);
+		const nova = regras.normalizar(aplicarFiliais(dados, ocultas, filiais));
+		await conferir(tr, nova, ocultas);
 		for (const c of await candidatas(tr, nova.colunas, codigo)) {
 			const comuns = regras.conflito(nova, await consulta.bruta(c.codigo, tr));
 			if (comuns.length) {
@@ -85,17 +127,24 @@ async function gravar(codigo, dados) {
 
 /**
  * Exclui as regras (tudo ou nada): itens, UFs e a regra. Recusa (409) as que estão gravadas em vendas, espelhos,
- * compras ou orçamentos. Devolve as excluídas (para o log).
+ * compras ou orçamentos. Devolve as excluídas (para o log). Com `filiais`, a regra que o usuário não vê é "não
+ * encontrada" e a que tem transações de empresa não liberada a ele não é excluída (422), como nas regras de desconto.
  */
-async function excluir(codigos) {
+async function excluir(codigos, { filiais = null } = {}) {
 	const lista = [...new Set(codigos.map(Number).filter((n) => n > 0))];
 	if (!lista.length) throw regras.erro(422, 'Escolha ao menos uma regra.');
 	return b.emTransacao(null, async (tr) => {
 		const alvos = [];
+		const deOutras = [];
 		for (const codigo of lista) {
-			const r = await consulta.ler(codigo, tr);
+			const g = await consulta.bruta(codigo, tr);
+			const r = consulta.visivel(g, filiais) ? await consulta.ler(codigo, tr) : null;
 			if (!r) throw regras.erro(404, `Regra de IPI ${codigo} não encontrada.`);
+			if (consulta.transacoesOcultas(g, filiais).length) deOutras.push(`${r.codigo} - ${r.descricao}`);
 			alvos.push(r);
+		}
+		if (deOutras.length) {
+			throw regras.erro(422, `Nenhuma regra foi excluída: ${deOutras.join('; ')} também tem transações de empresas não liberadas para você. Peça a exclusão a quem tem acesso a essas empresas.`, { bloqueados: deOutras });
 		}
 		const emUso = await consulta.usos(lista, tr);
 		if (emUso.size) {
@@ -112,4 +161,4 @@ async function excluir(codigos) {
 	});
 }
 
-module.exports = { gravar, excluir };
+module.exports = { gravar, excluir, aplicarFiliais };
