@@ -19,7 +19,7 @@ const real = { regime: 'NAO_CUMULATIVO', ncm: '94036000' };
 
 describe('NCM', () => {
 	test.each([['3004.90.99', 'MEDICAMENTOS', true], ['30049046', undefined, false], ['4011.10.00', 'VEICULOS_AUTOPECAS_PNEUS', true], ['87112010', 'MOTOCICLETAS', true], ['24022000', 'CIGARROS', true], ['24021000', null, true],
-		['40169990', 'VEICULOS_AUTOPECAS_PNEUS', false], ['33051000', 'MEDICAMENTOS', false], ['33061000', undefined, false], ['94036000', undefined, false], ['', undefined, false]])('%s', (ncm, descricao, certo) => {
+		['40169990', 'VEICULOS_AUTOPECAS_PNEUS', false], ['33051000', 'MEDICAMENTOS', false], ['85071010', 'VEICULOS_AUTOPECAS_PNEUS', false], ['33061000', undefined, false], ['94036000', undefined, false], ['', undefined, false]])('%s', (ncm, descricao, certo) => {
 		expect(R.grupoDoNcm(ncm)).toEqual(descricao === undefined ? null : { descricao, certo });
 	});
 });

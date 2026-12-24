@@ -60,8 +60,10 @@ async function avisar(t, codigo, { cadastro = true, fotos = false, preco = false
 	if (existe('principal', 'integracao_wapstore')) {
 		await tentar('WAPSTORE', async () => {
 			const [p] = await b.consultar(`SELECT IFNULL(WAPSTORE_ID, 0) AS wapstore, IF(INTEGRAR_WAPSTORE = 'S', 'S', 'N') AS integrar FROM ${PUB()}.cad_padr WHERE CODIGO = :codigo`, { codigo }, t);
-			if (cadastro && p && p.integrar === 'S' && !(Number(p.wapstore) > 0)) {
-				await enfileirar('WAPSTORE', await empresasLigadas(t, { integracao: 'integracao_wapstore', extra: "AND i.INTEGRAR_PADRONIZADO = 'S'" }), [['PADRONIZADO', 9]]);
+			if (cadastro && p && p.integrar === 'S') {
+				// O que já está na loja só é alterado pelas empresas da web (o desktop não atualiza o kit)
+				const web = Number(p.wapstore) > 0 ? " AND i.PROCESSADO_POR = 'WEB'" : '';
+				if (!web || existe('principal', 'pedido_wapstore')) await enfileirar('WAPSTORE', await empresasLigadas(t, { integracao: 'integracao_wapstore', extra: `AND i.INTEGRAR_PADRONIZADO = 'S'${web}` }), [['PADRONIZADO', 9]]);
 			}
 			if (fotos) await enfileirar('WAPSTORE', await empresasLigadas(t, { integracao: 'integracao_wapstore' }), [['FOTO_PADRONIZADO', 10]]);
 		});

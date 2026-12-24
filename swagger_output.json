@@ -36084,16 +36084,71 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Arquivo XML da NF-e (xml_fatur) para baixar: só NF-e autorizada, denegada ou cancelada de série própria. ?tipo=cancelamento devolve o XML do cancelamento. Exige 033.20 (403 com o caminho); sem XML guardado, 422.",
+        "description": "Arquivo XML da NF-e, NFC-e ou NFS-e (xml_fatur) para baixar: só nota autorizada, denegada ou cancelada de série própria. ?tipo=cancelamento devolve o XML do cancelamento. Exige 033.20 (403 com o caminho); sem XML guardado, 422 com codigo xml_nao_guardado (use POST /faturamentos/:id/recuperar_xml).",
+        "produces": [
+          "application/xml; charset=utf-8"
+        ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string"
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/recuperar_xml": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Recupera o XML da NF-e, NFC-e ou NFS-e que não está guardado no SAX: do SysNF ou do arquivo enviado (NF-e e NFC-e). O arquivo só é guardado \t se for desta nota, com a assinatura íntegra e o conteúdo que a SEFAZ autorizou. Corpo { arquivo: texto do XML (opcional) }. 200 { gravado, origem \t (guardado|arquivo|sysnf), protocolo, mensagem }; 404 ou 503 com codigo xml_nao_encontrado: só o arquivo resolve (xml_indisponivel na NFS-e); 409 nota sem autorização; \t 422 série de terceiros ou arquivo recusado (codigo arquivo_invalido). Exige 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "arquivo": {
+                  "type": "string",
+                  "example": "<nfeProc>...</nfeProc>"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
           "403": {
             "description": "Forbidden"
           }
@@ -36128,11 +36183,11 @@
       }
     },
     "/faturamentos/{id}/email": {
-      "post": {
+      "get": {
         "tags": [
           "Financeiro"
         ],
-        "description": "Envia o XML da NF-e autorizada por e-mail, pelo servidor de e-mail da empresa da nota (Empresa > E-mail no SAX desktop), e grava a data do envio (DATA_ENVIO_EMAIL_NFE) com log. Corpo: { para: &quot;a@b.com; c@d.com&quot;, mensagem }. Exige 033.20 (403); dados inválidos ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.",
+        "description": "Prévia do envio da nota por e-mail: { pode, impedimentos, tipo (nfe|nfce|nfse), documento, numero, serie, ambiente, participante, para (e-mails \t sugeridos), destinatarios [{ papel, nome, emails, origem }], envio_anterior (data ou vazio), remetente, pdf (DANFE, DANFCE, DANFSE ou vazio quando vai só o XML), limites }. \t Exige 033.20.",
         "parameters": [
           {
             "name": "id",
@@ -36142,6 +36197,46 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Envia por e-mail a NF-e, NFC-e ou NFS-e autorizada: o XML e, se a empresa anexa o PDF e emite o documento pelo SysNF, o DANFE, DANFCE ou DANFSE. Sai pela conta de e-mail da empresa da nota e grava a data do envio com log. Corpo: { para: &quot;a@b.com; c@d.com&quot;, mensagem }. Resposta: { message, enviado_para, data_envio, pdf, aviso (quando o PDF não foi anexado) }. Exige 033.20 (403); dados inválidos, nota sem XML ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "para": {
+                  "example": "any"
+                },
+                "mensagem": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
           "403": {
             "description": "Forbidden"
           }
@@ -49179,7 +49274,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Transações de saída de venda, prestação ou outra (com ou sem \"Gerar BI\", ativas e inativas) das empresas liberadas ao usuário: opções da lista própria de transações da variável calculada.",
+        "description": "Transações de saída de venda, prestação, devolução de compra ou outra (com ou sem \"Gerar BI\", ativas e inativas) das empresas liberadas ao usuário: opções da lista própria de transações da variável calculada.",
         "responses": {
           "200": {
             "description": "OK"
@@ -89623,6 +89718,355 @@
         }
       }
     },
+    "/contabil_sped_estoque_abertura/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Itens do estoque de abertura da CBS de uma pessoa jurídica (raiz do CNPJ), com a sugestão ou a conferência, no padrão das listagens. Responde <code>{ total, totais: { estoque, base, credito }, data }</code>. É preciso ter todas as empresas do CNPJ liberadas. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Qualquer empresa da pessoa jurídica."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Só os itens desta empresa."
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Descrição ou código do produto, ou o começo do NCM."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "CONFERIR, SUGERIDO ou CONFERIDO."
+          },
+          {
+            "name": "descricao_estoque",
+            "in": "query",
+            "type": "string",
+            "description": "Descrição do estoque (campo 13 do F150), ou FORA para os que não vão no arquivo."
+          },
+          {
+            "name": "com_direito",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON) com os campos de /contabil_sped_estoque_abertura/filtros."
+          },
+          {
+            "name": "memoria",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = com o nome do fornecedor em cada nota de compra (memória de cálculo)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = só a contagem."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "JSON [{ campo, ordem }]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 50, até 1000; -1 = todos (exportação)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Catálogo do filtro avançado dos itens do estoque de abertura. Permissão 383.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Listas da tela (pessoas jurídicas, regimes com as descrições aceitas, motivos, meses do arquivo). Com a empresa, também o estoque gravado (regime, situação, inventários, avisos e totais por descrição, com o crédito), as empresas sem o inventário encerrado de 31/12/2026 (sem_inventario) e o regime sugerido. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Qualquer empresa da pessoa jurídica."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/calcular": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Calcula a sugestão a partir do inventário encerrado de 31/12/2026 de cada empresa do CNPJ e das compras. Mantém os itens já conferidos se a quantidade, o custo e o regime não mudaram. 422 sem o inventário ou no Simples; 409 com o estoque fechado. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "regime": {
+                  "type": "string",
+                  "example": "CUMULATIVO"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/conferir": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Confere itens, todos ou nenhum: os de <code>codigos</code> ou, com <code>filtros</code> (os mesmos da listagem), todos os filtrados. Em <code>mudanca</code> só vai o que muda; vazia, aceita a sugestão. Valores e custos são de um item por vez. 422 com o motivo por produto; 409 com o estoque fechado. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    10,
+                    11
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "mudanca": {
+                  "type": "object",
+                  "properties": {
+                    "com_direito": {
+                      "type": "string",
+                      "example": "S"
+                    },
+                    "descricao_estoque": {
+                      "type": "string",
+                      "example": "CUMULATIVO_NACIONAL"
+                    },
+                    "motivo": {
+                      "type": "string",
+                      "example": "OUTRO"
+                    },
+                    "observacao": {
+                      "type": "string",
+                      "example": "Nota conferida"
+                    },
+                    "valor_sem_direito": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "custo_insumos": {
+                      "type": "number",
+                      "example": 12.5
+                    },
+                    "valor_pis": {
+                      "type": "number",
+                      "example": 21
+                    },
+                    "valor_cofins": {
+                      "type": "number",
+                      "example": 96.5
+                    },
+                    "aliquota_pis": {
+                      "type": "number",
+                      "example": 2.1
+                    },
+                    "aliquota_cofins": {
+                      "type": "number",
+                      "example": 9.65
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/devolucoes": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Soma ao valor sem direito o que foi devolvido ao fornecedor de 01/01/2027 até a data, nas compras que cobrem o estoque. Pode ser repetido: refaz a conta inteira. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ate": {
+                  "type": "string",
+                  "example": "2027-03-31"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/fechar": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Fecha o estoque de abertura com o mês do arquivo (01 a 06/2027). 409 se ainda há itens para conferir. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "2027-03"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/reabrir": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Reabre o estoque fechado. 409 depois que o arquivo foi transmitido. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_estoque_abertura/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Um item com a memória de cálculo: quantidade, custo, valores e as notas de compra que cobrem o estoque. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_sped_creditos/": {
       "get": {
         "tags": [
@@ -110379,6 +110823,731 @@
           "Integrações"
         ],
         "description": "Enviar agora: põe na fila o cadastro, as fotos, o estoque e o preço do produto (tipo produto), da grade e das variações marcadas (tipo grade) ou o estoque e o preço do kit (tipo padronizado) em cada empresa liberada, com a integração ligada e em que o registro está marcado. Empresas processadas pelo desktop recebem a pendência para o desktop enviar. { message, empresas: [{ empresa, produtos, cadastro, foto, estoque, preco, por (WEB|DESKTOP) }] }. 409 sem empresa marcada. 433.77.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Configuração da integração Wapstore da empresa: nenhum segredo volta (só possui_api_key, possui_secret_key e situacao_acesso = sem_acesso, recusado ou valido); setores de estoque, ambiente { chamadas_liberadas, rotina_agendada, cifra_configurada } e contagens. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava a configuração . 422 com a lista dos problemas. Grava o log. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "api_key": {
+                  "example": "any"
+                },
+                "secret_key": {
+                  "example": "any"
+                },
+                "setores_estoque": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}/ligacoes": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Ligações do que vem da loja com o SAX: { canais (canal → fornecedor intermediador), transportadoras (código do frete → fornecedor), vendedores (código → vendedor), cupons (código → vendedor), pagamentos (forma → tipo de recebimento, com canal opcional) }, cada item { id, chave, alvo, alvo_nome, canal? }. Cupons e pagamentos são da empresa; as outras valem para todas. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Troca as listas enviadas . 422 com repetidos, códigos inválidos ou cadastros que não existem. Grava o log. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}/situacoes": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Situações de pedido que existem na loja: { data: [{ id, nome }] }. 409 sem acesso; 502 sem resposta da loja. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}/categorias": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Categorias da loja, para escolher as do produto e do kit: { data: [{ id, nome, caminho, ativa }], incompleta }. 409 sem acesso; 502 sem resposta da loja. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}/codigos": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Conferência do código usado no estoque: codigo_estoque e formato_produto opcionais (o que está na tela, ainda sem gravar). { codigo_estoque, usa_sku, produtos, sem_identificacao, diferentes (enviariam um código que não é o SKU cadastrado), repetidas }. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "codigo_estoque",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "formato_produto",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/testar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Testa o acesso (situações e os últimos pedidos) com o gravado da empresa e o digitado na tela: { empresa_id, url?, api_key?, secret_key?, formato_acesso? }. Devolve { ok, etapa, motivo, situacoes, pedidos, vistos { pagamentos, canais, transportadoras, vendedores, cupons }, avisos }. Só consultas; nada é gravado. 409 se o endereço mudou sem as chaves dele. 1014.06 ou 315.03.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa_id": {
+                  "example": "any"
+                },
+                "empresa": {
+                  "example": "any"
+                },
+                "url": {
+                  "example": "any"
+                },
+                "api_key": {
+                  "example": "any"
+                },
+                "secret_key": {
+                  "example": "any"
+                },
+                "formato_acesso": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/pedidos": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pedidos lidos da loja: offset, limit, ordem, busca (número, cliente, documento, canal, pendência ou pedido do SAX), situacao (P,I,E,G,C), com_pendencia=1, empresa, data_inicial, data_final (data do pedido na loja), avancado, somente_total=1. { total, data: [{ id, empresa, numero, data_pedido, cliente_nome, cliente_documento, valor_total, status_loja, canal_venda, parceiro_canal, forma_pagamento, situacao, situacao_nome, pendencia, tentativas, proxima_tentativa, pedido_id, pedido_situacao, pedido_total, retorno_nome, final_loja, pode_reprocessar, pode_descartar }] }. Só empresas liberadas. 1014.01 ou 315.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/pedidos/filtros": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Catálogo do filtro avançado dos pedidos da loja.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/pedidos/reprocessar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Lê de novo na loja e importa: { ids }. Tudo ou nada (409 se algum não pode). 433.36.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/pedidos/descartar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Descarta a pendência: { ids }. Com erro ou aguardando vira descartado (não entra no SAX); importado ou cancelado só perde o aviso. Tudo ou nada. 433.37.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/pedidos/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pedido da loja: dados da importação, resumo (itens, totais, pagamento, canal, envio, vendedor, entrega), pendências, o pedido do SAX e falta { transportadora, intermediador, vendedor, cupom, produtos: [posições dos itens] } (o que precisa ser ligado para o pedido entrar). 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/pedidos/{id}/ligar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Liga o que falta para o pedido entrar: { tipo (transportadora|intermediador|vendedor|cupom|produto), codigo (do cadastro no SAX), posicao (do item, só produto) }. Em seguida reprocessa os pedidos com erro que esperavam a mesma ligação (até 20). { message, codigo, resultados }. 409 se já está ligado; 422 com cadastro inválido; 502 se a ligação foi gravada e a loja não respondeu. 433.36.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "example": "any"
+                },
+                "codigo": {
+                  "example": "any"
+                },
+                "posicao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}/sincronizar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Importa agora os pedidos das situações escolhidas (pela fila da loja ou pela lista, conforme a configuração). { lidos, importados, aprovados, cancelados, com_pendencia, com_erro, sem_mudanca, ignorados, mensagens }. 409 se desligada, processada pelo desktop ou sem importação ligada. 433.36.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}/situacao_final": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Confere na loja os pedidos do último mês que ainda não chegaram à situação final. { message, consultados, finalizados, erros }. 409 se desligada, processada pelo desktop ou sem a situação final escolhida. 433.96.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}/log": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Log das chamadas à loja: offset, limit, erros=1. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}/fila": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pendências WAPSTORE da empresa: situacao (aguardando, com_erro, esgotada, nao_enviado; várias por vírgula), objeto (GRUPO_PRODUTO, SUBGRUPO_PRODUTO, MARCA_PRODUTO, CARACTERISTICA_GRADE, GRADE, PRODUTO, PADRONIZADO, FOTO_*, ESTOQUE_PRODUTO, PRECO_PRODUTO, NOTA_FISCAL, RASTREIO_TRANSPORTADORA, POSTAGEM_REVERSA), busca (código, descrição ou resultado), offset, limit. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Exclui as pendências escolhidas: { ids }, tudo ou nada (404 se alguma não existe mais). Grava o log de alteração de cada uma. 433.37.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}/fila/reenviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Envia agora as pendências escolhidas, mesmo as que esgotaram as tentativas: { ids }. Tudo ou nada: 404 se alguma não existe mais, 409 se alguma não é enviada pela integração ou a empresa é processada pelo desktop, 422 sem ids. { message, processadas, enviadas, erros, itens: [{ id, objeto, id_objeto, ok, aguardar, mensagem }] }. 433.35.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}/fila/enviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Envia agora a fila da empresa (como a rotina de cada minuto). { message, processadas, enviadas, erros, itens }. 409 se desligada ou processada pelo desktop. 433.35.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/empresa/{id}/fila/conferir": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Põe na fila o estoque e o preço de todos os produtos marcados que já estão na loja (a conferência noturna, sob demanda). { message, estoque, preco }. 409 se desligada ou processada pelo desktop. 433.35.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/vinculos/{tipo}/{id}": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Integração"
+        ]
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava o que veio . 422 com código usado por outro registro, foto de outro cadastro ou categorias sem uma principal. Grava o log no registro. 1014.03, 315.03 ou 433.35.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/wapstore/vinculos/{tipo}/{id}/enviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Enviar agora: põe na fila o cadastro, as fotos, o estoque e o preço do produto, da grade e das variações marcadas, ou o cadastro e as fotos do kit, em cada empresa liberada com a integração ligada. Empresas processadas pelo desktop recebem a pendência para o desktop enviar. { message, empresas: [{ empresa, cadastro, foto, estoque, preco, por }] }. 409 se não está marcado ou os envios estão desligados. 433.35.",
         "parameters": [
           {
             "name": "tipo",

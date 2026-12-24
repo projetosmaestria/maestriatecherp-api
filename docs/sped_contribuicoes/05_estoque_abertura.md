@@ -108,7 +108,7 @@ Tabelas novas propostas (principal), pela raiz do CNPJ. Nenhuma tabela do deskto
 
 ## 7. Parte 1: como ficou
 
-Script `scripts_banco/script_sped_contrib_estoque.sql`. Código em `services/sped_contribuicoes/estoque_abertura/`, ainda sem rota:
+Script `scripts_banco/script_sped_contrib_estoque.sql`. Código em `services/sped_contribuicoes/estoque_abertura/`:
 
 | Arquivo | O que faz |
 |---|---|
@@ -134,7 +134,20 @@ Medição com o cálculo pronto (mesmo inventário de 2022, só leitura, menos d
 | Não cumulativo | Nenhum crédito; 1 item para conferir |
 
 O valor baixo no cumulativo vem dessa base: as notas de entrada de 2021 e 2022 não têm o XML guardado e a entrada foi lançada com CST
-98 e 99. Quem guarda o XML das compras confere muito menos. A tela (parte 2) precisa de conferência em lote.
+98 e 99. Quem guarda o XML das compras confere muito menos. Por isso a tela confere em lote.
 
-Falta para as próximas partes: rotas e tela (2); registro F150, base e alíquota dos importados no arquivo e o preenchimento de
+## Parte 2: rotas e tela
+
+- Script gravado na `versao_script_sax` como 4.5.0.8, em 23/12/2026.
+- Rotas em `/contabil_sped_estoque_abertura` (`routes/contabil/sped_estoque_abertura.js`), todas com a permissão 383.01. A leitura para a
+  tela fica em `consulta.js`; colunas e filtro avançado, em `controllers/contabil/sped_estoque_abertura_filtros.js`.
+- Tela em Contábil > SPED > Estoque de abertura da CBS (`accounting/sped_opening_stock`): escolha do CNPJ, totais por descrição,
+  conferência de um item, dos selecionados ou de todos os filtrados (até 5.000), devoluções, fechamento e histórico.
+- Exportação dos itens e da memória de cálculo (uma linha por nota de compra), em planilha e PDF. A memória mostra o direito pela
+  nota; a decisão de quem conferiu está na situação, no motivo e na observação do item.
+- **Calcular de novo** avisa quando havia devoluções somadas em itens refeitos, e a janela de fechar mostra o total devolvido.
+- NCM 8507.10.00 da Lei 10.485 virou 8507.10.10 e 8507.10.90: esses códigos vão para conferir.
+- Dados fictícios em `demo/dados/estoque_abertura_cbs.js` (empresas 33 e 34, lucro presumido).
+
+Falta para a próxima parte: registro F150, base e alíquota dos importados no arquivo e o preenchimento de
 `DATA_TRANSMISSAO` (3).

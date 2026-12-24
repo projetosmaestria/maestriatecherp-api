@@ -379,6 +379,7 @@ module.exports = function (app) {
     app.use('/contabil_espelho_fiscal', require('./routes/contabil/espelho_fiscal'));
     app.use('/contabil_sped_fiscal', require('./routes/contabil/sped_fiscal'));
     app.use('/contabil_sped_contribuicoes', require('./routes/contabil/sped_contribuicoes'));
+    app.use('/contabil_sped_estoque_abertura', require('./routes/contabil/sped_estoque_abertura'));
     app.use('/contabil_sped_creditos', require('./routes/contabil/sped_creditos'));
     app.use('/contabil_sped_beneficio', require('./routes/contabil/sped_beneficio'));
     app.use('/contabil_posicao_inventario', require('./routes/contabil/posicao_inventario'));
@@ -484,6 +485,7 @@ module.exports = function (app) {
     app.use('/integracao/lojaintegrada', require('./routes/integracao/lojaintegrada'));
     app.use('/integracao/sisecommerce', require('./routes/integracao/sisecommerce'));
     app.use('/integracao/tray', require('./routes/integracao/tray'));
+    app.use('/integracao/wapstore', require('./routes/integracao/wapstore'));
     app.use('/integracao/commerceplus', require('./routes/integracao/commerceplus'));
     app.use('/integracao/distribuidor', require('./routes/integracao/distribuidor'));
     app.use('/integracao/anymarket', require('./routes/integracao/anymarket'));

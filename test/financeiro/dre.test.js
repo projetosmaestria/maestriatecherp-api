@@ -314,12 +314,32 @@ describe('DRE: variável calculada com lista própria de transações', () => {
 		expect(bancoPrincipal.query).not.toHaveBeenCalled();
 	});
 
-	test('opções da lista: saídas de venda, prestação e outra, com o nome da empresa', async () => {
+	test('opções da lista: saídas de venda, prestação, devolução (de compra) e outra, com o nome da empresa', async () => {
 		await cmv.transacoesParaEscolha([1, 3]);
 		const sql = bancoPrincipal.query.mock.calls[0][0];
-		expect(sql).toMatch(/T\.ENT_SAI = 'S' AND T\.TIPO IN \('V', 'P', 'O'\)/);
+		expect(sql).toMatch(/T\.ENT_SAI = 'S' AND T\.TIPO IN \('V', 'P', 'D', 'O'\)/);
 		expect(sql).toMatch(/T\.FILIAL IN \(1,3\)/);
 		expect(sql).not.toMatch(/GERAR_BI = 'S'/);
+	});
+
+	test('lista própria com devolução de compra: soma as notas dela (lado de saída) e não a trata como devolução de venda', () => {
+		const opcoes = { transacoes: [{ filial: 1, codigo: 3 }], filiaisLista: null, descontarDevolucoes: true, exigirMarca: false, devolucaoPelaOrigem: true };
+		const sql = cmv.sqlCmv(opcoes);
+		expect(sql).toMatch(/\(CN\.FILIAL, CN\.TRANSACAO\) IN \(\(1, 3\)\) AND IF\(MP\.ENT_SAI = 'X', T\.ENT_SAI, MP\.ENT_SAI\) = 'S'\), MP\.TOTAL/);
+		expect(sql).toMatch(/T\.TIPO = 'D' AND IF\(MP\.ENT_SAI = 'X', T\.ENT_SAI, MP\.ENT_SAI\) = 'E'/);
+		expect(cmv.sqlServicos(opcoes)).toMatch(/IN \(\(1, 3\)\) AND T\.ENT_SAI = 'S'/);
+	});
+
+	test('lista só de devolução de compra: não avisa das devoluções de venda sem a nota de origem', async () => {
+		const calcular = (outras) => {
+			bancoPrincipal.query.mockImplementation(async (sql) => (/COUNT\(\*\) outras/.test(sql) ? [{ outras }]
+				: /mvto_servicos MS/.test(sql) ? [] : [{ PERIODO: '2026-01', VENDAS_FATURAMENTO: 100, NOTAS: 1, NOTAS_DEVOLUCAO_SEM_ORIGEM: 6 }]));
+			return cmv.calcular(req, { periodos: ['2026-01'], empresas: [], filial: null, transacoes: [{ filial: 1, codigo: 3 }], custo: 'medio', descontarDevolucoes: true }, { lista: true });
+		};
+		const soCompra = await calcular(0);
+		expect(soCompra.totais.faturamento).toBe(100);
+		expect(soCompra.devolucoes_sem_origem).toBe(0);
+		expect((await calcular(1)).devolucoes_sem_origem).toBe(6);
 	});
 
 	test('apuração: variável com lista calcula à parte e a de "Gerar BI" usa o cálculo comum', async () => {

@@ -59,6 +59,10 @@ const TELAS = {
 		const f = require('../integracao/tray_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	wapstore_pedidos: () => {
+		const f = require('../integracao/wapstore_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	commerceplus_pedidos: () => {
 		const f = require('../integracao/commerceplus_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -443,6 +447,10 @@ const TELAS = {
 	},
 	contabil_sped_contribuicoes_lancamentos: () => {
 		const f = require('../contabil/sped_contribuicoes_lancamentos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	contabil_sped_estoque_abertura: () => {
+		const f = require('../contabil/sped_estoque_abertura_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Contábil e Escrita > Escrita fiscal > SPED > Créditos de ICMS, ICMS ST e IPI

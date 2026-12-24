@@ -270,17 +270,18 @@ const FATURAMENTOS_SISTEMA = {
 };
 /*
  * E-mail da NF-e e do CT-e (desktop: Parâmetros da NF-e e do CT-e da empresa, param_nfe e param_cte, e empresas.GERAR_PDF;
- * lidos em ConsNF.pas, u_consultaCTE.pas e CTe.pas). No SAX Web valem no CT-e (services/fiscal/sysnf/cte_email.js); os da
- * NF-e agem no SAX desktop e, no CT-e, nos dois, porque o desktop os consulta também para o CT-e.
+ * lidos em ConsNF.pas, u_consultaCTE.pas e CTe.pas). No SAX Web todos valem no CT-e (services/fiscal/sysnf/cte_email.js); na
+ * NF-e, NFC-e e NFS-e (nota_email.js), que só são enviadas pelo usuário, valem o assunto e o PDF. O envio automático da nota é
+ * só do SAX desktop.
  */
 const EMAIL_DOCUMENTOS_EMPRESA = {
 	cte_enviar_email: { ...SN, padrao: 'N', tabela: 'param_cte', coluna: 'ENVIAR_EMAIL', rotulo: 'Enviar o CT-e por e-mail ao autorizar', ajuda: 'Assim que a SEFAZ autoriza o CT-e em produção, o XML e o DACTE vão para o e-mail fiscal do tomador, pela conta "Notas fiscais e documentos" do cadastro da empresa. Basta este parâmetro ou o da NF-e (abaixo) estar com "Sim". Em homologação, o SAX Web não envia sozinho: use o botão "Enviar por e-mail" da Consulta CT-e.' },
 	nfe_enviar_email: { ...SN, padrao: 'N', tabela: 'param_nfe', coluna: 'ENVIAR_EMAIL', rotulo: 'Enviar a NF-e por e-mail ao autorizar', ajuda: 'No SAX desktop, envia a NF-e ao e-mail fiscal do cliente assim que ela é autorizada. Com "Sim", o CT-e também é enviado ao tomador ao ser autorizado (SAX desktop e SAX Web), mesmo que o parâmetro do CT-e esteja com "Não".' },
 	nfe_email_copia_emitente: { ...SN, padrao: 'N', tabela: 'param_nfe', coluna: 'ENVIAR_EMAIL_EMITENTE', rotulo: 'Enviar cópia do e-mail para a empresa', ajuda: 'No envio automático da NF-e (SAX desktop) e do CT-e (SAX desktop e SAX Web), o e-mail da própria empresa também recebe os arquivos.' },
 	nfe_email_transportadora: { ...SN, padrao: 'N', tabela: 'param_nfe', coluna: 'ENVIAR_EMAIL_TRANSPORTADORA', rotulo: 'Enviar a NF-e também à transportadora', ajuda: 'No envio automático da NF-e pelo SAX desktop, a transportadora da nota também recebe o e-mail. No CT-e, em que a transportadora é a própria empresa, "Sim" manda a cópia para o e-mail da empresa.' },
-	nfe_email_titulo: { tipo: 'lista', opcoes: { CHAVE: 'Chave de acesso', NF: 'Série e número', FANTASIA: 'Nome fantasia da empresa', PERSONALIZADO: 'Texto próprio' }, padrao: 'CHAVE', tabela: 'param_nfe', coluna: 'OPCAO_TITULO_EMAIL', rotulo: 'Assunto do e-mail da NF-e e do CT-e', ajuda: 'O que aparece no assunto do e-mail da NF-e (SAX desktop e Exportação em lote) e do CT-e (SAX desktop e SAX Web).' },
+	nfe_email_titulo: { tipo: 'lista', opcoes: { CHAVE: 'Chave de acesso', NF: 'Série e número', FANTASIA: 'Nome fantasia da empresa', PERSONALIZADO: 'Texto próprio' }, padrao: 'CHAVE', tabela: 'param_nfe', coluna: 'OPCAO_TITULO_EMAIL', rotulo: 'Assunto do e-mail das notas e do CT-e', ajuda: 'O que aparece no assunto do e-mail da NF-e, da NFC-e, da NFS-e e do CT-e. Vale no SAX desktop e no SAX Web.' },
 	nfe_email_titulo_texto: { tipo: 'texto', max: 50, padrao: '', tabela: 'param_nfe', coluna: 'TITULO_EMAIL', rotulo: 'Assunto do e-mail: texto próprio', ajuda: 'Usado quando o assunto acima é "Texto próprio". Em branco, vale a chave de acesso.' },
-	GERAR_PDF: { ...SN, vazioSim: true, rotulo: 'Anexar o PDF ao e-mail', ajuda: 'Com "Sim", o e-mail da NF-e (SAX desktop) e o do CT-e (SAX desktop e SAX Web) levam também o DANFE ou o DACTE em PDF. Com "Não", vai só o XML.' },
+	GERAR_PDF: { ...SN, vazioSim: true, rotulo: 'Anexar o PDF ao e-mail', ajuda: 'Com "Sim", o e-mail da NF-e, da NFC-e, da NFS-e e do CT-e leva também o PDF do documento (DANFE, DANFCE, DANFSE ou DACTE). No SAX Web, o PDF vai quando a empresa emite o documento pelo SysNF. Com "Não", vai só o XML.' },
 };
 
 const FATURAMENTOS_EMPRESA = {

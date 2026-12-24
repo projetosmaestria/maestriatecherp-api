@@ -57,6 +57,10 @@ const TELAS = {
 		const f = require('../integracao/tray_filtros');
 		return { nome: 'Pedidos da Tray', campos: f.campos(), permitido: f.permitido };
 	},
+	wapstore_pedidos: () => {
+		const f = require('../integracao/wapstore_filtros');
+		return { nome: 'Pedidos da Wapstore', campos: f.campos(), permitido: f.permitido };
+	},
 	commerceplus_pedidos: () => {
 		const f = require('../integracao/commerceplus_filtros');
 		return { nome: 'Pedidos da Commerceplus', campos: f.campos(), permitido: f.permitido };
@@ -384,6 +388,10 @@ const TELAS = {
 	contabil_sped_contribuicoes_lancamentos: () => {
 		const f = require('../contabil/sped_contribuicoes_lancamentos_filtros');
 		return { nome: 'Lançamentos do SPED PIS/COFINS', campos: f.campos(), permitido: f.permitido };
+	},
+	contabil_sped_estoque_abertura: () => {
+		const f = require('../contabil/sped_estoque_abertura_filtros');
+		return { nome: 'Estoque de abertura da CBS', campos: f.campos(), permitido: f.permitido };
 	},
 	contabil_sped_creditos: () => {
 		const f = require('../contabil/sped_creditos_filtros');
