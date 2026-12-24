@@ -14,6 +14,7 @@
  *   semValor: SQL do "sem valor" para listas e textos com regra própria (ex.: "p.MARCA = 0")
  *   algumTexto: (textos de uma lista ligada ao registro) condicao => SQL do EXISTS; condicao(coluna) dá a comparação. Vale
  *     "algum dos textos"; "não contém" e "diferente" viram "nenhum deles". Evita o corte do GROUP_CONCAT em listas longas
+ *   semRegistroFora: (numero) o registro sem o valor (NULL) fica de fora da comparação, em vez de contar como zero
  *   especiais: operadores próprios do campo, sem valor: { chave: { rotulo, sql } }
  *   normalizar: 'digitos' compara só os dígitos (ex.: NCM com ou sem pontos);
  *               'documento' compara letras e dígitos sem a pontuação (CPF/CNPJ, também o CNPJ alfanumérico)
@@ -156,7 +157,7 @@ function compilar(definicao, catalogo, { permitido = () => true, aceitarPergunta
 			}
 			const n = numeroValido(Array.isArray(v) ? v[0] : v);
 			if (n === null) throw new ErroFiltro(`"${campo.rotulo}" precisa de um número.`);
-			return `(COALESCE(${expr}, 0) ${SQL[operador]} ${param(n)})`;
+			return `(${campo.semRegistroFora ? expr : `COALESCE(${expr}, 0)`} ${SQL[operador]} ${param(n)})`;
 		}
 		if (campo.tipo === 'data') {
 			if (operador === 'ultimos_dias' || operador === 'mais_de_dias') {
