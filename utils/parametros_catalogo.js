@@ -537,6 +537,27 @@ const SUCATA_EMPRESA = {
 	PRAZO_VENCIMENTO_SUCATA: { tipo: 'numero', min: 0, max: 9999, rotulo: 'Prazo de vencimento da sucata (dias)', ajuda: 'Dias somados à data para o vencimento que já vem no lançamento do controle de sucata. Vale no SAX desktop e no SAX Web.' },
 	GERAR_FINANCEIRO_SUCATA: { ...SN, rotulo: 'Gerar financeiro da sucata', ajuda: 'Com "Sim", o lançamento do controle de sucata já vem marcado para gerar o título no financeiro. Vale no SAX desktop e no SAX Web.' },
 };
+// Conta corrente do vendedor (desktop: Empresa > Parâmetros > Conta Corrente do Vendedor; services/vendas/conta_corrente_vendedor).
+// Os marcados como "só no SAX desktop" entram no SAX Web com a aprovação pela conta corrente e a trava do frete no pedido.
+const CCV = 'Vale ao faturar no SAX desktop e no SAX Web, para o vendedor com o cálculo da conta corrente ativo no cadastro.';
+const CONTA_CORRENTE_VENDEDOR_EMPRESA = {
+	CCV_VALOR_SUPERIOR_TABELA: { ...SN, rotulo: 'Lançar vendas acima da tabela', ajuda: `Liga a conta corrente do vendedor nesta empresa: ao faturar, a diferença entre o preço vendido e o da tabela vira crédito (acima) ou débito (abaixo). Basta este ou "Lançar vendas abaixo da tabela" com "Sim" para a nota inteira entrar no cálculo, com as diferenças para mais e para menos. ${CCV}` },
+	CCV_VALOR_INFERIOR_TABELA: { ...SN, rotulo: 'Lançar vendas abaixo da tabela', ajuda: `Também liga a conta corrente do vendedor nesta empresa, com o mesmo cálculo de "Lançar vendas acima da tabela". Para desligar a conta corrente, deixe os dois com "Não". ${CCV}` },
+	CCV_BRINDES: { ...SN, rotulo: 'Lançar brindes', ajuda: `Com "Sim", a nota de uma transação marcada como "Brinde para a conta corrente do vendedor" gera débito do valor dos itens. ${CCV}` },
+	CCV_DEVOLUCAO_MERCADORIA: { ...SN, rotulo: 'Lançar devoluções', ajuda: 'Com "Sim", a nota de devolução desfaz, pelos itens devolvidos, o que a nota de venda lançou para o vendedor. Vale no SAX desktop e no SAX Web.' },
+	CCV_PERCENTUAL_DESCONTO: { tipo: 'percentual', min: 0, max: 100, rotulo: 'Desconto sobre o ganho do vendedor (%)', ajuda: `Percentual retirado da diferença a favor do vendedor nos itens vendidos acima da tabela (ex.: 10% de um ganho de R$ 100,00 deixa R$ 90,00 de crédito). Zero não retira nada. ${CCV}` },
+	CCV_CALCULAR_VALOR_BRUTO_ITEM: { ...SN, rotulo: 'Desconsiderar o desconto do item', ajuda: `Com "Sim", a diferença para a tabela usa o preço do item sem o desconto dado nele. Com "Não", o desconto diminui o preço vendido. ${CCV}` },
+	CCV_CALCULAR_VALOR_BRUTO_VENDA: { ...SN, rotulo: 'Creditar o valor bruto da venda', ajuda: `Com "Sim", o crédito é o valor inteiro dos itens da nota, e não a diferença para a tabela. Só vale com "Desconsiderar o desconto do item" em "Não". ${CCV}` },
+	CCV_UTILIZAR_TABELAS_PRECO: { ...SN, rotulo: 'Usar só as tabelas de preço escolhidas', ajuda: `Com "Sim", só entram no cálculo os itens vendidos pelas tabelas de preço escolhidas no cadastro da empresa do SAX desktop (aba "Conta Corrente do Vendedor"); sem nenhuma escolhida, entram todas. ${CCV}` },
+	UTILIZAR_TODAS_TRANSACOES_CCV: { ...SN, rotulo: 'Usar todas as transações', ajuda: `Com "Não", só as notas das transações e séries escolhidas no cadastro da empresa do SAX desktop (aba "Conta Corrente do Vendedor") geram lançamentos. ${CCV}` },
+	CCV_FRETE: { ...SN, rotulo: 'Lançar o frete', ajuda: `Com "Sim", o frete cobrado na nota de venda vira crédito do vendedor, e o conhecimento de transporte (CT-e) das notas dele gera débito, conforme o valor mínimo e o limite abaixo. ${CCV}` },
+	CCV_VALOR_MINIMO_ISENCAO_FRETE: { tipo: 'moeda', min: 0, max: 99999999.99, rotulo: 'Valor mínimo dos produtos para a isenção do frete', ajuda: 'No conhecimento de transporte, quando os produtos das notas somam até este valor, o vendedor paga o frete inteiro; acima dele, só o que passar do limite do frete. Vale no SAX desktop e no SAX Web.' },
+	CCV_PERCENTUAL_LIMITE_FRETE: { tipo: 'percentual', min: 0, max: 100, rotulo: 'Limite do frete (%)', ajuda: 'Percentual do valor dos produtos que a empresa assume do frete do conhecimento de transporte: o vendedor paga o que passar disso (ex.: 5% de R$ 1.000,00 = R$ 50,00; um frete de R$ 80,00 gera débito de R$ 30,00). Vale no SAX desktop e no SAX Web.' },
+	CCV_EXIBIR_FRETE_PEDIDO: { ...SN, rotulo: 'Somar o frete no saldo mostrado no pedido', ajuda: 'Com "Sim" (e "Lançar o frete" ligado), o saldo da conta corrente mostrado no orçamento e no pedido inclui o frete. Por enquanto vale só no SAX desktop.' },
+	CCV_VALIDAR_FRETE_FOB: { ...SN, rotulo: 'Exigir frete FOB com saldo negativo', ajuda: 'Com "Sim", o vendedor com o saldo negativo além do limite dele só grava o pedido com frete por conta do destinatário (FOB) quando a venda não atinge o valor mínimo para a isenção ou o frete passa do limite. Por enquanto vale só no SAX desktop.' },
+	CCV_PERCENTUAL_MARGEM_MINIMA: { tipo: 'percentual', min: 0, max: 100, rotulo: 'Margem mínima na aprovação (% de lucro)', ajuda: 'Lucro mínimo que o pedido precisa manter depois do crédito dado na aprovação pela conta corrente do vendedor. Zero não confere. Por enquanto a aprovação é feita só no SAX desktop.' },
+	CCV_UTILIZAR_VALOR_PADRONIZADO: { ...SN, rotulo: 'Usar o valor da tabela padronizado', ajuda: 'Com "Sim", no produto padronizado o preço de tabela do item não leva os acréscimos e descontos do cliente e da forma de pagamento. Vale só nas vendas digitadas no SAX desktop.' },
+};
 const SHOPPING_EMPRESA = {
 	REC_PADRAO: { ...FINANCEIRO_EMPRESA.REC_PADRAO, ajuda: `${FINANCEIRO_EMPRESA.REC_PADRAO.ajuda} No Shopping (SAX desktop e SAX Web), é o tipo de recebimento dos títulos das ordens de faturamento e dos extras individuais: define o boleto e, para o cliente marcado para cobrar acréscimo, o valor do acréscimo. Em branco, o SAX Web não fatura com transação que gera financeiro.` },
 	SEPAR_AUTO_EXPED: { tipo: 'sn', rotulo: 'Notas do Shopping já saem separadas', ajuda: 'Com "Sim", as notas das ordens de faturamento e dos extras individuais do Shopping (SAX desktop e SAX Web) são gravadas já como separadas. É o mesmo parâmetro da Venda rápida e do SAX PDV: mudar aqui muda para todos.' },
@@ -1253,6 +1274,7 @@ const ASSUNTOS = {
 	venda_rapida: { rotulo: 'Vendas: Venda rápida e SAX PDV', icone: 'fa-cash-register', sistema: VENDA_RAPIDA_SISTEMA, empresa: VENDA_RAPIDA_EMPRESA },
 	pesagem: { rotulo: 'Vendas: pesagem (balança)', icone: 'fa-weight', sistema: PESAGEM_SISTEMA, empresa: PESAGEM_EMPRESA },
 	sucata: { rotulo: 'Vendas: controle de sucata', icone: 'fa-recycle', empresa: SUCATA_EMPRESA },
+	conta_corrente_vendedor: { rotulo: 'Vendas: conta corrente do vendedor', icone: 'fa-wallet', empresa: CONTA_CORRENTE_VENDEDOR_EMPRESA },
 	contratos: { rotulo: 'Contratos de venda', icone: 'fa-file-contract', sistema: CONTRATOS_SISTEMA, empresa: CONTRATOS_EMPRESA },
 	pedagogico: { rotulo: 'Pedagógico: contratos de alunos e turmas', icone: 'fa-graduation-cap', empresa: PEDAGOGICO_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
