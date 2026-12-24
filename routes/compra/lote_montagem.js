@@ -27,9 +27,14 @@ router.get('/produtos', verificarjwt, (req, res) => {
     // #swagger.description = 'produtos (1,2,3), setor: dados dos produtos (unidade, lote/série, ativo) e a composição da engenharia; casas = DECIMAL_PROD_QTDE da empresa do setor. Permissão 063.02 ou 063.03.'
     lote_montagem.produtos(req, res);
 });
+router.get('/relacao', verificarjwt, (req, res) => {
+    // #swagger.tags = ['Lotes de montagem']
+    // #swagger.description = 'Relação dos produtos dos lotes, com os filtros da listagem. agrupar (lote | produto | cliente | pedido), composicao=1 (soma dos componentes com o estoque atual). Com produto, só as linhas dele. Até 20.000 linhas (422). Permissão 063.05.'
+    lote_montagem.relacao(req, res);
+});
 router.get('/:id/relatorio', verificarjwt, (req, res) => {
     // #swagger.tags = ['Lotes de montagem']
-    // #swagger.description = 'Ficha do lote: codigos=1,2 (até 20), custos=1 (com 063.09). Permissão 063.05.'
+    // #swagger.description = 'Ficha do lote: codigos=1,2 (até 20), custos=1 (com 063.09), estoque=1 (estoque atual dos componentes). Traz o cliente do pedido, os lotes/séries separados e os componentes somados. Permissão 063.05.'
     lote_montagem.relatorio(req, res);
 });
 router.get('/:id/resumo', verificarjwt, (req, res) => {
@@ -44,6 +49,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 /* POST lote_montagem/:id/efetivar — finaliza o lote e movimenta o estoque (rotina única de estoque) */
 router.post('/:id/efetivar', verificarjwt, (req, res) => {
     // #swagger.tags = ['Lotes de montagem']
+    // #swagger.description = 'Finaliza o lote e movimenta o estoque (063.07). lotes: lotes/séries informados; em_lote=true: finalização de vários lotes da listagem, que recusa (422) o lote de Criar Montagem por fazer.'
     lote_montagem.efetivar(req, res);
 });
 router.post('/:id/reabrir', verificarjwt, (req, res) => {

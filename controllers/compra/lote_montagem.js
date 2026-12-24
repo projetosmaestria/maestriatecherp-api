@@ -8,6 +8,7 @@ const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avan
 const colunasGrid = require("../../utils/colunas_grid");
 const estoque = require("../../services/estoque/movimento");
 const montagem = require("../../services/estoque/montagem");
+const relatorios = require("../../services/estoque/relatorios_lote_montagem");
 const filtros = require("./lote_montagem_filtros");
 
 /*
@@ -25,7 +26,8 @@ const filtros = require("./lote_montagem_filtros");
  *                                         composição da engenharia e a personalizada dos itens de pedido (comp_orca), por unidade
  *   GET    /lote_montagem/:id             lote completo (063.01): produtos, composição, responsáveis, movimentos e pedidos;
  *                                         /:id/resumo igual (prévia da listagem)
- *   GET    /lote_montagem/:id/relatorio?codigos=1,2   ficha do lote (063.05; custos com 063.09)
+ *   GET    /lote_montagem/:id/relatorio?codigos=1,2   ficha do lote (063.05; custos com 063.09; estoque=1)
+ *   GET    /lote_montagem/relacao         relação dos produtos dos lotes do filtro, agrupada (063.05)
  *   POST   /lote_montagem                 novo (063.02) numa única transação: { data_abertura, hora_abertura, setor,
  *                                         responsaveis: [cod], produtos: [{ produto, quantidade, pedido, sequencia,
  *                                         observacao, composicao: [{ subproduto, quantidade }] }] }
@@ -381,7 +383,10 @@ module.exports.detalhe = async function (req, res) {
   }
 };
 
-/** GET /lote_montagem/0/relatorio?codigos=1,2 — dados da ficha do lote (063.05; custos com 063.09). */
+/**
+ * GET /lote_montagem/0/relatorio?codigos=1,2 — dados da ficha do lote (063.05; custos com 063.09), com o cliente do pedido,
+ * os lotes/séries separados, os componentes somados no lote e, com estoque=1, o estoque atual de cada componente.
+ */
 module.exports.relatorio = async function (req, res) {
   try {
     if (!(await exigir(req, res, P.RELATORIOS, "emitir relatórios de lotes de montagem"))) return;
@@ -399,9 +404,30 @@ module.exports.relatorio = async function (req, res) {
       });
       lista.push(lote);
     }
-    res.json({ data: lista, custos: verCusto });
+    const estoqueAtual = req.query.estoque === "1";
+    await relatorios.completarFicha(req, lista, { estoque: estoqueAtual });
+    res.json({ data: lista, custos: verCusto, estoque: estoqueAtual });
   } catch (e) {
     responderErro(res, e, "gerar a ficha do lote de montagem");
+  }
+};
+
+/**
+ * GET /lote_montagem/relacao — produtos dos lotes com os filtros da listagem, agrupados por lote, produto, cliente ou pedido
+ * (agrupar), com subtotais e total geral (063.05). Com o filtro produto, só as linhas dele. composicao=1 acrescenta a soma
+ * dos componentes com o estoque atual.
+ */
+module.exports.relacao = async function (req, res) {
+  try {
+    if (!(await exigir(req, res, P.RELATORIOS, "emitir relatórios de lotes de montagem"))) return;
+    const q = req.query;
+    const cond = await condicoes(req, q, await filtros.permitido(req), await montagem.temColunaAutomatico());
+    const por = relatorios.AGRUPAMENTOS[q.agrupar] ? q.agrupar : "lote";
+    const r = await relatorios.relacao(req, { from: FROM(), ...cond }, { por, produto: numero(q.produto), composicao: q.composicao === "1" });
+    if (r.limite) throw new ErroLote(422, `O filtro tem ${r.limite.toLocaleString("pt-BR")} produtos (o limite é ${relatorios.LIMITE_LINHAS.toLocaleString("pt-BR")}). Escolha um período menor ou mais filtros.`);
+    res.json({ total: r.totais.registros, agrupar: por, ...r });
+  } catch (e) {
+    responderErro(res, e, "gerar a relação de lotes de montagem");
   }
 };
 
@@ -735,7 +761,9 @@ module.exports.reabrir = async function (req, res) {
 
 /* ------------------------------------------------------------------------------------------------------------------
  * POST /lote_montagem/:id/efetivar { composicao?: [{ item | produto, subproduto, quantidade }], itens_composicao?: [item],
- *   lotes?: [{ tipo: 'P', item, lotes } | { tipo: 'PU', item, seq, lotes }] }  (063.07)
+ *   lotes?: [{ tipo: 'P', item, lotes } | { tipo: 'PU', item, seq, lotes }], em_lote?: true }  (063.07)
+ * em_lote: "Finalizar selecionados" da listagem (um pedido por lote): lote com "Criar Montagem" por fazer é recusado (422),
+ * porque a troca no pedido de venda é conferida lote a lote.
  *
  * Efetiva (finaliza) o lote de montagem numa única transação, pela rotina única de estoque
  * (services/estoque/movimento.js) chamada pelo serviço de montagem (services/estoque/montagem.js, montarItens + fecharLote
@@ -759,6 +787,12 @@ module.exports.reabrir = async function (req, res) {
  * quando a empresa não permite estoque negativo. Lote já finalizado: 409. Nada é gravado em caso de erro.
  * ------------------------------------------------------------------------------------------------------------------ */
 
+/** Finalizar selecionados: a troca de itens do pedido ("Criar Montagem") só na finalização de um lote por vez. */
+async function recusarTrocaEmLote(codigo) {
+  const [r] = await consultar(`SELECT COUNT(*) n FROM ${PRI()}.pro_lote WHERE LOTE = :codigo AND CRIAR_MONTAGEM = 'S' AND PRODUZIDO < QTDE`, { codigo });
+  if (numero(r && r.n)) throw new ErroLote(422, `O lote de montagem ${codigo} é de "Criar Montagem", que troca itens do pedido de venda: finalize este lote sozinho.`);
+}
+
 module.exports.efetivar = async function (req, res) {
   try {
     if (!(await exigir(req, res, P.FINALIZAR, "finalizar lotes de montagem"))) return;
@@ -766,6 +800,7 @@ module.exports.efetivar = async function (req, res) {
     const atual = await lerLote(req, codigo);
     if (!atual) throw naoEncontrado(codigo);
     recusarAutomatico(atual);
+    if (req.body && req.body.em_lote) await recusarTrocaEmLote(codigo);
     const composicao = Array.isArray(req.body && req.body.composicao) ? req.body.composicao : [];
     const PRI_ = PRI();
     const { dia, hora } = agora();
