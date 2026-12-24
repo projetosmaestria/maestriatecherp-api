@@ -5953,24 +5953,6 @@ CREATE TABLE `detalhe_saldo_apurado_icms_st` (
   CONSTRAINT `FK_saldo` FOREIGN KEY (`CODIGO_APURACAO`) REFERENCES `saldo_apurado_icms_st` (`CODIGO_SALDO`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1 ROW_FORMAT=COMPACT COMMENT='Detalhe Saldo Apuracao ICMS ST';
 /*!40101 SET character_set_client = @saved_cs_client */;
-DROP TABLE IF EXISTS `device`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `device` (
-  `ID` int(10) NOT NULL AUTO_INCREMENT,
-  `DESCRICAO` varchar(200) DEFAULT '0',
-  `MODELO_ID` int(10) DEFAULT '0',
-  `CLIENTE_ID` int(10) DEFAULT '0',
-  `IMEI` varchar(50) DEFAULT NULL,
-  `ICC` varchar(50) DEFAULT NULL,
-  `TELEFONE` varchar(15) DEFAULT NULL,
-  `DATA_CADASTRO` date DEFAULT '0000-00-00',
-  `STATUS` enum('ATIVO','INATIVO') DEFAULT 'ATIVO',
-  PRIMARY KEY (`ID`),
-  KEY `ID_MODELO` (`MODELO_ID`),
-  KEY `ID_CLIENTE` (`CLIENTE_ID`)
-) ENGINE=InnoDB DEFAULT CHARSET=latin1;
-/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `dfe_configuracao`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
@@ -6216,16 +6198,6 @@ CREATE TABLE `direitosautorais_ordem` (
   `PRODUTO_ID` int(10) NOT NULL DEFAULT '0',
   PRIMARY KEY (`ID_ORDEM`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='Tabela mestre para apuracao das notas';
-/*!40101 SET character_set_client = @saved_cs_client */;
-DROP TABLE IF EXISTS `dispositivo_modelo`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `dispositivo_modelo` (
-  `ID` int(10) NOT NULL AUTO_INCREMENT,
-  `DESCRICAO` varchar(200) NOT NULL DEFAULT '0',
-  `ATIVO` enum('SIM','NAO') NOT NULL DEFAULT 'SIM',
-  PRIMARY KEY (`ID`)
-) ENGINE=InnoDB DEFAULT CHARSET=latin1;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `documento_modelo`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;

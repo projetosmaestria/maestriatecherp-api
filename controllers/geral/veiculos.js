@@ -53,7 +53,7 @@ const LOG = {
 	entidade: 'Veículo',
 	rotulos: {
 		placa: 'Placa', uf_placa: 'UF da placa', renavam: 'Renavam', ano: 'Ano', cor: 'Cor', combustivel: 'Combustível', frota: 'Frota',
-		marca: 'Marca', modelo: 'Modelo', cliente: 'Cliente', transportadora: 'Transportadora', device_id: 'Dispositivo',
+		marca: 'Marca', modelo: 'Modelo', cliente: 'Cliente', transportadora: 'Transportadora',
 		tipo_veiculo: 'Tipo de veículo', tipo_proprietario: 'Tipo de proprietário', peso: 'Peso (kg)', tara: 'Tara (kg)',
 		controle_revisao: 'Controle de revisão', observacoes: 'Observações', tipo_rodado: 'Tipo de rodado', tipo_carroceria: 'Tipo de carroceria',
 		proprietario_id: 'Proprietário', proprietario_rntrc: 'RNTRC do proprietário', reboque_placa: 'Placa do reboque', reboque_uf: 'UF do reboque',
@@ -89,20 +89,19 @@ async function consultar(banco, sql, replacements) {
 	return banco.query(sql, { replacements, type: QueryTypes.SELECT });
 }
 
-// Nomes dos vínculos (cliente, marca, modelo, fornecedores, tipo e dispositivo) de uma lista de veículos
+// Nomes dos vínculos (cliente, marca, modelo, fornecedores e tipo) de uma lista de veículos
 async function vinculos(veiculos) {
 	const codigos = (campo) => [...new Set(veiculos.map((v) => Number(v[campo])).filter((c) => c > 0))];
 	const mapa = (linhas) => new Map(linhas.map((l) => [Number(l.codigo), l]));
 	const fornecedores = [...new Set([...codigos('transportadora'), ...codigos('proprietario_id'), ...codigos('reboque_proprietario_id')])];
-	const [clientes, marcas, modelos, forn, tipos, devices] = await Promise.all([
+	const [clientes, marcas, modelos, forn, tipos] = await Promise.all([
 		codigos('cliente').length ? consultar(publico, 'SELECT CODIGO codigo, NOME nome, APELIDO apelido, CIDADE cidade, ESTADO estado, TRIM(CELULAR) celular, TRIM(TELEFONE_COM) telefone FROM cad_clie WHERE CODIGO IN (:c)', { c: codigos('cliente') }) : [],
 		codigos('marca').length ? consultar(publico, 'SELECT CODIGO codigo, DESCRICAO descricao FROM cad_marc WHERE CODIGO IN (:c)', { c: codigos('marca') }) : [],
 		codigos('modelo').length ? consultar(publico, 'SELECT CODIGO codigo, DESCRICAO descricao, MARCA marca FROM cad_mode WHERE CODIGO IN (:c)', { c: codigos('modelo') }) : [],
 		fornecedores.length ? consultar(publico, 'SELECT CODIGO codigo, RAZAO_SOCIAL razao_social, NOME_FANTASIA nome_fantasia, CNPJ cnpj, CIDADE cidade, ESTADO estado FROM cad_forn WHERE CODIGO IN (:c)', { c: fornecedores }) : [],
 		codigos('tipo_veiculo').length ? consultar(publico, 'SELECT ID codigo, DESCRICAO descricao FROM cad_tipoveiculo WHERE ID IN (:c)', { c: codigos('tipo_veiculo') }) : [],
-		codigos('device_id').length ? consultar(principal, 'SELECT ID codigo, DESCRICAO descricao, IMEI imei FROM device WHERE ID IN (:c)', { c: codigos('device_id') }) : [],
 	]);
-	return { clientes: mapa(clientes), marcas: mapa(marcas), modelos: mapa(modelos), forn: mapa(forn), tipos: mapa(tipos), devices: mapa(devices) };
+	return { clientes: mapa(clientes), marcas: mapa(marcas), modelos: mapa(modelos), forn: mapa(forn), tipos: mapa(tipos) };
 }
 
 // Veículo como as telas recebem. marca, modelo e cliente sempre são objetos (o modal de busca antigo lê .descricao/.nome)
@@ -120,7 +119,6 @@ function paraTela(veiculo, v) {
 	d.proprietario = fornecedor(d.proprietario_id);
 	d.reboque_proprietario = fornecedor(d.reboque_proprietario_id);
 	d.tipo_veiculo_dados = v.tipos.get(Number(d.tipo_veiculo)) || null;
-	d.dispositivo = v.devices.get(Number(d.device_id)) || null;
 	d.ano = anoValido(d.ano);
 	d.renavam = d.renavam === '0' ? '' : d.renavam;
 	for (const campo of ['data_cadastro', 'ult_atendimento', 'ult_revisao', 'data_ultimo_horimetro']) d[campo] = dataValida(d[campo]);
@@ -139,7 +137,6 @@ function paraLog(veiculo, v) {
 	d.transportadora = fornecedor(d.transportadora);
 	d.proprietario_id = fornecedor(d.proprietario_id);
 	d.reboque_proprietario_id = fornecedor(d.reboque_proprietario_id);
-	d.device_id = nome(v.devices, d.device_id, 'descricao');
 	d.tipo_proprietario = TIPOS_PROPRIETARIO[d.tipo_proprietario] || '';
 	d.tipo_rodado = TIPOS_RODADO[d.tipo_rodado] || '';
 	d.tipo_carroceria = TIPOS_CARROCERIA[d.tipo_carroceria] === 'Não aplicável' ? '' : (TIPOS_CARROCERIA[d.tipo_carroceria] || '');
@@ -238,7 +235,6 @@ async function montarDados(body, criando, atual = null) {
 	};
 	await vinculo('cliente', 'cliente_id', publico, 'cad_clie', 'CODIGO', 'Cliente');
 	await vinculo('transportadora', 'transportadora_id', publico, 'cad_forn', 'CODIGO', 'Transportadora');
-	await vinculo('device_id', 'device_id', principal, 'device', 'ID', 'Dispositivo');
 	await vinculo('tipo_veiculo', 'tipo_veiculo', publico, 'cad_tipoveiculo', 'ID', 'Tipo de veículo');
 	await vinculo('proprietario_id', 'proprietario_id', publico, 'cad_forn', 'CODIGO', 'Proprietário');
 	await vinculo('reboque_proprietario_id', 'reboque_proprietario_id', publico, 'cad_forn', 'CODIGO', 'Proprietário do reboque');
