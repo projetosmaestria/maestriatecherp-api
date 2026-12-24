@@ -205,6 +205,33 @@ supervisor e para um usuário restrito.
   onde a decisão A restringe mais. Diferença conhecida: o **valor do estoque** é calculado setor a setor, e a tela de
   movimentação abate o saldo negativo de um setor no de outro (demo: 3.739.612,08 no relatório, 3.728.455,54 na tela).
 
+### Fontes do PPCP (24/12/2026)
+
+Sem mudança no banco. As peças comuns ficam em `services/relatorios/fontes/producao.js`.
+
+| Fonte | Permissão | Uma linha por |
+|---|---|---|
+| Ordens de produção | 424.01 | ordem (`producoes`) |
+| Etapas da produção | 400.01 | operação da ordem (`operacao_producao`) |
+| Apontamentos de produção | 400.01 | lançamento com produzido ou perdido (`apontamento_detalhe`) |
+
+- **Acesso:** `condicao` de `utils/visibilidade_producao.js`, com `proprias`: empresas liberadas e, sem a 400.12, só as ordens do
+  próprio usuário. O relatório avisa esse limite.
+- **Banco:** as telas do PPCP citam as tabelas sem o banco, e o gerador roda no `_principal`; `comBanco()` põe o banco de produção
+  nas expressões reaproveitadas. O teste recusa qualquer tabela sem banco.
+- **Quantidade concluída:** a de `quantidadeEntrada()` do encerramento: o apontado na última etapa ou, sem apontamento, a
+  quantidade da ordem encerrada. Na engepad, só 46 das 1.070 encerradas têm apontamento na última etapa.
+- **Custo dos componentes:** custo × (utilizado + perdido), e sem o utilizado vale o previsto. Por unidade, divide pela quantidade
+  que entra no estoque. Conferido com a prévia do encerramento nas ordens abertas. Exige a 009.11.
+- **Tempos:** a diferença e o percentual usam só as etapas com tempo previsto e realizado.
+- **Produzido por etapa:** a mesma peça conta em cada etapa por que passa. Para o que ficou pronto, use "Última etapa da ordem".
+- **Última etapa:** vem da maior `PRIORIDADE` do apontamento, e não da `SEQUENCIA` da operação (diferem em 144 ordens da engepad).
+  É resolvida de uma vez para todas as ordens; procurada ordem a ordem, como na tela, o relatório levava até 40 s.
+- **Lançamento sem a ordem:** o desktop nem sempre grava `PRODUCAO` no lançamento; a ordem vem do código de barras da etapa.
+- Ordem encerrada sem data de término fica fora do período pelo término. Vários pedidos na mesma ordem aparecem juntos.
+- Fora desta etapa: consumo por componente, pausas e retrabalhos.
+- Conferido no demo e na engepad local: quantidades e somas iguais às das telas Ordens de produção e Operações/Apontamentos.
+
 ### Ordem das linhas
 
 As linhas saem na ordem escolhida e, no empate, pela data do período e pelo registro (`registro` da fonte). Sem isso o
