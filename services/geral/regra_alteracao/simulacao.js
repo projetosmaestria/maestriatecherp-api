@@ -33,11 +33,11 @@ async function conferirTabelas(def) {
 }
 
 /** Grava a regra, roda `aoGravar(resultado, tr)` e desfaz tudo. Devolve { antes, depois, extra }. */
-async function ensaiar(def, codigo, dados, { req = null, aoGravar = async () => null } = {}) {
+async function ensaiar(def, codigo, dados, { req = null, filiais = null, aoGravar = async () => null } = {}) {
 	await conferirTabelas(def);
 	try {
 		await b.emTransacao(null, async (tr) => {
-			const r = await def.gravar(codigo, dados, { transaction: tr, req });
+			const r = await def.gravar(codigo, dados, { transaction: tr, req, filiais });
 			throw new Desfazer({ ...r, extra: await aoGravar(r, tr) });
 		});
 	} catch (e) {
@@ -98,22 +98,30 @@ async function calcularNotas(notas, { transaction = null, simultaneas = 1, limit
 	return calculos;
 }
 
+/** Empresa da regra, quando ela é (e continua sendo) de uma só: as notas das outras não mudam. */
+async function empresaDaRegra(def, codigo, normalizada) {
+	const de = (r) => Number(r && r.colunas[def.porEmpresa]) || 0;
+	if (!def.porEmpresa || !de(normalizada)) return 0;
+	return !codigo || de(await def.bruta(codigo)) === de(normalizada) ? de(normalizada) : 0;
+}
+
 /** Simula a regra (nova sem `codigo`). Devolve os totais, as notas que mudam e o comprovante para salvar. */
-async function simular(req, def, codigo, dados, opcoes = {}) {
+async function simular(req, def, codigo, dados, opcoes = {}, filiais = null) {
 	if (!def.simula) throw new ErroBaixa(422, 'Esta regra ainda não tem simulação.');
-	const normalizada = def.normalizar(dados);
+	const normalizada = await def.normalizar(dados, { codigo, filiais });
 	const f = filtros(opcoes);
-	const lista = await notasRecentes(req, def, codigo, f);
+	const empresa = f.filial ? 0 : await empresaDaRegra(def, codigo, normalizada);
+	const lista = def.valeEmNotas && !def.valeEmNotas(normalizada) ? [] : await notasRecentes(req, def, codigo, { ...f, filial: f.filial || empresa });
 	const antes = await calcularNotas(lista, { simultaneas: SIMULTANEAS });
 	const calculadas = lista.filter((x) => antes.get(x.codigo));
-	const { extra: depois } = await ensaiar(def, codigo, dados, { req, aoGravar: (_, tr) => calcularNotas(calculadas, { transaction: tr }) });
+	const { extra: depois } = await ensaiar(def, codigo, dados, { req, filiais, aoGravar: (_, tr) => calcularNotas(calculadas, { transaction: tr }) });
 
 	const comparadas = calculadas.filter((x) => depois.get(x.codigo)).map((x) => ({ ...x, ...regras.compararNota(antes.get(x.codigo), depois.get(x.codigo)) }));
 	const falharam = [...antes.values()].filter((v) => !v).length + [...depois.values()].filter((v) => !v).length;
 	return {
 		notas: comparadas.length, mudaram: comparadas.filter((x) => x.mudou).length, so_dados: comparadas.filter((x) => x.so_dados).length,
 		nao_calculadas: falharam, parciais: Math.max(lista.length - comparadas.length - falharam, 0), limite: MAXIMO_NOTAS,
-		aviso: def.avisoSimulacao ? def.avisoSimulacao(codigo) : '',
+		aviso: [def.avisoSimulacao && def.avisoSimulacao(codigo, normalizada), empresa && lista.length && 'Foram recalculadas só as notas da empresa desta regra.'].filter(Boolean).join(' '),
 		periodo: comparadas.length ? { inicio: comparadas[comparadas.length - 1].data, fim: comparadas[0].data } : null,
 		totais: regras.totalizar(comparadas),
 		lista: comparadas.filter((x) => x.mudou).map(({ codigo: c, numero, filial, data, transacao, nome, so_dados, cfops, antes: a, depois: d, diferencas }) => ({

@@ -102,16 +102,21 @@ async function comEmpresaDasTransacoes(dados, filiais, tr) {
 	return { ...dados, transacoes: { ...trans, itens: trans.itens.map((x) => ({ codigo: codigoDe(x), filial: (mapa.get(codigoDe(x)) || { filial: 0 }).filial })) } };
 }
 
+/** Regra pronta para gravar a partir do corpo da tela: { gravada, ocultas, nova, ctx }. As transações que o usuário não vê voltam para a lista. */
+async function montar(id, dados, { filiais = null, tr = null, travar = false } = {}) {
+	const gravada = id ? await consulta.bruta(id, tr, { travar }) : null;
+	if (id && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de IBS e CBS ${id} não encontrada.`);
+	const ctx = await consulta.contexto(tr);
+	const corpo = await comEmpresaDasTransacoes(dados && typeof dados === 'object' ? dados : {}, filiais, tr);
+	rf.conferirEmpresa(regras.inteiro(corpo.empresa), filiais, regras.erro);
+	const ocultas = await consulta.transacoesOcultas(gravada, filiais, tr);
+	return { gravada, ocultas, ctx, nova: regras.normalizar(rf.aplicarTransacoes(corpo, { ocultas, filiais, erro: regras.erro }), ctx, gravada && gravada.colunas) };
+}
+
 /** Grava a regra (nova sem `id`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log). */
-async function gravar(id, dados, { filiais = null } = {}) {
-	return b.emTransacao(null, async (tr) => {
-		const gravada = id ? await consulta.bruta(id, tr, { travar: true }) : null;
-		if (id && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de IBS e CBS ${id} não encontrada.`);
-		const ctx = await consulta.contexto(tr);
-		const corpo = await comEmpresaDasTransacoes(dados && typeof dados === 'object' ? dados : {}, filiais, tr);
-		rf.conferirEmpresa(regras.inteiro(corpo.empresa), filiais, regras.erro);
-		const ocultas = await consulta.transacoesOcultas(gravada, filiais, tr);
-		const nova = regras.normalizar(rf.aplicarTransacoes(corpo, { ocultas, filiais, erro: regras.erro }), ctx, gravada && gravada.colunas);
+async function gravar(id, dados, { filiais = null, transaction = null } = {}) {
+	return b.emTransacao(transaction, async (tr) => {
+		const { gravada, ocultas, nova, ctx } = await montar(id, dados, { filiais, tr, travar: true });
 		await conferir(tr, nova, ocultas);
 		for (const c of await candidatas(tr, nova.colunas, id)) {
 			const comuns = regras.conflito(nova, await consulta.bruta(c.codigo, tr));
@@ -171,4 +176,4 @@ async function excluir(ids, { filiais = null } = {}) {
 	});
 }
 
-module.exports = { gravar, excluir };
+module.exports = { montar, gravar, excluir };

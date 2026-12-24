@@ -14568,7 +14568,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Exige 357.01.",
+        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Só as regras de todas as empresas e as das empresas liberadas ao usuário. Exige 357.01.",
         "responses": {
           "default": {
             "description": ""
@@ -14579,7 +14579,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. Exige 357.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/IPI_II/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra e (422) empresa ou transação de empresa não liberada ao usuário. Exige 357.02.",
         "responses": {
           "default": {
             "description": ""
@@ -14592,7 +14592,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Catálogo do filtro avançado, filtros prontos e as opções da tela (CSTs, regimes, livros, enquadramentos, selos, origens, empresas).",
+        "description": "Catálogo do filtro avançado, filtros prontos e as opções da tela (CSTs, regimes, livros, enquadramentos, selos, origens, empresas liberadas ao usuário).",
         "responses": {
           "default": {
             "description": ""
@@ -14605,7 +14605,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos, O origens, L cidades, T transações com ?filial=): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
+        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos, O origens, L cidades, T transações das empresas liberadas, com ?filial=): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
         "parameters": [
           {
             "name": "lista",
@@ -14626,7 +14626,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regra completa: operação, emitente, destinatário (UFs), cidades, transações, produtos, IPI e II. Exige 357.01.",
+        "description": "Regra completa: operação, emitente, destinatário (UFs), cidades, transações, produtos, IPI e II. Regra de empresa não liberada ao usuário responde 404; transações de empresa não liberada vêm só como quantidade em transacoes.ocultas. Exige 357.01.",
         "parameters": [
           {
             "name": "id",
@@ -14645,7 +14645,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 357.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Regra de empresa não liberada responde 404; as transações ocultas continuam na regra. Exige 357.03.",
         "parameters": [
           {
             "name": "id",
@@ -14664,7 +14664,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) regra gravada em vendas, espelhos, compras ou orçamentos. Exige 357.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) também a regra com alteração pendente. Recusa (409) regra gravada em vendas, espelhos, compras ou orçamentos. Exige 357.04.",
         "parameters": [
           {
             "name": "id",
@@ -14802,7 +14802,7 @@
         "tags": [
           "Tributações - Alterações das regras"
         ],
-        "description": "Recalcula até 50 notas recentes (só as que o usuário pode ver) com as regras atuais e com a regra enviada, sem gravar nada. Corpo: \t { codigo (vazio = regra nova), regra (mesmo corpo do POST/PUT da regra), filtros: { inicio, fim, transacao, filial } }. Devolve quantas notas mudam, os totais \t por imposto antes e depois, a lista das notas e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS. Exige a permissão \t Nova (.02) ou Alterar (.03) da tela da regra.",
+        "description": "Recalcula até 50 notas recentes (só as que o usuário pode ver) com as regras atuais e com a regra enviada, sem gravar nada. Corpo: \t { codigo (vazio = regra nova), regra (mesmo corpo do POST/PUT da regra), filtros: { inicio, fim, transacao, filial } }. Devolve quantas notas mudam, os totais \t por imposto antes e depois, a lista das notas e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS, CFOP, FCP, ISS, CONTRIB_PREV, ICMS, IPI_II e IBS_CBS \t (CTE_ICMS e CTE_PIS_COFINS ainda não simulam: 422). Na regra de uma empresa, só as notas dela. 404 se a regra é de empresa não liberada ao usuário. Exige a permissão \t Nova (.02) ou Alterar (.03) da tela da regra.",
         "parameters": [
           {
             "name": "imposto",
@@ -14823,7 +14823,7 @@
         "tags": [
           "Tributações - Alterações das regras"
         ],
-        "description": "Alterações programadas ou aguardando aprovação e as últimas concluídas (?regra= só as de uma regra), e se quem pede precisa simular ou de aprovação para salvar. Exige a permissão Consultar (.01) da tela da regra.",
+        "description": "Alterações programadas ou aguardando aprovação e as últimas concluídas (?regra= só as de uma regra; só as de regras das empresas liberadas ao usuário), e se quem pede precisa simular ou de aprovação para salvar. Exige a permissão Consultar (.01) da tela da regra.",
         "parameters": [
           {
             "name": "imposto",
@@ -14918,7 +14918,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 034.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/ICMS/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 034.02.",
         "responses": {
           "default": {
             "description": ""
@@ -14984,7 +14984,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 034.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 034.03.",
         "parameters": [
           {
             "name": "id",
@@ -15003,7 +15003,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens, as UFs e os CNAEs. Recusa (409) regra gravada em vendas, espelhos, compras, orçamentos ou no PDV. 404 com regra de empresa não liberada ao usuário e 422 com transações de empresas não liberadas. Exige 034.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens, as UFs e os CNAEs. Recusa (409) também a regra com alteração pendente. Recusa (409) regra gravada em vendas, espelhos, compras, orçamentos ou no PDV. 404 com regra de empresa não liberada ao usuário e 422 com transações de empresas não liberadas. Exige 034.04.",
         "parameters": [
           {
             "name": "id",
@@ -15035,7 +15035,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 716.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/IBS_CBS/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 716.02.",
         "responses": {
           "default": {
             "description": ""
@@ -15101,7 +15101,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Altera a regra (mesmo corpo do POST; o documento fiscal não muda). 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 716.03.",
+        "description": "Altera a regra (mesmo corpo do POST; o documento fiscal não muda). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 716.03.",
         "parameters": [
           {
             "name": "id",
@@ -15120,7 +15120,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as listas. Recusa (409) regra gravada em vendas, orçamentos, pré-notas ou CT-e. 404 com regra de empresa não liberada ao usuário e 422 com transações de empresas não liberadas. Exige 716.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as listas. Recusa (409) também a regra com alteração pendente. Recusa (409) regra gravada em vendas, orçamentos, pré-notas ou CT-e. 404 com regra de empresa não liberada ao usuário e 422 com transações de empresas não liberadas. Exige 716.04.",
         "parameters": [
           {
             "name": "id",
@@ -15386,7 +15386,7 @@
         "tags": [
           "Tributações - Regras de ICMS do CT-e"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra (mesma empresa, destinatário e par de UFs). 422 com empresa não liberada ao usuário. Exige 712.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra (mesma empresa, destinatário e par de UFs). 422 com empresa não liberada ao usuário. Exige 712.02.",
         "responses": {
           "default": {
             "description": ""
@@ -15431,7 +15431,7 @@
         "tags": [
           "Tributações - Regras de ICMS do CT-e"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). 404 se a regra é de empresa não liberada ao usuário. Exige 712.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário. Exige 712.03.",
         "parameters": [
           {
             "name": "id",
@@ -15450,7 +15450,7 @@
         "tags": [
           "Tributações - Regras de ICMS do CT-e"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as UFs. Recusa (409) regra usada em conhecimentos. 404 com regra de empresa não liberada ao usuário. Exige 712.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as UFs. Recusa (409) também a regra com alteração pendente. Recusa (409) regra usada em conhecimentos. 404 com regra de empresa não liberada ao usuário. Exige 712.04.",
         "parameters": [
           {
             "name": "id",
@@ -15482,7 +15482,7 @@
         "tags": [
           "Tributações - Regras de PIS/COFINS do CT-e"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra que valeria para o mesmo conhecimento que outra. 422 com empresa não liberada ao usuário. Exige 713.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra que valeria para o mesmo conhecimento que outra. 422 com empresa não liberada ao usuário. Exige 713.02.",
         "responses": {
           "default": {
             "description": ""
@@ -15527,7 +15527,7 @@
         "tags": [
           "Tributações - Regras de PIS/COFINS do CT-e"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). 404 se a regra é de empresa não liberada ao usuário. Exige 713.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário. Exige 713.03.",
         "parameters": [
           {
             "name": "id",
@@ -15546,7 +15546,7 @@
         "tags": [
           "Tributações - Regras de PIS/COFINS do CT-e"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as UFs. Recusa (409) regra usada em conhecimentos. 404 com regra de empresa não liberada ao usuário. Exige 713.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as UFs. Recusa (409) também a regra com alteração pendente. Recusa (409) regra usada em conhecimentos. 404 com regra de empresa não liberada ao usuário. Exige 713.04.",
         "parameters": [
           {
             "name": "id",
@@ -103606,6 +103606,178 @@
         "security": []
       }
     },
+    "/relatorios_personalizados/agendamentos/opcoes": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Opções do envio agendado: empresas com a conta de e-mail que envia, limite de destinatários e <code>rotina_ligada</code> (RELATORIOS_AGENDADO no servidor).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/agendamentos/{agendamento}/envios": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Histórico dos envios do agendamento nos últimos 90 dias, por destinatário (<code>offset</code>, <code>limit</code>). Só de quem agendou ou de supervisor.",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/agendamentos/{agendamento}/enviar": {
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Envia agora aos destinatários, sem mudar o próximo envio (1071.07). Responde 202 e o resultado aparece no histórico; 409 com um envio em andamento.",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/agendamentos/{agendamento}": {
+      "put": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Altera o agendamento (1071.07; só quem agendou ou um supervisor). Aceita só <code>{ ativo }</code> para pausar e reativar.",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "null1",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/{id}/agendamentos": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Envios agendados do relatório: os do usuário ou, para supervisor, todos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Agenda o envio do relatório por e-mail </code>. Cada destinatário recebe os dados que as próprias permissões liberam; <code>avisos</code> traz quem não vai receber e por quê.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": []
+      }
+    },
     "/relatorios_personalizados/{id}": {
       "get": {
         "tags": [
@@ -103661,7 +103833,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "null0",
+        "description": "Exclui um ou vários relatórios (códigos separados por vírgula; 1071.04). Só quem criou ou um supervisor; se algum não puder, nenhum é excluído.",
         "parameters": [
           {
             "name": "id",

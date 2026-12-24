@@ -17,6 +17,7 @@ const rastreabilidade = require('../../financeiro/rastreabilidade_nfe');
 const dadosVeiculo = require('../../financeiro/dados_veiculo_nfe');
 const auditoria = require('../../../utils/auditoria');
 const nucleoSaida = require('../nota_saida_nucleo');
+const contaCorrenteVendedor = require('../conta_corrente_vendedor/faturamento');
 const { conferir, ErroNotaSaida, pode } = require('./conferencia');
 const regras = require('./regras');
 
@@ -121,7 +122,7 @@ async function gravarProdutos(t, { c, nf, req, hoje }) {
 			colunasSeExistirem: {
 				CODIGO_DRAWBACK: p.drawback || undefined, CODIGO_NF_REFERENCIADA: p.origem && p.origem.nota ? p.origem.nota : undefined,
 				ID_MOEDA: c.n.moeda ? c.n.moeda.id : undefined, indice_moeda: c.n.moeda ? c.n.moeda.indice : undefined,
-				COMPLEMENTO: p.complemento || undefined, PRECO_TABELA: p.precoTabela || undefined, ORDEM_COMPRA: p.ordemCompra || undefined,
+				COMPLEMENTO: p.complemento || undefined, PRECO_TABELA: p.precoTabela || undefined, COD_TABELA: p.precoTabela ? num(p.tabela || c.tabela) || undefined : undefined, ORDEM_COMPRA: p.ordemCompra || undefined,
 				COD_PROD_CLIE: p.codigoCliente || undefined, STATUS: p.situacao,
 				...(p.creditoPresumido ? {
 					CODIGO_CREDITO_PRESUMIDO: p.creditoPresumido.codigo, PERCENTUAL_CREDITO_PRESUMIDO: p.creditoPresumido.percentual, VALOR_CREDITO_PRESUMIDO: p.creditoPresumido.valor,
@@ -387,6 +388,10 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 			await nucleoSaida.datasDeCompra(t, { cliente: d.codigo, total, hoje, atualizaRede: sn(c.par.ATUALIZA_DATA_COMPRA_REDE_GRUPO) });
 		}
 
+		// Conta corrente do vendedor na transação da nota (a nota de débito de pagamento antecipado não é venda)
+		const contaCorrente = c.notaDebito ? null : await contaCorrenteVendedor.lancar(t, { nota: chave });
+		if (contaCorrente) avisos.push(...contaCorrente.avisos);
+
 		const extra = aoGravar ? await aoGravar(t, { nota: chave, numero, serie: c.serie, total, titulos, c, hoje }) : null;
 
 		const nomeSerie = texto(c.serie.NOME);
@@ -416,13 +421,14 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 				total, titulos, transmitir_automatico: sn(c.tr.TRANSMITE_SEFAZ_AUTOMATICAMENTE), credito_liberado: !!(cred && cred.liberado), comissoes: regras.contarComissoes(comissoes), avisos,
 				...(extra ? { extra } : {}),
 			},
-			comissoes, logsRateio,
+			comissoes, logsRateio, contaCorrente,
 		};
 	});
 	// Com responsável financeiro, o número do grupo dos títulos é reservado (trava nomeada, como o agrupamento)
 	const r = n.responsavel ? await agrupamento.comTrava('R', executar) : await executar();
 	// Depois do commit: log de usuário das comissões e dos rateios (falha não desfaz a nota)
 	await nucleoSaida.registrarLogsComissoes(req, r.comissoes);
+	await contaCorrenteVendedor.registrarLogs(req, r.contaCorrente || {});
 	for (const log of r.logsRateio) await auditoria.registrar(req, log).catch((e) => console.error('Log do rateio', e && e.message));
 	return r.resposta;
 }

@@ -1,0 +1,9 @@
+{
+  "titulo": "Regras de ICMS, IBS/CBS e CT-e: simule e programe a mudança",
+  "descricao": "As regras de ICMS e de IBS e CBS agora têm o botão \"Simular\": o SAX recalcula as 50 notas mais recentes com a regra atual e com a nova e mostra o que muda em cada imposto. Nada é gravado, e as notas emitidas não mudam. Se a regra é de uma empresa, entram só as notas dela.\nEssas regras e as de ICMS e de PIS/COFINS do CT-e também podem começar a valer numa data futura: no dia, o SAX aplica a alteração sozinho, também no SAX desktop.\nEm \"Alterações programadas\" você acompanha, cancela ou aprova as mudanças. Cada usuário vê só as regras das empresas liberadas para ele.\nAs regras do CT-e ainda não têm simulação.\nOnde fica: Venda e Faturamento > Regras de tributação.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-regras-de-icms/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

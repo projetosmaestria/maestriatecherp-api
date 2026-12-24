@@ -50,6 +50,40 @@ const MODELOS = [
 		},
 	},
 	{
+		chave: 'orcamentos_por_vendedor', nome: 'Orçamentos em aberto por vendedor', fonte: 'orcamentos',
+		descricao: 'Quanto cada vendedor tem em negociação e há quantos dias, em média.',
+		definicao: {
+			periodo: periodo('data_cadastro', 'ultimos_12_meses'), filtro: onde({ campo: 'situacao', operador: 'em', valor: ['EA'] }), grupos: [ranking('vendedor')],
+			totais: [soma('total_geral'), QUANTIDADE, { campo: 'dias_em_aberto', funcao: 'media' }], grafico: grafico('barras', soma('total_geral')),
+		},
+	},
+	{
+		chave: 'orcamentos_parados', nome: 'Orçamentos parados', fonte: 'orcamentos',
+		descricao: 'Orçamentos em aberto, do mais antigo para o mais novo.',
+		definicao: {
+			periodo: periodo('data_cadastro', 'ultimos_12_meses'), filtro: onde({ campo: 'situacao', operador: 'em', valor: ['EA'] }),
+			colunas: ['orcamento', 'data_cadastro', 'dias_em_aberto', 'cliente', 'vendedor', 'total_geral'], totais: [soma('total_geral'), QUANTIDADE],
+			ordem: [{ campo: 'dias_em_aberto', direcao: 'desc' }],
+		},
+	},
+	{
+		chave: 'produtos_mais_orcados', nome: 'Produtos mais orçados', fonte: 'orcamentos_itens',
+		descricao: 'O que os clientes mais pediram para orçar e não virou pedido.',
+		definicao: {
+			periodo: periodo('data_cadastro', 'ultimos_90'), grupos: [ranking('produto')],
+			totais: [soma('total'), soma('quantidade'), distintos('orcamento')], grafico: grafico('barras', soma('total')),
+		},
+	},
+	{
+		chave: 'conversao_por_vendedor', nome: 'Conversão por vendedor', fonte: 'orcamentos_conversao',
+		descricao: 'Quantos orçamentos de cada vendedor viraram pedido, em quantidade e em valor, sem as vendas diretas.',
+		definicao: {
+			periodo: periodo('data_cadastro', 'ultimos_12_meses'), grupos: [ranking('vendedor')],
+			totais: [razao('taxa_quantidade'), razao('taxa_valor'), QUANTIDADE, soma('convertidos'), soma('valor_convertido'), { campo: 'dias_ate_pedido', funcao: 'media' }],
+			grafico: grafico('barras', razao('taxa_quantidade')),
+		},
+	},
+	{
 		chave: 'pedidos_por_situacao', nome: 'Pedidos por situação', fonte: 'pedidos',
 		descricao: 'Quantos pedidos e que valor há em cada situação.',
 		definicao: {
@@ -107,6 +141,40 @@ const MODELOS = [
 		},
 	},
 	{
+		chave: 'compras_por_fornecedor', nome: 'Compras por fornecedor', fonte: 'pedidos_compra',
+		descricao: 'Fornecedores do maior para o menor valor comprado no ano.',
+		definicao: {
+			periodo: periodo('data_pedido', 'ano_atual'), grupos: [ranking('fornecedor')],
+			totais: [soma('total_geral'), QUANTIDADE], grafico: grafico('barras', soma('total_geral')),
+		},
+	},
+	{
+		chave: 'compras_por_mes', nome: 'Compras por mês', fonte: 'pedidos_compra',
+		descricao: 'Valor comprado, pedidos e fornecedores de cada mês, nos últimos 12 meses.',
+		definicao: {
+			periodo: periodo('data_pedido', 'ultimos_12_meses'), grupos: [porMes('data_pedido')],
+			totais: [soma('total_geral'), QUANTIDADE, distintos('fornecedor')], grafico: grafico('linha', soma('total_geral')),
+		},
+	},
+	{
+		chave: 'produtos_a_receber', nome: 'Produtos a receber', fonte: 'pedidos_compra_itens',
+		descricao: 'O que foi comprado e ainda não chegou, agrupado por produto.',
+		definicao: {
+			periodo: periodo('data_pedido', 'ultimos_12_meses'), filtro: onde({ campo: 'saldo', operador: 'maior', valor: 0 }),
+			grupos: [{ campo: 'produto', ordem: 'nome', direcao: 'asc' }], detalhe: 'S', colunas: ['pedido', 'previsao_entrega', 'fornecedor', 'quantidade', 'saldo', 'saldo_valor'],
+			totais: [soma('saldo'), soma('saldo_valor')],
+		},
+	},
+	{
+		chave: 'entregas_atrasadas', nome: 'Entregas atrasadas dos fornecedores', fonte: 'pedidos_compra',
+		descricao: 'Pedidos com a previsão de entrega vencida e ainda não recebidos por inteiro.',
+		definicao: {
+			periodo: periodo('previsao_entrega', 'ultimos_12_meses'), filtro: onde({ campo: 'data_recebimento', operador: 'atrasada' }),
+			grupos: [{ campo: 'fornecedor', ordem: 'nome', direcao: 'asc' }], detalhe: 'S', colunas: ['pedido', 'data_pedido', 'previsao_entrega', 'dias_atraso', 'comprador', 'total_geral'],
+			totais: [soma('total_geral'), QUANTIDADE, { campo: 'dias_atraso', funcao: 'maximo' }], ordem: [{ campo: 'dias_atraso', direcao: 'desc' }],
+		},
+	},
+	{
 		chave: 'valor_estoque_por_grupo', nome: 'Valor do estoque por grupo', fonte: 'estoque',
 		descricao: 'Quanto há parado em cada grupo de produtos, pelo custo médio.',
 		definicao: { grupos: [ranking('grupo')], totais: [soma('valor_estoque'), distintos('produto')], grafico: grafico('barras', soma('valor_estoque')) },
@@ -118,6 +186,39 @@ const MODELOS = [
 			filtro: onde({ campo: 'abaixo_minimo', operador: 'sim' }), grupos: [{ campo: 'setor', ordem: 'nome', direcao: 'asc' }], detalhe: 'S',
 			colunas: ['produto_codigo', 'produto', 'estoque', 'estoque_minimo', 'ult_fornecedor'], totais: [distintos('produto')],
 			ordem: [{ campo: 'produto', direcao: 'asc' }], opcoes: { incluir_zerados: 'S' },
+		},
+	},
+	{
+		chave: 'entradas_saidas_por_mes', nome: 'Entradas e saídas do estoque por mês', fonte: 'estoque_movimentos',
+		descricao: 'O que entrou e o que saiu do estoque em cada mês, sem as transferências entre setores.',
+		definicao: {
+			periodo: periodo('data', 'ultimos_12_meses'), filtro: onde({ campo: 'tipo_mvto', operador: 'nao_em', valor: ['T'] }),
+			grupos: [porMes('data')], totais: [soma('entradas'), soma('saidas'), soma('diferenca')], grafico: grafico('colunas', soma('saidas')),
+		},
+	},
+	{
+		chave: 'produtos_com_mais_saida', nome: 'Produtos com mais saída', fonte: 'estoque_movimentos',
+		descricao: 'Produtos que mais saíram por nota, requisição, expedição e produção, na unidade base de cada um.',
+		definicao: {
+			periodo: periodo('data', 'ultimos_90'), filtro: onde({ campo: 'tipo_mvto', operador: 'em', valor: ['F', 'Q', 'R', 'E', 'PU'] }, { campo: 'ent_sai', operador: 'em', valor: ['S'] }),
+			grupos: [ranking('produto')], totais: [soma('saidas'), distintos('documento')], grafico: grafico('barras', soma('saidas')),
+		},
+	},
+	{
+		chave: 'consumo_por_setor', nome: 'Consumo por setor requisitante', fonte: 'estoque_movimentos',
+		descricao: 'Valor das requisições de material de cada setor, pelo custo médio, e o que voltou ao estoque por estorno.',
+		definicao: {
+			periodo: periodo('data', 'mes_atual'), filtro: onde({ campo: 'tipo_mvto', operador: 'em', valor: ['Q'] }),
+			grupos: [ranking('setor_destino')], totais: [soma('valor_saidas'), soma('valor_entradas'), distintos('produto')], grafico: grafico('barras', soma('valor_saidas')),
+		},
+	},
+	{
+		chave: 'acertos_por_colaborador', nome: 'Acertos de estoque por colaborador', fonte: 'estoque_movimentos',
+		descricao: 'Os acertos de cada colaborador, com o produto, a quantidade e o histórico.',
+		definicao: {
+			periodo: periodo('data', 'mes_atual'), filtro: onde({ campo: 'tipo_mvto', operador: 'em', valor: ['A'] }),
+			grupos: [{ campo: 'colaborador_acerto', ordem: 'nome', direcao: 'asc' }], detalhe: 'S', colunas: ['data', 'documento', 'produto', 'setor', 'entradas', 'saidas', 'historico_acerto'],
+			totais: [QUANTIDADE, soma('entradas'), soma('saidas')],
 		},
 	},
 ];
