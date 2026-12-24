@@ -8,6 +8,10 @@ process.env.DB_PREFIX = 'teste';
 
 const mockLiberadas = { lista: [1] };
 
+// Conta corrente do vendedor: testada em test/vendas/conta_corrente_vendedor_faturamento.test.js
+jest.mock('../../services/vendas/conta_corrente_vendedor/faturamento', () => ({
+	lancar: jest.fn(async () => ({ lancamentos: [], avisos: [] })), estornar: jest.fn(async () => ({ lancamentos: [], excluidos: [] })), registrarLogs: jest.fn(async () => {}),
+}));
 jest.mock('../../databases/sq_principal', () => ({
 	query: jest.fn(async (sql) => {
 		if (/usuario_filial/.test(sql)) return mockLiberadas.lista.map((f) => ({ f }));

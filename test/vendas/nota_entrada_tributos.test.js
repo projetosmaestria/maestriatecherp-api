@@ -10,6 +10,10 @@ process.env.DB_PREFIX = 'teste';
 const mockTransacao = { codigo: 5, produtos: 'S', ent_sai: 'E', mov_estoque: 'SSSSSSSSSS', mov_saldo: 'N', gera_financeiro: 'S', setor: 1, tipo: 'C', decimal_prod_qtde: -1, transf_impostos: 'N' };
 const mockPermissao = { liberada: false };
 
+// Conta corrente do vendedor: testada em test/vendas/conta_corrente_vendedor_faturamento.test.js
+jest.mock('../../services/vendas/conta_corrente_vendedor/faturamento', () => ({
+	lancar: jest.fn(async () => ({ lancamentos: [], avisos: [] })), estornar: jest.fn(async () => ({ lancamentos: [], excluidos: [] })), registrarLogs: jest.fn(async () => {}),
+}));
 jest.mock('../../databases/sq_principal', () => ({
 	query: jest.fn(async (sql) => {
 		if (/unid_prod/.test(sql)) return [{ CODIGO: 11, PRODUTO: 50, ITEM: 1, SIGLA: 'UN', DESCRICAO: 'UNIDADE', FATOR_QTDE: '1', FATOR_VAL: '1', PADR_ENT: 'S', PADR_SAI: 'S', FRACIONAVEL: 'S' }];

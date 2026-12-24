@@ -58,7 +58,7 @@ describe('lista de rotas', () => {
 		['POST', '/exportacao_lote/exportar', ['368.01']], ['GET', '/pacote_xml', ['368.01']], ['POST', '/pacote_xml/gerar', ['368.01']], ['POST', '/contabil_historico', ['164.02']],
 		['GET', '/contabil_livro_fiscal/entradas?ano=2026', ['067.01', '069.01', '097.01']],
 		['GET', '/empresa/MQ==', []], ['GET', '/auth/acesso', []], ['GET', '/marca/', []], ['GET', '/integracoes/ativas', []],
-		['GET', '/contas_pagar', ['115.01']], ['GET', '/cliente/5', ['001.01']],
+		['POST', '/regra_imposto/PIS_COFINS/simular', []], ['GET', '/regra_imposto/PIS_COFINS/alteracoes', []], ['GET', '/contas_pagar', ['115.01']], ['GET', '/cliente/5', ['001.01']],
 	])('%s %s pede %j', (m, u, codigos) => expect(permissaoDaRota(m, u)).toEqual({ permitido: true, codigos }));
 
 	test.each([

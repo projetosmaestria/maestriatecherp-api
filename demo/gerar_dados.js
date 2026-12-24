@@ -251,6 +251,8 @@ const ETAPAS = [
   ['Contábil: relatório razão (saldos das contas patrimoniais da empresa 1 gravados na última competência encerrada, base do saldo anterior)', require('./dados/razao_contabil')],
   ['Contábil: relatório diário (abril da empresa 2 com lançamentos de todos os dias úteis, para o livro sair com várias folhas e o transporte)', require('./dados/diario_contabil')],
   ['Contábil: balancete (empresa 3 com abertura em 12 do ano passado, lotes de todos os meses do ano e competências encerradas com os saldos gravados até dois meses antes do atual)', require('./dados/balancete_contabil')],
+  ['Contábil: balanço patrimonial (empresa 31 com o exercício anterior encerrado e o atual em aberto, e uma conta do patrimônio líquido com o tipo errado no plano)', require('./dados/balanco_patrimonial')],
+  ['Contábil: DRE contábil (as linhas do modelo com as contas da empresa 31, uma conta de resultado sem linha para o aviso e uma alteração no histórico; depois do balanço patrimonial)', require('./dados/dre_contabil')],
   ['Contábil: resumo do balancete (shopping fictício: empresas 4 e 11 com abertura, lotes do ano e competências encerradas até dois meses antes do atual; os seis blocos do ALAC pela API, com uma alteração e uma troca de ordem no histórico)', require('./dados/resumo_balancete')],
   ['Contábil: demonstrativo anual (despesas do condomínio da empresa 4 mês a mês, com energia e água recuperadas dos lojistas; as 13 linhas do ALAC pela API — contas, líquidos, subtotal e a receita como informativa —, com uma alteração e uma troca de ordem no histórico)', require('./dados/demonstrativo_anual')],
   ['Contábil: taxa de inadimplência (condomínio da empresa 4 e fundo de publicidade da empresa 3 faturando 16 lojistas desde janeiro do ano passado, títulos pagos em dia, com atraso e em aberto; contas do faturamento das duas empresas pela API, com uma troca no histórico)', require('./dados/taxa_inadimplencia')],
@@ -277,6 +279,7 @@ const ETAPAS = [
   ['Contábil: pacote mensal de XML (cartas de correção em duas NF-e do mês)', require('./dados/pacote_xml')],
   ['Parâmetros e Configurações, telas do Supervisor: relatórios impressos, custos e preços alterados com a composição do custo médio, acessos do SAX desktop, grupos de produtos das empresas 1 e 2 e o espelho dos CT-e desatualizado', require('./dados/parametros_supervisor')],
   ['Parâmetros e Configurações, textos dos documentos: declaração, recibo e holerite da empresa 1, modelos de notificação de tarefas e o índice dos produtos indexados', require('./dados/textos_documentos')],
+  ['Regras de Cofins e PIS programadas: uma alteração para o começo do próximo mês e uma regra nova para daqui a dez dias, pela API', require('./dados/regras_imposto_programadas')],
   ['Shopping: módulo liberado à empresa do demo', require('./dados/shopping')],
 ];
 

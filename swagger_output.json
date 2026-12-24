@@ -13634,7 +13634,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Cadastra uma regra de ISS (regra, itens e cidades na mesma transação). Exige a permissão 1020.02.",
+        "description": "Cadastra uma regra de ISS (regra, itens e cidades na mesma transação). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/ISS/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Exige a permissão 1020.02.",
         "parameters": [
           {
             "name": "body",
@@ -13683,8 +13683,8 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Created"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -13728,8 +13728,17 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "201": {
             "description": "Created"
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -13783,8 +13792,17 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "201": {
             "description": "Created"
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -13883,8 +13901,17 @@
         ],
         "description": "Filiais ativas liberadas para o usuário (aplicação específica por filial).",
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "201": {
             "description": "Created"
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -13925,7 +13952,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Altera a regra de ISS (regra, itens e cidades na mesma transação). Responsável tomador = reter ISS. Não aceita outra regra com as mesmas condições para os mesmos serviços e cidades. Exige a permissão 1020.03.",
+        "description": "Altera a regra de ISS (regra, itens e cidades na mesma transação). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Responsável tomador = reter ISS. Não aceita outra regra com as mesmas condições para os mesmos serviços e cidades. Exige a permissão 1020.03.",
         "parameters": [
           {
             "name": "id",
@@ -14021,8 +14048,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -14046,8 +14073,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -14128,7 +14155,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Cadastra uma regra de FCP (regra e itens na mesma transação). Exige a permissão 391.02.",
+        "description": "Cadastra uma regra de FCP (regra e itens na mesma transação). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/FCP/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Exige a permissão 391.02.",
         "parameters": [
           {
             "name": "body",
@@ -14183,8 +14210,8 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Created"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -14221,8 +14248,17 @@
         ],
         "description": "Listas fixas do formulário (transações, UFs, atividades, aplicações, bases e os 10 tipos de produto).",
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "201": {
             "description": "Created"
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -14490,8 +14526,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -14515,8 +14551,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -14532,7 +14568,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Exige 357.01.",
+        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Só as regras de todas as empresas e as das empresas liberadas ao usuário. Exige 357.01.",
         "responses": {
           "default": {
             "description": ""
@@ -14543,7 +14579,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. Exige 357.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/IPI_II/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra e (422) empresa ou transação de empresa não liberada ao usuário. Exige 357.02.",
         "responses": {
           "default": {
             "description": ""
@@ -14556,7 +14592,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Catálogo do filtro avançado, filtros prontos e as opções da tela (CSTs, regimes, livros, enquadramentos, selos, origens, empresas).",
+        "description": "Catálogo do filtro avançado, filtros prontos e as opções da tela (CSTs, regimes, livros, enquadramentos, selos, origens, empresas liberadas ao usuário).",
         "responses": {
           "default": {
             "description": ""
@@ -14569,7 +14605,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos, O origens, L cidades, T transações com ?filial=): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
+        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos, O origens, L cidades, T transações das empresas liberadas, com ?filial=): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
         "parameters": [
           {
             "name": "lista",
@@ -14590,7 +14626,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regra completa: operação, emitente, destinatário (UFs), cidades, transações, produtos, IPI e II. Exige 357.01.",
+        "description": "Regra completa: operação, emitente, destinatário (UFs), cidades, transações, produtos, IPI e II. Regra de empresa não liberada ao usuário responde 404; transações de empresa não liberada vêm só como quantidade em transacoes.ocultas. Exige 357.01.",
         "parameters": [
           {
             "name": "id",
@@ -14609,7 +14645,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 357.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Regra de empresa não liberada responde 404; as transações ocultas continuam na regra. Exige 357.03.",
         "parameters": [
           {
             "name": "id",
@@ -14628,7 +14664,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) regra gravada em vendas, espelhos, compras ou orçamentos. Exige 357.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) também a regra com alteração pendente. Recusa (409) regra gravada em vendas, espelhos, compras ou orçamentos. Exige 357.04.",
         "parameters": [
           {
             "name": "id",
@@ -14660,7 +14696,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. Exige 355.02.",
+        "description": "Nova regra (mesmo formato do GET /:id, mais vigencia_inicio AAAA-MM-DD, vazio = hoje, e simulacao = comprovante de POST /regra_imposto/PIS_COFINS/simular, \t obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. Exige 355.02.",
         "responses": {
           "default": {
             "description": ""
@@ -14726,7 +14762,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 355.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Exige 355.03.",
         "parameters": [
           {
             "name": "id",
@@ -14761,12 +14797,117 @@
         }
       }
     },
+    "/regra_imposto/{imposto}/simular": {
+      "post": {
+        "tags": [
+          "Tributações - Alterações das regras"
+        ],
+        "description": "Recalcula até 50 notas recentes (só as que o usuário pode ver) com as regras atuais e com a regra enviada, sem gravar nada. Corpo: \t { codigo (vazio = regra nova), regra (mesmo corpo do POST/PUT da regra), filtros: { inicio, fim, transacao, filial } }. Devolve quantas notas mudam, os totais \t por imposto antes e depois, a lista das notas e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS, CFOP, FCP, ISS, CONTRIB_PREV, ICMS, IPI_II e IBS_CBS \t (CTE_ICMS e CTE_PIS_COFINS ainda não simulam: 422). Na regra de uma empresa, só as notas dela. 404 se a regra é de empresa não liberada ao usuário. Exige a permissão \t Nova (.02) ou Alterar (.03) da tela da regra.",
+        "parameters": [
+          {
+            "name": "imposto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/regra_imposto/{imposto}/alteracoes": {
+      "get": {
+        "tags": [
+          "Tributações - Alterações das regras"
+        ],
+        "description": "Alterações programadas ou aguardando aprovação e as últimas concluídas (?regra= só as de uma regra; só as de regras das empresas liberadas ao usuário), e se quem pede precisa simular ou de aprovação para salvar. Exige a permissão Consultar (.01) da tela da regra.",
+        "parameters": [
+          {
+            "name": "imposto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/regra_imposto/alteracao/{id}/aprovar": {
+      "post": {
+        "tags": [
+          "Tributações - Alterações das regras"
+        ],
+        "description": "Aprova a alteração: vale na hora se a data de início já chegou; senão, fica programada. Só supervisor.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/regra_imposto/alteracao/{id}/recusar": {
+      "post": {
+        "tags": [
+          "Tributações - Alterações das regras"
+        ],
+        "description": "Recusa a alteração, com o motivo ({ motivo }). Continua valendo a regra atual. Só supervisor.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/regra_imposto/alteracao/{id}/cancelar": {
+      "post": {
+        "tags": [
+          "Tributações - Alterações das regras"
+        ],
+        "description": "Cancela a alteração programada ou aguardando aprovação. Quem programou ou um supervisor.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/regra_icms/": {
       "get": {
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Regras de tributação do ICMS (publico.regras_icms) na ordem do cálculo, com o resumo de operação, CST/CSOSN, ICMS,  ST, DIFAL, produtos, transações, atividades e destino. Filtros: texto (descrição e justificativas; número também no código; 2 ou 3  dígitos no CST/CSOSN; 2 letras nas UFs), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 034.01.",
+        "description": "Regras de tributação do ICMS (publico.regras_icms) na ordem do cálculo, com o resumo de operação, CST/CSOSN, ICMS, \t ST, DIFAL, produtos, transações, atividades e destino. Filtros: texto (descrição e justificativas; número também no código; 2 ou 3 \t dígitos no CST/CSOSN; 2 letras nas UFs), avancado, colunas, ordem, offset, limit, somente_total=1. Só as regras de \t todas as empresas e as das empresas liberadas ao usuário. Exige 034.01.",
         "responses": {
           "default": {
             "description": ""
@@ -14777,7 +14918,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. Exige 034.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/ICMS/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 034.02.",
         "responses": {
           "default": {
             "description": ""
@@ -14803,7 +14944,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos, N CEST, L cidades, T transações com ?filial=, A CNAEs): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
+        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos, N CEST, L cidades, T transações com ?filial=, só das empresas liberadas, A CNAEs): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
         "parameters": [
           {
             "name": "lista",
@@ -14824,7 +14965,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Regra completa: operação, emitente, destinatário (UFs), origens, cidades, transações, produtos, CNAEs, ICMS, ICMS/ST, presumido, DIFAL e dados adicionais. Exige 034.01.",
+        "description": "Regra completa (404 se é de empresa não liberada ao usuário; transacoes.ocultas = quantas transações são de empresas não liberadas): operação, emitente, destinatário (UFs), origens, cidades, transações, produtos, CNAEs, ICMS, ICMS/ST, presumido, DIFAL e dados adicionais. Exige 034.01.",
         "parameters": [
           {
             "name": "id",
@@ -14843,7 +14984,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 034.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 034.03.",
         "parameters": [
           {
             "name": "id",
@@ -14862,7 +15003,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens, as UFs e os CNAEs. Recusa (409) regra gravada em vendas, espelhos, compras, orçamentos ou no PDV. Exige 034.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens, as UFs e os CNAEs. Recusa (409) também a regra com alteração pendente. Recusa (409) regra gravada em vendas, espelhos, compras, orçamentos ou no PDV. 404 com regra de empresa não liberada ao usuário e 422 com transações de empresas não liberadas. Exige 034.04.",
         "parameters": [
           {
             "name": "id",
@@ -14883,7 +15024,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,  produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código  da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
+        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação, \t produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código \t da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Só as regras de \t todas as empresas e as das empresas liberadas ao usuário. Exige 716.01.",
         "responses": {
           "default": {
             "description": ""
@@ -14894,7 +15035,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. Exige 716.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/IBS_CBS/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 716.02.",
         "responses": {
           "default": {
             "description": ""
@@ -14920,7 +15061,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos, N CEST, L cidades, T transações com ?filial=, S serviços, I itens da lista de serviços, B NBS, A CNAEs): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
+        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos, N CEST, L cidades, T transações com ?filial=, só das empresas liberadas, S serviços, I itens da lista de serviços, B NBS, A CNAEs): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
         "parameters": [
           {
             "name": "lista",
@@ -14941,7 +15082,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Regra completa: documento, condições (emitente, destinatário com UFs, origens, cidades, transações, produtos, serviços, CNAEs) ou as UFs do CT-e, e a tributação. Exige 716.01.",
+        "description": "Regra completa (404 se é de empresa não liberada ao usuário; transacoes.ocultas = quantas transações são de empresas não liberadas): documento, condições (emitente, destinatário com UFs, origens, cidades, transações, produtos, serviços, CNAEs) ou as UFs do CT-e, e a tributação. Exige 716.01.",
         "parameters": [
           {
             "name": "id",
@@ -14960,7 +15101,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Altera a regra (mesmo corpo do POST; o documento fiscal não muda). Exige 716.03.",
+        "description": "Altera a regra (mesmo corpo do POST; o documento fiscal não muda). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 716.03.",
         "parameters": [
           {
             "name": "id",
@@ -14979,7 +15120,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as listas. Recusa (409) regra gravada em vendas, orçamentos, pré-notas ou CT-e. Exige 716.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as listas. Recusa (409) também a regra com alteração pendente. Recusa (409) regra gravada em vendas, orçamentos, pré-notas ou CT-e. 404 com regra de empresa não liberada ao usuário e 422 com transações de empresas não liberadas. Exige 716.04.",
         "parameters": [
           {
             "name": "id",
@@ -15011,7 +15152,7 @@
         "tags": [
           "Tributações - Regras de CFOP"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) outra regra com o mesmo CFOP no mesmo sentido. Exige 036.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/CFOP/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) outra regra com o mesmo CFOP no mesmo sentido. Exige 036.02.",
         "responses": {
           "default": {
             "description": ""
@@ -15077,7 +15218,7 @@
         "tags": [
           "Tributações - Regras de CFOP"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Recusa (409) trocar entrada/saída da regra que está em transações. Exige 036.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Recusa (409) trocar entrada/saída da regra que está em transações. Exige 036.03.",
         "parameters": [
           {
             "name": "id",
@@ -15128,7 +15269,7 @@
         "tags": [
           "Tributações - Regras de contribuição previdenciária"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra no mesmo período. Exige 378.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/CONTRIB_PREV/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra no mesmo período. Exige 378.02.",
         "responses": {
           "default": {
             "description": ""
@@ -15194,7 +15335,7 @@
         "tags": [
           "Tributações - Regras de contribuição previdenciária"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 378.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Exige 378.03.",
         "parameters": [
           {
             "name": "id",
@@ -15234,7 +15375,7 @@
         "tags": [
           "Tributações - Regras de ICMS do CT-e"
         ],
-        "description": "Regras de ICMS do conhecimento de transporte (principal.regra_icms_cte), das mais novas para as mais antigas, com \t o CST, a alíquota, a incidência, as UFs de início e de fim da prestação, o destinatário contribuinte, a empresa e quantos conhecimentos \t usam a regra. Filtros: texto (descrição; número também no código; 2 letras nas UFs), avancado, colunas, ordem, offset, limit, \t somente_total=1. Exige 712.01.",
+        "description": "Regras de ICMS do conhecimento de transporte (principal.regra_icms_cte), das mais novas para as mais antigas, com \t o CST, a alíquota, a incidência, as UFs de início e de fim da prestação, o destinatário contribuinte, a empresa e quantos conhecimentos \t usam a regra. Filtros: texto (descrição; número também no código; 2 letras nas UFs), avancado, colunas, ordem, offset, limit, \t somente_total=1. Só as regras de \t todas as empresas e as das empresas liberadas ao usuário. Exige 712.01.",
         "responses": {
           "default": {
             "description": ""
@@ -15245,7 +15386,7 @@
         "tags": [
           "Tributações - Regras de ICMS do CT-e"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra (mesma empresa, destinatário e par de UFs). Exige 712.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra (mesma empresa, destinatário e par de UFs). 422 com empresa não liberada ao usuário. Exige 712.02.",
         "responses": {
           "default": {
             "description": ""
@@ -15271,7 +15412,7 @@
         "tags": [
           "Tributações - Regras de ICMS do CT-e"
         ],
-        "description": "Regra completa: empresa, CST, alíquota, incidência, benefício fiscal, UFs de início e de fim, destinatário contribuinte e o uso nos conhecimentos. Exige 712.01.",
+        "description": "Regra completa (404 se é de empresa não liberada ao usuário): empresa, CST, alíquota, incidência, benefício fiscal, UFs de início e de fim, destinatário contribuinte e o uso nos conhecimentos. Exige 712.01.",
         "parameters": [
           {
             "name": "id",
@@ -15290,7 +15431,7 @@
         "tags": [
           "Tributações - Regras de ICMS do CT-e"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 712.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário. Exige 712.03.",
         "parameters": [
           {
             "name": "id",
@@ -15309,7 +15450,7 @@
         "tags": [
           "Tributações - Regras de ICMS do CT-e"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as UFs. Recusa (409) regra usada em conhecimentos. Exige 712.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as UFs. Recusa (409) também a regra com alteração pendente. Recusa (409) regra usada em conhecimentos. 404 com regra de empresa não liberada ao usuário. Exige 712.04.",
         "parameters": [
           {
             "name": "id",
@@ -15330,7 +15471,7 @@
         "tags": [
           "Tributações - Regras de PIS/COFINS do CT-e"
         ],
-        "description": "Regras de PIS e COFINS do conhecimento de transporte (principal.regra_pis_cofins_cte), das mais novas para as mais \t antigas, com as alíquotas, as condições do emitente e do destinatário, as UFs de fim, a empresa e quantos conhecimentos usam a regra. \t Filtros: texto (descrição; número também no código; 2 letras na UF de fim), avancado, colunas, ordem, offset, limit, somente_total=1. \t Exige 713.01.",
+        "description": "Regras de PIS e COFINS do conhecimento de transporte (principal.regra_pis_cofins_cte), das mais novas para as mais \t antigas, com as alíquotas, as condições do emitente e do destinatário, as UFs de fim, a empresa e quantos conhecimentos usam a regra. \t Filtros: texto (descrição; número também no código; 2 letras na UF de fim), avancado, colunas, ordem, offset, limit, somente_total=1. \t Só as regras de \t todas as empresas e as das empresas liberadas ao usuário. Exige 713.01.",
         "responses": {
           "default": {
             "description": ""
@@ -15341,7 +15482,7 @@
         "tags": [
           "Tributações - Regras de PIS/COFINS do CT-e"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra que valeria para o mesmo conhecimento que outra. Exige 713.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra que valeria para o mesmo conhecimento que outra. 422 com empresa não liberada ao usuário. Exige 713.02.",
         "responses": {
           "default": {
             "description": ""
@@ -15367,7 +15508,7 @@
         "tags": [
           "Tributações - Regras de PIS/COFINS do CT-e"
         ],
-        "description": "Regra completa: empresa, alíquotas de PIS e COFINS, condições do emitente e do destinatário, UFs de fim e o uso nos conhecimentos. Exige 713.01.",
+        "description": "Regra completa (404 se é de empresa não liberada ao usuário): empresa, alíquotas de PIS e COFINS, condições do emitente e do destinatário, UFs de fim e o uso nos conhecimentos. Exige 713.01.",
         "parameters": [
           {
             "name": "id",
@@ -15386,7 +15527,7 @@
         "tags": [
           "Tributações - Regras de PIS/COFINS do CT-e"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 713.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário. Exige 713.03.",
         "parameters": [
           {
             "name": "id",
@@ -15405,7 +15546,7 @@
         "tags": [
           "Tributações - Regras de PIS/COFINS do CT-e"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as UFs. Recusa (409) regra usada em conhecimentos. Exige 713.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada) com as UFs. Recusa (409) também a regra com alteração pendente. Recusa (409) regra usada em conhecimentos. 404 com regra de empresa não liberada ao usuário. Exige 713.04.",
         "parameters": [
           {
             "name": "id",
@@ -83726,32 +83867,6 @@
         }
       }
     },
-    "/pacote_xml/": {
-      "get": {
-        "tags": [
-          "Contábil - Pacote de XML"
-        ],
-        "description": "filial (obrigatória) → envio automático da empresa (NAO_ENVIAR, AVISO_SINO ou EMAIL), dia, destinatários e os últimos envios.",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/pacote_xml/gerar": {
-      "post": {
-        "tags": [
-          "Contábil - Pacote de XML"
-        ],
-        "description": "{ filial, mes: AAAA-MM, recebidas: S|N } → .zip (binário) com os XML do mês por tipo de documento, os eventos, as inutilizações e a planilha do que há e do que faltou. O cabeçalho X-Pacote-Resumo traz o resumo (JSON em percent-encoding). Não marca as notas como exportadas.",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
     "/contabil_lote/": {
       "get": {
         "tags": [
@@ -84961,6 +85076,218 @@
             "type": "string",
             "description": "S = as contas de resultado levam o saldo anterior (o &quot;Ignorar lançamentos da apuração&quot; do desktop); N = partem do zero.",
             "example": "N"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_balanco/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Empresas liberadas ao usuário, a empresa e a competência iniciais e os níveis de detalhe do plano contábil (<code>niveis</code>; 0 = todas as contas). Exige 167.04 (403).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_balanco/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Balanço patrimonial de uma empresa no fim do mês escolhido, ao lado do fim do exercício anterior (31/12), só leitura. As seções (<code>secoes</code>: ativo, passivo e patrimônio líquido) seguem o plano contábil e o tipo de cada conta; as sintéticas somam só as analíticas da própria seção. O resultado que ainda não foi transferido no encerramento aparece no patrimônio líquido (<code>resultado</code>), e a coluna de competência não encerrada vem com <code>provisorio</code>. Devolve ainda os totais com a diferença entre ativo e passivo + patrimônio líquido, os lançamentos em contas fora do balanço (<code>fora</code>) e a conferência do plano, com as contas que parecem mal classificadas (<code>conferencia</code>). Exige 167.04 (403); 422 com a lista dos problemas dos filtros.<br><br>  <b>Exemplo</b>: <code>GET /contabil_balanco?filial=1&exercicio=2026&mes=12&nivel=3</code>",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (obrigatória, liberada ao usuário).",
+            "example": 1
+          },
+          {
+            "name": "exercicio",
+            "in": "query",
+            "type": "integer",
+            "description": "Ano.",
+            "example": 2026
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "integer",
+            "description": "Mês (1 a 12): a posição é a do último dia dele.",
+            "example": 12
+          },
+          {
+            "name": "nivel",
+            "in": "query",
+            "type": "integer",
+            "description": "Nível de detalhe do plano (1 = só os grupos principais; 0 = todas as contas).",
+            "example": 3
+          },
+          {
+            "name": "zeradas",
+            "in": "query",
+            "type": "string",
+            "description": "S = inclui as contas ativas sem saldo nas duas datas.",
+            "example": "N"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_dre/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Opções do DRE contábil: empresas liberadas ao usuário, empresa e competência iniciais e os períodos. Exige 167.05 (403).",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contabil_dre/linhas": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Linhas do DRE contábil em ordem, com as contas. Tipos: <code>CONTAS</code> (soma das contas da linha) e <code>SUBTOTAL</code> (soma das linhas de contas acima). <code>contas_livres</code> traz as contas analíticas de resultado que não estão em nenhuma linha. Exige 167.05 ou 167.06 (403).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Inclui uma linha no fim da ordem. Corpo: <b>tipo</b> (CONTAS ou SUBTOTAL), <b>nome</b> (até 120 caracteres) e <b>contas</b> (só em CONTAS; códigos reduzidos de contas de resultado, até 200; uma conta só pode estar em uma linha). 422 com a lista dos problemas. Registra no log de alterações. Exige 167.06 (403).<br><br>  <b>Exemplo</b>: <code>{ \"tipo\": \"CONTAS\", \"nome\": \"Despesas com vendas\", \"contas\": [109, 176] }</code>",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_dre/linhas/modelo": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Cria as 17 linhas do modelo pronto (ordem do art. 187 da Lei 6.404/1976), sem contas. Só com o cadastro vazio (409 se já houver linha). Registra no log de alterações. Exige 167.06 (403).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_dre/linhas/ordem": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Grava a ordem das linhas: <code>{ ids: [3, 1, 2] }</code> com todas as linhas, cada uma uma vez (422 se faltar ou repetir). Registra no log de alterações. Exige 167.06 (403).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_dre/linhas/{id}": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Altera a linha (mesmos campos da inclusão; as contas enviadas substituem as da linha). 404 se não existir, 422 com a lista dos problemas. Registra no log de alterações. Exige 167.06 (403).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Exclui a linha; as contas dela ficam livres. 404 se não existir. Registra no log de alterações. Exige 167.06 (403).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_dre/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "DRE contábil, só leitura. Para cada linha, o valor do período, o do mesmo período do ano anterior e a variação em %. Valor = créditos − débitos dos lançamentos (receita positiva, despesa negativa), sem os de apuração e encerramento. <code>fora</code> lista as contas de resultado com valor que não estão em nenhuma linha: o resultado do DRE não as inclui. Exige 167.05 (403); 422 com a lista dos problemas dos filtros.<br><br>  <b>Exemplo</b>: <code>GET /contabil_dre?filial=1&exercicio=2026&mes=11&periodo=acumulado</code>",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (só as liberadas).",
+            "example": 1
+          },
+          {
+            "name": "exercicio",
+            "in": "query",
+            "type": "integer",
+            "description": "Ano.",
+            "example": 2026
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "integer",
+            "description": "Mês (1 a 12); dispensado no período anual.",
+            "example": 11
+          },
+          {
+            "name": "periodo",
+            "in": "query",
+            "type": "string",
+            "description": "mes (só o mês), acumulado (de janeiro até o mês; padrão) ou anual.",
+            "example": "acumulado"
           }
         ],
         "responses": {
@@ -103219,6 +103546,25 @@
         ]
       }
     },
+    "/relatorios_personalizados/modelos": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Modelos prontos do gerador de relatórios, com a <code>definicao</code> para a montagem; <code>bloqueado</code> traz a permissão que falta ao usuário.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/relatorios_personalizados/fontes/{fonte}": {
       "get": {
         "tags": [
@@ -103315,7 +103661,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Exclui um ou vários relatórios (códigos separados por vírgula; 1071.04). Só quem criou ou um supervisor; se algum não puder, nenhum é excluído.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -130215,9 +130561,6 @@
       "name": "Contábil - Área do contador"
     },
     {
-      "name": "Contábil - Pacote de XML"
-    },
-    {
       "name": "Contábil - SPED Fiscal"
     },
     {
@@ -130498,6 +130841,9 @@
     },
     {
       "name": "Transferências entre setores"
+    },
+    {
+      "name": "Tributações - Alterações das regras"
     },
     {
       "name": "Tributações - Itens da lista de serviços"

@@ -80,6 +80,8 @@ module.exports = function (app) {
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
     app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
     app.use('/regra_cofins', require('./routes/geral/regra_cofins'));
+    // Simulação, vigência e aprovação das regras de imposto (services/geral/regra_alteracao)
+    app.use('/regra_imposto', require('./routes/geral/regra_imposto'));
     app.use('/regra_icms', require('./routes/geral/regra_icms'));
     app.use('/regra_ibscbs', require('./routes/geral/regra_ibscbs'));
     app.use('/regra_cfop', require('./routes/geral/regra_cfop'));
@@ -366,6 +368,8 @@ module.exports = function (app) {
     app.use('/contabil_historico', require('./routes/contabil/historico'));
     app.use('/contabil_razao', require('./routes/contabil/razao'));
     app.use('/contabil_balancete', require('./routes/contabil/balancete'));
+    app.use('/contabil_balanco', require('./routes/contabil/balanco'));
+    app.use('/contabil_dre', require('./routes/contabil/dre'));
     app.use('/contabil_resumo_balancete', require('./routes/contabil/resumo_balancete'));
     app.use('/contabil_demonstrativo_anual', require('./routes/contabil/demonstrativo_anual'));
     app.use('/contabil_taxa_inadimplencia', require('./routes/contabil/taxa_inadimplencia'));

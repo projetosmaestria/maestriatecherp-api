@@ -14,6 +14,6 @@ const consulta = require('./consulta');
 const gravacao = require('./gravacao');
 
 module.exports = {
-	tabelas, regras, catalogo, estrutura: consulta.estrutura, listar: consulta.listar, ler: consulta.ler, buscar: consulta.buscar,
+	tabelas, regras, catalogo, estrutura: consulta.estrutura, listar: consulta.listar, ler: consulta.ler, bruta: consulta.bruta, buscar: consulta.buscar,
 	gravar: gravacao.gravar, excluir: gravacao.excluir,
 };
