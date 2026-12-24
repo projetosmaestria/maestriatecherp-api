@@ -102,12 +102,14 @@ describe('regras de imposto ligadas ao fluxo', () => {
 	const { DEFINICOES, definicao } = require('../../services/geral/regra_alteracao/impostos');
 	test.each(Object.keys(DEFINICOES))('%s tem tudo o que o fluxo usa', (imposto) => {
 		const d = definicao(imposto);
-		for (const f of ['normalizar', 'bruta', 'gravar', 'paraLog']) expect(typeof d[f]).toBe('function');
-		expect(d.log).toMatchObject({ tabela: d.tabelas.publico[0], rotulos: expect.any(Object) });
+		for (const f of ['normalizar', 'bruta', 'gravar', 'paraLog', ...(d.porEmpresa ? ['visivel'] : [])]) expect(typeof d[f]).toBe('function');
+		expect(d.log).toMatchObject({ tabela: (d.tabelas.publico || d.tabelas.principal)[0], rotulos: expect.any(Object) });
 		expect(d.alcance).toBeTruthy();
 		expect(d.paraLog(null)).toBeNull();
-		// Regra vazia é recusada antes de ir ao banco, como erro de negócio
-		expect(() => d.normalizar({})).toThrow(expect.objectContaining({ status: 422 }));
+	});
+	// Regra vazia é recusada antes de ir ao banco, como erro de negócio (a de IBS/CBS lê o banco: regra_alteracao_empresas.test.js)
+	test.each(Object.keys(DEFINICOES).filter((x) => x !== 'IBS_CBS'))('%s recusa a regra vazia com 422', async (imposto) => {
+		await expect((async () => definicao(imposto).normalizar({}, { codigo: 0, filiais: null }))()).rejects.toMatchObject({ status: 422 });
 	});
 	test('imposto desconhecido não existe', () => { for (const x of ['', 'constructor', 'XYZ', null]) expect(definicao(x)).toBeNull(); });
 });
