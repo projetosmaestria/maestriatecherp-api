@@ -120,6 +120,13 @@ describe('inclusão', () => {
 			.rejects.toMatchObject({ tipo: 'invalido', message: 'Já existe a competência 03/2026 da empresa 1 (código 7).' });
 	});
 
+	test('antes da última encerrada: 422', async () => {
+		responder([[/FROM empresas WHERE FILIAL/, [{ FILIAL: 1 }]], [/^SELECT MAX\(EXERCICIO/, [{ ultima: 202605 }]]]);
+		await expect(servico.incluir({}, { filial: 1, mes: 3, exercicio: 2026 }))
+			.rejects.toMatchObject({ tipo: 'invalido', message: expect.stringContaining('já está encerrada até 05/2026') });
+		expect(mockEstado.executados.some((e) => e.sql.startsWith('INSERT'))).toBe(false);
+	});
+
 	test('empresa não liberada ao usuário', async () => {
 		mockEstado.liberadas = [2];
 		responder([[/FROM empresas WHERE FILIAL/, [{ FILIAL: 1 }]]]);
@@ -230,6 +237,9 @@ describe('estorno do encerramento', () => {
 		const naTransacao = mockEstado.executados.filter((e) => e.transaction);
 		const ordem = naTransacao.map((e) => e.sql.slice(0, 80));
 		expect(ordem).toEqual([
+			expect.stringMatching(/^SELECT CODIGO FROM contabil_competencia .* FOR UPDATE/),
+			expect.stringMatching(/^SELECT TIPO_COMPETENCIA/),
+			expect.stringMatching(/^SELECT MAX\(EXERCICIO/),
 			expect.stringMatching(/^SELECT DISTINCT m\.LIG_ID_LOTE/),
 			expect.stringMatching(/^SELECT COUNT\(\*\) qtd/),
 			expect.stringMatching(/^DELETE FROM contabil_lote_mvto/),
@@ -239,8 +249,36 @@ describe('estorno do encerramento', () => {
 			expect.stringMatching(/^UPDATE contabil_lote SET/),
 			expect.stringMatching(/^UPDATE contabil_competencia SET STATUS = 'A', DATA_ENCER/),
 		]);
-		expect(naTransacao[2].replacements.lotes).toEqual([50, 51]);
+		expect(naTransacao[5].replacements).toMatchObject({ meses: [3] });
+		expect(naTransacao[5].replacements.lotes).toEqual([50, 51]);
 		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ acao: 'A', descricao: expect.stringContaining('estorno do encerramento') }));
+	});
+
+	test('há competência encerrada depois: 409 e nada muda', async () => {
+		responder([
+			[/FROM contabil_competencia cc LEFT JOIN empresas/, [linha({ situacao: 'E' })]],
+			[/^SELECT MAX\(EXERCICIO/, [{ ultima: 202605 }]],
+		]);
+		const res = resposta();
+		await controller.estornar({ params: { id: '10' }, userId: 1 }, res);
+		expect(res.statusCode).toBe(409);
+		expect(res.corpo.message).toContain('última competência encerrada da empresa (05/2026)');
+		expect(mockEstado.executados.some((e) => /^(UPDATE|DELETE)/.test(e.sql))).toBe(false);
+	});
+
+	test('anual: reabre os meses do ano encerrados juntos', async () => {
+		let leitura = 0;
+		responder([
+			[/FROM contabil_competencia cc LEFT JOIN empresas/, () => [linha(leitura++ === 0 ? { situacao: 'E', mes: 12 } : { mes: 12 })]],
+			[/^SELECT TIPO_COMPETENCIA/, [{ tipo: 'A' }]],
+			[/^SELECT MAX\(l\.COMPETENCIA\)/, [{ mes: 9 }]],
+			[/^SELECT COMPETENCIA mes/, [{ mes: 10 }, { mes: 11 }, { mes: 12 }]],
+			[/^SELECT MAX\(EXERCICIO/, [{ ultima: 202612 }]],
+		]);
+		const r = await servico.estornar({}, '10');
+		expect(r.meses).toEqual(['10/2026', '11/2026', '12/2026']);
+		const update = mockEstado.executados.find((e) => e.sql.startsWith('UPDATE contabil_competencia'));
+		expect(update.replacements.meses).toEqual([10, 11, 12]);
 	});
 
 	test('sem lotes de encerramento: não exclui nada, só reabre', async () => {

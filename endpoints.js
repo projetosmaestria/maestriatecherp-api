@@ -232,6 +232,7 @@ module.exports = function (app) {
     app.use('/atividade', require('./routes/parametro/atividade'));
     app.use('/novidade', require('./routes/parametro/novidade'));
     app.use('/eventos_impressao', require('./routes/parametro/eventos_impressao'));
+    app.use('/ibpt', require('./routes/parametro/ibpt'));
     app.use('/eventos_custos', require('./routes/parametro/eventos_custos'));
     app.use('/empresas_grupos', require('./routes/parametro/empresas_grupos'));
     app.use('/textos_empresa', require('./routes/parametro/textos_empresa'));
@@ -357,6 +358,7 @@ module.exports = function (app) {
     app.use('/informe_rendimentos', require('./routes/imobiliaria/informe_rendimentos'));
     // Contábil e Escrita
     app.use('/competencia', require('./routes/contabil/competencia'));
+    app.use('/contabil_area_contador', require('./routes/contabil/area_contador'));
     app.use('/contabil_lote', require('./routes/contabil/lote'));
     app.use('/contabil_lancamento', require('./routes/contabil/lancamento'));
     app.use('/contabil_cordilheira', require('./routes/contabil/cordilheira'));

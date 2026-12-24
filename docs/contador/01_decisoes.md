@@ -82,3 +82,23 @@ mas a coluna e o filtro "Contador" de Colaboradores dão erro se forem escolhido
 
 Na conta Xkey (saxwebv2), uma vez para todos os clientes do contador, e não no banco de cada empresa. Depende de
 mudança no saxwebv2, entregue à parte.
+
+## Etapa 2: área do contador (24/12/2026, implementada; sem mudança de banco)
+
+Tela inicial do módulo Contábil e Escrita (`accounting/home`), para todos os usuários do módulo, não só o contador:
+situação do mês de uma empresa, prazos, documentos emitidos e atalhos (regras de imposto, documentos e livros, apurações e
+SPED, contabilidade). API: `GET /contabil_area_contador?filial=&mes=` (`services/contabil/area_contador`), só leitura.
+
+- **Sem permissão própria**, como as outras telas iniciais. Cada bloco segue a permissão da tela de origem: documentos
+  368.01, SPED 383.01, competência 163.01, CBS 1064.01 (`GET /painel_cbs`). Sem ela, o item fica visível com o cadeado.
+- **Mês padrão**: o anterior. A CBS mostra a situação de hoje, não a do mês.
+- **SPED**: vale a geração transmitida, depois a concluída, depois a última. O SPED PIS/COFINS é um por CNPJ raiz e só
+  aparece para quem tem todas as empresas da raiz liberadas.
+- **Prazos com data**: DAS (dia 20, ou o próximo dia útil), PIS e COFINS (dia 25, ou o dia útil anterior), entrega do SPED
+  PIS/COFINS (10º dia útil do segundo mês seguinte, com o Carnaval descontado) e ICMS, ST e DIFAL no dia informado em
+  Parâmetros da empresa (`sped_dia_venc_*`). PIS/COFINS deixam de aparecer no fim da vigência do leiaute do SPED PIS/COFINS.
+- **Prazo sem data**: o SPED Fiscal, que muda conforme o estado, e o ICMS sem o dia informado. A tela não sugere data.
+- "Encerrado" num prazo não quer dizer atraso: o SAX não sabe se a guia foi paga ou se o arquivo saiu por outro programa.
+
+**Correção da etapa 1**: o contador só via as notas em que era o vendedor (033.17) e das transações dele (033.36), então a
+Exportação em Lote dele saía vazia. `faturamento_acoes.condicao` agora aplica ao contador só o limite das empresas liberadas.

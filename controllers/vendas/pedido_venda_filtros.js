@@ -496,6 +496,7 @@ module.exports.catalogo = async function (req, res) {
 
 module.exports.TELAS_GRID = TELAS_GRID;
 module.exports.aguardandoAprovacaoSql = aguardandoAprovacaoSql;
+module.exports.opcoes = opcoes;
 module.exports.campos = campos;
 module.exports.colunas = colunas;
 module.exports.permitido = permitido;

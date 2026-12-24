@@ -78,6 +78,9 @@ const ROTAS = [
 	['/exportacao_lote', tela('368.01', '368.01')],
 	['/exportacao_lote/email', { POST: NEGADA }],
 
+	// Tela inicial do Contábil: cada bloco confere a permissão da tela de origem
+	['/contabil_area_contador$', consulta(LIVRE)],
+
 	// Contabilidade. Onde o desktop usa uma permissão só para consultar e gravar (163.01, 172.01), o contador grava com a
 	// 164.02 (Lançamentos, Novo)
 	['/competencia', tela(LIVRE, '164.02')],

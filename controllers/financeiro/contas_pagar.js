@@ -285,6 +285,32 @@ async function barrarOrigem(req, res, chaveMvto) {
   return true;
 }
 
+/**
+ * Títulos que o usuário vê, além das empresas liberadas: { condicoes: [SQL sobre ct_pagar], aviso }. Usada pela listagem e
+ * pelo gerador de relatórios (services/relatorios/fontes/contas_pagar.js).
+ */
+async function condicoesVisibilidade(req) {
+  const condicoes = [];
+  let aviso = null;
+  // Lista de fornecedores do colaborador (parâmetro do sistema FORNECEDOR_COLABORADOR)
+  const regraFornecedores = (await fornecedorColaborador.condicao(req, "FORNECEDOR")).replace(/^ AND /, "");
+  if (regraFornecedores) condicoes.push(regraFornecedores);
+  // Origem visível (143.07 faturamento / 162.01 manuais), como o desktop
+  const regraOrigem = await condicaoOrigem(req);
+  if (regraOrigem) {
+      condicoes.push(regraOrigem);
+      if (regraOrigem === "1 = 0") aviso = AVISO_SEM_ORIGEM;
+  }
+  // Sem 115.23 só os aprovados, nas empresas que usam a aprovação (utils/aprovacao_pagar.js)
+  const regraAprovacao = await aprovacaoPagar.condicao(req);
+  if (regraAprovacao) {
+      // Aprovador da alçada vê os títulos da cadeia dele mesmo sem 115.23 (services/financeiro/alcada)
+      const daCadeia = (await alcada.titulosDoAprovador(req.userId)).map(Number).filter((c) => c > 0);
+      condicoes.push(daCadeia.length ? `(${regraAprovacao} OR CODIGO IN (${daCadeia.join(",")}))` : regraAprovacao);
+  }
+  return { condicoes, aviso };
+}
+
 /** GET /contas_pagar/filtros — catálogo do filtro avançado da listagem. */
 module.exports.filtros = (req, res) => filtrosPagar.catalogo(req, res);
 
@@ -348,15 +374,10 @@ async function montarFiltros(req, q) {
       condicoes.push({ filial: { [Op.in]: idsFiliais.length > 0 ? idsFiliais : [-1] } });
       if (!idsFiliais.length) aviso = AVISO_SEM_EMPRESA;
   }
-  // Lista de fornecedores do colaborador (parâmetro do sistema FORNECEDOR_COLABORADOR)
-  const regraFornecedores = (await fornecedorColaborador.condicao(req, "FORNECEDOR")).replace(/^ AND /, "");
-  if (regraFornecedores) condicoes.push(Sequelize.literal(regraFornecedores));
-  // Origem visível (143.07 faturamento / 162.01 manuais), como o desktop
-  const regraOrigem = await condicaoOrigem(req);
-  if (regraOrigem) {
-      literal(regraOrigem);
-      if (regraOrigem === "1 = 0" && !aviso) aviso = AVISO_SEM_ORIGEM;
-  }
+  // Fornecedores do colaborador, origem visível e aprovação
+  const visibilidade = await condicoesVisibilidade(req);
+  visibilidade.condicoes.forEach(literal);
+  if (visibilidade.aviso && !aviso) aviso = visibilidade.aviso;
   if (q.projeto && q.projeto !== "") {
       condicoes.push({ id_projeto: q.projeto });
   }
@@ -381,13 +402,6 @@ async function montarFiltros(req, q) {
   // Aprovação do pagamento; sem 115.23 só os aprovados
   if (q.aprovado === "S" || q.aprovado === "N") {
       condicoes.push({ liberado_pagamento: q.aprovado });
-  }
-  // Sem 115.23 só os aprovados, nas empresas que usam a aprovação (utils/aprovacao_pagar.js)
-  const regraAprovacao = await aprovacaoPagar.condicao(req);
-  if (regraAprovacao) {
-      // Aprovador da alçada vê os títulos da cadeia dele mesmo sem 115.23 (services/financeiro/alcada)
-      const daCadeia = (await alcada.titulosDoAprovador(req.userId)).map(Number).filter((c) => c > 0);
-      literal(daCadeia.length ? `(${regraAprovacao} OR CODIGO IN (${daCadeia.join(",")}))` : regraAprovacao);
   }
   // Planos financeiros que não entram no resultado (plano_financeiro.TOTAL_RESULT <> 'S'): a listagem mostra todos,
   // como a consulta do desktop (PAGAR.pas). Quem precisa só dos que entram no resultado (painéis) pede
@@ -948,6 +962,7 @@ module.exports.aprovacao = async function (req, res) {
 module.exports._cadastro = { validar, lerParaLog, erroDeBanco, LOG, PERMISSAO, CAMPOS_APROVACAO, CAMPOS_BAIXA };
 // Alteração dinâmica dos pagamentos (contas_pagar_alteracao.js): mesmos filtros e visibilidade da listagem
 module.exports.montarFiltros = montarFiltros;
+module.exports.condicoesVisibilidade = condicoesVisibilidade;
 module.exports.veSemAprovacao = veSemAprovacao;
 module.exports.condicaoOrigem = condicaoOrigem;
 module.exports.barrarOrigem = barrarOrigem;
