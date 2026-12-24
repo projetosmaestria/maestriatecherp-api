@@ -76,3 +76,13 @@ s/Montagem, `u_menucompra.pas`), levado ao SAX Web em 14/12/2026.
 
 `grupos` traz só os grupos das linhas da página; com `limit=-1`, todos. `contexto.lote` vem com abertura, fechamento
 e situação quando o filtro tem um lote.
+
+## Insumos e valores (24/12/2026)
+
+O "Controle diário" do desktop não ganhou tela própria: é este relatório com duas opções na tela e na exportação.
+
+- **Insumos** (`insumos=1` na API): cada linha traz `insumos`, os componentes gravados no lote para aquele produto
+  (`subproduto`, `descricao`, `unidade`, `quantidade`). No PDF e na tela aparecem abaixo do produto. Não mudam o cálculo.
+- **Valores: Ocultar** (só no front, `valores=N`): tira o valor unitário e a comissão da tela e dos arquivos. O PDF
+  sai com o título "Controle de montagem".
+- Data vazia gravada como `0000-00-00` pelo desktop volta em branco (a planilha mostrava 00/00/0000).

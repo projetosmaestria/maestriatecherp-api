@@ -141,6 +141,23 @@ describe('controller', () => {
 		expect(res.corpo.message).toMatch('período menor');
 	});
 
+	test('insumos=1: os componentes de cada produto do lote, iguais para os responsáveis; sem pedir, não vêm', async () => {
+		db.query
+			.mockResolvedValueOnce([{ n: 2 }])
+			.mockResolvedValueOnce([linhaBanco({ id: 1 }), linhaBanco({ id: 2, item: 2 })])
+			.mockResolvedValueOnce([])
+			.mockResolvedValueOnce([{ lote: 10, item: 1, seq: 1, subproduto: 9, quantidade: '4.0000000', montada: '2.0000000' }])
+			.mockResolvedValueOnce([{ codigo: 9, descricao: 'PARAFUSO', unidade: 'UN' }]);
+		const res = resposta();
+		await controller.index({ query: { ...PERIODO, insumos: '1' }, userId: 1 }, res);
+		expect(res.corpo.data.map((l) => l.insumos)).toEqual([[{ subproduto: 9, descricao: 'PARAFUSO', unidade: 'UN', quantidade: 4, montada: 2 }], []]);
+
+		db.query.mockResolvedValueOnce([{ n: 1 }]).mockResolvedValueOnce([linhaBanco()]).mockResolvedValueOnce([]);
+		const sem = resposta();
+		await controller.index({ query: PERIODO, userId: 1 }, sem);
+		expect(sem.corpo.data[0]).not.toHaveProperty('insumos');
+	});
+
 	test('página com responsáveis do lote e só os grupos da página, totais do filtro todo', async () => {
 		db.query
 			.mockResolvedValueOnce([{ n: 3 }])
