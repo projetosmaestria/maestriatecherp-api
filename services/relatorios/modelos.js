@@ -50,6 +50,40 @@ const MODELOS = [
 		},
 	},
 	{
+		chave: 'orcamentos_por_vendedor', nome: 'Orçamentos em aberto por vendedor', fonte: 'orcamentos',
+		descricao: 'Quanto cada vendedor tem em negociação e há quantos dias, em média.',
+		definicao: {
+			periodo: periodo('data_cadastro', 'ultimos_12_meses'), filtro: onde({ campo: 'situacao', operador: 'em', valor: ['EA'] }), grupos: [ranking('vendedor')],
+			totais: [soma('total_geral'), QUANTIDADE, { campo: 'dias_em_aberto', funcao: 'media' }], grafico: grafico('barras', soma('total_geral')),
+		},
+	},
+	{
+		chave: 'orcamentos_parados', nome: 'Orçamentos parados', fonte: 'orcamentos',
+		descricao: 'Orçamentos em aberto, do mais antigo para o mais novo.',
+		definicao: {
+			periodo: periodo('data_cadastro', 'ultimos_12_meses'), filtro: onde({ campo: 'situacao', operador: 'em', valor: ['EA'] }),
+			colunas: ['orcamento', 'data_cadastro', 'dias_em_aberto', 'cliente', 'vendedor', 'total_geral'], totais: [soma('total_geral'), QUANTIDADE],
+			ordem: [{ campo: 'dias_em_aberto', direcao: 'desc' }],
+		},
+	},
+	{
+		chave: 'produtos_mais_orcados', nome: 'Produtos mais orçados', fonte: 'orcamentos_itens',
+		descricao: 'O que os clientes mais pediram para orçar e não virou pedido.',
+		definicao: {
+			periodo: periodo('data_cadastro', 'ultimos_90'), grupos: [ranking('produto')],
+			totais: [soma('total'), soma('quantidade'), distintos('orcamento')], grafico: grafico('barras', soma('total')),
+		},
+	},
+	{
+		chave: 'conversao_por_vendedor', nome: 'Conversão por vendedor', fonte: 'orcamentos_conversao',
+		descricao: 'Quantos orçamentos de cada vendedor viraram pedido, em quantidade e em valor, sem as vendas diretas.',
+		definicao: {
+			periodo: periodo('data_cadastro', 'ultimos_12_meses'), grupos: [ranking('vendedor')],
+			totais: [razao('taxa_quantidade'), razao('taxa_valor'), QUANTIDADE, soma('convertidos'), soma('valor_convertido'), { campo: 'dias_ate_pedido', funcao: 'media' }],
+			grafico: grafico('barras', razao('taxa_quantidade')),
+		},
+	},
+	{
 		chave: 'pedidos_por_situacao', nome: 'Pedidos por situação', fonte: 'pedidos',
 		descricao: 'Quantos pedidos e que valor há em cada situação.',
 		definicao: {

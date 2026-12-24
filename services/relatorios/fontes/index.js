@@ -29,6 +29,9 @@
 const FONTES = {
 	contas_receber: () => require('./contas_receber'),
 	contas_pagar: () => require('./contas_pagar'),
+	orcamentos: () => require('./orcamentos'),
+	orcamentos_itens: () => require('./orcamentos_itens'),
+	orcamentos_conversao: () => require('./orcamentos_conversao'),
 	pedidos: () => require('./pedidos'),
 	pedidos_itens: () => require('./pedidos_itens'),
 	faturamento_itens: () => require('./faturamento_itens'),
