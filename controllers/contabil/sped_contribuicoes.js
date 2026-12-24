@@ -69,9 +69,10 @@ module.exports.arquivo = rota('baixar o arquivo', async (req, res) => {
 
 module.exports.transmitida = rota('marcar como transmitido', async (req, res) => {
 	const g = await consulta.geracaoLiberada(req, req.params.id);
-	const { antes, depois } = await geracao.marcarTransmitida(g.ID, corpo(req));
+	const { antes, depois, estoque } = await geracao.marcarTransmitida(g.ID, corpo(req));
 	const paraLog = (x) => ({ situacao: geracao.SITUACOES[x.SITUACAO], data_transmissao: x.DATA_TRANSMISSAO || '', recibo: x.RECIBO || '' });
 	await auditoria.registrar(req, { ...LOG, registroId: g.ID, acao: 'A', descricao: `SPED PIS/COFINS ${geracao.mesAno(g.ANO, g.MES)} da empresa ${g.FILIAL} marcado como transmitido`, antes: paraLog(antes), depois: paraLog(depois) });
+	if (estoque) await auditoria.registrar(req, { tabela: 'sped_contrib_estoque', entidade: 'Estoque de abertura da CBS', registroId: estoque, acao: 'A', antes: { DATA_TRANSMISSAO: null }, depois: { DATA_TRANSMISSAO: depois.DATA_TRANSMISSAO }, rotulos: { DATA_TRANSMISSAO: 'Transmitido em' } });
 	res.json({ message: 'Arquivo marcado como transmitido.' });
 }, [ACESSAR, TRANSMITIDA]);
 

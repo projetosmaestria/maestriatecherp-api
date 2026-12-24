@@ -135,3 +135,9 @@ test('fluxo antigo (sem itens no corpo): não calcula nem mexe no total da nota'
 	expect(r.nf.total_nf).toBe(80);
 	expect(r.tributos).toBeNull();
 });
+
+test('data de entrada informada (032.03): o estoque se movimenta nela', async () => {
+	mockPermissao.liberada = true;
+	await gravar(corpo({ data_emissao: '2026-12-01', dt_saida_entrada: '2026-12-03' }), { usuarioId: 1 });
+	expect(estoque.movimentar.mock.calls[0][0].dia).toBe('2026-12-03');
+});

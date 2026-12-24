@@ -21,6 +21,7 @@ const SEMENTE = () => require('./leiaute/registros.json');
 const cache = bancoEmpresa.porEmpresa(() => new Map());
 const { ErroLeiaute, montar } = fiscal;
 const { iso } = fiscal._interno;
+const FIM_ESTOQUE = '2027-06-30'; // último mês do arquivo com o estoque de abertura da CBS (F150)
 const br = (d) => d.split('-').reverse().join('/');
 const semTabela = (e) => /doesn't exist|ER_NO_SUCH_TABLE/i.test(e.message);
 
@@ -36,11 +37,13 @@ function versaoPorData(dataFinal, versoes = SEMENTE().versoes) {
 	if (v) return v.cod_ver;
 	const fins = versoes.map((x) => x.fim && iso(x.fim));
 	const ultimo = fins.includes(null) || fins.includes(undefined) ? null : [...fins].sort().pop();
-	if (ultimo && d > ultimo) throw new ErroLeiaute(`O PIS e a COFINS valem até ${br(ultimo)}: não há SPED PIS/COFINS para o período que termina em ${br(d)}.`);
+	if (ultimo && d > ultimo) throw new ErroLeiaute(`O PIS e a COFINS valem até ${br(ultimo)}: não há SPED PIS/COFINS para o período que termina em ${br(d)}.${d <= FIM_ESTOQUE ? ' O arquivo só com o estoque de abertura da CBS, aceito até junho de 2027, depende da versão de 2027 do programa validador da Receita.' : ''}`);
 	throw new ErroLeiaute(`Não há leiaute do SPED PIS/COFINS cadastrado para o período que termina em ${br(d)}.`);
 }
 
 const linhasDoArquivo = (dados = SEMENTE()) => fiscal.linhasDoArquivo(dados, VERSAO_BASE);
+/** Leiaute com o F150 de 2027, que ainda não está no banco (testes). */
+const comEstoque = (codVer) => montar(codVer, [...linhasDoArquivo(), ...linhasDoArquivo(require('./leiaute/f150_2027.json'))]);
 /** Leiaute da versão a partir do JSON versionado (testes e conferência do banco). */
 const doArquivo = (codVer) => montar(codVer, linhasDoArquivo());
 
@@ -87,4 +90,4 @@ async function conferirBanco(codVer) {
 	return dif;
 }
 
-module.exports = { versaoPorData, versoes, carregar, doPeriodo, doArquivo, linhasDoArquivo, conferirBanco, BLOCOS, BLOCOS_OPCIONAIS, VERSAO_BASE, ErroLeiaute, _interno: { cache } };
+module.exports = { versaoPorData, versoes, carregar, doPeriodo, doArquivo, comEstoque, linhasDoArquivo, conferirBanco, BLOCOS, BLOCOS_OPCIONAIS, VERSAO_BASE, ErroLeiaute, _interno: { cache } };

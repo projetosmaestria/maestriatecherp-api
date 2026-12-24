@@ -224,8 +224,40 @@ function montarItem(item, cobertura, { regime, insumos = null }) {
 }
 
 /**
+ * Contas do F150 de uma descrição: uma parte por par de alíquotas, com { aliquota_pis, aliquota_cofins, valor_estoque, base, base_mensal,
+ * pis_mensal, cofins_mensal }. Nacional: a base é a do estoque. Importado: o crédito é o valor pago, e o arquivo só aceita base x
+ * alíquota, então a base é o que foi pago dividido pelas alíquotas (base_pis e base_cofins servem para conferir). Item sem direito
+ * soma no valor do estoque da maior parte. Sem base não há registro.
+ */
+function partesDoArquivo(descricao, linhas) {
+	const importado = !!(DESCRICOES[descricao] || {}).importado;
+	const mapa = new Map();
+	let semDireito = 0;
+	for (const l of linhas) {
+		if (!(n(l.valor_base) > 0)) { semDireito += n(l.valor_estoque); continue; }
+		const [pis, cofins] = importado ? [n(l.aliquota_pis), n(l.aliquota_cofins)] : [ALIQUOTA.PIS, ALIQUOTA.COFINS];
+		const k = `${pis}|${cofins}`;
+		if (!mapa.has(k)) mapa.set(k, { aliquota_pis: pis, aliquota_cofins: cofins, valor_estoque: 0, base: 0, pago_pis: 0, pago_cofins: 0 });
+		const p = mapa.get(k);
+		p.valor_estoque += n(l.valor_estoque);
+		p.base += n(l.valor_base);
+		p.pago_pis += n(l.valor_pis);
+		p.pago_cofins += n(l.valor_cofins);
+	}
+	const partes = [...mapa.values()].map(({ pago_pis, pago_cofins, ...p }) => {
+		const divide = (valor, aliquota) => (aliquota > 0 ? r2((valor / aliquota) * 100) : 0);
+		const extra = importado ? { base_pis: divide(pago_pis, p.aliquota_pis), base_cofins: divide(pago_cofins, p.aliquota_cofins) } : {};
+		const base = importado ? divide(pago_pis + pago_cofins, p.aliquota_pis + p.aliquota_cofins) : r2(p.base);
+		const base_mensal = r2(base / PARCELAS);
+		return { ...p, ...extra, valor_estoque: r2(p.valor_estoque), base, base_mensal, pis_mensal: r2((base_mensal * p.aliquota_pis) / 100), cofins_mensal: r2((base_mensal * p.aliquota_cofins) / 100) };
+	}).sort((a, b) => b.base - a.base);
+	if (partes.length) partes[0].valor_estoque = r2(partes[0].valor_estoque + semDireito);
+	return partes;
+}
+
+/**
  * Totais por descrição, com as contas do F150: a base do mês é 1/12, arredondada, e o crédito é a parcela do mês vezes 12. Por
- * isso ele pode diferir em centavos da soma dos itens. Importados: soma do que foi pago. Linha sem descrição fica fora do arquivo.
+ * isso ele pode diferir em centavos da soma dos itens (nos importados, do que foi pago). Linha sem descrição fica fora do arquivo.
  */
 function resumir(linhas) {
 	const grupos = Object.keys(DESCRICOES).map((descricao) => {
@@ -233,10 +265,8 @@ function resumir(linhas) {
 		const soma = (campo) => r2(lista.reduce((t, l) => t + n(l[campo]), 0));
 		const g = { descricao, codigo: DESCRICOES[descricao].codigo, nome: DESCRICOES[descricao].nome, itens: lista.length, valor_estoque: soma('valor_estoque'), valor_base: soma('valor_base') };
 		g.valor_sem_direito = r2(g.valor_estoque - g.valor_base);
-		g.base_mensal = r2(g.valor_base / PARCELAS);
-		const mensal = (campo, aliquota) => (DESCRICOES[descricao].importado ? r2(soma(campo) / PARCELAS) : r2((g.base_mensal * aliquota) / 100));
-		g.pis_mensal = mensal('valor_pis', ALIQUOTA.PIS);
-		g.cofins_mensal = mensal('valor_cofins', ALIQUOTA.COFINS);
+		const partes = partesDoArquivo(descricao, lista);
+		for (const campo of ['base_mensal', 'pis_mensal', 'cofins_mensal']) g[campo] = r2(partes.reduce((t, p) => t + p[campo], 0));
 		g.credito_mensal = r2(g.pis_mensal + g.cofins_mensal);
 		g.credito = r2(g.credito_mensal * PARCELAS);
 		return g;
@@ -249,4 +279,4 @@ function resumir(linhas) {
 	};
 }
 
-module.exports = { DATA_ESTOQUE, PARCELAS, ALIQUOTA, DESCRICOES, REGIMES, MOTIVOS, TIPOS_COM_DIREITO, TIPO_ACABADO, n, r2, r7, texto, digitos, grupoDoNcm, classificarCompra, devolvidas, cobrir, dividir, completar, montarItem, resumir };
+module.exports = { DATA_ESTOQUE, PARCELAS, ALIQUOTA, DESCRICOES, REGIMES, MOTIVOS, TIPOS_COM_DIREITO, TIPO_ACABADO, n, r2, r7, texto, digitos, grupoDoNcm, classificarCompra, devolvidas, cobrir, dividir, completar, montarItem, partesDoArquivo, resumir };

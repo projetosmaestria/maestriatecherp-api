@@ -1,0 +1,21 @@
+{
+  "fonte": "Nota Técnica EFD-Contribuições 013/2026, registro F150 válido a partir de janeiro de 2027. Fora do registros.json (e do banco) até o validador de 2027 sair: ver docs/sped_contribuicoes/05_estoque_abertura.md, parte 3",
+  "registros": [
+    {"reg": "F150", "bloco": "F", "nivel": 3, "pai": "F010", "ordem": 43, "descricao": "CRÉDITO PRESUMIDO SOBRE ESTOQUE DE ABERTURA", "campos": [
+      {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": true, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"F150\""},
+      {"n": 2, "campo": "NAT_BC_CRED", "tipo": "C", "tam": 2, "fixo": true, "dec": null, "obrig": "O", "descricao": "Código da base de cálculo do crédito: 18 estoque de abertura"},
+      {"n": 3, "campo": "VL_TOT_EST", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor do estoque de abertura, do indicador do campo 13"},
+      {"n": 4, "campo": "EST_IMP", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "OC", "descricao": "Parcela do estoque sem direito ao crédito"},
+      {"n": 5, "campo": "VL_BC_EST", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Base de cálculo do crédito (campo 03 menos campo 04)"},
+      {"n": 6, "campo": "VL_BC_MEN_EST", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Base de cálculo mensal (1/12 do campo 05)"},
+      {"n": 7, "campo": "CST_PIS", "tipo": "N", "tam": 2, "fixo": true, "dec": null, "obrig": "O", "descricao": "Situação tributária do PIS (50 a 56)"},
+      {"n": 8, "campo": "ALIQ_PIS", "tipo": "N", "tam": 8, "fixo": false, "dec": 4, "obrig": "O", "descricao": "Alíquota do PIS"},
+      {"n": 9, "campo": "VL_CRED_PIS", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Crédito mensal do PIS (campo 06 x campo 08)"},
+      {"n": 10, "campo": "CST_COFINS", "tipo": "N", "tam": 2, "fixo": true, "dec": null, "obrig": "O", "descricao": "Situação tributária da COFINS (50 a 56)"},
+      {"n": 11, "campo": "ALIQ_COFINS", "tipo": "N", "tam": 8, "fixo": false, "dec": 4, "obrig": "O", "descricao": "Alíquota da COFINS"},
+      {"n": 12, "campo": "VL_CRED_COFINS", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Crédito mensal da COFINS (campo 06 x campo 11)"},
+      {"n": 13, "campo": "DESC_EST", "tipo": "C", "tam": 100, "fixo": false, "dec": null, "obrig": "O", "descricao": "Código da tabela Descrição do Estoque de Abertura da CBS"},
+      {"n": 14, "campo": "COD_CTA", "tipo": "C", "tam": 255, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Conta contábil debitada ou creditada"}
+    ]}
+  ]
+}

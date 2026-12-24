@@ -8,6 +8,7 @@ jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn() }));
 jest.mock('../../utils/filiais_usuario', () => ({ liberada: jest.fn() }));
 
 const R = require('../../services/sped_contribuicoes/estoque_abertura/regras');
+const f150 = require('../../services/sped_contribuicoes/estoque_abertura/f150');
 const { custoDosInsumos, aplicarMudanca } = require('../../services/sped_contribuicoes/estoque_abertura');
 const { gruposPis } = require('../../services/sped_contribuicoes/estoque_abertura/leitura');
 
@@ -135,6 +136,32 @@ test('totais como no F150: 1/12 arredondado, vezes a alíquota, vezes 12', () =>
 	expect(r.grupos).toHaveLength(1);
 	expect(r.grupos[0]).toMatchObject({ codigo: '1', valor_estoque: 150, valor_sem_direito: 50, valor_base: 100, base_mensal: 8.33, pis_mensal: 0.14, cofins_mensal: 0.63, credito: 9.24 });
 	expect(r).toMatchObject({ itens: 2, conferir: 1, fora_do_arquivo: { itens: 1, valor: 100 } });
+});
+
+describe('contas do F150', () => {
+	const importado = (extra) => ({ descricao_estoque: 'CUMULATIVO_IMPORTADO', valor_estoque: 1500, valor_base: 1500, aliquota_pis: 2.1, aliquota_cofins: 9.65, valor_pis: 25.2, valor_cofins: 115.8, ...extra });
+	test('importado: a base é o valor pago dividido pelas alíquotas', () => {
+		const bloqueios = [];
+		const avisos = [];
+		const [r] = f150.registros([importado()], bloqueios, avisos);
+		expect(r).toMatchObject({ VL_TOT_EST: 1500, EST_IMP: 300, VL_BC_EST: 1200, VL_BC_MEN_EST: 100, ALIQ_PIS: 2.1, VL_CRED_PIS: 2.1, ALIQ_COFINS: 9.65, VL_CRED_COFINS: 9.65, DESC_EST: '2' });
+		expect([bloqueios, avisos]).toEqual([[], []]);
+		expect(R.resumir([importado()]).grupos[0]).toMatchObject({ pis_mensal: 2.1, cofins_mensal: 9.65, credito: 141 });
+	});
+	test('um registro por par de alíquotas; o item sem direito soma no maior', () => {
+		const r = f150.registros([importado(), importado({ aliquota_pis: 3.12, aliquota_cofins: 14.37, valor_pis: 3.12, valor_cofins: 14.37, valor_estoque: 200, valor_base: 200 }), importado({ valor_estoque: 50, valor_base: 0, aliquota_pis: 0, aliquota_cofins: 0, valor_pis: 0, valor_cofins: 0 })]);
+		expect(r.map((x) => [x.ALIQ_PIS, x.VL_TOT_EST, x.EST_IMP, x.VL_BC_EST])).toEqual([[2.1, 1550, 350, 1200], [3.12, 200, 100, 100]]);
+	});
+	test('base maior que o estoque bloqueia; PIS e COFINS que não combinam avisam', () => {
+		const bloqueios = [];
+		const avisos = [];
+		f150.registros([importado({ valor_estoque: 1000, valor_base: 1000 })], bloqueios, avisos);
+		expect(bloqueios[0].mensagem).toContain('base maior que o valor do estoque');
+		f150.registros([importado({ valor_pis: 12 })], [], avisos);
+		expect(avisos[0].mensagem).toContain('não combinam');
+	});
+	test('descrição só com itens sem direito não gera registro', () => expect(f150.registros([{ descricao_estoque: 'CUMULATIVO_NACIONAL', valor_estoque: 10, valor_base: 0 }])).toEqual([]));
+	test('fora de janeiro a junho de 2027 nem consulta o banco', async () => { expect(await f150.ler('11222333', '2026-12-01')).toBeNull(); expect(await f150.ler('11222333', '2027-07-01')).toBeNull(); });
 });
 
 test('PIS e COFINS do XML', () => {
