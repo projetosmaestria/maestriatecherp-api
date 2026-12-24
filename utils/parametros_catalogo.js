@@ -1083,6 +1083,13 @@ const CONTABIL_ENCERRAMENTO_EMPRESA = {
 		ajuda: 'Histórico contábil ligado ao lançamento que leva o resultado para a conta de lucro ou prejuízo. O texto do lançamento é sempre "Resultado do período" com o mês ou o ano; em branco, ele fica sem o código do histórico. Vale no SAX desktop e no SAX Web.',
 	},
 };
+// Assistentes de IA (servidor MCP, docs/mcp/decisoes.md). Só do SAX Web, em empresa_parametros (script_assistente_ia.sql).
+const ASSISTENTES_IA_EMPRESA = {
+	permitir_assistente_ia: {
+		...SN, padrao: 'N', tabela: 'empresa_parametros', rotulo: 'Permitir assistentes de IA',
+		ajuda: 'Com "Sim", os colaboradores com a permissão "Conectar assistente" (1073.01) podem ligar o Claude ou o ChatGPT da conta deles ao SAX Web e fazer consultas (clientes, produtos, estoque, vendas, financeiro) com o mesmo acesso que têm nas telas. Só consulta: nada é gravado. Atenção: o resultado de cada consulta sai do SAX Web e é enviado ao provedor do assistente (Anthropic ou OpenAI), e passa a seguir o contrato e a política de privacidade da conta usada pelo colaborador. CPF sai mascarado, e dados bancários, senhas e dados de colaboradores não são enviados. Antes de ligar, confira se a empresa pode compartilhar esses dados (LGPD). Vale a empresa do CNPJ do login. Voltando para "Não", os assistentes já conectados param na consulta seguinte. As conexões ficam em Parâmetros e Configurações > Assistentes conectados. (Só no SAX Web.)',
+	},
+};
 // Contábil e Escrita > Exportação > Cordilheira (services/contabil/cordilheira). No desktop o nome é digitado a cada
 // arquivo; só do SAX Web, em empresa_parametros (script_exportacao_cordilheira.sql).
 const CONTABIL_CORDILHEIRA_EMPRESA = {
@@ -1281,6 +1288,7 @@ const ASSUNTOS = {
 	inventarios: { rotulo: 'Contábil: inventários', icone: 'fa-clipboard-list', sistema: INVENTARIOS_SISTEMA, empresa: INVENTARIOS_EMPRESA },
 	contabil_encerramento: { rotulo: 'Contábil: encerramento', icone: 'fa-lock', empresa: CONTABIL_ENCERRAMENTO_EMPRESA },
 	contabil_inadimplencia: { rotulo: 'Contábil: taxa de inadimplência', icone: 'fa-percent', empresa: CONTABIL_INADIMPLENCIA_EMPRESA },
+	assistentes_ia: { rotulo: 'Assistentes de IA', icone: 'fa-robot', empresa: ASSISTENTES_IA_EMPRESA },
 	contabil_cordilheira: { rotulo: 'Contábil: exportação para o Cordilheira', icone: 'fa-file-export', empresa: CONTABIL_CORDILHEIRA_EMPRESA },
 	sped_fiscal: { rotulo: 'Contábil: SPED Fiscal', icone: 'fa-file-code', empresa: SPED_FISCAL_EMPRESA },
 	auxiliares: {

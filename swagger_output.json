@@ -53796,6 +53796,202 @@
         }
       }
     },
+    "/assistentes/": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Assistentes de IA (Claude, ChatGPT) conectados ao SAX Web. Com a permissão 1073.01, só os do próprio usuário; com a 1073.03, os de todos (todos = true); sem nenhuma, 403. Aceita texto (colaborador ou assistente), situacao (ATIVA, CANCELADA ou VENCIDA), avancado (JSON), colunas=a,b, ordem, offset, limit e somente_total=1.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/assistentes/filtros": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Catálogo do filtro avançado de Assistentes conectados. Exige 1073.01 ou 1073.03.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/assistentes/{id}/consultas": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Consultas feitas por um assistente nos últimos 180 dias: data, ferramenta, filtros, resultado (SUCESSO, RECUSADA, ERRO) e quantidade de registros, sem o conteúdo da resposta. 404 quando a conexão é de outro colaborador e o usuário não tem a 1073.03. Aceita offset e limit (até 100).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/assistentes/cancelar": {
+      "post": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Cancela as conexões (até 200): o assistente para na consulta seguinte. As próprias com a 1073.01, as de todos com a 1073.03; se alguma não existir ou for de outro colaborador, 404 e nenhuma é cancelada. Devolve canceladas (as que estavam ativas).",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    1
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/assistentes/pedido": {
+      "post": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Tela de autorização: confere o pedido do assistente (parâmetros OAuth recebidos na URL) sem gravar. Devolve assistente { nome, empresa } e impedimento (motivo para o usuário não poder autorizar, ou null), ou recusa (endereço para devolver o erro ao assistente). 422 quando o programa não é aceito; 409 quando os assistentes estão desligados no servidor.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "pedido": {
+                  "type": "object",
+                  "properties": {
+                    "client_id": {
+                      "type": "string",
+                      "example": "https://claude.ai/oauth/mcp-oauth-client-metadata"
+                    },
+                    "redirect_uri": {
+                      "type": "string",
+                      "example": "https://claude.ai/api/mcp/auth_callback"
+                    },
+                    "response_type": {
+                      "type": "string",
+                      "example": "code"
+                    },
+                    "code_challenge": {
+                      "type": "string",
+                      "example": "desafio S256"
+                    },
+                    "code_challenge_method": {
+                      "type": "string",
+                      "example": "S256"
+                    },
+                    "state": {
+                      "type": "string",
+                      "example": "abc"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/assistentes/autorizacao": {
+      "post": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Resposta do usuário na tela de autorização. autorizar = S grava a conexão e devolve em retorno o endereço do assistente com o código (2 minutos, um uso); N devolve o endereço com access_denied. 403 sem a permissão 1073.01, com o parâmetro \"Permitir assistentes de IA\" desligado, no Acesso restrito, no \"Acessar como\" e no acesso de contador.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "pedido": {
+                  "type": "object",
+                  "properties": {
+                    "client_id": {
+                      "type": "string",
+                      "example": "https://claude.ai/oauth/mcp-oauth-client-metadata"
+                    },
+                    "redirect_uri": {
+                      "type": "string",
+                      "example": "https://claude.ai/api/mcp/auth_callback"
+                    },
+                    "response_type": {
+                      "type": "string",
+                      "example": "code"
+                    },
+                    "code_challenge": {
+                      "type": "string",
+                      "example": "desafio S256"
+                    },
+                    "code_challenge_method": {
+                      "type": "string",
+                      "example": "S256"
+                    },
+                    "state": {
+                      "type": "string",
+                      "example": "abc"
+                    }
+                  }
+                },
+                "autorizar": {
+                  "type": "string",
+                  "example": "S"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/ibpt/": {
       "get": {
         "tags": [

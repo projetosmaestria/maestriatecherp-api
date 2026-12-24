@@ -1046,6 +1046,11 @@ const TELAS = {
 		const f = require('../parametro/eventos_impressao_filtros');
 		return { nome: 'Eventos de impressão de usuário', campos: f.campos(), permitido: f.permitido };
 	},
+	// Parâmetros e Configurações > Assistentes conectados
+	assistentes: () => {
+		const f = require('../parametro/assistentes_filtros');
+		return { nome: 'Assistentes conectados', campos: f.campos(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Tabela IBPT
 	ibpt: () => {
 		const f = require('../parametro/ibpt_filtros');
