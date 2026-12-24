@@ -91478,6 +91478,130 @@
         }
       }
     },
+    "/contabil_faturamento_detalhado/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Notas de entrada e de saída do período, com os valores e os impostos de cada uma. O imposto é a soma dos itens ou, sem valor neles, o da nota; <code>divergencias</code> traz os impostos em que os dois são diferentes. <code>totais</code> soma entradas, saídas e geral, sem as canceladas. IBS e CBS só têm valor nas notas emitidas a partir de 2027. Exige 021.01 (403); 422 sem o período ou com mais de 366 dias.<br><br><b>Exemplo</b>: <code>GET /contabil_faturamento_detalhado?data_inicial=2026-12-01&data_final=2026-12-31&operacao=S</code>",
+        "parameters": [
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data de saída/entrada a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data de saída/entrada até (AAAA-MM-DD)."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (só as liberadas ao usuário)."
+          },
+          {
+            "name": "operacao",
+            "in": "query",
+            "type": "string",
+            "description": "E = entradas; S = saídas."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "Tipo da transação: V venda, C compra, D devolução, T transferência, H conhecimento de transporte, L complemento, P permuta, O outra."
+          },
+          {
+            "name": "cancelada",
+            "in": "query",
+            "type": "string",
+            "description": "S = só canceladas; N = sem as canceladas."
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Número da nota, nome ou CPF/CNPJ do cliente ou fornecedor."
+          },
+          {
+            "name": "codigos",
+            "in": "query",
+            "type": "string",
+            "description": "Só estas notas (códigos internos separados por vírgula, até 1.000)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /contabil_faturamento_detalhado/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 = devolve só a quantidade."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_faturamento_detalhado/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Campos, operadores, opções das listas e filtros prontos do filtro avançado do faturamento detalhado. Exige 021.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_faturamento_detalhado/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Empresas liberadas ao usuário e tipos de transação, para os filtros. Exige 021.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_faturamento_detalhado/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "A nota com os itens e cada imposto em três valores: o da nota, a soma dos itens e o que vale no relatório. Exige 021.01; 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_livro_fiscal/opcoes": {
       "get": {
         "tags": [
