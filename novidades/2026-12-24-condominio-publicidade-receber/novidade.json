@@ -1,0 +1,9 @@
+{
+  "titulo": "Condomínio e publicidade a receber",
+  "descricao": "Veja pelo SAX Web quanto cada empresa tinha a receber no fim do mês: total em aberto, vencido, a vencer e recebido antecipado.\nEscolha as empresas e o mês. Cada empresa vira uma coluna, com o total no fim.\nClique em um valor para ver os títulos que o formam.\nEm Competências, o menu Mais ações abre a tela já na empresa e no mês escolhidos.\nExporte em Excel, CSV ou PDF.\nOnde fica: Contábil e Escrita > Previsto e realizado > Condomínio e publicidade a receber.\nPermissão: 169 - Previsão e Realização de Receitas e Despesas > Relatórios.",
+  "modulo": 4,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-condominio-e-publicidade-a-receber/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
