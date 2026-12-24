@@ -45,7 +45,15 @@ function responder(regras) {
 		return opcoes.type === 'INSERT' ? [0, 1] : [];
 	});
 }
-const gravacoes = () => mockEstado.executados.filter((e) => /^(INSERT|UPDATE|DELETE)/.test(e.sql));
+// Envio guardado antes de o lançamento exportado voltar para a fila (services/contabil/cordilheira/envios.js)
+const ehEnvio = (e) => /^INSERT IGNORE INTO contabil_lote_exportacao_envio/.test(e.sql);
+function esperarEnvioAntes(comando) {
+	const sql = mockEstado.executados.map((e) => e.sql);
+	const envio = sql.findIndex((s) => ehEnvio({ sql: s }));
+	expect(envio).toBeGreaterThanOrEqual(0);
+	expect(envio).toBeLessThan(sql.findIndex((s) => s.startsWith(comando)));
+}
+const gravacoes = () => mockEstado.executados.filter((e) => /^(INSERT|UPDATE|DELETE)/.test(e.sql) && !ehEnvio(e));
 
 // Lote como o SELECT_BASE devolve
 const loteBanco = (dados = {}) => ({
@@ -265,6 +273,7 @@ describe('alteração', () => {
 		expect(res.statusCode).toBe(200);
 		const alteracoes = gravacoes();
 		expect(alteracoes.map((g) => g.sql.slice(0, 33))).toEqual(['UPDATE contabil_lote SET FILIAL =', 'UPDATE contabil_lote_mvto SET EXE']);
+		esperarEnvioAntes('UPDATE contabil_lote_mvto SET EXERCICIO');
 		const mvto = alteracoes[1];
 		expect(mvto.sql).toContain('LOTE_EXPORTACAO = 0');
 		expect(mvto.sql).not.toMatch(/CHAVE_MVTO|COD_BAIXA|TIPO_LANCAMENTO/);

@@ -1,0 +1,9 @@
+{
+  "titulo": "Exportação dos lançamentos para o Cordilheira",
+  "descricao": "Gere pelo SAX Web o arquivo com os lançamentos contábeis para o escritório de contabilidade importar no Cordilheira.\nEscolha uma ou mais empresas e o período, com um arquivo só ou um por dia. Antes de gerar, a conferência mostra os totais, o que falta corrigir e o que já foi enviado em outro lote.\nCada lote guarda o arquivo, os lançamentos, o resumo por conta e o relatório em PDF. Depois de importar no Cordilheira, encerre o lote para que ninguém o refaça por engano.\nAntes do primeiro arquivo, preencha o \"Código relacional\" no Plano contábil e no Histórico contábil.\nOnde fica: Contábil e Escrita > Outros arquivos > Cordilheira.\nPermissão: 1070 - Exportação contábil (Cordilheira).",
+  "modulo": 4,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cordilheira/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

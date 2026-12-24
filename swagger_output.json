@@ -84006,6 +84006,402 @@
         }
       }
     },
+    "/contabil_cordilheira/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Lista os lotes da exportação contábil para o Cordilheira das empresas liberadas; <code>totais</code> soma o filtro. Exige 1070.01 (403).<br><br><b>Exemplo</b>: <code>GET /contabil_cordilheira?filial=1&situacao=A</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Número do lote, nome do arquivo ou quem gerou."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (só as liberadas ao usuário)."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "A = aberto; E = encerrado."
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "Lotes com lançamentos a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "description": "Lotes com lançamentos até (AAAA-MM-DD)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /contabil_cordilheira/filtros."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas escolhidas na grid (catálogo de GET /grid_preferencia/contabil_cordilheira)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 = devolve só o total."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Gera os arquivos e marca os lançamentos: um lote por empresa ou, com um_por_dia = 'S', um por empresa e dia com movimento (até 366 dias e 200 arquivos). Ou gera todos, ou nenhum. Exige 1070.02; 422 com a lista de pendências; 409 se outra pessoa exportou os mesmos lançamentos.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresas": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "data_inicial": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
+                "data_final": {
+                  "type": "string",
+                  "example": "2026-12-31"
+                },
+                "um_por_dia": {
+                  "type": "string",
+                  "example": "S"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_cordilheira/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Campos, operadores, opções das listas e filtros prontos do filtro avançado dos lotes do Cordilheira. Exige 1070.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_cordilheira/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Empresas liberadas ao usuário, para os filtros e a geração. Exige 1070.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_cordilheira/arquivos": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Arquivos de vários lotes num ZIP (até 200). Exige 1070.01; 409 com os números se algum lote foi gerado no SAX desktop e não tem o arquivo guardado.",
+        "parameters": [
+          {
+            "name": "lotes",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Números dos lotes, separados por vírgula.",
+            "example": "12,13"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_cordilheira/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "O lote: empresa, período, arquivo, situação, quantidade, total, quem gerou e encerrou, e quantos lançamentos foram alterados depois do envio. Exige 1070.01; 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Exclui um ou mais lotes abertos (números separados por vírgula) e devolve os lançamentos para a fila. Exige 1070.03; 409 com os encerrados, e nenhum é excluído.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_cordilheira/{id}/lancamentos": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Lançamentos que estão no lote, na ordem do arquivo, com as contas e os códigos do Cordilheira. Exige 1070.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Número do lançamento ou do lote contábil, histórico, código ou nome da conta."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_cordilheira/{id}/contas": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Resumo do lote por conta: total a débito e a crédito de cada uma. Exige 1070.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_cordilheira/{id}/arquivo": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Arquivo do lote como foi gerado (posições fixas, Windows-1252). Exige 1070.01; 404 se o lote foi gerado ou refeito no SAX desktop.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "lotes",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_cordilheira/previa": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "O que iria em cada arquivo, com os totais, os erros que impedem a geração e os avisos. Não grava nada. Exige 1070.02; 422 se não há lançamentos pendentes no período, com os lotes em que eles estão.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresas": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "data_inicial": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
+                "data_final": {
+                  "type": "string",
+                  "example": "2026-12-31"
+                },
+                "um_por_dia": {
+                  "type": "string",
+                  "example": "S"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_cordilheira/{id}/refazer": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Gera de novo o arquivo de um lote aberto, com o mesmo número e os lançamentos pendentes do período (o do lote, se não informado). Exige 1070.02; 409 se está encerrado; 422 se não há lançamentos (o lote continua como estava).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data_inicial": {
+                  "type": "string",
+                  "example": "2026-12-10"
+                },
+                "data_final": {
+                  "type": "string",
+                  "example": "2026-12-10"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_cordilheira/{id}/encerrar": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Encerra o lote já importado no Cordilheira: ele não pode mais ser refeito nem excluído. Exige 1070.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_cordilheira/{id}/reabrir": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Reabre um lote encerrado. Exige 1070.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_historico/": {
       "get": {
         "tags": [
