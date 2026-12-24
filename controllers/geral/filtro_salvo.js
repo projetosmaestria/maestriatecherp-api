@@ -157,6 +157,10 @@ const TELAS = {
 		return { nome: 'Departamentos', campos: f.campos(), permitido: f.permitido };
 	},
 	// Parâmetros > Configurações de etiquetas (modelos)
+	relatorios_personalizados: () => {
+		const f = require('./relatorio_personalizado_filtros');
+		return { nome: 'Meus relatórios', campos: f.campos(), permitido: f.permitido };
+	},
 	modelos_etiqueta: () => {
 		const f = require('./etiqueta_filtros');
 		return { nome: 'Configurações de etiquetas', campos: f.campos(), permitido: f.permitido };

@@ -1,6 +1,6 @@
 # Gerador de relatórios: revisão do banco e desenho das fontes
 
-Data: 24/12/2026. Situação: **para aprovação**, sem alteração de código, banco ou desktop.
+Data: 24/12/2026. Situação: **aprovada** (decisões na seção 10). Entregue: motor na API com a fonte Contas a receber.
 Sem chamado: Melhoria interna.
 
 O usuário monta o próprio relatório no SAX Web, sem SQL: escolhe o assunto, as colunas, os filtros, os grupos e os
@@ -44,8 +44,8 @@ Uma linha do relatório sem agrupamento é sempre um registro do nível indicado
 | Fonte | Regras além da empresa liberada | Código atual |
 |---|---|---|
 | Pedidos | 019.09 (sem ela, só os do usuário como vendedor ou técnico) e setor, conforme parâmetro | `filtrosDaTela()` em `pedido_venda.js`; `visibilidade()` em `pedido_venda_parametros.js` |
-| Itens de pedidos | hoje só a empresa (ver decisão A) | `condicoes()` em `pedidos_produto.js` |
-| Faturamento por item | hoje só a empresa; o Gerenciador também restringe vendedor, transação (033.36) e fornecedor (ver decisão A) | `vendas_custos_lucros.js`; `condicao()` em `faturamento_acoes.js` |
+| Itens de pedidos | empresa + 019.09 / 017.13 do colaborador (decisão A) | `condicoes()` em `pedidos_produto.js` |
+| Faturamento por item | as do Gerenciador: empresa, vendedor, transação (033.36) e fornecedor (decisão A) | `vendas_custos_lucros.js`; `condicao()` em `faturamento_acoes.js` |
 | Contas a receber | vendedor, departamento, origem (nota ou manual) e ocultar baixados | `acessoRecebimentos()` e `condicaoAcesso()` em `contas_receber.js` |
 | Contas a pagar | origem (143.07 / 162.01) e lista de fornecedores do colaborador | `condicaoOrigem()` em `contas_pagar.js`; `fornecedor_colaborador.js` |
 | Estoque | setores vinculados ao usuário | `lerFiltros()` em `movimentacao_estoque.js` |
@@ -142,7 +142,7 @@ O MySQL 5.6 não limita o tempo de uma consulta. Por isso:
 
 ## 7. Permissão
 
-Código **1071 - Meus relatórios** (próximo livre; reservar no `saxweb-ia` após a aprovação):
+Código **1071 - Meus relatórios** (reservado no `saxweb-ia` em 24/12/2026; ao lado da 065 em cada módulo que a tem):
 01 Consultar, 02 Novo, 03 Alterar, 04 Excluir, 05 Exportar, 06 Compartilhar com todos, 07 Agendar envio (etapa 3).
 
 Quem abre um relatório compartilhado vê só os dados que as próprias permissões liberam. Só o dono ou um supervisor
@@ -167,9 +167,23 @@ outras cinco fontes seguem o mesmo molde.
 Teste obrigatório por fonte: o total do relatório tem de ser igual ao da tela de origem, com os mesmos filtros, para um
 supervisor e para um usuário restrito.
 
-## 10. Decisões pendentes
+## 10. Decisões (24/12/2026)
 
-- **A. Itens de pedidos e faturamento por item mostram dados de outros vendedores?** Hoje as telas 026 e 321 mostram
-  tudo das empresas liberadas, mesmo a quem só vê os próprios pedidos. Recomendação: no gerador, aplicar a regra mais
-  restrita (019.09 / 017.13 nos itens e as do Gerenciador no faturamento). As telas atuais não mudam.
-- **B. Tabelas, permissão 1071 e limites das seções 5 a 7** podem ser criados como estão?
+- **A. Permissão do colaborador em tudo.** No gerador vale sempre a permissão de quem abre o relatório, em todas as
+  fontes, campos, filtros e ações, também onde a tela de origem é mais aberta (026 e 321). As telas atuais não mudam.
+- **B. Aprovado** criar as tabelas, a permissão 1071 e os limites das seções 5 a 7.
+
+## 11. O que já está na API
+
+- Banco: `scripts_banco/script_relatorio_personalizado.sql` (engepad e demo locais).
+- Rotas `/relatorios_personalizados` (`controllers/geral/relatorio_personalizado.js`): listagem com filtro avançado e
+  colunas, assuntos, montagem, cadastro com auditoria e execução.
+- Motor em `services/relatorios/`: `definicao.js` (validação), `consulta.js` (SQL), `execucao.js` (conexão própria, só
+  leitura, cancelada pelo tempo limite) e `motor.js` (grupos, totais e linhas).
+- Fonte nova: um arquivo em `services/relatorios/fontes/`, no contrato descrito em `fontes/index.js`. O `acesso(req)`
+  usa a mesma função de visibilidade da tela de origem, nunca uma cópia dela.
+- Um relatório privado só é visto pelo dono; o supervisor altera e exclui os compartilhados.
+- Conferido no demo: quantidade e soma iguais às da tela Contas a receber, com e sem títulos agrupados, para supervisor,
+  colaborador que só vê os próprios títulos e colaborador que vê os de todos.
+
+Faltam: as fontes Contas a pagar, Pedidos, Itens de pedidos, Faturamento por item e Estoque, e as telas do SAX Web.
