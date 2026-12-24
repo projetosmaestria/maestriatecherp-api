@@ -210,8 +210,8 @@ const INTEGRACOES = [
     desktop('mktzap', 'MKTZAP', 'mensageria', 'Atendimento e campanhas pelo WhatsApp com a MKTZAP.', '#25d366', [tab('integracao_mktzap', 'INTEGRACAO_ATIVA')], MENU + 'MKTZAP'),
     desktop('rdstation', 'RD Station', 'mensageria', 'Leads e oportunidades no RD Station.', '#00c4cc', [tab('integracao_rdstation', 'INTEGRACAO_ATIVA')], MENU + 'RDStation'),
     desktop('bonifiq', 'BonifiQ', 'mensageria', 'Programa de fidelidade e cashback BonifiQ.', '#7b2ff7', [tab('integracao_bonifiq')], MENU + 'BonifiQ'),
-    informativa('servidor_whatsapp', 'Servidor de WhatsApp', 'mensageria', 'Servidor usado pelo MaestriaTech para enviar mensagens de WhatsApp.', '#25d366', 'sistema',
-        'Parâmetros do sistema', { logo: 'whatsapp', tela: 'param/parameters', icone: 'fa-server' }),
+    informativa('servidor_whatsapp', 'Servidor de WhatsApp', 'mensageria', 'Servidor de arquivos do envio antigo de WhatsApp do MaestriaTech desktop. O MaestriaTech não usa.', '#25d366', 'sistema',
+        'MaestriaTech desktop', { logo: 'whatsapp', caminhoDesktop: 'Só no MaestriaTech desktop, configurado pelo suporte da MaestriaTech. No MaestriaTech, as mensagens saem pelo MaestriaTech Chat.', icone: 'fa-server' }),
     informativa('email_smtp', 'E-mail (SMTP)', 'mensageria', 'Servidor de e-mail usado para enviar notas, boletos e avisos.', '#546e7a', 'sistema',
         'MaestriaTech desktop', { caminhoDesktop: 'MaestriaTech desktop: Supervisor > Cadastro/parâmetros de empresas > Alterar a empresa > aba Parâmetros > Envio de e-mails', icone: 'fa-envelope' }),
 
