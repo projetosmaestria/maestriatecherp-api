@@ -1,0 +1,9 @@
+{
+  "titulo": "Faturamentos: transmitir e imprimir a guia GNRE",
+  "descricao": "A guia GNRE agora pode ser enviada ao Portal GNRE pelo SAX Web, sem passar pelo SAX desktop.\nDepois de transmitir, o resultado sai em cerca de 30 segundos. Se a guia for rejeitada, o motivo fica gravado nela para você corrigir e transmitir de novo.\nCom a guia autorizada, dá para imprimir o PDF do portal e copiar a linha digitável e o PIX.\nSP e ES não recebem a GNRE pela transmissão: nesses estados, emita a guia no site da Sefaz.\nPara usar, a empresa precisa do certificado digital A1 enviado no SAX Web e do CNPJ habilitado no Portal GNRE.\nSão precisas as permissões 033.37 para transmitir, 033.39 para consultar e 033.38 para imprimir, em 033 - Gerenciador de faturamentos.\nOnde fica: Venda e Faturamento > Faturamento > Faturamentos, no menu \"Mais ações\" de cada nota.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png"]
+}

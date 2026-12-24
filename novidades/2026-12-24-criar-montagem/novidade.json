@@ -1,0 +1,9 @@
+{
+  "titulo": "Criar Montagem: troque os itens do pedido por um produto montado",
+  "descricao": "Vendeu os componentes e vai faturar o conjunto montado? Em Necessidades de montagem, marque os itens do pedido, abra o menu ao lado de Gerar lote e escolha Criar Montagem com os itens marcados. O último produto montado usado já vem sugerido.\nAo finalizar o lote, os itens saem do pedido, o produto montado entra no lugar com o mesmo valor e o estoque é movimentado. Se os impostos mudarem o total, a tela mostra a diferença e pede a sua confirmação antes de gravar.\nOs lotes de Criar Montagem abertos no SAX desktop também podem ser finalizados aqui.\nOnde fica: Compra e Estoque > Montagem > Necessidades de montagem.\nPermissões: 335.01 (Acessar), 063.02 (criar o lote) e 063.07 (finalizar).",
+  "modulo": 2,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-necessidades-de-montagem/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

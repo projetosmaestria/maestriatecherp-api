@@ -41,17 +41,21 @@ jest.mock('../../controllers/financeiro/faturamento_acoes', () => ({ visivel: je
 jest.mock('../../controllers/financeiro/contas_pagar', () => ({ _cadastro: { validar: jest.fn(async (d) => (d.fornecedor ? [] : ['Informe o fornecedor.'])) } }));
 jest.mock('../../services/financeiro/teto_gastos', () => ({ conferir: jest.fn(async () => []), doTitulo: (t) => t, ErroTetoGastos: class extends Error { constructor(b) { super(b.join()); this.mensagem = b.join(); } } }));
 
+jest.mock('../../services/fiscal/gnre/transmissao', () => ({ transmitir: jest.fn(), consultar: jest.fn(), imprimir: jest.fn() }));
+
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const acoes = require('../../controllers/financeiro/faturamento_acoes');
 const teto = require('../../services/financeiro/teto_gastos');
+const transmissao = require('../../services/fiscal/gnre/transmissao');
+const { ErroGnre } = require('../../services/fiscal/gnre/guia');
 const controller = require('../../controllers/fiscal/gnre');
 
 const NOTA = { codigo: 10, filial: 1, numero: '000000055', serie: 2, serie_nome: '1', cli_for: 'C', cliente: 7, cliente_nome: 'CLIENTE TESTE', uf: 'SC', emissao: '2026-12-24', centro_custo: 1, valor_icms_st: '100.00', valor_difal: '0.00', valor_fcp: '3.00', cancelada: 'N', situacao_nfe: 'A', calculo: 'ICMS' };
 const CORPO = { fornecedor: 5, plano: 13, centro_custo: 1, tipo_pagamento: 3, vencimento: '2027-01-05', receita: 1, documento: 1 };
 async function chamar(metodo, { params = { id: 10 }, body = {} } = {}) {
-	const res = { statusCode: 200, status(s) { this.statusCode = s; return this; }, json(c) { this.corpo = c; return this; } };
+	const res = { statusCode: 200, status(s) { this.statusCode = s; return this; }, json(c) { this.corpo = c; return this; }, set(c) { this.cabecalhos = c; return this; }, send(c) { this.corpo = c; return this; } };
 	await controller[metodo]({ params, body, userId: 1, headers: {} }, res);
 	return res;
 }
@@ -67,7 +71,7 @@ beforeEach(() => {
 });
 
 describe('permissão e visibilidade', () => {
-	test.each([['abrir', '033.34'], ['gerar', '033.34'], ['alterar', '033.40'], ['parametros', '315.03'], ['gravarParametros', '315.03']])('%s sem %s responde 403 com o caminho', async (metodo, codigo) => {
+	test.each([['abrir', '033.34'], ['gerar', '033.34'], ['alterar', '033.40'], ['transmitir', '033.37'], ['consultar', '033.39'], ['imprimir', '033.38'], ['parametros', '315.03'], ['gravarParametros', '315.03']])('%s sem %s responde 403 com o caminho', async (metodo, codigo) => {
 		helper.verificarPermissao.mockResolvedValue(false);
 		const res = await chamar(metodo, { params: { id: 10, guia: 9, filial: 1 }, body: CORPO });
 		expect(res.statusCode).toBe(403);
@@ -77,8 +81,15 @@ describe('permissão e visibilidade', () => {
 	test('nota ou empresa não liberada responde 404', async () => {
 		acoes.visivel.mockResolvedValue(false);
 		filiais.liberada.mockResolvedValue(false);
-		for (const m of ['abrir', 'gerar', 'alterar']) expect((await chamar(m)).statusCode).toBe(404);
+		for (const m of ['abrir', 'gerar', 'alterar', 'transmitir', 'consultar', 'imprimir']) expect((await chamar(m)).statusCode).toBe(404);
 		for (const m of ['parametros', 'gravarParametros']) expect((await chamar(m, { params: { filial: 3 } })).statusCode).toBe(404);
+		for (const m of Object.values(transmissao)) expect(m).not.toHaveBeenCalled();
+	});
+	test('quem só pode imprimir abre a guia', async () => {
+		helper.verificarPermissao.mockImplementation(async (codigo) => codigo === '033.38');
+		const res = await chamar('abrir');
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo.permissoes).toEqual({ gerar: false, alterar: false, transmitir: false, consultar: false, imprimir: true });
 	});
 });
 
@@ -148,6 +159,40 @@ describe('alterar', () => {
 	test('imposto que outra guia da nota já tem responde 409', async () => {
 		mock.guias = [GUIA, { ...GUIA, id: 11, tipo_imposto: 'DIFAL' }];
 		expect((await chamar('alterar', { params, body: { tipo_imposto: 'DIFAL' } })).statusCode).toBe(409);
+	});
+});
+
+describe('transmitir, consultar e imprimir', () => {
+	const params = { id: 10, guia: '9' };
+	const antes = { id: 9, situacao_nome: 'Não transmitida' };
+	const depois = { id: 9, situacao_nome: 'Em processamento no portal', codigo_retorno: '400', descricao_retorno: 'Lote recebido', recibo: '123', lote: 8 };
+	test('transmite, audita e só confirma o reenvio com true', async () => {
+		transmissao.transmitir.mockResolvedValue({ antes, guia: depois, aceita: true, mensagem: 'ok' });
+		expect((await chamar('transmitir', { params, body: { confirmar_reenvio: 'S' } })).corpo).toMatchObject({ aceita: true, guia: { id: 9 } });
+		expect(transmissao.transmitir).toHaveBeenCalledWith(10, 9, { usuario: 1, confirmarReenvio: false });
+		expect(auditoria.registrar.mock.calls[0][1]).toMatchObject({ tabela: 'gnre', registroId: 9, acao: 'A', depois: { retorno: '400 - Lote recebido', recibo: '123', lote: 8 } });
+	});
+	test('sem resposta do portal responde 502 e fica no histórico; bloqueio 409 não audita', async () => {
+		transmissao.transmitir.mockRejectedValue(new ErroGnre(502, 'sem resposta', [], { sem_resposta: true }));
+		expect((await chamar('transmitir', { params })).statusCode).toBe(502);
+		expect(auditoria.registrar).toHaveBeenCalledTimes(1);
+		transmissao.transmitir.mockRejectedValue(new ErroGnre(409, 'x', [], { confirmar_reenvio: true }));
+		expect((await chamar('transmitir', { params }))).toMatchObject({ statusCode: 409, corpo: { confirmar_reenvio: true } });
+		expect(auditoria.registrar).toHaveBeenCalledTimes(1);
+	});
+	test('consulta só audita quando a guia mudou', async () => {
+		transmissao.consultar.mockResolvedValue({ antes, guia: depois, mudou: false, mensagem: 'ok' });
+		await chamar('consultar', { params });
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+		transmissao.consultar.mockResolvedValue({ antes, guia: depois, mudou: true, mensagem: 'ok' });
+		await chamar('consultar', { params });
+		expect(auditoria.registrar).toHaveBeenCalledTimes(1);
+	});
+	test('imprime o PDF do portal', async () => {
+		transmissao.imprimir.mockResolvedValue({ nome: 'GNRE-10-9.pdf', pdf: Buffer.from('%PDF') });
+		const res = await chamar('imprimir', { params });
+		expect(res.cabecalhos['Content-Type']).toBe('application/pdf');
+		expect(res.corpo.toString()).toBe('%PDF');
 	});
 });
 

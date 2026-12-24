@@ -2,10 +2,11 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require('../../middlewares/verificarjwt');
 var necessidade = require('../../controllers/compra/necessidade_montagem');
+var criarMontagem = require('../../controllers/compra/criar_montagem');
 
 /* Compras e Estoque > Montagem > Necessidades de montagem (335). A conta fica em services/compras/necessidade_montagem.js;
    a listagem e a prévia em controllers/compra/necessidade_montagem.js. Gerar e acrescentar a lote gravam pelo
-   POST/PUT /lote_montagem (063.02 / 063.03). */
+   POST/PUT /lote_montagem (063.02 / 063.03). "Criar Montagem" fica em controllers/compra/criar_montagem.js. */
 
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Lotes de montagem'] */
@@ -27,6 +28,18 @@ router.get('/item/:pedido/:sequencia', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Lotes de montagem'] */
     /* #swagger.description = `Prévia do item: a conta passo a passo, a composição (do pedido ou da engenharia) × <code>montar</code> com o estoque de cada componente no setor e os lotes abertos do produto. Mesmos filtros da listagem. Exige 335.01.` */
     necessidade.previa(req, res);
+});
+router.get('/criar_montagem', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Lotes de montagem'] */
+    /* #swagger.description = `Confere os itens de pedido marcados para "Criar Montagem" e devolve o pedido, os itens e o último produto montado usado. Exige 335.01 e 063.02. Itens de pedidos diferentes, já faturados, em outro lote aberto ou com lote/série separado: 422 com a lista em problemas. Pedido que não está aprovado: 409.` */
+    /* #swagger.parameters['itens'] = { in: 'query', description: 'Itens no formato pedido:sequencia, separados por vírgula', required: true, type: 'string' } */
+    criarMontagem.previa(req, res);
+});
+router.post('/criar_montagem', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Lotes de montagem'] */
+    /* #swagger.description = `Abre um lote de montagem em que os itens marcados de um pedido são os componentes de um produto montado. O pedido só muda na finalização do lote: os itens saem e o produto montado entra no lugar, com o mesmo valor. Sem setor, usa o do pedido. Exige 335.01 e 063.02. Mesmas recusas da conferência (GET).` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { itens: ['1520:1', '1520:2'], produto: 716, quantidade: 1, setor: 2, observacao: '' } } */
+    criarMontagem.criar(req, res);
 });
 
 module.exports = router;

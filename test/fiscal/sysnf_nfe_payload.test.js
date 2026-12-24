@@ -444,11 +444,11 @@ describe('reforma tributária: IBS/CBS, nota de débito e pagamentos antecipados
 		expect(p.conferirDados(pendente).join(' ')).toMatch(/nota de débito de pagamento antecipado 14 .* ainda não foi autorizada/);
 		expect(p.montarCorpo(pendente).corpo.pagamentos_antecipados).toBeUndefined();
 	});
-	test('total da nota (vNFTot): IBS e CBS entram nos pagamentos só a partir de 2027', () => {
+	test('total da nota (vNFTot): IBS e CBS entram nos pagamentos só a partir da cobrança (01/03/2027)', () => {
 		const itens = p.montarCorpo(venda()).corpo.itens;
-		expect(p.totais(itens, '55', 2026)).toMatchObject({ total: 10, ibsCbs: 0.1, totalNota: 10 });
-		expect(p.totais(itens, '55', 2027)).toMatchObject({ total: 10, ibsCbs: 0.1, totalNota: 10.1 });
-		expect(p.ibsCbsNoTotal(2026)).toBe(false);
-		expect(p.ibsCbsNoTotal(2027)).toBe(true);
+		['2026-12-31', '2027-01-01', '2027-02-28'].forEach((d) => expect(p.totais(itens, '55', d)).toMatchObject({ total: 10, ibsCbs: 0.1, totalNota: 10 }));
+		expect(p.totais(itens, '55', '2027-03-01')).toMatchObject({ total: 10, ibsCbs: 0.1, totalNota: 10.1 });
+		expect(p.ibsCbsNoTotal(new Date(2027, 1, 28, 23, 59))).toBe(false);
+		expect(p.ibsCbsNoTotal(new Date(2027, 2, 1))).toBe(true);
 	});
 });

@@ -1,4 +1,5 @@
 const b = require('../../financeiro/baixa/banco');
+const vencimentos = require('../../../utils/vencimento');
 const colunas = require('../../vendas/nota_saida_nucleo/colunas');
 const tetoGastos = require('../../financeiro/teto_gastos');
 const consulta = require('./consulta');
@@ -46,6 +47,8 @@ async function importar(req, arquivo, corpo = {}) {
 				ignorados: documentos.map((d) => ({ numero: d.numero, situacao: d.situacao, situacao_texto: d.situacao_texto })),
 			});
 		}
+		const invalidos = aLancar.map((d) => [d.numero, vencimentos.erro(d.vencimento_titulo)]).filter(([, e]) => e).map(([n, e]) => `Documento ${n}: ${e}`);
+		if (invalidos.length) throw new ErroDoccob(422, `Revise os vencimentos:<br>${invalidos.join('<br>')}`, { erros: invalidos });
 		await tetoGastos.exigir(req, lancamentosTeto(documentos, dados), { transaction: t });
 
 		const importados = [];

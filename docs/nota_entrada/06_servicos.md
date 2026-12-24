@@ -38,7 +38,7 @@ O aplicativo não envia os campos novos: para ele nada muda.
 ## Limites
 
 - O IBS/CBS do serviço passou a ser digitado na [entrega 7](07_complementos.md).
-- O XML da NFS-e está previsto na entrega 8.
+- O XML da NFS-e entrou na [entrega 8](08_xml_nfse.md).
 - A nota não muda o custo do cadastro do serviço, como no desktop.
 
 ## Demonstração
