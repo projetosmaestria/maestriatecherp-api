@@ -100,3 +100,28 @@ describe('nome do cliente', () => {
 		expect(r.nomeCliente({ cliente_codigo: 9, cliente_nome: 'X' }, 'fantasia')).toBe('X');
 	});
 });
+
+describe('ordens de serviço: agrupar por estado e por tipo de OS', () => {
+	test('tipo de OS só no relatório de OS; estado em todos', () => {
+		expect(r.opcoes({ agrupar: 'tipo_os' }).agrupar).toBe('nenhum');
+		expect(r.opcoes({ tela: 'pedidos', agrupar: 'tipo_os' }).agrupar).toBe('nenhum');
+		expect(r.opcoes({ tela: 'os', agrupar: 'tipo_os' }).agrupar).toBe('tipo_os');
+		expect(r.opcoes({ agrupar: 'estado', tipo: 'sintetico' }).agrupar).toBe('estado');
+	});
+	test('subtotais por estado e por tipo de OS, com rótulo para o que não foi informado', () => {
+		const linha = (x) => ({ total_produtos: 0, total_servicos: 0, desc_prod: 0, desc_serv: 0, total_geral: 0, liquido: 0, custo: 0, margem: 0, ...x });
+		const registros = [
+			linha({ cliente_uf: 'PR', tipo_os_codigo: 1, tipo_os_nome: 'Instalação', total_geral: 100 }),
+			linha({ cliente_uf: 'PR', tipo_os_codigo: 2, tipo_os_nome: 'Visita técnica', total_geral: 50 }),
+			linha({ cliente_uf: '', tipo_os_codigo: 0, tipo_os_nome: null, total_geral: 30 }),
+		];
+		const resumo = (como) => r.agrupar(registros, como).grupos.map((g) => [g.rotulo, g.total_geral]);
+		expect(resumo('estado')).toEqual(expect.arrayContaining([['PR', 150], ['(sem estado)', 30]]));
+		expect(resumo('estado')).toHaveLength(2);
+		expect(resumo('tipo_os')).toEqual(expect.arrayContaining([['Instalação', 100], ['Visita técnica', 50], ['(sem tipo de OS)', 30]]));
+	});
+	test('a consulta sai ordenada pelo grupo', () => {
+		expect(r.ordemSql(r.opcoes({ agrupar: 'estado' }), 'c.DATA_CADASTRO')).toMatch(/^COALESCE\(cliente_uf, ''\)/);
+		expect(r.ordemSql(r.opcoes({ tela: 'os', agrupar: 'tipo_os' }), 'c.DATA_CADASTRO')).toMatch(/^COALESCE\(tipo_os_nome, ''\)/);
+	});
+});

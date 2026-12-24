@@ -13,13 +13,15 @@
 
 const LIMITE = 20000;
 const TIPOS = ['analitico', 'sintetico'];
-const AGRUPAR = ['nenhum', 'cliente', 'status', 'empresa', 'vendedor', 'tipo_pedido'];
+const AGRUPAR = ['nenhum', 'cliente', 'status', 'empresa', 'vendedor', 'tipo_pedido', 'estado'];
+// Só no relatório de ordens de serviço (relatorioOrdemServico.fr3 do desktop)
+const AGRUPAR_OS = [...AGRUPAR, 'tipo_os'];
 const NOMES = ['razao', 'fantasia', 'razao_fantasia', 'fantasia_razao'];
 const DATAS = ['validade', 'previsao', 'aprovacao'];
 const ORDENS = ['codigo', 'data', 'cliente', 'vendedor', 'total'];
 const ITENS = ['', 'faturados', 'nao_faturados', 'separados', 'nao_separados'];
 
-const ROTULOS_AGRUPAR = { cliente: 'Cliente', status: 'Status', empresa: 'Empresa', vendedor: 'Vendedor', tipo_pedido: 'Tipo de pedido' };
+const ROTULOS_AGRUPAR = { cliente: 'Cliente', status: 'Status', empresa: 'Empresa', vendedor: 'Vendedor', tipo_pedido: 'Tipo de pedido', estado: 'Estado', tipo_os: 'Tipo de OS' };
 const ROTULOS_ITENS = { faturados: 'Itens faturados', nao_faturados: 'Itens não faturados', separados: 'Itens separados', nao_separados: 'Itens não separados' };
 
 const num = (v) => Number(v) || 0;
@@ -37,7 +39,7 @@ const inteiro = (v) => {
 /** Opções do relatório (query da API), já limpas. */
 function opcoes(q = {}) {
 	const tipo = escolha(q.tipo, TIPOS, 'analitico');
-	let agrupar = escolha(q.agrupar, AGRUPAR, 'nenhum');
+	let agrupar = escolha(q.agrupar, q.tela === 'os' ? AGRUPAR_OS : AGRUPAR, 'nenhum');
 	// Sintético é sempre por grupo (desktop: SINT. (CLIENTE), (ATIVIDADE), (VEND./TÉC.)); sem grupo, por cliente
 	if (tipo === 'sintetico' && agrupar === 'nenhum') agrupar = 'cliente';
 	return {
@@ -119,6 +121,8 @@ function grupoDo(r, agrupar) {
 		case 'empresa': return [`e${r.filial || 0}`, r.filial ? `${r.filial} - ${r.empresa || ''}`.trim() : '(sem empresa)'];
 		case 'vendedor': return [`v${r.vendedor_codigo || 0}`, r.vendedor_nome || '(sem vendedor)'];
 		case 'tipo_pedido': return [`t${r.tipo_pedido_codigo || 0}`, r.tipo_pedido_nome || '(sem tipo de pedido)'];
+		case 'estado': return [`u${r.cliente_uf || ''}`, r.cliente_uf || '(sem estado)'];
+		case 'tipo_os': return [`o${r.tipo_os_codigo || 0}`, r.tipo_os_nome || '(sem tipo de OS)'];
 		default: return ['', ''];
 	}
 }
@@ -157,6 +161,7 @@ function agrupar(registros, como) {
 function ordemSql(o, colunaData) {
 	const grupo = {
 		cliente: 'cliente_exibir_ordem', status: 'st.DESCRICAO', empresa: 'c.FILIAL', vendedor: 'vendedor_nome', tipo_pedido: 'tp.TIPO',
+		estado: "COALESCE(cliente_uf, '')", tipo_os: "COALESCE(tipo_os_nome, '')",
 	}[o.agrupar];
 	const escolhida = {
 		codigo: 'c.CODIGO', data: `${colunaData}, c.CODIGO`, cliente: 'cliente_exibir_ordem, c.CODIGO', vendedor: 'vendedor_nome, c.CODIGO', total: 'c.TOTAL_GERAL DESC, c.CODIGO',
@@ -167,7 +172,7 @@ function ordemSql(o, colunaData) {
 /** Descrição curta das opções para o cabeçalho do relatório (filtros aplicados). */
 function descreverOpcoes(o) {
 	const partes = [o.tipo === 'sintetico' ? 'Sintético' : 'Analítico'];
-	if (o.agrupar !== 'nenhum') partes.push(`agrupado por ${ROTULOS_AGRUPAR[o.agrupar].toLowerCase()}`);
+	if (o.agrupar !== 'nenhum') partes.push(`agrupado por ${o.agrupar === 'tipo_os' ? 'tipo de OS' : ROTULOS_AGRUPAR[o.agrupar].toLowerCase()}`);
 	if (o.itens) partes.push(ROTULOS_ITENS[o.itens].toLowerCase());
 	if (o.destacados) partes.push('somente destacados');
 	if (o.pronta_entrega) partes.push('somente pronta-entrega');

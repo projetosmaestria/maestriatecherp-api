@@ -22,6 +22,7 @@ const ETAPAS = [
   ['Orçamentos, ordens de serviço e pedidos de venda', require('./dados/pedidos_venda')],
   ['Editora: tipos de periódico, periodicidades (uma alterada; Quinzenal e Boletim sem uso), periódicos pela API com planos de assinatura (um inativo, um como serviço, um alterado) e edições das duas primeiras revistas', require('./dados/editora')],
   ['Laudo técnico da OS de manutenção corretiva (pela API, com uma alteração e três fotos desenhadas)', require('./dados/laudos_os')],
+  ['Ordens de serviço para o relatório e o link de pagamento (vários estados, tipos de OS e situações; uma só com o técnico vinculado)', require('./dados/ordens_servico')],
   ['Faturamento de vendas (notas de saída para o painel da tela inicial de Vendas)', require('./dados/faturamento')],
   ['Editora: contratos de assinatura (em aberto, autorizado, faturado em parte com parcela vencida, faturado, cancelado e com serviço), apuração e lote de comissões dos autores e parâmetros gerais, pela API', require('./dados/editora_contratos')],
   ['Pesagem (balança): finalizadas, em aberto, só saída, tara, uma ligada a nota e origem/destino nova pela API', require('./dados/pesagens')],
