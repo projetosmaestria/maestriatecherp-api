@@ -5,6 +5,7 @@ const filiais = require('../../utils/filiais_usuario');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
+const envios = require('./cordilheira/envios');
 const filtros = require('../../controllers/contabil/lote_filtros');
 
 /*
@@ -613,6 +614,8 @@ async function documentoDoTitulo(tipo, titulo, transaction) {
 /** Grava os lançamentos: altera os que mudaram, inclui os novos e exclui os que saíram (na transação). */
 async function gravarLancamentos(codigo, dados, anteriores, transaction) {
 	const { exercicio, mes } = dados.competencia;
+	// O que muda volta para a fila da exportação: guarda antes em que lote já tinha ido
+	if (anteriores.some((m) => m.lote_exportacao > 0)) await envios.registrar({ lote: codigo }, transaction);
 	await complementos(dados.lancamentos.filter((l) => l.mudou), transaction);
 	const mantidos = new Set();
 	for (const l of dados.lancamentos) {
