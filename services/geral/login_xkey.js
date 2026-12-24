@@ -3,6 +3,7 @@ const { QueryTypes } = require('sequelize');
 const empresas = require('./empresa_cnpj');
 const { ErroEmpresa } = empresas;
 const contexto = require('../../utils/contexto_requisicao');
+const acessoContador = require('./acesso_contador');
 
 /*
  * Login do SAX Web e do aplicativo pelo usuário da Xkey (saxwebv2):
@@ -96,7 +97,8 @@ const semColuna = (erro) => /Unknown column 'XKEY_USUARIO_ID'/i.test(String((err
 
 /**
  * Colaborador vinculado ao usuário da Xkey no banco da empresa atual (null sem vínculo ou sem a coluna). Inativo ou sem
- * acesso ao sistema conta como bloqueado: o login por usuário e senha também não deixa entrar.
+ * acesso ao sistema conta como bloqueado: o login por usuário e senha também não deixa entrar. Contador com o prazo
+ * vencido também.
  */
 async function colaboradorDoUsuario(usuarioId) {
 	const publico = require('../../databases/sq_publico');
@@ -106,7 +108,8 @@ async function colaboradorDoUsuario(usuarioId) {
 		const sn = (v, padrao) => String(v || padrao).trim().toUpperCase() === 'S';
 		if (!c) return null;
 		const { ativo, acesso, ...dados } = c;
-		return { ...dados, bloqueado: sn(c.bloqueado, 'N') || !sn(ativo, 'N') || !sn(acesso, 'N') };
+		const barrado = sn(c.bloqueado, 'N') || !sn(ativo, 'N') || !sn(acesso, 'N');
+		return { ...dados, bloqueado: barrado || acessoContador.vencido(await acessoContador.lerAgora(c.codigo)) };
 	} catch (erro) {
 		if (semColuna(erro)) return null;
 		throw erro;
