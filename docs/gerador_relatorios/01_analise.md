@@ -1,0 +1,175 @@
+# Gerador de relatórios: revisão do banco e desenho das fontes
+
+Data: 24/12/2026. Situação: **para aprovação**, sem alteração de código, banco ou desktop.
+Sem chamado: Melhoria interna.
+
+O usuário monta o próprio relatório no SAX Web, sem SQL: escolhe o assunto, as colunas, os filtros, os grupos e os
+totais, confere a prévia, salva e exporta.
+
+## 1. Decisões já aprovadas (24/12/2026)
+
+1. Quem monta é o usuário final, sem SQL. Um modo SQL, se existir, será só da equipe Xkey.
+2. Não há cruzamento livre de tabelas: cada fonte já traz os vínculos prontos.
+3. Seis fontes iniciais: pedidos, itens de pedidos, faturamento por item, contas a receber, contas a pagar e estoque.
+4. Tela única "Meus relatórios", com atalho em cada módulo.
+
+## 2. O que se aproveita
+
+| Peça | Onde |
+|---|---|
+| Campos, tipos e operadores do filtro | `utils/filtro_avancado.js` e os `*_filtros.js` |
+| Colunas com rótulo, tipo e permissão | `utils/colunas_grid.js` |
+| Filtro salvo, próprio ou para todos | `controllers/geral/filtro_salvo.js` (modelo a seguir) |
+| Empresas liberadas | `utils/filiais_usuario.js` |
+| XLSX, CSV, PDF e segundo plano | `App\Libraries\Exportacao` e `Notificacoes`, no front |
+
+Os catálogos guardam a expressão da coluna, mas não o `FROM` nem as regras de acesso, que ficam nos controllers.
+O gerador precisa dessas duas partes.
+
+## 3. As seis fontes
+
+Uma linha do relatório sem agrupamento é sempre um registro do nível indicado.
+
+| Fonte | Nível | Tabelas | Permissão da origem | Período obrigatório |
+|---|---|---|---|---|
+| Pedidos | pedido | `cad_orca` | 019.03 / 019.04 | cadastro, pedido ou previsão de entrega |
+| Itens de pedidos | item | `pro_orca` + `cad_orca` | 026.01 | os mesmos do pedido |
+| Faturamento por item | item da nota | `cad_nf` + `mvto_produtos` + `transacoes` | 321.01 | saída ou emissão |
+| Contas a receber | título | `ct_receb` | 102.01 | vencimento, lançamento ou recebimento |
+| Contas a pagar | título | `ct_pagar` | 115.01 | vencimento, lançamento ou pagamento |
+| Estoque | produto no setor | `prod_setor` + `cad_prod` | 051.01 | não tem (posição atual) |
+
+### Regras de acesso que cada fonte precisa repetir
+
+| Fonte | Regras além da empresa liberada | Código atual |
+|---|---|---|
+| Pedidos | 019.09 (sem ela, só os do usuário como vendedor ou técnico) e setor, conforme parâmetro | `filtrosDaTela()` em `pedido_venda.js`; `visibilidade()` em `pedido_venda_parametros.js` |
+| Itens de pedidos | hoje só a empresa (ver decisão A) | `condicoes()` em `pedidos_produto.js` |
+| Faturamento por item | hoje só a empresa; o Gerenciador também restringe vendedor, transação (033.36) e fornecedor (ver decisão A) | `vendas_custos_lucros.js`; `condicao()` em `faturamento_acoes.js` |
+| Contas a receber | vendedor, departamento, origem (nota ou manual) e ocultar baixados | `acessoRecebimentos()` e `condicaoAcesso()` em `contas_receber.js` |
+| Contas a pagar | origem (143.07 / 162.01) e lista de fornecedores do colaborador | `condicaoOrigem()` em `contas_pagar.js`; `fornecedor_colaborador.js` |
+| Estoque | setores vinculados ao usuário | `lerFiltros()` em `movimentacao_estoque.js` |
+
+O gerador chama essas funções, sem copiar a regra. As que hoje são internas ao controller passam a ser exportadas.
+Custos continuam exigindo a 009.11.
+
+### Estoque: posição atual, não a Planilha do estoque
+
+A Planilha do estoque geral e a Movimentação calculam saldos em JavaScript, produto a produto, e não servem para
+agrupar no banco. A fonte Estoque lê o saldo gravado em `prod_setor` (estoque, mínimo, local) com grupo, marca, setor e
+empresa. Saldo em data passada, estoque real e reservas ficam nas telas atuais.
+
+## 4. Revisão do banco
+
+Medido na base local engepad (MySQL 5.6.51). Os números de outros clientes podem ser diferentes.
+
+### Tamanho e vínculos
+
+| Tabela | Linhas | Vínculos com problema |
+|---|---|---|
+| `cad_orca` | 2.859 | nenhum em cliente e vendedor |
+| `pro_orca` | 9.610 | nenhum em pedido e produto |
+| `cad_nf` | 30.413 | nenhum em transação, cliente e vendedor |
+| `mvto_produtos` | 372.646 (60.869 de nota) | nenhum em nota e produto |
+| `ct_receb` | 7.255 | nenhum em cliente e vendedor |
+| `ct_pagar` | 49.389 | plano financeiro: 27 zerados e 11 órfãos |
+| `prod_setor` | 221.735 | 22 com produto que não existe |
+
+Os vínculos entram com `LEFT JOIN`, e o vazio aparece como "Sem plano financeiro", para o total sempre fechar.
+
+### Índices
+
+Já existem nas datas de período, nas empresas e nos vínculos usados pelas seis fontes. **Nenhum índice novo é
+necessário** para começar.
+
+### Tempo das consultas agrupadas
+
+| Consulta | Tempo |
+|---|---|
+| Faturamento por mês e grupo, 1 ano | 0,09 s |
+| Faturamento por mês e grupo, todo o histórico | 0,12 s |
+| Itens de pedidos por vendedor e grupo | 0,08 s |
+| Contas a pagar por fornecedor e mês, tudo | 0,38 s |
+| Estoque por setor e grupo | 0,75 s |
+
+São consultas simples, em máquina local e base pequena. Falta medir numa base grande antes de liberar.
+
+### Valores que somariam errado
+
+- **Pedido com itens:** somar o total do pedido na lista de itens dá R$ 1,80 bilhão, contra R$ 178 milhões corretos.
+  Na fonte de itens, valores do pedido aparecem, mas não podem ser somados.
+- **Títulos agrupados:** 226 a receber (R$ 405 mil) e 2.362 a pagar (R$ 1,7 milhão) já foram substituídos por outro
+  título. Ficam fora por padrão, com opção para incluir.
+- **Devoluções:** entram negativas no faturamento, com a regra de `devolucoes_bi.js`.
+- **Percentuais:** são recalculados sobre os totais, nunca somados.
+- **Datas inválidas:** há nota com emissão no ano 2502. O período obrigatório evita que apareça sem querer.
+
+## 5. Tabelas novas
+
+No banco `${DB_PREFIX}_principal`, InnoDB, utf8mb4. O desktop não lê nenhuma delas. O nome `relatorio` já é do desktop
+(modelos FastReport, no banco público).
+
+**`relatorio_personalizado`**
+
+| Coluna | Tipo | Observação |
+|---|---|---|
+| `ID` | int, chave primária | |
+| `NOME` | varchar(80) | único por usuário |
+| `DESCRICAO` | varchar(250), aceita nulo | |
+| `FONTE` | varchar(40) | chave da fonte na API |
+| `DEFINICAO` | mediumtext | colunas, filtros, grupos, totais e ordem, em JSON |
+| `COMPARTILHADO` | enum('N','S') | S = para todos |
+| `ATIVO` | enum('S','N') | |
+| `USUARIO_ID` | int | dono; validado na API, sem chave estrangeira entre bancos |
+| `DATA_CADASTRO`, `DATA_ALTERACAO` | datetime | |
+
+**`relatorio_personalizado_execucao`**: relatório (nulo se foi excluído ou não salvo), fonte, usuário, início, duração,
+linhas, origem (`TELA`, `EXPORTACAO`, `AGENDAMENTO`) e situação (`CONCLUIDA`, `CANCELADA_POR_TEMPO`, `ERRO`). Serve para
+achar relatório pesado. Registros com mais de 90 dias são apagados.
+
+O agendamento terá tabela própria na etapa 3. A definição guarda chaves do catálogo, nunca SQL: campo desconhecido ou
+sem permissão é recusado ao salvar e ao rodar.
+
+## 6. Proteção do banco
+
+O MySQL 5.6 não limita o tempo de uma consulta. Por isso:
+
+1. Conexões separadas para relatórios, no máximo 2 por empresa, para não travar as telas.
+2. Consulta acima de 60 segundos é cancelada com `KILL QUERY`, e o usuário recebe a orientação de reduzir o período.
+3. Prévia com até 200 linhas; arquivo com até 50.000, em segundo plano acima de 1.000.
+4. Período de até 24 meses. Até 30 colunas e 3 níveis de grupo.
+5. Um relatório por vez para cada usuário.
+
+## 7. Permissão
+
+Código **1071 - Meus relatórios** (próximo livre; reservar no `saxweb-ia` após a aprovação):
+01 Consultar, 02 Novo, 03 Alterar, 04 Excluir, 05 Exportar, 06 Compartilhar com todos, 07 Agendar envio (etapa 3).
+
+Quem abre um relatório compartilhado vê só os dados que as próprias permissões liberam. Só o dono ou um supervisor
+altera e exclui. O código entra também no `PERMISSOES.xml` e nos `.TRV` do desktop.
+
+## 8. Telas
+
+- **Meus relatórios** (`relatorios`): listagem no padrão, com filtro avançado, colunas, prévia e exportação.
+- **Montagem**: uma página com fonte, colunas, filtros, grupos e totais, e a prévia dos dados ao lado (abaixo, no
+  celular).
+- **Execução**: pergunta os filtros marcados com "perguntar ao usar", mostra o resultado e exporta.
+
+## 9. Etapas
+
+1. Motor, seis fontes, tabelas, permissão, telas, testes, wiki e novidade.
+2. Gráficos, modelos prontos e atalho nos módulos.
+3. Envio agendado por e-mail e novas fontes.
+
+Dentro da etapa 1, a primeira entrega é o motor com Contas a receber, que tem as regras de acesso mais completas. As
+outras cinco fontes seguem o mesmo molde.
+
+Teste obrigatório por fonte: o total do relatório tem de ser igual ao da tela de origem, com os mesmos filtros, para um
+supervisor e para um usuário restrito.
+
+## 10. Decisões pendentes
+
+- **A. Itens de pedidos e faturamento por item mostram dados de outros vendedores?** Hoje as telas 026 e 321 mostram
+  tudo das empresas liberadas, mesmo a quem só vê os próprios pedidos. Recomendação: no gerador, aplicar a regra mais
+  restrita (019.09 / 017.13 nos itens e as do Gerenciador no faturamento). As telas atuais não mudam.
+- **B. Tabelas, permissão 1071 e limites das seções 5 a 7** podem ser criados como estão?
