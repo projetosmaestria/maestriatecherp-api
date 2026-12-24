@@ -1,5 +1,6 @@
 const { limparTexto, arredondar5 } = require('./nfse_dps');
 const { tipoDaNota } = require('../../../utils/notas_debito_credito');
+const { cobrancaIniciada } = require('../datas_reforma');
 
 /*
  * Corpo de emissão da NFC-e (modelo 65) e da NF-e (modelo 55) para o SysNF, a partir de um faturamento do SAX (cad_nf +
@@ -28,8 +29,8 @@ const UF_SEM_FCPST = ['SC', 'AC', 'AP', 'CE', 'PA'];
 // IBS/CBS (reforma tributária): CSTs que levam o grupo gIBSCBS com base, alíquotas e valores; os demais (isenção, imunidade...)
 // vão só com CST e classificação.
 const CST_IBSCBS_COM_VALORES = ['000', '200', '221', '222', '510', '515', '550', '830'];
-/** NT 2025.002, regra VB01-10 (SomarIBSCBSNoTotalNota do desktop): o IBS e a CBS só entram no total da nota a partir de 2027. */
-const ibsCbsNoTotal = (ano = new Date().getFullYear()) => ano >= 2027;
+/** NT 2025.002, regra VB01-10 (SomarIBSCBSNoTotalNota do desktop): o IBS e a CBS só entram no total da nota quando começa a cobrança (01/03/2027). */
+const ibsCbsNoTotal = (emissao) => cobrancaIniciada(emissao);
 const MARCA_PROD = '(?:»|\\uFFFD)';
 
 // ------------------------------------------------------------------ validação de documento
@@ -402,7 +403,7 @@ function informacoesComplementares(nf) {
 
 // ------------------------------------------------------------------ totais e conferência local
 
-function totais(itens, modelo, ano = new Date().getFullYear()) {
+function totais(itens, modelo, emissao = new Date()) {
 	const s = (f) => itens.reduce((a, i) => a + f(i), 0);
 	const icms = (i) => i.tributos.icms;
 	const prod = s((i) => i.valor_total);
@@ -412,8 +413,8 @@ function totais(itens, modelo, ano = new Date().getFullYear()) {
 	const ipi = modelo === '55' ? s((i) => num(i.tributos.ipi && i.tributos.ipi.vIPI)) : 0;
 	const ibsCbs = modelo === '55' ? s((i) => { const x = i.tributos.ibs_cbs; return x && x.base !== undefined ? num(x.ibs_uf.valor) + num(x.ibs_municipio.valor) + num(x.cbs.valor) : 0; }) : 0;
 	const total = r2(prod - desc + outros + st + ipi);
-	// totalNota = vNFTot: o que os pagamentos somam (a partir de 2027 com o IBS e a CBS)
-	return { produtos: r2(prod), desconto: r2(desc), total, ibsCbs: r2(ibsCbs), totalNota: ibsCbs > 0 && ibsCbsNoTotal(ano) ? r2(total + ibsCbs) : total };
+	// totalNota = vNFTot: o que os pagamentos somam (a partir de 01/03/2027 com o IBS e a CBS)
+	return { produtos: r2(prod), desconto: r2(desc), total, ibsCbs: r2(ibsCbs), totalNota: ibsCbs > 0 && ibsCbsNoTotal(emissao) ? r2(total + ibsCbs) : total };
 }
 
 /** Problemas que impedem a emissão, em português (lista vazia = pode emitir). */

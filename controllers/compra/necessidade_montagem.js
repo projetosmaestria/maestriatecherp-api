@@ -32,6 +32,8 @@ const { avaliador } = require('../../utils/filtro_avancado_memoria');
  * Gerar o lote e acrescentar a um lote aberto não têm rota própria: a tela abre o formulário do lote já preenchido e
  * grava pelo POST/PUT /lote_montagem (063.02 / 063.03), que aplica a composição do pedido (comp_orca) e as regras do lote.
  *
+ * "Criar Montagem" (itens marcados viram um produto montado): controllers/compra/criar_montagem.js.
+ *
  * Sem tabela própria: a conta é feita em memória e fica 60 s em cache por usuário e opções da conta, para a paginação,
  * a prévia e a exportação não recalcularem. Visibilidade: pedidos dos setores liberados ao usuário (empresas liberadas
  * e setores vinculados, como a Movimentação de estoque) e das empresas liberadas; pedidos sem setor só sem o filtro de
@@ -160,6 +162,15 @@ async function composicoes(produtos, pedidos) {
 	return { engenharia: new Set(eng.map((l) => numero(l.produto))), personalizados: new Set(doPedido.map((l) => nm.chave(l.pedido, l.sequencia))) };
 }
 
+/** Lote aberto de "Criar Montagem" que usa cada linha como componente: Map('pedido|produto|quantidade' => lote). */
+async function lotesCriarMontagem(pedidos) {
+	if (!pedidos.length) return new Map();
+	const linhas = await consultar(`SELECT PL.LOTE lote, PL.PEDIDO pedido, CL.SUBPRODUTO produto, CL.QUANTIDADE quantidade
+		FROM ${PRI()}.pro_lote PL JOIN ${PRI()}.cad_lote L ON L.CODIGO = PL.LOTE JOIN ${PRI()}.comp_lote CL ON CL.LOTE = PL.LOTE AND CL.ITEM = PL.ITEM
+		WHERE L.SITUACAO = 'A' AND PL.CRIAR_MONTAGEM = 'S' AND PL.PRODUZIDO < PL.QTDE AND PL.PEDIDO IN (:pedidos)`, { pedidos });
+	return new Map(linhas.map((l) => [`${numero(l.pedido)}|${numero(l.produto)}|${nm.arred(l.quantidade, 5)}`, numero(l.lote)]));
+}
+
 /* ---------------------------------------------------------------- a conta (com cache curto) */
 
 const cache = bancoEmpresa.porEmpresa(() => new Map());
@@ -186,11 +197,12 @@ async function calcularTudo(req, f) {
 		: [];
 	const produtos = [...new Set(itens.map((i) => numero(i.produto)))];
 	const setoresUsados = [...new Set(itens.map((i) => numero(i.setor)).filter(Boolean))];
-	const [lotes, minimos, cadastro, comp, posicoesLista] = await Promise.all([
+	const [lotes, minimos, cadastro, comp, criando, posicoesLista] = await Promise.all([
 		lotesAbertos(produtos),
 		minimosDosSetores(setoresUsados, produtos),
 		loteMontagem.interno.lerProdutos(produtos),
 		composicoes(produtos, [...new Set(itens.map((i) => numero(i.pedido)))]),
+		lotesCriarMontagem([...new Set(itens.map((i) => numero(i.pedido)))]),
 		f.considerar ? Promise.all(setoresUsados.map((s) => movimentacao.estoqueReal.calcularPosicao({ setores: [s], produto: null }, formula))) : Promise.resolve([]),
 	]);
 	const posicoes = new Map(setoresUsados.map((s, i) => [s, posicoesLista[i] || new Map()]));
@@ -228,6 +240,8 @@ async function calcularTudo(req, f) {
 			descr_reduz: i.descr_reduz || '', grupo: numero(i.grupo), grupo_nome: i.grupo_nome || '', subgrupo: numero(i.subgrupo), subgrupo_nome: i.subgrupo_nome || '',
 			marca: numero(i.marca), marca_nome: i.marca_nome || '', tipo_produto: numero(i.tipo_produto), tipo_nome: nomeTipo(numero(i.tipo_produto)),
 			tem_composicao: comp.personalizados.has(k) || comp.engenharia.has(numero(i.produto)) ? 'S' : 'N', composicao_personalizada: comp.personalizados.has(k) ? 'S' : 'N',
+			// Componente de um "Criar Montagem" em aberto: ao finalizar esse lote, o item sai do pedido
+			lote_criar_montagem: criando.get(`${numero(i.pedido)}|${numero(i.produto)}|${nm.arred(i.nao_faturado, 5)}`) || 0,
 			controla_lote: i.controla_lote, ativo: prod.ativo, unidade: prod.unidade, fracionavel: prod.fracionavel, casas,
 			nao_faturado: r.nao_faturado, em_lote: r.em_lote, falta: r.falta,
 			estoque_real: semEstoque ? null : r.estoque_real, livre: semEstoque ? null : r.livre, montando: semEstoque ? null : r.montando, montando_livre: semEstoque ? null : r.montando_livre,

@@ -1,8 +1,9 @@
 // Guia GNRE no demo (docs/gnre/01_levantamento.md): cadastros da GNRE do RJ, SP e SC, o fornecedor e a conta do plano
-// financeiro, os parâmetros da empresa 1 e quatro notas FICTÍCIAS da empresa 1, copiadas da nota 63006 (só o cabeçalho):
+// financeiro, os parâmetros da empresa 1 e seis notas FICTÍCIAS da empresa 1, copiadas da nota 63006 (só o cabeçalho):
 //   88101 RJ, ICMS-ST, sem guia            88102 RJ, ICMS-ST, guia rejeitada pelo portal
-//   88103 SP, DIFAL, guia autorizada       88104 SP, DIFAL, sem guia
-// Direto por SQL (retorno do portal simulado). Reexecutável.
+//   88103 RJ, DIFAL, guia autorizada       88104 SP, DIFAL, sem guia (SP não recebe pela transmissão)
+//   88105 RJ, ICMS-ST, guia pronta para transmitir      88106 RJ, ICMS-ST, guia enviada que ficou sem resposta
+// Direto por SQL; a transmissão e a consulta vão ao portal simulado (demo/gnre_simulado.js). Reexecutável.
 //
 // Uso: node demo/dados/gnre.js [--limpar]     (depois de nota_saida_produtos.js e ressarcimento_st.js)
 const u = require('./util');
@@ -16,8 +17,8 @@ const CADASTROS = [
 	['receitas_gnre', 'RJ', '100099', 'ICMS Substituição Tributária por Operação'], ['receitas_gnre', 'RJ', '100102', 'ICMS Consumidor Final Não Contribuinte Outra UF por Operação'],
 	['receitas_gnre', 'SP', '100099', 'ICMS Substituição Tributária por Operação'], ['receitas_gnre', 'SP', '100102', 'ICMS Consumidor Final Não Contribuinte Outra UF por Operação'],
 	['receitas_gnre', 'SC', '100099', 'ICMS Substituição Tributária por Operação'],
-	['documentos_gnre', 'RJ', '10', 'Nota Fiscal'], ['documentos_gnre', 'RJ', '24', 'Declaração de Importação', { campo: 'DATA_DESPACHO_ADUANEIRO' }],
-	['documentos_gnre', 'SP', '10', 'Nota Fiscal'], ['documentos_gnre', 'SC', '10', 'Nota Fiscal'],
+	['documentos_gnre', 'RJ', '10', 'Nota Fiscal', { tipo: 'NUMERO_NOTA_FISCAL' }], ['documentos_gnre', 'RJ', '24', 'Declaração de Importação', { campo: 'DATA_DESPACHO_ADUANEIRO' }],
+	['documentos_gnre', 'SP', '10', 'Nota Fiscal', { tipo: 'NUMERO_NOTA_FISCAL' }], ['documentos_gnre', 'SC', '10', 'Nota Fiscal', { tipo: 'NUMERO_NOTA_FISCAL' }],
 	['produtos_gnre', 'RJ', '20', 'Material de construção'], ['produtos_gnre', 'RJ', '90', 'Outros produtos'],
 	['detalhamentos_gnre', 'RJ', '000001', 'Operação interestadual'],
 ];
@@ -43,8 +44,10 @@ async function clonar(banco, tabela, modelo, campos) {
 async function auxiliar(tabela, uf, codigo, descricao, extra = {}) {
 	const T = u.T;
 	const [x] = await u.sql(`SELECT ID FROM ${T('principal', tabela)} WHERE UF = ? AND CODIGO = ? AND DESCRICAO = ?`, [uf, codigo, descricao]);
+	if (x && extra.tipo) await u.sql(`UPDATE ${T('principal', tabela)} SET TIPO_DOCUMENTO = ? WHERE ID = ?`, [extra.tipo, x.ID]);
 	if (x) return x.ID;
 	const campos = { UF: uf, CODIGO: codigo, DESCRICAO: descricao };
+	if (extra.tipo) campos.TIPO_DOCUMENTO = extra.tipo;
 	if (tabela === 'documentos_gnre' && extra.campo) {
 		campos.CAMPOEXTRA_GNRE_ID = (await u.sql(`INSERT INTO ${T('principal', 'campoextra_gnre')} SET UF = ?, CODIGO = '9', DESCRICAO = 'Data do despacho aduaneiro', TIPO_CAMPOEXTRA = ?`, [uf, extra.campo])).insertId;
 	}
@@ -67,7 +70,7 @@ async function gerar(ctx = { contagem: {} }) {
 	// Parâmetros da empresa: padrões do RJ (ICMS-ST) e de SP (DIFAL); SC fica sem padrão
 	await u.sql(`DELETE FROM ${T('principal', 'parametro_gnre_padrao_estado')} WHERE PARAMETRO_GNRE_ID IN (SELECT ID FROM ${T('principal', 'parametro_gnre')} WHERE EMPRESA_ID = ?)`, [EMPRESA]);
 	await u.sql(`DELETE FROM ${T('principal', 'parametro_gnre')} WHERE EMPRESA_ID = ?`, [EMPRESA]);
-	const { insertId: parametro } = await u.sql(`INSERT INTO ${T('principal', 'parametro_gnre')} SET EMPRESA_ID = ?, ULTIMO_LOTE_TRANSMITIDO = 2, AMBIENTE = 'HOMOLOGACAO', UF_EMITENTE = 'PR', VERSAO_DOCUMENTO_FISCAL = 've200'`, [EMPRESA]);
+	const { insertId: parametro } = await u.sql(`INSERT INTO ${T('principal', 'parametro_gnre')} SET EMPRESA_ID = ?, ULTIMO_LOTE_TRANSMITIDO = 3, AMBIENTE = 'HOMOLOGACAO', UF_EMITENTE = 'PR', VERSAO_DOCUMENTO_FISCAL = 've200'`, [EMPRESA]);
 	const st = { RECEITA_GNRE_ID: id['receitas_gnre:RJ:100099'], DOCUMENTO_GNRE_ID: id['documentos_gnre:RJ:10'], PRODUTO_GNRE_ID: id['produtos_gnre:RJ:20'] };
 	const difal = { RECEITA_GNRE_ID: id['receitas_gnre:SP:100102'], DOCUMENTO_GNRE_ID: id['documentos_gnre:SP:10'], PRODUTO_GNRE_ID: null };
 	await u.sql(`INSERT INTO ${T('principal', 'parametro_gnre_padrao_estado')} SET ?`, [{ PARAMETRO_GNRE_ID: parametro, UF_DESTINO: 'RJ', TIPO_IMPOSTO: 'ICMS', TRANSMITIR_INSCRICAO_ESTADUAL: 'S', ...st }]);
@@ -79,27 +82,33 @@ async function gerar(ctx = { contagem: {} }) {
 	const [clienteSp] = await u.sql(`SELECT CODIGO_CLI_FOR c FROM ${T('principal', 'cad_nf')} WHERE TRANSACAO = 906 AND FILIAL = ? AND ESTADO_CLI_FOR = 'SP' ORDER BY CODIGO LIMIT 1`, [EMPRESA]);
 	if (!modelo || !clienteSp) throw new Error('Rode antes nota_saida_produtos.js e ressarcimento_st.js.');
 	const nota = (numero, dias, campos) => clonar('principal', 'cad_nf', modelo.c, { NUMERO_NF: numero, DATA_EMISSAO: u.dia(dias), DT_SAIDA_ENTRADA: u.dia(dias), SITUACAO_NFE: 'N', CHAVE_NFE: '', CANCELADA: 'N', DADOS5: MARCA, ...campos });
-	const rj = { ESTADO_CLI_FOR: 'RJ', VALOR_DIFAL: 0, VALOR_FCP: 0 };
+	const rj = { ESTADO_CLI_FOR: 'RJ', CODIGO_IBGE_CLI_FOR: '3304557', VALOR_DIFAL: 0, VALOR_FCP: 0 };
 	const sp = { TRANSACAO: 906, CODIGO_CLI_FOR: clienteSp.c, ESTADO_CLI_FOR: 'SP', VALOR_ICMS_SUB: 0, VALOR_FCP: 0 };
 	await nota(88101, -1, { ...rj, VALOR_ICMS_SUB: 381.27 });
 	const rejeitada = await nota(88102, -3, { ...rj, VALOR_ICMS_SUB: 214.6 });
-	const autorizada = await nota(88103, -5, { ...sp, VALOR_DIFAL: 132.43 });
+	const autorizada = await nota(88103, -5, { ...rj, TRANSACAO: 906, VALOR_ICMS_SUB: 0, VALOR_DIFAL: 132.43 });
 	await nota(88104, -1, { ...sp, VALOR_DIFAL: 92.92 });
+	const pronta = await nota(88105, -1, { ...rj, VALOR_ICMS_SUB: 268.45 });
+	const semResposta = await nota(88106, -2, { ...rj, VALOR_ICMS_SUB: 97.6 });
 
 	const [serie] = await u.sql(`SELECT SERIE s FROM ${T('principal', 'cad_nf')} WHERE CODIGO = ?`, [rejeitada]);
-	const guia = async (codigo, numero, dias, valor, campos) => {
+	const guia = async (codigo, numero, dias, valor, campos, vence = 5) => {
 		const d = u.dia(dias);
 		const { insertId: conta } = await u.sql(`INSERT INTO ${T('financeiro', 'ct_pagar')} SET ?`, [{
-			FILIAL: EMPRESA, DOCUMENTO: `NF-${String(numero).padStart(9, '0')}`, FORNECEDOR: fornecedor, VALOR: valor, VENCIMENTO: d, HISTORICO: `Pagamento referente à guia GNRE do faturamento ${numero}`,
+			FILIAL: EMPRESA, DOCUMENTO: `NF-${String(numero).padStart(9, '0')}`, FORNECEDOR: fornecedor, VALOR: valor, VENCIMENTO: u.dia(vence), HISTORICO: `Pagamento referente à guia GNRE do faturamento ${numero}`,
 			CENTRO_CUSTO: plano, SERIE: serie.s, DEPART: 0, VALOR_PAGO: 0, PARCIAL: 'N', DATA_LANCAMENTO: d, DESCONTO: 0, JUROS: 0, CHAVE_MVTO: codigo, PARCELA: 0, ACEITE: ' ', TIPO_PAGAMENTO: 2,
-			COMPETENCIA: `${d.slice(5, 7)}/${d.slice(0, 4)}`, IMPRESSO: 'N', AGRUP_ORIGEM: 0, AGRUP_DESTINO: 0,
+			COMPETENCIA: `${u.dia(vence).slice(5, 7)}/${u.dia(vence).slice(0, 4)}`, IMPRESSO: 'N', AGRUP_ORIGEM: 0, AGRUP_DESTINO: 0,
 		}]);
 		await u.sql(`INSERT INTO ${T('principal', 'gnre')} SET ?`, [{ NOTA_FISCAL_ID: codigo, CONTA_PAGAR_ID: conta, PERIODO_REFERENCIA_APURACAO: '0', MES_REFERENCIA: Number(d.slice(5, 7)), ANO_REFERENCIA: Number(d.slice(0, 4)), XML_ENVIO: '<demo/>', ...campos }]);
 	};
 	await guia(rejeitada, 88102, -3, 214.6, { TIPO_IMPOSTO: 'ICMS', TRANSMITIR_INSCRICAO_ESTADUAL: 'S', ...st, PRODUTO_GNRE_ID: null, NUMERO_LOTE: 1, RECIBO_RETORNO: '2600000001', CODIGO_RETORNO: '403', DESCRICAO_RETORNO: 'Produto obrigatório para a receita informada (retorno fictício)' });
-	await guia(autorizada, 88103, -5, 132.43, { TIPO_IMPOSTO: 'DIFAL', TRANSMITIR_INSCRICAO_ESTADUAL: 'N', ...difal, NUMERO_LOTE: 2, RECIBO_RETORNO: '2600000002', PROTOCOLO_RETORNO: '2600000002', CODIGO_RETORNO: '402', DESCRICAO_RETORNO: 'Lote processado com sucesso (retorno fictício)' });
-	if (ctx && ctx.contagem) ctx.contagem['notas com GNRE'] = 4;
-	return 4;
+	const difalRj = { ...st, RECEITA_GNRE_ID: id['receitas_gnre:RJ:100102'], PRODUTO_GNRE_ID: null };
+	const resposta = `<guia versao="2.00" xmlns="http://www.gnre.pe.gov.br"><guia versao="2.00"><situacaoGuia>0</situacaoGuia><dataLimitePagamento>${u.dia(5)}</dataLimitePagamento><linhaDigitavel>858300000001324302962026120000020000000000000000</linhaDigitavel><qrcodePayload>00020101021226FICTICIO-GNRE-26000000025204000053039865802BR6304DEMO</qrcodePayload></guia></guia>`;
+	await guia(autorizada, 88103, -5, 132.43, { TIPO_IMPOSTO: 'DIFAL', TRANSMITIR_INSCRICAO_ESTADUAL: 'N', ...difalRj, NUMERO_LOTE: 2, RECIBO_RETORNO: '2600000002', XML_RESPOSTA: resposta, CODIGO_RETORNO: '402', DESCRICAO_RETORNO: 'Lote processado com sucesso (ambiente de testes)' });
+	await guia(pronta, 88105, -1, 268.45, { TIPO_IMPOSTO: 'ICMS', TRANSMITIR_INSCRICAO_ESTADUAL: 'S', ...st, XML_ENVIO: null });
+	await guia(semResposta, 88106, -2, 97.6, { TIPO_IMPOSTO: 'ICMS', TRANSMITIR_INSCRICAO_ESTADUAL: 'S', ...st, NUMERO_LOTE: 3 });
+	if (ctx && ctx.contagem) ctx.contagem['notas com GNRE'] = 6;
+	return 6;
 }
 
 module.exports = { gerar, limpar };
