@@ -369,6 +369,11 @@ const TELAS = {
 		const f = require('../contabil/ressarcimento_st_filtros');
 		return { nome: 'Ressarcimento de ST', campos: f.campos(), permitido: f.permitido };
 	},
+	// Contábil e Escrita > Exportação > Cordilheira
+	contabil_cordilheira: () => {
+		const f = require('../contabil/cordilheira_filtros');
+		return { nome: 'Exportação para o Cordilheira', campos: f.campos(), permitido: f.permitido };
+	},
 	contabil_ciap: () => {
 		const f = require('../contabil/ciap_filtros');
 		return { nome: 'CIAP', campos: f.campos(), permitido: f.permitido };

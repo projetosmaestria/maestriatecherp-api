@@ -1,5 +1,6 @@
 const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
+const envios = require('./cordilheira/envios');
 const { banco } = require('../../utils/banco_empresa');
 
 /*
@@ -1394,6 +1395,8 @@ async function aplicarRecalculo(calculo, { transaction } = {}) {
 		}
 		return documentos.get(k);
 	};
+	// Os lançamentos são recriados: guarda em que lote de exportação os antigos foram
+	await envios.registrar({ lote: id }, transaction);
 	await executar('DELETE FROM contabil_lote_mvto WHERE LIG_ID_LOTE = :id', { id });
 	const gravados = [];
 	for (const l of lancamentos) {
