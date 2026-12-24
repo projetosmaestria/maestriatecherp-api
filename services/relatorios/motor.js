@@ -1,5 +1,6 @@
 const { montar } = require('./consulta');
 const { ErroRelatorio } = require('./definicao');
+const graficos = require('./grafico');
 
 /*
  * Resultado de um relatório do gerador, pronto para a tela e para a exportação.
@@ -10,6 +11,7 @@ const { ErroRelatorio } = require('./definicao');
  *   linhas    detalhe: [{ valores: [...], grupos: [chaves] }]
  *   subtotais [{ nivel, chaves, textos, totais, quantidade }]  na ordem de leitura: o grupo e depois os de dentro
  *   geral     { totais, quantidade }
+ *   grafico   os pontos do gráfico (grafico.js) ou null
  *   parcial   true quando a prévia não traz tudo
  */
 
@@ -96,6 +98,11 @@ async function gerar(validado, fonte, onde, consultar, { arquivo = false } = {})
 		}));
 	}
 	let subtotais = organizar(niveis, grupos, campos);
+	const tipoTotal = (t) => (['contagem', 'distintos'].includes(t.funcao) ? 'numero' : campos[t.campo].tipo);
+	const grafico = graficos.dados(definicao.grafico, {
+		grupos, totais, campos, primeiroNivel: subtotais.filter((s) => s.nivel === 1), rotulo: (t) => rotuloTotal(t, campos), tipoValor: tipoTotal,
+		texto: (chave, g) => textoGrupo(chave, g, campos[g.campo]),
+	});
 	let parcial = false;
 
 	let linhas = [];
@@ -119,8 +126,8 @@ async function gerar(validado, fonte, onde, consultar, { arquivo = false } = {})
 		fonte: fonte.chave, periodo: periodo && { data: fonte.datas[periodo.data].rotulo, inicio: periodo.inicio, fim: periodo.fim },
 		colunas: colunas.map((c) => ({ campo: c, rotulo: campos[c].rotulo, tipo: campos[c].tipo })),
 		grupos: grupos.map((x) => ({ campo: x.campo, rotulo: campos[x.campo].rotulo, tipo: campos[x.campo].tipo, intervalo: x.intervalo || null })),
-		totais: totais.map((t) => ({ campo: t.campo || null, funcao: t.funcao, rotulo: rotuloTotal(t, campos), tipo: ['contagem', 'distintos'].includes(t.funcao) ? 'numero' : campos[t.campo].tipo })),
-		detalhe, linhas, subtotais, geral, parcial,
+		totais: totais.map((t) => ({ campo: t.campo || null, funcao: t.funcao, rotulo: rotuloTotal(t, campos), tipo: tipoTotal(t) })),
+		detalhe, linhas, subtotais, geral, grafico, parcial,
 	};
 }
 
