@@ -1356,6 +1356,15 @@ const ASSUNTOS = {
 			cbs_alerta_email_adicionais: { tipo: 'texto', formato: 'emails', max: 255, padrao: '', tabela: 'empresa_parametros', rotulo: 'E-mails adicionais para os alertas da CBS', ajuda: 'Até 5 endereços separados por ponto e vírgula (ex.: o do contador externo: contabilidade@exemplo.com.br; fiscal@exemplo.com.br) que também recebem os alertas da CBS desta empresa por e-mail, mesmo sem acesso ao SAX Web. Recebem só o resumo diário das 08:00, o crédito travado das segundas-feiras e o fechamento do período, nunca os alertas críticos um a um. Só valem com "Enviar os alertas da CBS por e-mail" em "Sim". Os endereços são conferidos ao gravar. (Só no SAX Web.)' },
 		},
 	},
+	// Contábil > Tela Inicial > Pacote do mês (services/fiscal/pacote_xml; só do SAX Web, em empresa_parametros)
+	pacote_xml: {
+		rotulo: 'Contábil: pacote de XML do contador', icone: 'fa-file-archive',
+		empresa: {
+			pacote_xml_envio: { tipo: 'lista', padrao: 'NAO_ENVIAR', tabela: 'empresa_parametros', opcoes: { NAO_ENVIAR: 'Não enviar', AVISO_SINO: 'Avisar no sino', EMAIL: 'Enviar por e-mail' }, rotulo: 'Envio automático do pacote de XML', ajuda: 'O que o SAX Web faz todo mês com o pacote de XML do mês anterior desta empresa (documentos emitidos, cancelamentos, cartas de correção, inutilizações e a planilha do que faltou). "Não enviar" (padrão): o pacote só sai quando alguém baixa em Contábil e Escrita > Tela Inicial ou em Exportação em Lote. "Avisar no sino": os contadores com acesso a esta empresa recebem o aviso para baixar; sem nenhum, o aviso vai para os supervisores. "Enviar por e-mail": o arquivo vai anexado, pela conta de e-mail da empresa; acima de 15 MB o e-mail só avisa para baixar no SAX Web. Se faltar XML, o pacote sai assim mesmo e os supervisores são avisados no sino. (Só no SAX Web.)' },
+			pacote_xml_dia: { tipo: 'numero', min: 1, max: 28, padrao: 2, tabela: 'empresa_parametros', rotulo: 'Dia do envio do pacote de XML', ajuda: 'Dia do mês em que o pacote do mês anterior é enviado ou avisado, pela manhã. Se falhar (por exemplo, o servidor de e-mail fora do ar), o SAX Web tenta de novo uma vez por dia nos cinco dias seguintes, sem passar do fim do mês. Só vale com o envio automático ligado. (Só no SAX Web.)' },
+			pacote_xml_email: { tipo: 'texto', formato: 'emails', max: 255, padrao: '', tabela: 'empresa_parametros', rotulo: 'E-mails que recebem o pacote de XML', ajuda: 'Até 5 endereços separados por ponto e vírgula. Em branco, vale o e-mail do contador no cadastro da empresa. Quem recebe não precisa ter acesso ao SAX Web. Confira os endereços: o pacote tem os dados dos clientes e os valores das notas. Só vale com "Enviar por e-mail". (Só no SAX Web.)' },
+		},
+	},
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
 	setores_estoque: { rotulo: 'Estoque: setores', icone: 'fa-warehouse', sistema: SETORES_SISTEMA },
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },

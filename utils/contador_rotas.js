@@ -76,6 +76,7 @@ const ROTAS = [
 
 	// XML em lote: baixar sim; enviar e-mail aos clientes da empresa, não
 	['/exportacao_lote', tela('368.01', '368.01')],
+	['/pacote_xml', tela('368.01', '368.01')],
 	['/exportacao_lote/email', { POST: NEGADA }],
 
 	// Tela inicial do Contábil: cada bloco confere a permissão da tela de origem

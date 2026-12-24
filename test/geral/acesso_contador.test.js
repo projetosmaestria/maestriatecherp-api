@@ -55,7 +55,7 @@ describe('lista de rotas', () => {
 	test.each([
 		['GET', '/regra_icms/12', ['034.01']], ['PUT', '/regra_icms/12', ['034.03']], ['DELETE', '/regra_icms/1', ['034.04']],
 		['GET', '/contabil_sped_fiscal/3/arquivo', ['383.01']], ['POST', '/contabil_sped_fiscal/gerar', ['383.03']],
-		['POST', '/exportacao_lote/exportar', ['368.01']], ['POST', '/contabil_historico', ['164.02']],
+		['POST', '/exportacao_lote/exportar', ['368.01']], ['GET', '/pacote_xml', ['368.01']], ['POST', '/pacote_xml/gerar', ['368.01']], ['POST', '/contabil_historico', ['164.02']],
 		['GET', '/contabil_livro_fiscal/entradas?ano=2026', ['067.01', '069.01', '097.01']],
 		['GET', '/empresa/MQ==', []], ['GET', '/auth/acesso', []], ['GET', '/marca/', []], ['GET', '/integracoes/ativas', []],
 		['GET', '/contas_pagar', ['115.01']], ['GET', '/cliente/5', ['001.01']],

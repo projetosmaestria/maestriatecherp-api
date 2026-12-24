@@ -359,6 +359,7 @@ module.exports = function (app) {
     // Contábil e Escrita
     app.use('/competencia', require('./routes/contabil/competencia'));
     app.use('/contabil_area_contador', require('./routes/contabil/area_contador'));
+    app.use('/pacote_xml', require('./routes/fiscal/pacote_xml'));
     app.use('/contabil_lote', require('./routes/contabil/lote'));
     app.use('/contabil_lancamento', require('./routes/contabil/lancamento'));
     app.use('/contabil_cordilheira', require('./routes/contabil/cordilheira'));
