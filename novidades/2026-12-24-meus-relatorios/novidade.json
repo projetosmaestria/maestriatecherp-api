@@ -1,0 +1,9 @@
+{
+  "titulo": "Meus relatórios: monte o seu próprio relatório",
+  "descricao": "Agora você monta relatórios no SAX Web escolhendo o assunto, as colunas, os filtros, os grupos e os totais, com a prévia dos dados ao lado.\nAssuntos: pedidos de venda, itens de pedidos, faturamento por item, contas a receber, contas a pagar e estoque atual.\nO relatório pode perguntar o período e outros valores ao abrir, e sai em Excel, CSV ou PDF.\nDá para guardar só para você ou compartilhar com todos: cada pessoa vê só os dados que as próprias permissões liberam.\nÉ preciso a permissão 1071 - Meus relatórios, além da permissão da tela de onde vêm os dados.\nOnde fica: Venda e Faturamento > Relatórios gerenciais, Compra e Estoque > Extratos e relatórios e Financeiro > Relatórios gerenciais.",
+  "modulo": 0,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-meus-relatorios/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -1,0 +1,9 @@
+{
+  "titulo": "Tabela IBPT: consulta e importação",
+  "descricao": "A Tabela IBPT, com os percentuais aproximados dos tributos que saem nas notas para o consumidor, agora pode ser consultada e atualizada pelo SAX Web.\nEscolha o arquivo CSV da sua UF, baixado no site De Olho no Imposto, ou a planilha usada no SAX desktop. Antes de gravar, a tela mostra o que muda.\nA vigência aparece no topo da tela, com aviso quando a tabela está perto de vencer ou já venceu.\nA tabela importada vale para todas as empresas.\nSão precisas as permissões 1072.01 para consultar, 1072.02 para importar e 1072.03 para os relatórios, em 1072 - Tabela IBPT.\nOnde fica: Parâmetros e Configurações > Parâmetros > Tabela IBPT.",
+  "modulo": 11,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-tabela-ibpt/",
+  "imagens": ["1.png", "2.png"]
+}

@@ -1,0 +1,9 @@
+{
+  "titulo": "Tela inicial do Contábil e Escrita",
+  "descricao": "O módulo Contábil e Escrita ganhou uma tela inicial. Escolha o mês e a empresa para ver a situação dos documentos emitidos, do SPED Fiscal, do SPED PIS/COFINS, da competência contábil e da CBS. O botão \"Abrir\" leva à tela de cada item, já no mês e na empresa escolhidos.\nO quadro \"Prazos\" mostra as datas dos impostos e da entrega do SPED PIS/COFINS. As datas do ICMS usam o dia informado nos parâmetros da empresa.\nMais abaixo ficam os atalhos, inclusive para as regras de imposto, que antes só estavam no menu de Venda e Faturamento.\nPara o contador da empresa: a exportação de XML em lote agora mostra todas as notas das empresas liberadas para ele.\nOnde fica: Contábil e Escrita > Tela Inicial.",
+  "modulo": 4,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-contabil-tela-inicial/",
+  "imagens": ["1.png", "2.png"]
+}

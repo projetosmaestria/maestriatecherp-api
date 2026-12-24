@@ -15,7 +15,7 @@ const { ErroRelatorio } = require('./definicao');
 
 const LIMITE_PREVIA = 200;
 const LIMITE_ARQUIVO = 50000;
-const NUMERICOS = ['numero', 'quantidade', 'moeda'];
+const NUMERICOS = ['numero', 'quantidade', 'moeda', 'percentual'];
 const PREFIXO_FUNCAO = { soma: '', media: 'Média de ', minimo: 'Menor ', maximo: 'Maior ' };
 
 const numero = (v) => (v === null || v === undefined ? null : Number(v));
@@ -24,6 +24,8 @@ const minuscula = (t) => t.charAt(0).toLowerCase() + t.slice(1);
 function rotuloTotal(t, campos) {
 	if (t.funcao === 'contagem') return 'Quantidade';
 	const r = campos[t.campo].rotulo;
+	if (t.funcao === 'distintos') return campos[t.campo].distintos;
+	if (t.funcao === 'razao') return r;
 	return t.funcao === 'soma' ? r : PREFIXO_FUNCAO[t.funcao] + minuscula(r);
 }
 
@@ -114,12 +116,12 @@ async function gerar(validado, fonte, onde, consultar, { arquivo = false } = {})
 	}
 
 	return {
-		fonte: fonte.chave, periodo: { data: fonte.datas[periodo.data].rotulo, inicio: periodo.inicio, fim: periodo.fim },
+		fonte: fonte.chave, periodo: periodo && { data: fonte.datas[periodo.data].rotulo, inicio: periodo.inicio, fim: periodo.fim },
 		colunas: colunas.map((c) => ({ campo: c, rotulo: campos[c].rotulo, tipo: campos[c].tipo })),
 		grupos: grupos.map((x) => ({ campo: x.campo, rotulo: campos[x.campo].rotulo, tipo: campos[x.campo].tipo, intervalo: x.intervalo || null })),
-		totais: totais.map((t) => ({ campo: t.campo || null, funcao: t.funcao, rotulo: rotuloTotal(t, campos), tipo: t.funcao === 'contagem' ? 'numero' : campos[t.campo].tipo })),
+		totais: totais.map((t) => ({ campo: t.campo || null, funcao: t.funcao, rotulo: rotuloTotal(t, campos), tipo: ['contagem', 'distintos'].includes(t.funcao) ? 'numero' : campos[t.campo].tipo })),
 		detalhe, linhas, subtotais, geral, parcial,
 	};
 }
 
-module.exports = { gerar, organizar, textoGrupo, LIMITE_PREVIA, LIMITE_ARQUIVO };
+module.exports = { rotuloTotal, gerar, organizar, textoGrupo, LIMITE_PREVIA, LIMITE_ARQUIVO };
