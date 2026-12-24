@@ -46,6 +46,12 @@ function grupoNaBase() {
     return !!(g && g.existe && p && p.existe);
 }
 
+/** O que já se sabe de uma coluna, sem consultar o banco (chame temColuna() antes): para montar SQL fora de função async. */
+function colunaNaBase(tabela, coluna) {
+    const guardado = colunas().get(`${tabela}.${coluna}`);
+    return !!(guardado && guardado.existe);
+}
+
 /**
  * Escolhe o roteiro entre os aplicáveis (função pura, testada em test/ppcp/roteiro_escolha.test.js).
  * dados: { padraoProduto, grupo: { codigo, nome, ativo, padrao } | null, roteiros: [{ codigo, produto, grupo, numero, setor, ... }] }
@@ -264,6 +270,6 @@ function hhmmss(total) {
 const segundosSql = (coluna) => `(CAST(SUBSTRING_INDEX(${coluna}, ':', 1) AS UNSIGNED) * 3600 + CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(${coluna}, ':', 2), ':', -1) AS UNSIGNED) * 60 + CAST(IF(LENGTH(${coluna}) - LENGTH(REPLACE(${coluna}, ':', '')) >= 2, SUBSTRING_INDEX(${coluna}, ':', -1), '0') AS UNSIGNED))`;
 
 module.exports = {
-    temColuna, temTipoFerramenta, tipoFerramentaSql, soAtivos, roteiroDoProduto, roteiroProprio, roteirosAplicaveis, produtosComRoteiro, escolherRoteiro, ErroRoteiro,
+    temColuna, colunaNaBase, temTipoFerramenta, tipoFerramentaSql, soAtivos, roteiroDoProduto, roteiroProprio, roteirosAplicaveis, produtosComRoteiro, escolherRoteiro, ErroRoteiro,
     temRoteiroGrupo, grupoNaBase, etapasDoRoteiro, codigoBarrasOperacao, codigoBarrasLivre, segundos, hhmmss, segundosSql,
 };

@@ -22,6 +22,8 @@ const consultar = (sql, replacements = {}, transaction = null) =>
 const executar = (sql, replacements = {}, transaction = null) => dbProducao.query(sql, { replacements, ...(transaction ? { transaction } : {}) });
 
 const temTexto = () => require('./roteiro').temColuna(`${PROD()}.carac_prod`, 'VALOR_TEXTO');
+/** O mesmo, sem consultar o banco (chame temTexto() antes). */
+const textoNaBase = () => require('./roteiro').colunaNaBase(`${PROD()}.carac_prod`, 'VALOR_TEXTO');
 
 const arred7 = (v) => Math.round(Number(v) * 1e7) / 1e7;
 /** Número como o cadastro do produto e a tela gravam ("6000,0000000", "1.190,5", "2.5", 2.5); vazio ou inválido = NaN. */
@@ -126,4 +128,4 @@ async function buscar(q) {
 	return { total: Number(total), data: data.map((l) => ({ ...l, unidade: unidadeDe(l) })) };
 }
 
-module.exports = { LIMITE_TEXTO, numero, descreverValor, doProduto, daOrdem, cadastro, validar, gravar, buscar, temTexto };
+module.exports = { LIMITE_TEXTO, numero, descreverValor, doProduto, daOrdem, cadastro, validar, gravar, buscar, temTexto, textoNaBase };
