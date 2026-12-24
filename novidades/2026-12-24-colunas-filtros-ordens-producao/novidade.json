@@ -1,0 +1,9 @@
+{
+  "titulo": "Características, imagens e separação na lista de ordens",
+  "descricao": "A lista de ordens de produção ganhou quatro colunas: Características, Imagens, Componentes separados e Encerrado parcialmente. Para mostrar, clique em Colunas e marque as que quiser; elas também saem na planilha e no CSV.\nO filtro avançado também procura por esses dados: as ordens com \"Preto fosco\", com comprimento a partir de 1.200, com imagens, com estoque separado ou com encerramento parcial.\nHá ainda um filtro pronto: Abertas com encerramento parcial.\nOnde fica: PPCP > Ordens de produção.",
+  "modulo": 9,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-producao/",
+  "imagens": ["1.png", "2.png"]
+}
