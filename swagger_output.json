@@ -96293,7 +96293,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Guias GNRE do faturamento e a proposta de geração: imposto e valor pelo cálculo da transação, padrões da UF de destino e as opções de receita, documento, produto e detalhamento. Sem guia a gerar, o motivo vem em <code>motivo</code>. Exige 033.34 ou 033.40.",
+        "description": "Guias GNRE do faturamento e a proposta de geração: imposto e valor pelo cálculo da transação, padrões da UF de destino e as opções de receita, documento, produto e detalhamento. Sem guia a gerar, o motivo vem em <code>motivo</code>. Cada guia traz a situação no portal, a linha digitável e o PIX quando autorizada e o motivo de cada ação que não cabe. Exige 033.34, 033.37, 033.38, 033.39 ou 033.40.",
         "parameters": [
           {
             "name": "id",
@@ -96470,6 +96470,100 @@
                 }
               }
             }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/gnre/{guia}/transmitir": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Transmite a guia GNRE ao Portal GNRE com o certificado A1 da empresa e grava o recibo. O resultado vem na consulta, a partir de 30 segundos. <code>aceita</code> falso = o portal recusou na chegada. Exige 033.37. 409 guia autorizada, em processamento ou UF sem o serviço; 409 com <code>confirmar_reenvio</code> quando o envio anterior ficou sem resposta; 422 pendências; 502 portal sem resposta.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "confirmar_reenvio": {
+                  "type": "boolean",
+                  "example": false
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/gnre/{guia}/consultar": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Consulta no Portal GNRE o resultado da guia transmitida e grava a situação (autorizada, em processamento ou rejeitada, com o motivo). Exige 033.39. 409 guia sem recibo ou já autorizada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/gnre/{guia}/pdf": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "PDF da guia GNRE autorizada, como o Portal GNRE devolve. Exige 033.38. 409 guia não autorizada; 502 o portal não devolveu o PDF.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
           }
         ],
         "responses": {

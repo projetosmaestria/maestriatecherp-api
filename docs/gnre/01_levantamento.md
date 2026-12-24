@@ -57,18 +57,35 @@
 - `ICMS +FCP` vira `ICMS_FCP` nos padrões por UF.
 - Guia repetida é impedida pela API, com a nota travada, sem chave única.
 
+## Transmissão, consulta e PDF (etapa 2)
+
+- **Leiaute** 2.00, SOAP 1.2 (`GnreLoteRecepcao` e `GnreResultadoLote`), uma guia por lote. A guia não é assinada: o portal identifica o contribuinte pelo certificado do TLS.
+- **Envio em três passos**: o XML e o lote são gravados antes, com a nota travada; o portal é chamado; o recibo ou a recusa é gravado. O envio nunca é repetido sozinho.
+  - O portal com certeza não recebeu (sem conexão, certificado, servidor não liberado): a guia volta a ser como era.
+  - Não dá para saber (tempo esgotado, conexão caída, resposta estranha): situação **Enviada, sem resposta do portal**, e um novo envio exige a confirmação do usuário (`confirmar_reenvio`), porque pode criar uma segunda guia.
+  - Recusada na chegada (sem recibo): rejeitada, com o motivo.
+- **Consulta** a partir de 30 segundos do envio (a tela faz uma sozinha). Erro da própria consulta (recibo que não existe, por exemplo) não muda a guia.
+- **PDF** pedido só ao imprimir, porque deixa a resposta do portal mais lenta.
+- **Ambiente**: a guia não tem coluna de ambiente. A enviada em homologação leva "(ambiente de testes)" no fim da descrição do retorno; ela pode ser alterada e transmitida de novo quando a empresa passar à produção.
+- **SP e ES** não recebem a GNRE por este serviço (rejeição 201): a transmissão é bloqueada com a orientação, como no desktop.
+- **Conferido antes de enviar**: nota não cancelada, conta a pagar com valor e vencimento de hoje em diante, receita, documento, chave da NF-e quando o documento pede, campo extra e os dados da empresa e do cliente.
+
+Diferenças do desktop: só vai a inscrição estadual do destinatário (com a do emitente, que é de outra UF, o portal recusa); o campo extra de despacho leva a data do despacho, e não a emissão; a rejeição fica gravada com o motivo.
+
+Servidor: `GNRE_LIBERADO=S` libera as chamadas (separada da `DFE_LIBERADO`), com `DFE_CHAVE_CRIPTOGRAFIA` e `DFE_CA_ARQUIVO`. A empresa precisa do certificado A1 enviado na configuração dos documentos recebidos e do CNPJ habilitado no Portal GNRE. As chamadas ficam em `xlog.log_dfe`, sem o XML. **Ainda não testado com o portal real, nem em homologação.**
+
 ## Etapas
 
 | Etapa | Conteúdo | Situação |
 |---|---|---|
 | 1 | Banco, parâmetros da empresa, gerar, alterar dados, exclusão e cancelamento da nota | Feita em 24/12/2026 |
-| 2 | Transmitir, consultar a situação e imprimir | Pendente |
+| 2 | Transmitir, consultar a situação e imprimir | Feita em 24/12/2026 |
 | 3 | Lote e oferta da guia ao faturar | Pendente |
 
 ## Onde está no código
 
-- Regras e gravação: `services/fiscal/gnre/{regras,guia,parametros}.js`; permissões e auditoria: `controllers/fiscal/gnre.js`.
-- Rotas (`routes/fiscal/gnre_faturamento.js` e `gnre.js`): `GET/POST /faturamentos/:id/gnre`, `PUT /faturamentos/:id/gnre/:guia` e `GET/PUT /gnre/parametros/:filial`.
+- Regras e gravação: `services/fiscal/gnre/{regras,guia,parametros}.js`; portal: `services/fiscal/gnre/{mensagens,portal,transmissao}.js`; permissões e auditoria: `controllers/fiscal/gnre.js`.
+- Rotas (`routes/fiscal/gnre_faturamento.js` e `gnre.js`): `GET/POST /faturamentos/:id/gnre`, `PUT /faturamentos/:id/gnre/:guia`, `POST .../transmitir`, `POST .../consultar`, `GET .../pdf` e `GET/PUT /gnre/parametros/:filial`.
 - Exclusão e cancelamento: `services/financeiro/faturamento_exclusao.js` e `faturamento_cancelamento.js`.
 - SAX Web: `public/dist/js/financial/billings/utils/gnre.js` e `public/dist/js/param/companies/gnre.js`.
-- Testes: `test/fiscal/gnre_{regras,controller,rotas}.test.js`; demo: `demo/dados/gnre.js` (notas 88101 a 88104).
+- Testes: `test/fiscal/gnre_{regras,controller,rotas,transmissao}.test.js`; demo: `demo/dados/gnre.js` (notas 88101 a 88106) e o portal simulado `demo/gnre_simulado.js`.
