@@ -1,6 +1,6 @@
 const helper = require('../../utils/helper.util');
-const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
+const alteracoes = require('../../services/geral/regra_alteracao');
 const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
@@ -114,10 +114,10 @@ module.exports.read = async function (req, res) {
 async function gravar(req, res, id) {
 	if (!await permitido(req, res, id ? 'alterar' : 'nova')) return;
 	try {
-		const { antes, depois } = await servico.gravar(id, req.body || {}, { filiais: await filiais.permitidas(req) });
-		const nome = `${depois.codigo} - ${depois.descricao}`;
-		await auditoria.registrar(req, { ...LOG, registroId: depois.codigo, acao: antes ? 'A' : 'I', antes: paraLog(antes), depois: paraLog(depois), descricao: nome });
-		res.status(antes ? 200 : 201).json({ codigo: depois.codigo, historico_id: helper.verificarCodificarPk(depois.codigo), message: `Regra ${nome} gravada.` });
+		// Simulação exigida do contador, vigência, aprovação, empresas liberadas, log e aviso: services/geral/regra_alteracao
+		const r = await alteracoes.gravar(req, 'CTE_ICMS', id, req.body || {});
+		const status = { PROGRAMADA: 202, AGUARDANDO_APROVACAO: 202 }[r.situacao] || (id ? 200 : 201);
+		res.status(status).json({ ...r, historico_id: r.codigo ? helper.verificarCodificarPk(r.codigo) : null });
 	} catch (erro) {
 		responderErro(res, erro, 'gravar a regra de ICMS do CT-e');
 	}
@@ -128,8 +128,7 @@ module.exports.update = (req, res) => gravar(req, res, codigoDe(req.params.id));
 module.exports.delete = async function (req, res) {
 	if (!await permitido(req, res, 'excluir')) return;
 	try {
-		const excluidas = await servico.excluir(String(req.params.id).split(',').map(codigoDe).filter((n) => n > 0), { filiais: await filiais.permitidas(req) });
-		for (const r of excluidas) await auditoria.registrar(req, { ...LOG, registroId: r.codigo, acao: 'E', antes: paraLog(r), descricao: `${r.codigo} - ${r.descricao}` });
+		const excluidas = await alteracoes.excluir(req, 'CTE_ICMS', String(req.params.id).split(',').map(codigoDe).filter((n) => n > 0), servico.excluir);
 		res.json({ message: `${excluidas.length} regra(s) de ICMS do CT-e excluída(s).`, excluidas: excluidas.map((r) => r.codigo) });
 	} catch (erro) {
 		responderErro(res, erro, 'excluir as regras de ICMS do CT-e');
@@ -137,3 +136,4 @@ module.exports.delete = async function (req, res) {
 };
 
 module.exports.paraLog = paraLog;
+module.exports.LOG = LOG;
