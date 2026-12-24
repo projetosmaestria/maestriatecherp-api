@@ -1,0 +1,9 @@
+{
+  "titulo": "Alterar tributos da nota",
+  "descricao": "Agora os impostos de uma nota já gravada podem ser alterados no SAX Web, em Faturamento > Faturamentos > Mais ações > Alterar tributos.\n\nAbra o produto, mude o CST ou as alíquotas e use Calcular: as bases e os valores são refeitos na hora. O botão Recalcular pelas regras refaz a nota inteira pelas regras fiscais.\n\nAntes de gravar, a tela mostra o antes e depois dos totais, dos produtos e das parcelas. As parcelas a receber acompanham o novo total quando nenhuma foi recebida, tem boleto ou está em remessa.\n\nCom a nota autorizada, só o PIS e a COFINS podem ser alterados.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "",
+  "imagens": ["1.png", "2.png"]
+}

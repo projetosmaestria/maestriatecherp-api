@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require('../../middlewares/verificarjwt');
 var documentos = require('../../controllers/financeiro/faturamento_documentos');
+var tributos = require('../../controllers/financeiro/faturamento_tributos');
 
 /*
  * Documentos e consultas fiscais do Gerenciador de faturamentos (controllers/financeiro/faturamento_documentos.js).
@@ -64,8 +65,34 @@ router.post('/:id/email_faturamento', verificarjwt, (req, res) => {
 router.get('/:id/tributos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = 'Tributos do faturamento, só para leitura: totais da nota (bases e valores de ICMS, ICMS ST, IPI, PIS, COFINS, CSLL, FCP, FCP ST, DIFAL, monofásico, desonerado, II, ISS e justificativas) e de cada item (CFOP, CST, alíquotas, bases e valores). A alteração continua no SAX desktop. Exige 033.19.' */
+	/* #swagger.description = 'Tributos do faturamento, só para leitura: totais da nota (bases e valores de ICMS, ICMS ST, IPI, PIS, COFINS, CSLL, FCP, FCP ST, DIFAL, monofásico, desonerado, II, ISS e justificativas) e de cada item (CFOP, CST, alíquotas, bases e valores). A alteração é em /faturamentos/:id/tributos/edicao. Exige 033.19.' */
 	documentos.tributos(req, res);
+});
+
+/* Alteração dos tributos da nota (controllers/financeiro/faturamento_tributos.js) */
+router.get('/:id/tributos/edicao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'A nota para a tela Alterar tributos: editavel (pode, motivo, campos liberados, recalcular), catalogo dos campos por imposto, totais, itens com os valores e o IBS/CBS, e versao (enviada de volta ao gravar). NF-e autorizada, denegada ou cancelada: só PIS e COFINS. NF-e transmitida ou pendente na SEFAZ: nada. Exige 033.19.' */
+	tributos.edicao(req, res);
+});
+router.post('/:id/tributos/calcular', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'Bases e valores dos itens com o CST e as alíquotas digitados, pelo serviço de tributação, sem gravar. Corpo: { itens: [{ item, cst, aliq_icms, ... , ibscbs }] }. Devolve só os impostos que dependem do que mudou. Exige 033.19.' */
+	tributos.calcular(req, res);
+});
+router.post('/:id/tributos/recalcular', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'Recalcula a nota inteira pelas regras fiscais (inclusive os itens digitados). Corpo: { versao, gravar }. Sem gravar, devolve só o antes e depois (diferencas, parcelas, impedimento). 409 se as parcelas a receber não podem ser refeitas ou se a nota mudou. Exige 033.19.' */
+	tributos.recalcular(req, res);
+});
+router.put('/:id/tributos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'Grava os tributos digitados. Corpo: { versao, itens: [{ item, <campo>: valor, ibscbs }] } ou, na nota de complemento, { versao, totais }; com simular: true, devolve o antes e depois sem gravar. Refaz os totais e o total da nota e, se ele mudar, as parcelas a receber sem recebimento, boleto ou remessa (senão 409 e nada é gravado). Contas a pagar não mudam (aviso). Exige 033.19.' */
+	tributos.alterar(req, res);
 });
 
 router.get('/:id/espelho/tributos', verificarjwt, (req, res) => {
