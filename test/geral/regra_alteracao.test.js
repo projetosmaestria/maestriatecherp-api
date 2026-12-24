@@ -111,3 +111,14 @@ describe('regras de imposto ligadas ao fluxo', () => {
 	});
 	test('imposto desconhecido não existe', () => { for (const x of ['', 'constructor', 'XYZ', null]) expect(definicao(x)).toBeNull(); });
 });
+
+describe('texto da regra de ISS (log, avisos e alterações programadas)', () => {
+	const { paraLog } = require('../../services/geral/regra_alteracao/impostos').definicao('ISS');
+	test('códigos viram texto, e o tipo de aplicação só aparece na específica', () => {
+		const regra = { codigo: 1, descricao: 'ISS SC', tipo_trans: 'V', uf_emit: '*', regime_emit: 'N', sufr_emit: '*', ativ_emit: 'P', uf_dest: 'SC', consum_final: 'S', contrib: '*', sufr_dest: '*', ativ_dest: '*',
+			aplic_serv: 'G', subaplic_serv: 'S', aplicacao_cidade: 'GERAL', aliq_issqn: '3.00', reter_issqn: 'S', resp_retencao_iss: 'T', situacao_iss_londrina: 'TP', item_lista_servico: 0, itens: [], cidades: [] };
+		expect(paraLog(regra)).toMatchObject({ tipo_trans: 'Venda', uf_emit: '(Indiferente)', regime_emit: 'Normal', ativ_emit: 'Prestadora de serviços', uf_dest: 'SC', consum_final: 'Sim',
+			aplic_serv: 'Geral', subaplic_serv: '', aplicacao_cidade: 'Geral', aliq_issqn: '3,00%', resp_retencao_iss: 'Tomador', situacao_iss_londrina: 'Tributada no prestador' });
+		expect(paraLog({ ...regra, aplic_serv: 'E', subaplic_serv: 'F' })).toMatchObject({ aplic_serv: 'Específica', subaplic_serv: 'Filiais' });
+	});
+});

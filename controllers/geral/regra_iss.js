@@ -2,6 +2,7 @@ const helper = require('../../utils/helper.util');
 const alteracoes = require('../../services/geral/regra_alteracao');
 const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
 const regras = require('../../services/geral/regra_iss');
+const t = require('../../services/geral/regra_iss_tabelas');
 const filtrosRegra = require('./regra_iss_filtros');
 
 /*
@@ -27,9 +28,28 @@ const LOG = { tabela: 'regras_issqn', entidade: 'Regra de ISS', rotulos: {
 	reter_issqn: 'Reter ISS', resp_retencao_iss: 'Responsável pelo recolhimento', item_lista_servico: 'Item da lista de serviços',
 	tributacao_municipio: 'Tributação do município', situacao_iss_londrina: 'Situação do ISS (Londrina)',
 } };
-/** Campos que vão para o log: listas viram texto para a comparação antes/depois ficar legível. */
+const APLICACAO_CURTA = { G: 'Geral', E: 'Específica' };
+const CIDADE_CURTA = { GERAL: 'Geral', ESPECIFICA: 'Específica' };
+const texto = (mapa, valor) => mapa[valor] || valor;
+/** Campos que vão para o log: códigos e listas viram texto para a comparação antes/depois ficar legível. */
 const paraLog = ({ codigo, data_regra, item_lista_codigo, item_lista_descricao, tributacao_municipio_id, itens, cidades, ...campos }) => ({
 	...campos,
+	tipo_trans: texto(t.TRANSACOES, campos.tipo_trans),
+	uf_emit: texto(t.SIM_NAO, campos.uf_emit),
+	regime_emit: texto(t.REGIMES, campos.regime_emit),
+	sufr_emit: texto(t.SIM_NAO, campos.sufr_emit),
+	ativ_emit: texto(t.ATIVIDADES, campos.ativ_emit),
+	uf_dest: texto(t.SIM_NAO, campos.uf_dest),
+	consum_final: texto(t.SIM_NAO, campos.consum_final),
+	contrib: texto(t.SIM_NAO, campos.contrib),
+	sufr_dest: texto(t.SIM_NAO, campos.sufr_dest),
+	ativ_dest: texto(t.ATIVIDADES, campos.ativ_dest),
+	aplic_serv: texto(APLICACAO_CURTA, campos.aplic_serv),
+	subaplic_serv: campos.aplic_serv === 'E' ? texto(t.TIPOS_ITEM, campos.subaplic_serv) : '',
+	aplicacao_cidade: texto(CIDADE_CURTA, campos.aplicacao_cidade),
+	aliq_issqn: `${String(campos.aliq_issqn).replace('.', ',')}%`,
+	resp_retencao_iss: texto(t.RESPONSAVEIS, campos.resp_retencao_iss),
+	situacao_iss_londrina: texto(t.SITUACOES_LONDRINA, campos.situacao_iss_londrina),
 	item_lista_servico: campos.item_lista_servico ? `${item_lista_codigo || campos.item_lista_servico} - ${item_lista_descricao || ''}`.trim() : '',
 	itens: (itens || []).map((i) => `${i.codigo} - ${i.nome}`).join('; '),
 	cidades: (cidades || []).map((c) => `${c.codigo_ibge} - ${c.nome}/${c.uf}${c.codigo_servico_municipio ? ` serv. ${c.codigo_servico_municipio}` : ''}${c.codigo_beneficio_municipio ? ` benef. ${c.codigo_beneficio_municipio}` : ''}`).join('; '),
