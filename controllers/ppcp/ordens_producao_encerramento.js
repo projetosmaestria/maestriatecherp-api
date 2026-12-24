@@ -203,7 +203,8 @@ async function prever(req, id) {
 		sugestoes.set(`${c.item}:${c.produto}`, { origem: r.origem || 'pendente', lotes: lista });
 	}
 	// Custo previsto do produto acabado, pela mesma conta do encerramento (o utilizado ainda não informado vale o previsto,
-	// como a tela sugere); a tela pode refazer a conta com o que o usuário digitar: consumido ÷ custo_previsto.quantidade
+	// como a tela sugere); a tela refaz a conta com o que o usuário digita: soma(custo do componente × (utilizado + perdido))
+	// ÷ custo_previsto.quantidade (public/dist/js/ppcp/production_orders/utils/custo_previsto.js do SAX Web)
 	const consumidoPrevisto = componentes.reduce((s, c) => s + numero(c.custo) * ((numero(c.utilizado) || numero(c.previsto)) + numero(c.perdido)), 0);
 	return {
 		codigo: op.CODIGO, situacao: op.SITUACAO, quantidade: numero(op.QUANTIDADE),
@@ -217,7 +218,7 @@ async function prever(req, id) {
 		perdas_problemas: perdaDestino.problemas(perdas),
 		componentes: componentes.map((c) => ({
 			item: c.item, produto: c.produto, descricao: c.descricao, unidade: c.unidade, previsto: numero(c.previsto),
-			utilizado: numero(c.utilizado), perdido: numero(c.perdido), setor: numero(c.setor), setor_nome: nomeSetor(c.setor),
+			utilizado: numero(c.utilizado), perdido: numero(c.perdido), custo: numero(c.custo), setor: numero(c.setor), setor_nome: nomeSetor(c.setor),
 			lote: c.lote, lote_serie: c.lote_serie === 'S',
 			...(sugestoes.has(`${c.item}:${c.produto}`) ? { lotes_sugeridos: sugestoes.get(`${c.item}:${c.produto}`).lotes, lotes_origem: sugestoes.get(`${c.item}:${c.produto}`).origem } : {}),
 		})),
