@@ -158,3 +158,20 @@ describe('rastreabilidade digitada no item', () => {
 		expect(rastrosDigitados(corpo, 8, false).size).toBe(0);
 	});
 });
+
+describe('dados do veículo no item', () => {
+	const dados_veiculo = require('../financeiro/dados_veiculo_exemplo');
+	const itens = (extra) => [{ tipo: 'P', sequencia: 1, quantidade: 1, ...extra }];
+
+	test('lidos no produto faturado, sem depender de parâmetro; sem informar, nada', async () => {
+		const c = await conferir(pedido(), { serie: 1, itens: itens({ dados_veiculo }) }, { req: {} });
+		expect(c.produtos[0].veiculo).toMatchObject({ chassi: '9BWZZZ377VT004251' });
+		expect(c.pedidos[0].avisos).toEqual([]);
+		expect((await conferir(pedido(), { serie: 1, itens: itens() }, { req: {} })).produtos[0].veiculo).toBeNull();
+	});
+	test('incompletos: 422; mais de uma unidade no item: aviso', async () => {
+		expect((await erroDe(pedido(), { itens: itens({ dados_veiculo: { ...dados_veiculo, ano_modelo: '' } }) })).erros).toEqual([expect.stringMatching(/informe: ano do modelo/)]);
+		const c = await conferir(pedido(), { serie: 1, itens: itens({ quantidade: 4, dados_veiculo }) }, { req: {} });
+		expect(c.pedidos[0].avisos).toEqual([expect.stringMatching(/um veículo \(chassi\) por item/)]);
+	});
+});

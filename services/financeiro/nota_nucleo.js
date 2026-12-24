@@ -5,6 +5,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const estoque = require('../estoque/movimento');
 const unidadesEstoque = require('../estoque/unidades');
 const rastreabilidade = require('./rastreabilidade_nfe');
+const dadosVeiculo = require('./dados_veiculo_nfe');
 const locacaoSerie = require('../estoque/locacao_serie');
 
 /*
@@ -171,6 +172,9 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
         nota: nf.codigo, item: indice + 1, entSai, quantidade: item.quantidade, lotes: mov.lotes, digitado: item.rastro || null,
         rotulo: `Item ${item.numero || indice + 1} (produto ${item.produtoId})`,
     }, { transaction });
+
+    // Dados do veículo do item (mvto_produtos_dados_veiculo, grupo veicProd da NF-e), quando digitados
+    await dadosVeiculo.gravarDoItem({ nota: nf.codigo, item: indice + 1, linha: item.veiculo || null }, { transaction });
 
     // Locação por série (produtos_locados), com "Controla locação por número de série" na transação: a saída registra a
     // locação e a entrada a devolução dos lotes/séries do item, como o NF.pas do desktop (services/estoque/locacao_serie.js)
