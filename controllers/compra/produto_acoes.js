@@ -295,7 +295,7 @@ module.exports.orcamentos = async function (req, res) {
 	}
 };
 
-/** GET /produto/:id/regras?tipo=icms|ipi — regras de tributação que valem para o produto (RegrasICMSProd.pas / RegrasIPIeIIProd.pas). */
+/** GET /produto/:id/regras?tipo=icms|ipi — regras de tributação que valem para o produto (RegrasICMSProd.pas / RegrasIPIeIIProd.pas): as de todas as empresas e as das liberadas ao usuário. */
 module.exports.regras = async function (req, res) {
 	try {
 		const ipi = req.query.tipo === 'ipi';
@@ -305,12 +305,14 @@ module.exports.regras = async function (req, res) {
 		const tabela = ipi ? 'regras_ipi_ii' : 'regras_icms';
 		const itens = ipi ? 'itens_regra_ipi_ii' : 'itens_regra_icms';
 		const r = { produto: p.codigo, grupo: n(p.grupo), subgrupo: n(p.subgrupo), marca: n(p.marca), class_fiscal: n(p.class_fiscal), posicao: n(p.tipo) + 1 };
+		const liberadas = await filiais.permitidas(req);
+		const porEmpresa = liberadas === null ? '1 = 1' : `IFNULL(FILIAL, 0) IN (${[0, ...liberadas].join(',')})`;
 		const linhas = await consultar(`SELECT * FROM ${tabela}
-			WHERE APLIC_PROD = 'G'
+			WHERE ${porEmpresa} AND (APLIC_PROD = 'G'
 			   OR (APLIC_PROD = 'C' AND GRUPO IN (0, :grupo) AND SUBGRUPO IN (0, :subgrupo) AND MARCA IN (0, :marca) AND CLASS_FISCAL IN (0, :class_fiscal) AND SUBSTR(TIPO_PROD, :posicao, 1) = 'S')
 			   OR (APLIC_PROD = 'E' AND ((SUBAPLIC_PROD = 'P' AND CODIGO IN (SELECT REGRA FROM ${itens} WHERE COD_ITEM = :produto))
 			        OR (SUBAPLIC_PROD = 'C' AND CODIGO IN (SELECT REGRA FROM ${itens} WHERE COD_ITEM = :class_fiscal))
-			        OR (SUBAPLIC_PROD = 'G' AND CODIGO IN (SELECT REGRA FROM ${itens} WHERE COD_ITEM = :grupo))))
+			        OR (SUBAPLIC_PROD = 'G' AND CODIGO IN (SELECT REGRA FROM ${itens} WHERE COD_ITEM = :grupo)))))
 			ORDER BY CODIGO`, r);
 		const aplicacao = (l) => ({ G: 'Todos os produtos', C: 'Produtos com as características da regra', E: { P: 'Este produto (específico)', C: 'A classificação fiscal do produto', G: 'O grupo do produto' }[l.SUBAPLIC_PROD] || 'Específica' }[l.APLIC_PROD] || '');
 		res.json({

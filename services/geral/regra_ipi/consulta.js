@@ -17,8 +17,26 @@ const PRI = () => b.PRI();
 const TABELA_AUSENTE = ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'];
 const codigoDoErro = (e) => e && ((e.original && e.original.code) || (e.parent && e.parent.code) || e.code);
 
-function condicoes(q) {
+/*
+ * Empresas (filiais) liberadas ao usuário (utils/filiais_usuario.js: null = todas, [] = nenhuma). Ele vê as regras de
+ * todas as empresas (FILIAL 0) e as das empresas liberadas. Numa regra de todas as empresas, as transações de empresa
+ * não liberada aparecem só como quantidade (`ocultas`) e continuam na regra ao gravar.
+ */
+const restrito = (filiais) => filiais !== null && filiais !== undefined;
+const numeros = (filiais) => filiais.map(Number).filter(Number.isInteger);
+function condicaoFiliais(filiais, coluna = 'r.FILIAL') {
+	return restrito(filiais) ? `IFNULL(${coluna}, 0) IN (${[0, ...numeros(filiais)].join(',')})` : '';
+}
+const liberada = (filial, filiais) => !restrito(filiais) || !Number(filial) || numeros(filiais).includes(Number(filial));
+/** A regra (bruta) aparece para o usuário? */
+const visivel = (g, filiais) => !!g && liberada(g.colunas.FILIAL, filiais);
+/** Transações da regra (bruta) que o usuário não vê: [{ tipo: 'T', codigo, filial }]. */
+const transacoesOcultas = (g, filiais) => (g && g.colunas.APLIC_TRANS === 'E' ? g.itens.filter((x) => x.tipo === 'T' && !liberada(x.filial, filiais)) : []);
+
+function condicoes(q, filiais = null) {
 	const where = ['1 = 1'];
+	const porFilial = condicaoFiliais(filiais);
+	if (porFilial) where.push(porFilial);
 	const repl = {};
 	String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 10).forEach((p, i) => {
 		repl[`t${i}`] = `%${p.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
@@ -78,8 +96,8 @@ function textos(c, { ufs = ['*'], qtd = {}, empresa = '' } = {}) {
 }
 
 /** Listagem: { total, data }. */
-async function listar(q, { extras = [] } = {}) {
-	const cond = condicoes(q);
+async function listar(q, { extras = [], filiais = null } = {}) {
+	const cond = condicoes(q, filiais);
 	const catalogo = cat.colunas();
 	const [contagem] = await b.consultar(`SELECT COUNT(*) AS total FROM ${PUB()}.regras_ipi_ii r WHERE ${cond.where}`, cond.repl);
 	const total = Number(contagem.total);
@@ -141,8 +159,8 @@ async function nomes(lista, itens, tr = null) {
 	return new Map(linhas.map((l) => [`${Number(l.codigo)}/${Number(l.filial) || 0}`, { nome: l.nome || '', detalhe: l.detalhe || '' }]));
 }
 
-/** Busca da tela para incluir itens numa lista: texto (palavras no nome; número também no código), paginada. ?filial= nas transações. */
-async function buscar(lista, q = {}) {
+/** Busca da tela para incluir itens numa lista: texto (palavras no nome; número também no código), paginada. ?filial= nas transações, só das empresas liberadas. */
+async function buscar(lista, q = {}, filiais = null) {
 	if (lista === 'O') {
 		const termo = String(q.texto || '').trim().toLowerCase();
 		const data = origens().filter((o) => !termo || o.nome.toLowerCase().includes(termo));
@@ -153,6 +171,7 @@ async function buscar(lista, q = {}) {
 	const where = [f.onde || '1 = 1'];
 	const repl = {};
 	if (lista === 'T' && regras.inteiro(q.filial)) { where.push('x.FILIAL = :filial'); repl.filial = regras.inteiro(q.filial); }
+	if (restrito(filiais) && ['T', 'empresas'].includes(lista)) where.push(filiais.length ? `x.FILIAL IN (${numeros(filiais).join(',')})` : '1 = 0');
 	String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 6).forEach((p, i) => {
 		repl[`t${i}`] = `%${p.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 		const ou = f.texto.map((c) => `${c} LIKE :t${i}`);
@@ -166,9 +185,11 @@ async function buscar(lista, q = {}) {
 	return { total: Number(tot.n), data: data.map((l) => ({ codigo: Number(l.codigo), filial: Number(l.filial) || 0, nome: l.nome || '', detalhe: l.detalhe || '' })) };
 }
 
-/** Empresas ativas para a tela e o filtro avançado: [{ valor, texto }]. */
-async function opcoesEmpresas() {
-	const linhas = await b.consultar(`SELECT FILIAL AS codigo, ${NOME_EMPRESA('x')} AS nome FROM ${PRI()}.empresas x WHERE x.SITUACAO = 'A' ORDER BY FILIAL`);
+/** Empresas ativas (só as liberadas ao usuário) para a tela e o filtro avançado: [{ valor, texto }]. */
+async function opcoesEmpresas(filiais = null) {
+	if (restrito(filiais) && !filiais.length) return [];
+	const so = restrito(filiais) ? ` AND x.FILIAL IN (${numeros(filiais).join(',')})` : '';
+	const linhas = await b.consultar(`SELECT FILIAL AS codigo, ${NOME_EMPRESA('x')} AS nome FROM ${PRI()}.empresas x WHERE x.SITUACAO = 'A'${so} ORDER BY FILIAL`);
 	return linhas.map((l) => ({ valor: String(l.codigo), texto: `${l.codigo} - ${l.nome || ''}` }));
 }
 
@@ -190,13 +211,14 @@ async function bruta(codigo, tr = null, { travar = false } = {}) {
 
 const dataIso = (v) => (v instanceof Date ? v.toISOString().slice(0, 19).replace('T', ' ') : String(v || ''));
 
-/** Regra completa no formato da tela (o mesmo que o POST/PUT recebe), com o nome de cada item. */
-async function ler(codigo, tr = null) {
+/** Regra completa no formato da tela (o mesmo que o POST/PUT recebe), com o nome de cada item. null se não existe ou não é visível. */
+async function ler(codigo, tr = null, { filiais = null } = {}) {
 	const g = await bruta(codigo, tr);
-	if (!g) return null;
+	if (!visivel(g, filiais)) return null;
+	const ocultas = transacoesOcultas(g, filiais);
 	const c = g.colunas;
 	const comNomes = async (lista, tipos) => {
-		const proprios = g.itens.filter((x) => tipos.includes(x.tipo));
+		const proprios = g.itens.filter((x) => tipos.includes(x.tipo) && !ocultas.includes(x));
 		const mapa = await nomes(lista, proprios, tr);
 		return proprios.map((x) => {
 			const n = mapa.get(`${x.codigo}/${x.filial || 0}`);
@@ -220,7 +242,7 @@ async function ler(codigo, tr = null) {
 	const itensProd = c.APLIC_PROD === 'E' ? await comNomes(lista, lista === 'O' ? ['O'] : ['P']) : [];
 	const itensLocal = c.APLIC_LOCAL === 'E' ? await comNomes('L', ['L']) : [];
 	const itensTrans = c.APLIC_TRANS === 'E' ? await comNomes('T', ['T']) : [];
-	const tx = textos(c, { ufs: g.ufs, qtd: { prod: itensProd.length, trans: itensTrans.length, local: itensLocal.length }, empresa: emp && emp.nome });
+	const tx = textos(c, { ufs: g.ufs, qtd: { prod: itensProd.length, trans: itensTrans.length + ocultas.length, local: itensLocal.length }, empresa: emp && emp.nome });
 	const sn = (v) => (v === 'S' ? 'S' : 'N');
 	return {
 		codigo: Number(c.CODIGO), descricao: c.DESCRICAO, prioridade: regras.prioridade(c), data_regra: dataIso(c.DATA_REGRA).startsWith('0000') ? '' : dataIso(c.DATA_REGRA),
@@ -228,7 +250,7 @@ async function ler(codigo, tr = null) {
 		emitente: { regime: c.REGIME_EMIT, suframa: c.SUFR_EMIT, atividade: c.ATIV_EMIT },
 		destinatario: { regime: c.REGIME_DEST, consumidor_final: c.CONSUM_FINAL, suframa: c.SUFR_DEST, atividade: c.ATIV_DEST, ufs: g.ufs.includes('*') ? [] : g.ufs },
 		localidades: { tipo: c.APLIC_LOCAL, itens: itensLocal },
-		transacoes: { tipo: c.APLIC_TRANS, itens: itensTrans },
+		transacoes: { tipo: c.APLIC_TRANS, itens: itensTrans, ocultas: ocultas.length },
 		produtos: { tipo: c.APLIC_PROD, lista, itens: itensProd, condicional },
 		ipi: {
 			cst: String(c.CST_IPI), tipo_tributacao: c.TIPO_TRIBUT_IPI === 'V' ? 'V' : 'A', aliquota: Number(c.ALIQ_VAL_IPI) || 0, frete_base: sn(c.FRETE_BASE),
@@ -267,4 +289,4 @@ async function usos(codigos, tr = null) {
 	return porCodigo;
 }
 
-module.exports = { LIMITE_LISTA, condicoes, listar, nomes, buscar, opcoesEmpresas, bruta, ler, textos, usos };
+module.exports = { LIMITE_LISTA, condicoes, condicaoFiliais, liberada, visivel, transacoesOcultas, listar, nomes, buscar, opcoesEmpresas, bruta, ler, textos, usos };
