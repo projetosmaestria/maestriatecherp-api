@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const publico = require('../../databases/sq_publico');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const helper = require('../../utils/helper.util');
+const { ErroBaixa } = require('../financeiro/baixa/banco');
 const filiaisUsuario = require('../../utils/filiais_usuario');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
@@ -28,18 +29,20 @@ const TAMANHO_SERVICO_MUNICIPIO = 10;
 const TAMANHO_BENEFICIO_MUNICIPIO = 20;
 const MAX_ITENS = 2000;
 
-/** Regra não atendida. tipo: 'invalido' | 'nao_encontrado' | 'em_uso' | 'sem_tabela' | 'sem_acesso'. */
-class ErroRegraIss extends Error {
+const STATUS_DO_ERRO = { invalido: 422, nao_encontrado: 404, em_uso: 409, sem_tabela: 409, sem_acesso: 403 };
+
+/** Regra não atendida (com o status da resposta). tipo: 'invalido' | 'nao_encontrado' | 'em_uso' | 'sem_tabela' | 'sem_acesso'. */
+class ErroRegraIss extends ErroBaixa {
 	constructor(tipo, mensagem, detalhes = {}) {
-		super(mensagem);
+		super(STATUS_DO_ERRO[tipo] || 422, mensagem, detalhes);
 		this.tipo = tipo;
-		this.detalhes = detalhes;
 	}
 }
 
 const SEM_TABELA = 'O banco desta empresa não tem o cadastro de regras de ISS. Atualize o banco pelo SAX desktop e tente de novo.';
 const TABELA_AUSENTE = ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR', 'ER_BAD_DB_ERROR'];
 const PRINCIPAL = () => bancoEmpresa.banco('principal');
+const PUBLICO = () => bancoEmpresa.banco('publico');
 
 /* Onde a regra é usada (código da regra gravado no movimento). Tabela ou coluna que o cliente não tem é ignorada. */
 const USOS = () => [
@@ -59,6 +62,8 @@ const ORDENACOES = { codigo: 'r.CODIGO', descricao: 'r.DESCRICAO', aliq_issqn: '
 const codigoReal = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;
 const codificar = (codigo) => helper.verificarCodificarPk(Number(codigo));
 const consultar = (sql, replacements, opcoes = {}) => publico.query(sql, { replacements, type: QueryTypes.SELECT, ...opcoes });
+/** Consulta dentro da transação `tr` (a da simulação vem de outra conexão: as tabelas vão com o nome do banco). */
+const consultarTr = (tr, sql, replacements) => consultar(sql, replacements, { transaction: tr || undefined });
 const codigoDoErro = (erro) => erro && ((erro.original && erro.original.code) || (erro.parent && erro.parent.code) || erro.code);
 const texto = (valor) => String(valor ?? '').trim();
 const numero = (valor) => Number(String(valor ?? '').trim().replace(',', '.'));
@@ -192,14 +197,14 @@ function lerDados(corpo, recursos = { cidades: true }) {
 }
 
 /** Itens que não existem no cadastro (serviço, grupo ou filial). */
-async function itensInexistentes(tipo, codigos) {
+async function itensInexistentes(tipo, codigos, tr) {
 	if (!codigos.length) return [];
 	const sql = {
-		S: 'SELECT CODIGO codigo FROM cad_serv WHERE CODIGO IN (:codigos)',
-		G: 'SELECT CODIGO codigo FROM cad_sgru WHERE CODIGO IN (:codigos)',
+		S: `SELECT CODIGO codigo FROM ${PUBLICO()}.cad_serv WHERE CODIGO IN (:codigos)`,
+		G: `SELECT CODIGO codigo FROM ${PUBLICO()}.cad_sgru WHERE CODIGO IN (:codigos)`,
 		F: `SELECT FILIAL codigo FROM ${PRINCIPAL()}.empresas WHERE FILIAL IN (:codigos)`,
 	}[tipo];
-	const achados = new Set((await consultar(sql, { codigos })).map((l) => Number(l.codigo)));
+	const achados = new Set((await consultarTr(tr, sql, { codigos })).map((l) => Number(l.codigo)));
 	return codigos.filter((c) => !achados.has(c));
 }
 
@@ -207,23 +212,23 @@ async function itensInexistentes(tipo, codigos) {
  * Regras com as mesmas condições que disputam os mesmos serviços e as mesmas cidades. Com aplicação específica
  * só há conflito quando as listas têm item (ou cidade) em comum. Devolve [{ codigo, descricao, comuns }].
  */
-async function conflitos(dados, codigoAtual, comCidades) {
+async function conflitos(dados, codigoAtual, comCidades, tr) {
 	const condicoes = t.CONDICOES.filter((c) => comCidades || c !== 'aplicacao_cidade');
 	const where = condicoes.map((c) => (c === 'aplicacao_cidade' ? "IFNULL(APLICACAO_CIDADE, 'GERAL') = :aplicacao_cidade" : `${c.toUpperCase()} = :${c}`));
-	const candidatas = await consultar(`SELECT CODIGO codigo, DESCRICAO descricao FROM regras_issqn WHERE ${where.join(' AND ')} AND CODIGO <> :codigo`,
+	const candidatas = await consultarTr(tr, `SELECT CODIGO codigo, DESCRICAO descricao FROM ${PUBLICO()}.regras_issqn WHERE ${where.join(' AND ')} AND CODIGO <> :codigo`,
 		{ ...dados, codigo: codigoAtual || 0 });
 	if (!candidatas.length) return [];
 
 	const codigos = candidatas.map((c) => c.codigo);
 	let itensComuns = null;
 	if (dados.aplic_serv === 'E') {
-		itensComuns = await consultar('SELECT REGRA regra, COD_ITEM item FROM itens_regra_issqn WHERE REGRA IN (:codigos) AND TIPO = :tipo AND COD_ITEM IN (:itens)',
+		itensComuns = await consultarTr(tr, `SELECT REGRA regra, COD_ITEM item FROM ${PUBLICO()}.itens_regra_issqn WHERE REGRA IN (:codigos) AND TIPO = :tipo AND COD_ITEM IN (:itens)`,
 			{ codigos, tipo: dados.subaplic_serv, itens: dados.itens });
 	}
 	let cidadesComuns = null;
 	if (comCidades && dados.aplicacao_cidade === 'ESPECIFICA') {
-		cidadesComuns = await consultar(`SELECT c.REGRA_ISSQN_ID regra, c.CODIGO_IBGE item, m.NOME nome FROM cidades_regra_issqn c
-			LEFT JOIN municipios m ON m.CODIGO_IBGE = c.CODIGO_IBGE WHERE c.REGRA_ISSQN_ID IN (:codigos) AND c.CODIGO_IBGE IN (:cidades)`,
+		cidadesComuns = await consultarTr(tr, `SELECT c.REGRA_ISSQN_ID regra, c.CODIGO_IBGE item, m.NOME nome FROM ${PUBLICO()}.cidades_regra_issqn c
+			LEFT JOIN ${PUBLICO()}.municipios m ON m.CODIGO_IBGE = c.CODIGO_IBGE WHERE c.REGRA_ISSQN_ID IN (:codigos) AND c.CODIGO_IBGE IN (:cidades)`,
 		{ codigos, cidades: dados.cidades.map((c) => c.codigo_ibge) });
 	}
 	const daRegra = (linhas, codigo) => linhas.filter((l) => l.regra === codigo);
@@ -239,13 +244,13 @@ async function conflitos(dados, codigoAtual, comCidades) {
 }
 
 /** Valida tudo e devolve os dados para gravar, ou lança ErroRegraIss('invalido') com a lista completa. */
-async function validar(corpo, codigoAtual = null, req = null) {
+async function validar(corpo, codigoAtual = null, req = null, tr = null) {
 	const banco = await estrutura();
 	const { dados, problemas } = lerDados(corpo || {}, banco);
 	if (!banco.tributacao) dados.tributacao_municipio_id = 0;
 
 	if (!problemas.length) {
-		const faltando = await itensInexistentes(dados.aplic_serv === 'E' ? dados.subaplic_serv : 'S', dados.itens);
+		const faltando = await itensInexistentes(dados.aplic_serv === 'E' ? dados.subaplic_serv : 'S', dados.itens, tr);
 		if (faltando.length) problemas.push(`${t.TIPOS_ITEM[dados.subaplic_serv]} não encontrado(s): ${faltando.map((c) => (dados.subaplic_serv === 'F' ? c : codificar(c))).join(', ')}.`);
 		if (dados.subaplic_serv === 'F' && req && dados.itens.length) {
 			const liberadas = await filiaisUsuario.permitidas(req);
@@ -254,22 +259,22 @@ async function validar(corpo, codigoAtual = null, req = null) {
 		}
 		if (dados.cidades.length) {
 			const ibges = dados.cidades.map((c) => c.codigo_ibge);
-			const achadas = new Set((await consultar('SELECT CODIGO_IBGE codigo FROM municipios WHERE CODIGO_IBGE IN (:ibges)', { ibges })).map((l) => String(l.codigo).trim()));
+			const achadas = new Set((await consultarTr(tr, `SELECT CODIGO_IBGE codigo FROM ${PUBLICO()}.municipios WHERE CODIGO_IBGE IN (:ibges)`, { ibges })).map((l) => String(l.codigo).trim()));
 			const ausentes = ibges.filter((c) => !achadas.has(c));
 			if (ausentes.length) problemas.push(`Cidade(s) não encontrada(s) no cadastro de municípios: ${ausentes.join(', ')}.`);
 		}
 		if (dados.item_lista_servico) {
-			const [item] = await consultar('SELECT CODIGO FROM lista_servicos WHERE CODIGO = :codigo', { codigo: dados.item_lista_servico });
+			const [item] = await consultarTr(tr, `SELECT CODIGO FROM ${PUBLICO()}.lista_servicos WHERE CODIGO = :codigo`, { codigo: dados.item_lista_servico });
 			if (!item) problemas.push(`Item ${dados.item_lista_servico} não encontrado na lista de serviços.`);
 			else if (dados.tributacao_municipio_id) {
-				const [trib] = await consultar(`SELECT ID FROM ${PRINCIPAL()}.tributacao_municipio WHERE ID = :id AND CODIGO_SERVICO_ID = :item`,
+				const [trib] = await consultarTr(tr, `SELECT ID FROM ${PRINCIPAL()}.tributacao_municipio WHERE ID = :id AND CODIGO_SERVICO_ID = :item`,
 					{ id: dados.tributacao_municipio_id, item: dados.item_lista_servico });
 				if (!trib) problemas.push('A tributação do município não pertence ao item da lista de serviços escolhido.');
 			}
 		}
 	}
 	if (!problemas.length) {
-		const repetidas = await conflitos(dados, codigoAtual, banco.cidades);
+		const repetidas = await conflitos(dados, codigoAtual, banco.cidades, tr);
 		if (repetidas.length) {
 			const lista = repetidas.map((r) => `${r.descricao} (cód. ${r.codigo}${r.comuns.length ? `; ${r.comuns.join('; ')}` : ''})`).join(' | ');
 			problemas.push(`Já existe regra com as mesmas condições para os mesmos serviços e cidades: ${lista}.`);
@@ -280,9 +285,9 @@ async function validar(corpo, codigoAtual = null, req = null) {
 }
 
 /** Regra completa no formato da tela e do log (código codificado, textos das opções, itens e cidades). */
-async function ler(codigo) {
+async function ler(codigo, tr = null) {
 	const banco = await estrutura();
-	const [r] = await consultar(`SELECT r.CODIGO codigo, r.DESCRICAO descricao, r.TIPO_TRANS tipo_trans, r.UF_EMIT uf_emit, r.REGIME_EMIT regime_emit,
+	const [r] = await consultarTr(tr, `SELECT r.CODIGO codigo, r.DESCRICAO descricao, r.TIPO_TRANS tipo_trans, r.UF_EMIT uf_emit, r.REGIME_EMIT regime_emit,
 		r.SUFR_EMIT sufr_emit, r.ATIV_EMIT ativ_emit, r.UF_DEST uf_dest, r.CONSUM_FINAL consum_final, r.CONTRIB contrib, r.SUFR_DEST sufr_dest,
 		r.ATIV_DEST ativ_dest, r.APLIC_SERV aplic_serv, r.SUBAPLIC_SERV subaplic_serv,
 		${banco.cidades ? "IFNULL(r.APLICACAO_CIDADE, 'GERAL')" : "'GERAL'"} aplicacao_cidade,
@@ -290,42 +295,42 @@ async function ler(codigo) {
 		r.SITUACAO_ISS_LONDRINA situacao_iss_londrina, ${banco.tributacao ? 'IFNULL(r.TRIBUTACAO_MUNICIPIO_ID, 0)' : '0'} tributacao_municipio_id,
 		IF(r.DATA_REGRA > '1900-01-01', DATE_FORMAT(r.DATA_REGRA, '%Y-%m-%d %H:%i'), '') data_regra,
 		l.CODIGO_SERVICO item_lista_codigo, l.DESCRICAO item_lista_descricao
-		FROM regras_issqn r LEFT JOIN lista_servicos l ON l.CODIGO = r.ITEM_LISTA_SERVICO AND r.ITEM_LISTA_SERVICO > 0
+		FROM ${PUBLICO()}.regras_issqn r LEFT JOIN ${PUBLICO()}.lista_servicos l ON l.CODIGO = r.ITEM_LISTA_SERVICO AND r.ITEM_LISTA_SERVICO > 0
 		WHERE r.CODIGO = :codigo`, { codigo });
 	if (!r) return null;
 
 	const regra = { ...r, codigo: codificar(r.codigo), aliq_issqn: Number(r.aliq_issqn).toFixed(2), item_lista_servico: Number(r.item_lista_servico) || 0,
 		tributacao_municipio_id: Number(r.tributacao_municipio_id) || 0, tributacao_municipio: '', itens: [], cidades: [] };
 	if (regra.tributacao_municipio_id) {
-		const [trib] = await consultar(`SELECT CODIGO_TRIBUTACAO_MUNICIPIO codigo, DESCRICAO descricao FROM ${PRINCIPAL()}.tributacao_municipio WHERE ID = :id`,
+		const [trib] = await consultarTr(tr, `SELECT CODIGO_TRIBUTACAO_MUNICIPIO codigo, DESCRICAO descricao FROM ${PRINCIPAL()}.tributacao_municipio WHERE ID = :id`,
 			{ id: regra.tributacao_municipio_id });
 		regra.tributacao_municipio = trib ? `${trib.codigo} - ${trib.descricao}` : '';
 	}
-	if (regra.aplic_serv === 'E') regra.itens = await itensDaRegra(codigo, regra.subaplic_serv);
+	if (regra.aplic_serv === 'E') regra.itens = await itensDaRegra(codigo, regra.subaplic_serv, tr);
 	if (banco.cidades && regra.aplicacao_cidade === 'ESPECIFICA') {
-		regra.cidades = await consultar(`SELECT TRIM(c.CODIGO_IBGE) codigo_ibge, IFNULL(m.NOME, '(não encontrada)') nome, IFNULL(e.SIGLA, '') uf,
+		regra.cidades = await consultarTr(tr, `SELECT TRIM(c.CODIGO_IBGE) codigo_ibge, IFNULL(m.NOME, '(não encontrada)') nome, IFNULL(e.SIGLA, '') uf,
 			IFNULL(c.CODIGO_SERVICO_MUNICIPIO, '') codigo_servico_municipio, IFNULL(c.CODIGO_BENEFICIO_MUNICIPIO, '') codigo_beneficio_municipio
-			FROM cidades_regra_issqn c LEFT JOIN municipios m ON m.CODIGO_IBGE = c.CODIGO_IBGE LEFT JOIN estados e ON e.CODIGO = m.UF
+			FROM ${PUBLICO()}.cidades_regra_issqn c LEFT JOIN ${PUBLICO()}.municipios m ON m.CODIGO_IBGE = c.CODIGO_IBGE LEFT JOIN ${PUBLICO()}.estados e ON e.CODIGO = m.UF
 			WHERE c.REGRA_ISSQN_ID = :codigo ORDER BY m.NOME, c.CODIGO_IBGE`, { codigo });
 	}
 	return regra;
 }
 
-async function itensDaRegra(codigo, tipo) {
+async function itensDaRegra(codigo, tipo, tr) {
 	const juncao = {
-		S: "LEFT JOIN cad_serv s ON s.CODIGO = i.COD_ITEM LEFT JOIN cad_sgru g ON g.CODIGO = s.GRUPO",
-		G: 'LEFT JOIN cad_sgru g ON g.CODIGO = i.COD_ITEM',
+		S: `LEFT JOIN ${PUBLICO()}.cad_serv s ON s.CODIGO = i.COD_ITEM LEFT JOIN ${PUBLICO()}.cad_sgru g ON g.CODIGO = s.GRUPO`,
+		G: `LEFT JOIN ${PUBLICO()}.cad_sgru g ON g.CODIGO = i.COD_ITEM`,
 		F: `LEFT JOIN ${PRINCIPAL()}.empresas f ON f.FILIAL = i.COD_ITEM`,
 	}[tipo];
 	const nome = { S: 's.APLICACAO', G: 'g.NOME', F: 'f.NOME_REDUZ' }[tipo];
 	const detalhe = { S: "IFNULL(g.NOME, '')", G: "''", F: "IFNULL(f.RAZAO_SOCIAL, '')" }[tipo];
-	const linhas = await consultar(`SELECT i.COD_ITEM codigo, IFNULL(${nome}, '(não encontrado)') nome, ${detalhe} detalhe
-		FROM itens_regra_issqn i ${juncao} WHERE i.REGRA = :codigo AND i.TIPO = :tipo ORDER BY 2, 1`, { codigo, tipo });
+	const linhas = await consultarTr(tr, `SELECT i.COD_ITEM codigo, IFNULL(${nome}, '(não encontrado)') nome, ${detalhe} detalhe
+		FROM ${PUBLICO()}.itens_regra_issqn i ${juncao} WHERE i.REGRA = :codigo AND i.TIPO = :tipo ORDER BY 2, 1`, { codigo, tipo });
 	return linhas.map((l) => ({ ...l, nome: String(l.nome).trim(), detalhe: String(l.detalhe).trim(), codigo: tipo === 'F' ? Number(l.codigo) : codificar(l.codigo) }));
 }
 
-async function lerOuFalhar(codigo) {
-	const regra = await ler(codigo);
+async function lerOuFalhar(codigo, tr = null) {
+	const regra = await ler(codigo, tr);
 	if (!regra) throw new ErroRegraIss('nao_encontrado', `Regra de ISS ${codigo} não encontrada.`);
 	return regra;
 }
@@ -396,56 +401,73 @@ function ordenacao(ordemPedida, extras) {
 const COLUNAS_GRAVADAS = ['descricao', 'tipo_trans', 'uf_emit', 'regime_emit', 'sufr_emit', 'ativ_emit', 'uf_dest', 'consum_final', 'contrib', 'sufr_dest',
 	'ativ_dest', 'aplic_serv', 'subaplic_serv', 'aliq_issqn', 'reter_issqn', 'resp_retencao_iss', 'item_lista_servico', 'situacao_iss_londrina'];
 
-/** Grava a regra, os itens e as cidades na mesma transação. Devolve o código da regra. */
-async function gravar(dados, codigo, banco) {
+/** Grava a regra, os itens e as cidades. Devolve o código da regra. */
+async function gravarDados(dados, codigo, banco, transaction) {
 	const colunas = [...COLUNAS_GRAVADAS, ...(banco.cidades ? ['aplicacao_cidade'] : []), ...(banco.tributacao ? ['tributacao_municipio_id'] : [])];
-	return publico.transaction(async (transaction) => {
-		const executar = (sql, replacements) => publico.query(sql, { replacements, transaction });
-		let id = codigo;
-		if (id) {
-			await executar(`UPDATE regras_issqn SET ${colunas.map((c) => `${c.toUpperCase()} = :${c}`).join(', ')}, DATA_REGRA = NOW(), SINCRONIZADO = 0
-				WHERE CODIGO = :id`, { ...dados, id });
-			await executar('DELETE FROM itens_regra_issqn WHERE REGRA = :id', { id });
-			if (banco.cidades) await executar('DELETE FROM cidades_regra_issqn WHERE REGRA_ISSQN_ID = :id', { id });
-		} else {
-			const [resultado] = await executar(`INSERT INTO regras_issqn (${colunas.map((c) => c.toUpperCase()).join(', ')}, DATA_REGRA)
-				VALUES (${colunas.map((c) => `:${c}`).join(', ')}, NOW())`, dados);
-			id = resultado;
-		}
-		if (dados.itens.length) {
-			const valores = dados.itens.map((_, i) => `(:id, :tipo, :i${i})`).join(', ');
-			await executar(`INSERT INTO itens_regra_issqn (REGRA, TIPO, COD_ITEM) VALUES ${valores}`,
-				{ id, tipo: dados.subaplic_serv, ...Object.fromEntries(dados.itens.map((c, i) => [`i${i}`, c])) });
-		}
-		if (dados.cidades.length) {
-			const valores = dados.cidades.map((_, i) => `(:id, :c${i}, :s${i}, :b${i})`).join(', ');
-			const replacements = { id };
-			dados.cidades.forEach((c, i) => {
-				replacements[`c${i}`] = c.codigo_ibge;
-				replacements[`s${i}`] = c.codigo_servico_municipio;
-				replacements[`b${i}`] = c.codigo_beneficio_municipio;
-			});
-			await executar(`INSERT INTO cidades_regra_issqn (REGRA_ISSQN_ID, CODIGO_IBGE, CODIGO_SERVICO_MUNICIPIO, CODIGO_BENEFICIO_MUNICIPIO) VALUES ${valores}`, replacements);
-		}
-		return id;
-	});
+	const executar = (sql, replacements) => publico.query(sql, { replacements, transaction });
+	let id = codigo;
+	if (id) {
+		await executar(`UPDATE ${PUBLICO()}.regras_issqn SET ${colunas.map((c) => `${c.toUpperCase()} = :${c}`).join(', ')}, DATA_REGRA = NOW(), SINCRONIZADO = 0
+			WHERE CODIGO = :id`, { ...dados, id });
+		await executar(`DELETE FROM ${PUBLICO()}.itens_regra_issqn WHERE REGRA = :id`, { id });
+		if (banco.cidades) await executar(`DELETE FROM ${PUBLICO()}.cidades_regra_issqn WHERE REGRA_ISSQN_ID = :id`, { id });
+	} else {
+		const [resultado] = await executar(`INSERT INTO ${PUBLICO()}.regras_issqn (${colunas.map((c) => c.toUpperCase()).join(', ')}, DATA_REGRA)
+			VALUES (${colunas.map((c) => `:${c}`).join(', ')}, NOW())`, dados);
+		id = resultado;
+	}
+	if (dados.itens.length) {
+		const valores = dados.itens.map((_, i) => `(:id, :tipo, :i${i})`).join(', ');
+		await executar(`INSERT INTO ${PUBLICO()}.itens_regra_issqn (REGRA, TIPO, COD_ITEM) VALUES ${valores}`,
+			{ id, tipo: dados.subaplic_serv, ...Object.fromEntries(dados.itens.map((c, i) => [`i${i}`, c])) });
+	}
+	if (dados.cidades.length) {
+		const valores = dados.cidades.map((_, i) => `(:id, :c${i}, :s${i}, :b${i})`).join(', ');
+		const replacements = { id };
+		dados.cidades.forEach((c, i) => {
+			replacements[`c${i}`] = c.codigo_ibge;
+			replacements[`s${i}`] = c.codigo_servico_municipio;
+			replacements[`b${i}`] = c.codigo_beneficio_municipio;
+		});
+		await executar(`INSERT INTO ${PUBLICO()}.cidades_regra_issqn (REGRA_ISSQN_ID, CODIGO_IBGE, CODIGO_SERVICO_MUNICIPIO, CODIGO_BENEFICIO_MUNICIPIO) VALUES ${valores}`, replacements);
+	}
+	return id;
 }
 
-async function incluir(corpo, req = null) {
-	const banco = await estrutura();
-	const dados = await validar(corpo, null, req);
-	const codigo = await gravar(dados, null, banco);
-	return ler(codigo);
+/** A regra da tela conferida sem consultar o banco (lança 422): o que a simulação compara para saber se algo mudou. */
+function normalizar(corpo) {
+	const { dados, problemas } = lerDados(corpo || {});
+	if (problemas.length) throw new ErroRegraIss('invalido', problemas.join(' '), { erros: problemas });
+	return dados;
 }
 
-/** Devolve { antes, depois } para o log. */
-async function alterar(id, corpo, req = null) {
-	const codigo = codigoReal(id);
-	const antes = await lerOuFalhar(codigo);
+/** A regra como está no banco, com itens e cidades (para saber se mudou desde que uma alteração foi programada). */
+async function bruta(codigo, tr = null, { travar = false } = {}) {
+	const { cidades } = await estrutura();
+	const [colunas] = await consultarTr(tr, `SELECT * FROM ${PUBLICO()}.regras_issqn WHERE CODIGO = :codigo${travar ? ' FOR UPDATE' : ''}`, { codigo: Number(codigo) || 0 });
+	if (!colunas) return null;
+	return {
+		colunas,
+		itens: await consultarTr(tr, `SELECT TIPO tipo, COD_ITEM codigo FROM ${PUBLICO()}.itens_regra_issqn WHERE REGRA = :codigo ORDER BY TIPO, COD_ITEM`, { codigo }),
+		cidades: cidades ? await consultarTr(tr, `SELECT CODIGO_IBGE ibge, CODIGO_SERVICO_MUNICIPIO servico, CODIGO_BENEFICIO_MUNICIPIO beneficio
+			FROM ${PUBLICO()}.cidades_regra_issqn WHERE REGRA_ISSQN_ID = :codigo ORDER BY CODIGO_IBGE`, { codigo }) : [],
+	};
+}
+
+/**
+ * Confere e grava a regra (nova sem `codigo`) com os itens e as cidades, na mesma transação. Devolve { antes, depois }
+ * no formato da tela, com `codigo` = número da regra. `transaction`: a da simulação ou a da alteração programada;
+ * `req`: confere as filiais liberadas ao usuário (na alteração programada, já conferidas quando foi pedida).
+ */
+async function gravar(codigo, corpo, { transaction = null, req = null } = {}) {
 	const banco = await estrutura();
-	const dados = await validar(corpo, codigo, req);
-	await gravar(dados, codigo, banco);
-	return { antes, depois: await ler(codigo) };
+	const rotina = async (tr) => {
+		const atual = codigo ? await lerOuFalhar(codigo, tr) : null;
+		const dados = await validar(corpo, codigo || null, req, tr);
+		const id = await gravarDados(dados, codigo, banco, tr);
+		return { antes: atual && { ...atual, codigo: Number(codigo) }, depois: { ...await ler(id, tr), codigo: Number(id) } };
+	};
+	return transaction ? rotina(transaction) : publico.transaction(rotina);
 }
 
 /** Usos de cada regra: Map código -> ['12 serviço(s) em orçamentos', ...]. */
@@ -600,6 +622,6 @@ async function filiais(req) {
 }
 
 module.exports = {
-	ErroRegraIss, lerDados, validar, ler: lerOuFalhar, listar, incluir, alterar, usos, excluir,
+	ErroRegraIss, lerDados, validar, ler: lerOuFalhar, listar, normalizar, bruta, gravar, usos, excluir,
 	opcoes, buscarListaServicos, tributacoes, buscarMunicipios, buscarServicos, buscarGrupos, filiais,
 };

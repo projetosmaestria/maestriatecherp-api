@@ -30,12 +30,12 @@ router.get('/:id', verificarjwt, (req, res) => {
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de CFOP']
-	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Recusa (409) outra regra com o mesmo CFOP no mesmo sentido. Exige 036.02.' */
+	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/CFOP/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) outra regra com o mesmo CFOP no mesmo sentido. Exige 036.02.' */
 	regra.create(req, res);
 });
 router.put('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de CFOP']
-	   #swagger.description = 'Altera a regra (mesmo corpo do POST). Recusa (409) trocar entrada/saída da regra que está em transações. Exige 036.03.' */
+	   #swagger.description = 'Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Recusa (409) trocar entrada/saída da regra que está em transações. Exige 036.03.' */
 	regra.update(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {
