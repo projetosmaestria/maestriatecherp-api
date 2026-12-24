@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de saída: IBS/CBS, rastreabilidade e composição por item",
+  "descricao": "Na nota de saída manual, agora dá para digitar o IBS/CBS de um produto, dos produtos marcados ou de um serviço, no lugar da regra fiscal. Para desfazer, use \"Voltar à regra fiscal\".\nA rastreabilidade da NF-e (lote, quantidade, fabricação e validade) também pode ser digitada, mesmo em produto que não controla lote. Ela aparece na nota de saída manual e ao faturar um pedido, em um item ou em todos.\nO menu do produto mostra a composição que a nota vai gravar, e a visualização da nota mostra a composição e a rastreabilidade gravadas.\nPara digitar o IBS/CBS é precisa a permissão 033.19 (Alterar tributos do Faturamento). A rastreabilidade só aparece com o parâmetro \"Informar rastreabilidade nas vendas\" ligado em Parâmetros do sistema.\nOnde fica: Venda e Faturamento > Faturamento > Nova nota > Saída, no menu de cada item.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-nota-de-saida/",
+  "imagens": ["1.png", "2.png"]
+}
