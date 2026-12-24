@@ -13634,7 +13634,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Cadastra uma regra de ISS (regra, itens e cidades na mesma transação). Exige a permissão 1020.02.",
+        "description": "Cadastra uma regra de ISS (regra, itens e cidades na mesma transação). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/ISS/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Exige a permissão 1020.02.",
         "parameters": [
           {
             "name": "body",
@@ -13683,8 +13683,8 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Created"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -13728,8 +13728,17 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "201": {
             "description": "Created"
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -13783,8 +13792,17 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "201": {
             "description": "Created"
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -13883,8 +13901,17 @@
         ],
         "description": "Filiais ativas liberadas para o usuário (aplicação específica por filial).",
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "201": {
             "description": "Created"
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -13925,7 +13952,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Altera a regra de ISS (regra, itens e cidades na mesma transação). Responsável tomador = reter ISS. Não aceita outra regra com as mesmas condições para os mesmos serviços e cidades. Exige a permissão 1020.03.",
+        "description": "Altera a regra de ISS (regra, itens e cidades na mesma transação). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Responsável tomador = reter ISS. Não aceita outra regra com as mesmas condições para os mesmos serviços e cidades. Exige a permissão 1020.03.",
         "parameters": [
           {
             "name": "id",
@@ -14021,8 +14048,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -14046,8 +14073,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -14128,7 +14155,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Cadastra uma regra de FCP (regra e itens na mesma transação). Exige a permissão 391.02.",
+        "description": "Cadastra uma regra de FCP (regra e itens na mesma transação). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/FCP/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Exige a permissão 391.02.",
         "parameters": [
           {
             "name": "body",
@@ -14183,8 +14210,8 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Created"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -14221,8 +14248,17 @@
         ],
         "description": "Listas fixas do formulário (transações, UFs, atividades, aplicações, bases e os 10 tipos de produto).",
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "201": {
             "description": "Created"
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -14490,8 +14526,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -14515,8 +14551,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -15116,7 +15152,7 @@
         "tags": [
           "Tributações - Regras de CFOP"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) outra regra com o mesmo CFOP no mesmo sentido. Exige 036.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/CFOP/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) outra regra com o mesmo CFOP no mesmo sentido. Exige 036.02.",
         "responses": {
           "default": {
             "description": ""
@@ -15182,7 +15218,7 @@
         "tags": [
           "Tributações - Regras de CFOP"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Recusa (409) trocar entrada/saída da regra que está em transações. Exige 036.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Recusa (409) trocar entrada/saída da regra que está em transações. Exige 036.03.",
         "parameters": [
           {
             "name": "id",
@@ -15233,7 +15269,7 @@
         "tags": [
           "Tributações - Regras de contribuição previdenciária"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra no mesmo período. Exige 378.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/CONTRIB_PREV/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra no mesmo período. Exige 378.02.",
         "responses": {
           "default": {
             "description": ""
@@ -15299,7 +15335,7 @@
         "tags": [
           "Tributações - Regras de contribuição previdenciária"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 378.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Exige 378.03.",
         "parameters": [
           {
             "name": "id",
