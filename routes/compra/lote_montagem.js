@@ -49,8 +49,8 @@ router.get('/:id', verificarjwt, (req, res) => {
 /* POST lote_montagem/:id/efetivar — finaliza o lote e movimenta o estoque (rotina única de estoque) */
 router.post('/:id/efetivar', verificarjwt, (req, res) => {
     // #swagger.tags = ['Lotes de montagem']
-    // #swagger.description = 'Finaliza o lote e movimenta o estoque (063.07). lotes: lotes/séries informados; em_lote=true: finalização de vários lotes da listagem, que recusa (422) o lote de Criar Montagem por fazer.'
     lote_montagem.efetivar(req, res);
+    /* #swagger.parameters['body'] = { in: 'body', description: 'lotes: lotes/séries informados. em_lote=true: finalização de vários lotes da listagem, que recusa (422) o lote de Criar Montagem por fazer.', schema: { em_lote: false } } */
 });
 router.post('/:id/reabrir', verificarjwt, (req, res) => {
     // #swagger.tags = ['Lotes de montagem']

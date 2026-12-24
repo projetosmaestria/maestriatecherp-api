@@ -5,10 +5,10 @@ const bancoEmpresa = require("../../utils/banco_empresa");
 const filiais = require("../../utils/filiais_usuario");
 const auditoria = require("../../utils/auditoria");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
+const relatorios = require("../../services/estoque/relatorios_lote_montagem");
 const colunasGrid = require("../../utils/colunas_grid");
 const estoque = require("../../services/estoque/movimento");
 const montagem = require("../../services/estoque/montagem");
-const relatorios = require("../../services/estoque/relatorios_lote_montagem");
 const filtros = require("./lote_montagem_filtros");
 
 /*
