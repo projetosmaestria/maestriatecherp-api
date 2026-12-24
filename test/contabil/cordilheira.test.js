@@ -47,7 +47,7 @@ function banco({ pendentes = [mvto(1), mvto(2)], marcados, contas, empresas, sit
 		if (/^INSERT INTO contabil_lote_exportacao \(/.test(t)) return [77, 1];
 		if (/^SELECT STATUS situacao/.test(t)) return [{ situacao }];
 		if (/^SELECT x.ID_LOTE lote/.test(t)) {
-			return lote === null ? [] : [{ lote: replacements.lote, empresa: 1, empresa_nome: 'Empresa 1', data_inicial: '2026-12-10', data_final: '2026-12-10', data_geracao: '2026-12-24 10:00:00', arquivo_gerado_em: '2026-12-24 10:00:00', arquivo: 'LOTD00077.TXT', situacao, qtd_enviada: 2, total_enviado: '201.00', qtd_atual: 2, total_atual: '201.00', alterados_depois: 0, ...lote }];
+			return lote === null ? [] : [{ lote: replacements.lote, empresa: 1, empresa_nome: 'Empresa 1', data_inicial: '2026-12-10', data_final: '2026-12-10', data_geracao: '2026-12-24 10:00:00', arquivo: 'LOTD00077.TXT', situacao, qtd_lancamentos: 2, total: '201.00', alterados_depois: 0, da_web: 'S', ...lote }];
 		}
 		return [];
 	});
@@ -166,9 +166,16 @@ describe('lote', () => {
 		expect(auditoria.registrar).toHaveBeenCalledTimes(2);
 	});
 	test('gerado ou refeito no desktop: totais dos lançamentos marcados e sem arquivo', async () => {
-		banco({ lote: { data_geracao: '2026-12-25 00:00:00', qtd_atual: 5, total_atual: '9.90' } });
+		banco({ lote: { da_web: 'N', qtd_lancamentos: 5, total: '9.90' } });
 		expect(await servico.ler(req, 77)).toMatchObject({ tem_arquivo: false, qtd_lancamentos: 5, total: 9.9 });
 		expect(await falhar(servico.arquivo(req, 77))).toMatchObject({ tipo: 'nao_encontrado' });
+	});
+	test('ZIP: lotes sem repetir e em ordem; do desktop não têm arquivo e nada é baixado', async () => {
+		expect(await servico.arquivos(req, '78,77,77')).toEqual([77, 78]);
+		expect(await falhar(servico.arquivos(req, 'x'))).toMatchObject({ tipo: 'invalido' });
+		expect(await falhar(servico.arquivos(req, Array.from({ length: 201 }, (_, i) => i + 1).join(',')))).toMatchObject({ tipo: 'invalido' });
+		banco({ lote: { da_web: 'N' } });
+		expect(await falhar(servico.arquivos(req, '77,78'))).toMatchObject({ tipo: 'em_uso', message: expect.stringContaining('77, 78') });
 	});
 	test('lote de empresa não liberada: não encontrado', async () => {
 		banco({ lote: null });

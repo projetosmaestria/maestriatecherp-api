@@ -425,6 +425,11 @@ const TELAS = {
 		const f = require('../contabil/ressarcimento_st_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil e Escrita > Exportação > Cordilheira
+	contabil_cordilheira: () => {
+		const f = require('../contabil/cordilheira_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Contábil e Escrita > Escrita fiscal > SPED > CIAP
 	contabil_ciap: () => {
 		const f = require('../contabil/ciap_filtros');

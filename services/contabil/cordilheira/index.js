@@ -4,10 +4,11 @@ const principal = require('../../../databases/sq_principal');
 const auditoria = require('../../../utils/auditoria');
 const filiais = require('../../../utils/filiais_usuario');
 const parametrosCliente = require('../../../utils/parametros_cliente');
-const { prefixo } = require('../../../utils/banco_empresa');
 const { ErroLote, lerData, codigoReal } = require('../lote');
 const { centavos, dataBr, nomeArquivo, montar, paraBytes } = require('./leiaute');
 const { conferir } = require('./conferencia');
+const { conflito, comTraducao } = require('./erros');
+const { ler } = require('./consulta');
 
 /*
  * Contábil e Escrita > Exportação > Cordilheira (SAX desktop: CONTABIL/forms_consulta/u_ConsultaExportacaoContabil.pas e
@@ -41,30 +42,10 @@ const LOG = {
 const consultar = (sql, replacements, transaction) => principal.query(sql, { replacements, type: QueryTypes.SELECT, transaction });
 const executar = (sql, replacements, transaction) => principal.query(sql, { replacements, transaction });
 const agora = () => new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' });
-const dataSql = (coluna, formato = '%Y-%m-%d') => `NULLIF(DATE_FORMAT(${coluna}, '${formato}'), '${formato === '%Y-%m-%d' ? '0000-00-00' : '0000-00-00 00:00:00'}')`;
-const momentoSql = (coluna) => dataSql(coluna, '%Y-%m-%d %H:%i:%s');
+const dataSql = (coluna) => `NULLIF(DATE_FORMAT(${coluna}, '%Y-%m-%d'), '0000-00-00')`;
 const dinheiro = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const periodo = (r) => (r.data_inicial === r.data_final ? dataBr(r.data_inicial, '/') : `${dataBr(r.data_inicial, '/')} a ${dataBr(r.data_final, '/')}`);
 const partes = (lista) => Array.from({ length: Math.ceil(lista.length / PARTE) }, (_, i) => lista.slice(i * PARTE, (i + 1) * PARTE));
-
-/** Erro do banco em mensagem para o usuário: base sem o script ou outra geração ao mesmo tempo. */
-function traduzir(erro) {
-	const codigo = erro && (erro.original || erro.parent || {}).code;
-	if (['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(codigo)) {
-		console.error('Cordilheira: estrutura ausente:', erro.message);
-		return new ErroLote('invalido', 'Esta base ainda não tem as tabelas da exportação para o Cordilheira. Peça ao suporte para atualizar o banco (script_exportacao_cordilheira.sql).');
-	}
-	if (['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(codigo)) return conflito();
-	return erro;
-}
-const conflito = () => new ErroLote('em_uso', 'Outra pessoa exportou ou alterou lançamentos deste período agora há pouco. Nada foi gerado: confira a prévia de novo.');
-const comTraducao = (fn) => async (...args) => {
-	try {
-		return await fn(...args);
-	} catch (erro) {
-		throw traduzir(erro);
-	}
-};
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Leitura
@@ -336,36 +317,6 @@ async function refazer(req, id, corpo = {}) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Lote
 
-/** O lote (só de empresa liberada), com o que mudou nele depois da geração. */
-async function ler(req, id) {
-	const lote = codigoReal(id);
-	const cond = await filiais.condicao(req, 'x.LIG_ID_FILIAL');
-	const [l] = await consultar(`SELECT x.ID_LOTE lote, x.LIG_ID_FILIAL empresa, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), TRIM(e.RAZAO_SOCIAL)) empresa_nome,
-		${dataSql('x.DATA_INICIAL')} data_inicial, ${dataSql('x.DATA_FINAL')} data_final, ${momentoSql('x.DATA_GERACAO')} data_geracao,
-		TRIM(x.ARQUIVO_GERADO) arquivo, x.STATUS situacao, x.QTD_LANCAMENTOS qtd_enviada, x.VALOR_TOTAL total_enviado, u.NOME responsavel,
-		${momentoSql('x.DATA_ENCERRAMENTO')} data_encerramento, ue.NOME encerrado_por,
-		(SELECT COUNT(*) FROM contabil_lote_mvto m WHERE m.LOTE_EXPORTACAO = x.ID_LOTE) qtd_atual,
-		(SELECT COALESCE(SUM(m.VALOR), 0) FROM contabil_lote_mvto m WHERE m.LOTE_EXPORTACAO = x.ID_LOTE) total_atual,
-		(SELECT COUNT(*) FROM contabil_lote_exportacao_envio v LEFT JOIN contabil_lote_mvto m ON m.ID_MVTO = v.ID_MVTO
-			WHERE v.ID_LOTE = x.ID_LOTE AND COALESCE(m.LOTE_EXPORTACAO, 0) <> v.ID_LOTE) alterados_depois,
-		${momentoSql('a.DATA_GERACAO')} arquivo_gerado_em
-		FROM contabil_lote_exportacao x LEFT JOIN empresas e ON e.FILIAL = x.LIG_ID_FILIAL
-		LEFT JOIN contabil_lote_exportacao_arquivo a ON a.ID_LOTE = x.ID_LOTE
-		LEFT JOIN ${prefixo()}_publico.cad_vend u ON u.CODIGO = x.LIG_ID_RESPONSAVEL
-		LEFT JOIN ${prefixo()}_publico.cad_vend ue ON ue.CODIGO = x.USUARIO_ENCERRAMENTO
-		WHERE x.ID_LOTE = :lote ${cond}`, { lote });
-	if (!l) throw new ErroLote('nao_encontrado', `Lote de exportação ${lote} não encontrado.`);
-	// Gerado (ou refeito) no desktop: não há arquivo do SAX Web e os totais são os dos lançamentos marcados
-	const daWeb = !!l.arquivo_gerado_em && l.arquivo_gerado_em === l.data_geracao;
-	return {
-		lote: Number(l.lote), empresa: Number(l.empresa), empresa_nome: l.empresa_nome || '', data_inicial: l.data_inicial, data_final: l.data_final,
-		data_geracao: l.data_geracao, arquivo: l.arquivo || '', situacao: l.situacao === 'E' ? 'E' : 'A', situacao_nome: l.situacao === 'E' ? 'Encerrado' : 'Aberto',
-		qtd_lancamentos: Number(daWeb ? l.qtd_enviada : l.qtd_atual) || 0, total: centavos(daWeb ? l.total_enviado : l.total_atual) / 100,
-		responsavel: l.responsavel || '', data_encerramento: l.data_encerramento, encerrado_por: l.encerrado_por || '',
-		alterados_depois: Number(l.alterados_depois) || 0, tem_arquivo: daWeb,
-	};
-}
-
 /** Trava o lote na transação e confere se continua aberto. */
 async function travarAberto(lote, acao, transaction) {
 	const [l] = await consultar('SELECT STATUS situacao FROM contabil_lote_exportacao WHERE ID_LOTE = :lote FOR UPDATE', { lote }, transaction);
@@ -430,6 +381,19 @@ async function excluir(req, ids) {
 	return registros;
 }
 
+/** Arquivos de vários lotes para o ZIP: ou vão todos, ou responde quais não têm arquivo. */
+async function arquivos(req, ids) {
+	const codigos = [...new Set(String(ids || '').split(',').map(codigoReal).filter((c) => c > 0))].sort((a, b) => a - b);
+	if (!codigos.length) throw new ErroLote('invalido', 'Informe os lotes a baixar.');
+	if (codigos.length > MAX_ARQUIVOS) throw new ErroLote('invalido', `Baixe até ${MAX_ARQUIVOS} arquivos por vez.`);
+	const semArquivo = [];
+	for (const codigo of codigos) if (!(await ler(req, codigo)).tem_arquivo) semArquivo.push(codigo);
+	if (semArquivo.length) {
+		throw new ErroLote('em_uso', `Lotes gerados no SAX desktop não têm o arquivo guardado aqui: ${semArquivo.join(', ')}. Desmarque esses e baixe os demais.`);
+	}
+	return codigos;
+}
+
 /** Arquivo do lote, como foi gerado: { nome, conteudo (Buffer) }. */
 async function arquivo(req, id) {
 	const l = await ler(req, id);
@@ -450,6 +414,6 @@ const registrarLog = (req, acao, r, { antes, depois, nota }) => auditoria.regist
 
 module.exports = {
 	ErroLote, LOG, lerPedido,
-	previa: comTraducao(previa), gerar: comTraducao(gerar), refazer: comTraducao(refazer), ler: comTraducao(ler), encerrar: comTraducao(encerrar),
-	reabrir: comTraducao(reabrir), excluir: comTraducao(excluir), arquivo: comTraducao(arquivo),
+	previa: comTraducao(previa), gerar: comTraducao(gerar), refazer: comTraducao(refazer), ler, encerrar: comTraducao(encerrar),
+	reabrir: comTraducao(reabrir), excluir: comTraducao(excluir), arquivo: comTraducao(arquivo), arquivos: comTraducao(arquivos),
 };
