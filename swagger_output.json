@@ -119295,7 +119295,7 @@
         "tags": [
           "PPCP"
         ],
-        "description": "Prévia do encerramento da ordem de produção: entrada do produto acabado, custo previsto, componentes e as perdas do ajuste de empenho com produto destino (perdas_destino), que entram no estoque do destino, no setor do produto acabado e sem valor. perdas_problemas lista o que impede encerrar (destino sem cadastro, ou que controla lote e está sem lote). Permissão 424.06.",
+        "description": "Prévia do encerramento da ordem de produção: entrada do produto acabado, custo previsto, componentes (com o custo de cada um no empenho) e as perdas do ajuste de empenho com produto destino (perdas_destino), que entram no estoque do destino, no setor do produto acabado e sem valor. perdas_problemas lista o que impede encerrar (destino sem cadastro, ou que controla lote e está sem lote). Permissão 424.06.",
         "parameters": [
           {
             "name": "id",
@@ -129515,6 +129515,84 @@
             "in": "path",
             "required": true,
             "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_condominio_publicidade/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Empresas liberadas ao usuário, as que a tela Condomínio e publicidade a receber escolhe no início e o mês atual. Exige 169.02 (403).",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_condominio_publicidade/titulos": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Títulos a receber que formam um dos valores da posição do mês. Até 2.000, do vencimento mais antigo; <code>ocultos</code> conta os que as permissões de Recebimentos não deixam ver. Exige 169.02 e 102.01 (403); 422 com os problemas dos filtros.<br><br><b>Exemplo</b>: <code>GET /contabil_condominio_publicidade/titulos?filiais=1,2&mes=2026-11&tipo=vencido</code>",
+        "parameters": [
+          {
+            "name": "filiais",
+            "in": "query",
+            "type": "string",
+            "description": "Empresas separadas por vírgula (só as liberadas).",
+            "example": "1,2"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string",
+            "description": "Mês (AAAA-MM; padrão: o atual).",
+            "example": "2026-11"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "total, vencido, a_vencer, antecipado ou vencido_12m.",
+            "example": "vencido"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_condominio_publicidade/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Posição dos títulos a receber no fim do mês (hoje, no mês corrente), por empresa e no total, só leitura: total em aberto, vencido, a vencer, recebido antecipado (vence depois da posição e já estava pago) e vencido com competência nos 12 meses que terminam no mês. O vencido segue a regra de <code>GET /contabil_taxa_inadimplencia</code>. Exige 169.02 (403); 422 com a lista dos problemas dos filtros.<br><br><b>Exemplo</b>: <code>GET /contabil_condominio_publicidade?filiais=1,2&mes=2026-11</code>",
+        "parameters": [
+          {
+            "name": "filiais",
+            "in": "query",
+            "type": "string",
+            "description": "Empresas separadas por vírgula (só as liberadas).",
+            "example": "1,2"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string",
+            "description": "Mês (AAAA-MM; padrão: o atual).",
+            "example": "2026-11"
           }
         ],
         "responses": {

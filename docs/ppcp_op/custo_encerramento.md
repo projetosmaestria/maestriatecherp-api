@@ -150,8 +150,8 @@ histórico. Rodar a consulta acima na base do cliente antes de decidir.
 ## 6. Pendências
 
 - Registrar a decisão em `saxweb-ia/decisoes/ppcp/` (pull request) e citar esta regra na skill `dominio-ppcp`.
-- Tela do encerramento (SAX Web e aplicativo): hoje não mostram o custo previsto; `custo_previsto` já vem na prévia.
-- Post da wiki das ordens de produção: incluir a regra do custo em "Pontos de atenção".
+- Feito em 24/12/2026: a janela Encerrar ordem do SAX Web mostra o custo dos componentes e o custo unitário previsto, refeitos ao
+  digitar (`custo` de cada componente na prévia; `utils/custo_previsto.js`). O aplicativo não tem essa janela: só encerra pelo apontamento.
 
 ## 7. Custo médio com encerramento parcial (correção de 23/12/2026)
 
