@@ -16709,28 +16709,6 @@
         ]
       }
     },
-    "/fiscal/impostos/ibscbs": {
-      "get": {
-        "tags": [
-          "Cálculo de impostos"
-        ],
-        "summary": "CSTs e classificações tributárias para digitar o IBS/CBS do item",
-        "description": "Listas da tela de digitação do IBS/CBS: csts (cst, descricao e regular, se vale na tributação regular) e classificacoes vigentes (codigo, cst, descricao e exige_regular). Só leitura, sem permissão própria.<br><br>Permissão do usuário de integração: <b>009.01</b>.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ]
-      }
-    },
     "/sysnf/configuracao/{filial}": {
       "get": {
         "tags": [
@@ -18487,61 +18465,6 @@
         "summary": "Consultar - Séries"
       }
     },
-    "/serie/{id}/numeracao": {
-      "get": {
-        "tags": [
-          "Séries"
-        ],
-        "description": "Números sem faturamento entre o primeiro e o último da série (<code>livres</code>) e faixas já inutilizadas (<code>inutilizadas</code>), no ambiente da empresa. <code>disponivel</code> diz se a série pode ter numeração inutilizada pelo SAX Web (NF-e ou NFC-e própria, com o SysNF ativo na empresa); se não, <code>motivo</code> explica. Até 300 faixas de cada, das mais novas para as mais antigas.<br><br>Permissão do usuário de integração: <b>037.01</b>.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "summary": "Consultar - Séries"
-      }
-    },
-    "/serie/inutilizacao/{codigo}/xml": {
-      "get": {
-        "tags": [
-          "Séries"
-        ],
-        "description": "XML da inutilização (ProcInutNFe: pedido e resposta da SEFAZ), em <code>nome</code> e <code>xml</code>. Exige a permissão 037.07.<br><br>Permissão do usuário de integração: <b>037.01</b>.",
-        "parameters": [
-          {
-            "name": "codigo",
-            "in": "path",
-            "required": true,
-            "type": "integer",
-            "description": "Código da inutilização (GET /serie/{id}/numeracao)."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "summary": "Consultar - Séries"
-      }
-    },
     "/serie/{id}": {
       "get": {
         "tags": [
@@ -19041,6 +18964,83 @@
           "Fotos de produtos"
         ],
         "summary": "Consultar - Fotos de produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/serie/{id}/numeracao": {
+      "get": {
+        "tags": [
+          "Séries"
+        ],
+        "description": "Números sem faturamento entre o primeiro e o último da série (<code>livres</code>) e faixas já inutilizadas (<code>inutilizadas</code>), no ambiente da empresa. <code>disponivel</code> diz se a série pode ter numeração inutilizada pelo SAX Web (NF-e ou NFC-e própria, com o SysNF ativo na empresa); se não, <code>motivo</code> explica. Até 300 faixas de cada, das mais novas para as mais antigas.<br><br>Permissão do usuário de integração: <b>037.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Séries"
+      }
+    },
+    "/serie/inutilizacao/{codigo}/xml": {
+      "get": {
+        "tags": [
+          "Séries"
+        ],
+        "description": "XML da inutilização (ProcInutNFe: pedido e resposta da SEFAZ), em <code>nome</code> e <code>xml</code>. Exige a permissão 037.07.<br><br>Permissão do usuário de integração: <b>037.01</b>.",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "description": "Código da inutilização (GET /serie/{id}/numeracao)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Séries"
+      }
+    },
+    "/fiscal/impostos/ibscbs": {
+      "get": {
+        "tags": [
+          "Cálculo de impostos"
+        ],
+        "summary": "CSTs e classificações tributárias para digitar o IBS/CBS do item",
+        "description": "Listas da tela de digitação do IBS/CBS: csts (cst, descricao e regular, se vale na tributação regular) e classificacoes vigentes (codigo, cst, descricao e exige_regular). Só leitura, sem permissão própria.<br><br>Permissão do usuário de integração: <b>009.01</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
         "security": [
           {
             "apiKeyAuth": []
