@@ -566,7 +566,7 @@ async function tributos(req, res, espelho) {
 		res.json({
 			codigo: nota.codigo, numero: nota.numero, serie: nota.serie_nome || String(nota.serie), filial: nota.filial,
 			cancelada: nota.cancelada === 'S' || nota.situacao_nfe === 'C', espelho: !!espelho,
-			aviso: espelho ? 'Consulta só para leitura. Para corrigir a nota no espelho, use Contábil > Espelho fiscal.' : 'Consulta só para leitura. Para mudar, use Mais ações > Alterar tributos.',
+			aviso: espelho ? 'Consulta só para leitura. Para mudar, use Mais ações > Alterar tributos do espelho.' : 'Consulta só para leitura. Para mudar, use Mais ações > Alterar tributos.',
 			...dados,
 		});
 	} catch (erro) {
