@@ -7,7 +7,8 @@ process.env.DB_PREFIX = 'teste';
 jest.mock('../../middlewares/verificarjwt', () => (req, res, next) => next());
 jest.mock('../../controllers/fiscal/gnre', () => {
 	const eco = (nome) => (req, res) => res.json({ nome, params: req.params });
-	return { abrir: eco('abrir'), gerar: eco('gerar'), alterar: eco('alterar'), transmitir: eco('transmitir'), consultar: eco('consultar'), imprimir: eco('imprimir'), parametros: eco('parametros'), gravarParametros: eco('gravarParametros') };
+	return { abrir: eco('abrir'), gerar: eco('gerar'), alterar: eco('alterar'), transmitir: eco('transmitir'), consultar: eco('consultar'), imprimir: eco('imprimir'), parametros: eco('parametros'), gravarParametros: eco('gravarParametros'),
+		conferirLote: eco('conferirLote'), divergenciasLote: eco('divergenciasLote'), transmitirLote: eco('transmitirLote'), consultarLote: eco('consultarLote'), oferta: eco('oferta') };
 });
 
 const express = require('express');
@@ -38,6 +39,11 @@ test.each([
 	['POST', '/faturamentos/15/gnre/9/transmitir', 'transmitir', { id: '15', guia: '9' }],
 	['POST', '/faturamentos/15/gnre/9/consultar', 'consultar', { id: '15', guia: '9' }],
 	['GET', '/faturamentos/15/gnre/9/pdf', 'imprimir', { id: '15', guia: '9' }],
+	['GET', '/gnre/lote?notas=1', 'conferirLote', {}],
+	['GET', '/gnre/lote/divergencias', 'divergenciasLote', {}],
+	['POST', '/gnre/lote/15/9/transmitir', 'transmitirLote', { id: '15', guia: '9' }],
+	['POST', '/gnre/lote/15/9/consultar', 'consultarLote', { id: '15', guia: '9' }],
+	['GET', '/gnre/oferta?notas=1', 'oferta', {}],
 	['GET', '/gnre/parametros/1', 'parametros', { filial: '1' }],
 	['PUT', '/gnre/parametros/1', 'gravarParametros', { filial: '1' }],
 ])('%s %s', async (metodo, caminho, nome, params) => {
