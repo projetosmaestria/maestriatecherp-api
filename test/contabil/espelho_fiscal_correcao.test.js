@@ -129,6 +129,13 @@ test('cabeçalho só nas entradas', async () => {
 	expect(res.body.message).toMatch(/só são corrigidas nas notas de entrada/);
 });
 
+test('ICMS-ST da nota: soma do valor dos itens, que já é gravado sem o ICMS a subtrair', async () => {
+	expect((await put({ itens: [{ item: 1, valor_st: 8 }] })).statusCode).toBe(200);
+	const soma = sqls().find((s) => /VALOR_ICMS_SUB/.test(s) && /SUM\(/.test(s));
+	expect(soma).toMatch(/t\.VALOR_SUBST, 0\)/);
+	expect(soma).not.toMatch(/VALOR_SUBTR/);
+});
+
 test('totais pela soma dos itens só nos impostos alterados e total da nota com a diferença do IPI', async () => {
 	const res = await put({ itens: [{ item: 1, valor_icms: 20, valor_ipi: 3 }], nota: { transacao: 6 } });
 	expect(res.statusCode).toBe(200);
