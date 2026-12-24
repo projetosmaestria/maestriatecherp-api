@@ -54711,6 +54711,34 @@
         }
       }
     },
+    "/lote_montagem/relacao": {
+      "get": {
+        "tags": [
+          "Lotes de montagem"
+        ],
+        "description": "Relação dos produtos dos lotes, com os filtros da listagem. agrupar (lote | produto | cliente | pedido), composicao=1 (soma dos componentes com o estoque atual). Com produto, só as linhas dele. Até 20.000 linhas (422). Permissão 063.05.",
+        "parameters": [
+          {
+            "name": "agrupar",
+            "in": "query"
+          },
+          {
+            "name": "produto",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "composicao",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/lote_montagem/{id}/relatorio": {
       "get": {
         "tags": [
@@ -54835,7 +54863,7 @@
         "tags": [
           "Lotes de montagem"
         ],
-        "description": "",
+        "description": "Finaliza o lote (063.07) e movimenta o estoque: entra o que falta produzir e saem os componentes. Faltando lote/série, responde 422 com lotes_necessarios. Em lote de \"Criar Montagem\", os itens do pedido de venda são trocados pelo produto montado na mesma gravação: se o total do pedido mudar ou o cálculo dos impostos tiver avisos, responde 422 com codigo confirmar_montagem e a lista confirmacoes; repita com as chaves em confirmacoes para gravar.",
         "parameters": [
           {
             "name": "id",
@@ -54999,6 +55027,76 @@
           },
           "500": {
             "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/necessidade_montagem/criar_montagem": {
+      "get": {
+        "tags": [
+          "Lotes de montagem"
+        ],
+        "description": "Confere os itens de pedido marcados para \"Criar Montagem\" e devolve o pedido, os itens e o último produto montado usado. Exige 335.01 e 063.02. Itens de pedidos diferentes, já faturados, em outro lote aberto ou com lote/série separado: 422 com a lista em problemas. Pedido que não está aprovado: 409.",
+        "parameters": [
+          {
+            "name": "itens",
+            "in": "query",
+            "description": "Itens no formato pedido:sequencia, separados por vírgula",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Lotes de montagem"
+        ],
+        "description": "Abre um lote de montagem em que os itens marcados de um pedido são os componentes de um produto montado. O pedido só muda na finalização do lote: os itens saem e o produto montado entra no lugar, com o mesmo valor. Sem setor, usa o do pedido. Exige 335.01 e 063.02. Mesmas recusas da conferência (GET).",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "itens": {
+                  "type": "array",
+                  "example": [
+                    "1520:1",
+                    "1520:2"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "produto": {
+                  "type": "number",
+                  "example": 716
+                },
+                "quantidade": {
+                  "type": "number",
+                  "example": 1
+                },
+                "setor": {
+                  "type": "number",
+                  "example": 2
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
           }
         }
       }
@@ -85140,6 +85238,84 @@
         }
       }
     },
+    "/contabil_condominio_publicidade/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Empresas liberadas ao usuário, as que a tela Condomínio e publicidade a receber escolhe no início e o mês atual. Exige 169.02 (403).",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_condominio_publicidade/titulos": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Títulos a receber que formam um dos valores da posição do mês. Até 2.000, do vencimento mais antigo; <code>ocultos</code> conta os que as permissões de Recebimentos não deixam ver. Exige 169.02 e 102.01 (403); 422 com os problemas dos filtros.<br><br><b>Exemplo</b>: <code>GET /contabil_condominio_publicidade/titulos?filiais=1,2&mes=2026-11&tipo=vencido</code>",
+        "parameters": [
+          {
+            "name": "filiais",
+            "in": "query",
+            "type": "string",
+            "description": "Empresas separadas por vírgula (só as liberadas).",
+            "example": "1,2"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string",
+            "description": "Mês (AAAA-MM; padrão: o atual).",
+            "example": "2026-11"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "total, vencido, a_vencer, antecipado ou vencido_12m.",
+            "example": "vencido"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_condominio_publicidade/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Posição dos títulos a receber no fim do mês (hoje, no mês corrente), por empresa e no total, só leitura: total em aberto, vencido, a vencer, recebido antecipado (vence depois da posição e já estava pago) e vencido com competência nos 12 meses que terminam no mês. O vencido segue a regra de <code>GET /contabil_taxa_inadimplencia</code>. Exige 169.02 (403); 422 com a lista dos problemas dos filtros.<br><br><b>Exemplo</b>: <code>GET /contabil_condominio_publicidade?filiais=1,2&mes=2026-11</code>",
+        "parameters": [
+          {
+            "name": "filiais",
+            "in": "query",
+            "type": "string",
+            "description": "Empresas separadas por vírgula (só as liberadas).",
+            "example": "1,2"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string",
+            "description": "Mês (AAAA-MM; padrão: o atual).",
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_previsto_realizado/opcoes": {
       "get": {
         "tags": [
@@ -96465,8 +96641,8 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         }
       },
@@ -96558,8 +96734,8 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "201": {
+            "description": "Created"
           }
         }
       }
@@ -96632,6 +96808,224 @@
                 }
               }
             }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/gnre/{guia}/transmitir": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Transmite a guia GNRE ao Portal GNRE com o certificado A1 da empresa e grava o recibo. O resultado vem na consulta, a partir de 30 segundos. <code>aceita</code> falso = o portal recusou na chegada. Exige 033.37. 409 guia autorizada, em processamento ou UF sem o serviço; 409 com <code>confirmar_reenvio</code> quando o envio anterior ficou sem resposta; 422 pendências; 502 portal sem resposta.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "confirmar_reenvio": {
+                  "type": "boolean",
+                  "example": false
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/gnre/{guia}/consultar": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Consulta no Portal GNRE o resultado da guia transmitida e grava a situação (autorizada, em processamento ou rejeitada, com o motivo). Exige 033.39. 409 guia sem recibo ou já autorizada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/gnre/{guia}/pdf": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "PDF da guia GNRE autorizada, como o Portal GNRE devolve. Exige 033.38. 409 guia não autorizada; 502 o portal não devolveu o PDF.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/gnre/lote": {
+      "get": {
+        "tags": [
+          "Fiscal - GNRE"
+        ],
+        "description": "Confere as guias GNRE para a transmissão em lote, sem enviar nem gravar: uma linha por guia, com a ação possível (transmitir, consultar ou nenhuma), os motivos e o que será completado com o padrão da UF. Com `notas`, confere as notas informadas (até 200), inclusive as sem guia; sem ele, as notas dos filtros da listagem de faturamentos que têm guia por autorizar (as 200 mais recentes). Exige 710.01.",
+        "parameters": [
+          {
+            "name": "notas",
+            "in": "query",
+            "type": "string",
+            "description": "Códigos dos faturamentos separados por vírgula"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Filtros da listagem de faturamentos: texto, ent_sai, filial, serie, situacao_nfe, data_inicial, data_final e avancado"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/gnre/lote/divergencias": {
+      "get": {
+        "tags": [
+          "Fiscal - GNRE"
+        ],
+        "description": "Relação de divergências do lote: guias que não podem ser transmitidas, rejeitadas pelo portal e notas sem guia, com os motivos. Mesmos parâmetros de GET /gnre/lote. Exige 710.02.",
+        "parameters": [
+          {
+            "name": "notas",
+            "in": "query",
+            "type": "string",
+            "description": "Códigos dos faturamentos separados por vírgula"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/gnre/lote/{id}/{guia}/transmitir": {
+      "post": {
+        "tags": [
+          "Fiscal - GNRE"
+        ],
+        "description": "Transmite uma guia do lote ao Portal GNRE. Receita, documento e produto vazios são gravados com o padrão da UF, quando ele é do mesmo imposto. A guia enviada sem resposta não é reenviada por aqui. O resultado sai na consulta, cerca de 30 segundos depois. Exige 710.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/gnre/lote/{id}/{guia}/consultar": {
+      "post": {
+        "tags": [
+          "Fiscal - GNRE"
+        ],
+        "description": "Busca no Portal GNRE o resultado de uma guia do lote e grava a situação. Exige 710.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/gnre/oferta": {
+      "get": {
+        "tags": [
+          "Fiscal - GNRE"
+        ],
+        "description": "Das notas recém-faturadas, as que devem gerar a guia GNRE (transação que calcula a guia e valor de imposto) e ainda não têm. Exige 033.34.",
+        "parameters": [
+          {
+            "name": "notas",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Códigos dos faturamentos separados por vírgula"
           }
         ],
         "responses": {
@@ -98295,6 +98689,36 @@
             "description": ""
           }
         }
+      }
+    },
+    "/sysnf/sefaz/situacao": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Situação do serviço da SEFAZ (no ar ou parado) para a NF-e e a NFC-e de uma empresa, consultada pelo SysNF. Só consulta: não emite nem grava nada.\r \t Devolve { filial, empresa, uf, usa_sysnf, mensagem, documentos: [{ tipo, nome, situacao, situacao_texto, mensagem, cstat, motivo, ambiente, autorizador, previsao_retorno, observacao, consultado_em }], empresas }.\r \t situacao: operando, paralisada, recusada, sem_resposta ou nao_consultada. A resposta da SEFAZ vale por 1 minuto. Empresa sem o SysNF volta com usa_sysnf false. Exige 033.20 (403); empresa não liberada: 404.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (sem ela, a primeira liberada que usa o SysNF)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/sysnf/faturamento/{id}": {
@@ -122989,6 +123413,27 @@
         ]
       }
     },
+    "/apontamento/paradas/{id}": {
+      "delete": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Exclui uma pausa da operação. Se ela estava em andamento e não há outra aberta, a operação volta para em andamento. Operação finalizada ou ordem encerrada: 409. Exige 400.09.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/apontamento/{codBarras}/entradas": {
       "get": {
         "description": "",
@@ -129341,327 +129786,6 @@
         },
         "tags": [
           "Geral"
-        ]
-      }
-    },
-    "/necessidade_montagem/criar_montagem": {
-      "get": {
-        "tags": [
-          "Lotes de montagem"
-        ],
-        "description": "Confere os itens de pedido marcados para \"Criar Montagem\" e devolve o pedido, os itens e o último produto montado usado. Exige 335.01 e 063.02. Itens de pedidos diferentes, já faturados, em outro lote aberto ou com lote/série separado: 422 com a lista em problemas. Pedido que não está aprovado: 409.",
-        "parameters": [
-          {
-            "name": "itens",
-            "in": "query",
-            "description": "Itens no formato pedido:sequencia, separados por vírgula",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Lotes de montagem"
-        ],
-        "description": "Abre um lote de montagem em que os itens marcados de um pedido são os componentes de um produto montado. O pedido só muda na finalização do lote: os itens saem e o produto montado entra no lugar, com o mesmo valor. Sem setor, usa o do pedido. Exige 335.01 e 063.02. Mesmas recusas da conferência (GET).",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "itens": {
-                  "type": "array",
-                  "example": [
-                    "1520:1",
-                    "1520:2"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "produto": {
-                  "type": "number",
-                  "example": 716
-                },
-                "quantidade": {
-                  "type": "number",
-                  "example": 1
-                },
-                "setor": {
-                  "type": "number",
-                  "example": 2
-                },
-                "observacao": {
-                  "type": "string",
-                  "example": ""
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Created"
-          }
-        }
-      }
-    },
-    "/faturamentos/{id}/gnre/{guia}/transmitir": {
-      "post": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Transmite a guia GNRE ao Portal GNRE com o certificado A1 da empresa e grava o recibo. O resultado vem na consulta, a partir de 30 segundos. <code>aceita</code> falso = o portal recusou na chegada. Exige 033.37. 409 guia autorizada, em processamento ou UF sem o serviço; 409 com <code>confirmar_reenvio</code> quando o envio anterior ficou sem resposta; 422 pendências; 502 portal sem resposta.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "guia",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "confirmar_reenvio": {
-                  "type": "boolean",
-                  "example": false
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/faturamentos/{id}/gnre/{guia}/consultar": {
-      "post": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Consulta no Portal GNRE o resultado da guia transmitida e grava a situação (autorizada, em processamento ou rejeitada, com o motivo). Exige 033.39. 409 guia sem recibo ou já autorizada.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "guia",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/faturamentos/{id}/gnre/{guia}/pdf": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "PDF da guia GNRE autorizada, como o Portal GNRE devolve. Exige 033.38. 409 guia não autorizada; 502 o portal não devolveu o PDF.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "guia",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/apontamento/paradas/{id}": {
-      "delete": {
-        "tags": [
-          "PPCP"
-        ],
-        "description": "Exclui uma pausa da operação. Se ela estava em andamento e não há outra aberta, a operação volta para em andamento. Operação finalizada ou ordem encerrada: 409. Exige 400.09.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_condominio_publicidade/opcoes": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Empresas liberadas ao usuário, as que a tela Condomínio e publicidade a receber escolhe no início e o mês atual. Exige 169.02 (403).",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/contabil_condominio_publicidade/titulos": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Títulos a receber que formam um dos valores da posição do mês. Até 2.000, do vencimento mais antigo; <code>ocultos</code> conta os que as permissões de Recebimentos não deixam ver. Exige 169.02 e 102.01 (403); 422 com os problemas dos filtros.<br><br><b>Exemplo</b>: <code>GET /contabil_condominio_publicidade/titulos?filiais=1,2&mes=2026-11&tipo=vencido</code>",
-        "parameters": [
-          {
-            "name": "filiais",
-            "in": "query",
-            "type": "string",
-            "description": "Empresas separadas por vírgula (só as liberadas).",
-            "example": "1,2"
-          },
-          {
-            "name": "mes",
-            "in": "query",
-            "type": "string",
-            "description": "Mês (AAAA-MM; padrão: o atual).",
-            "example": "2026-11"
-          },
-          {
-            "name": "tipo",
-            "in": "query",
-            "type": "string",
-            "description": "total, vencido, a_vencer, antecipado ou vencido_12m.",
-            "example": "vencido"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/contabil_condominio_publicidade/": {
-      "get": {
-        "tags": [
-          "Contábil"
-        ],
-        "description": "Posição dos títulos a receber no fim do mês (hoje, no mês corrente), por empresa e no total, só leitura: total em aberto, vencido, a vencer, recebido antecipado (vence depois da posição e já estava pago) e vencido com competência nos 12 meses que terminam no mês. O vencido segue a regra de <code>GET /contabil_taxa_inadimplencia</code>. Exige 169.02 (403); 422 com a lista dos problemas dos filtros.<br><br><b>Exemplo</b>: <code>GET /contabil_condominio_publicidade?filiais=1,2&mes=2026-11</code>",
-        "parameters": [
-          {
-            "name": "filiais",
-            "in": "query",
-            "type": "string",
-            "description": "Empresas separadas por vírgula (só as liberadas).",
-            "example": "1,2"
-          },
-          {
-            "name": "mes",
-            "in": "query",
-            "type": "string",
-            "description": "Mês (AAAA-MM; padrão: o atual).",
-            "example": "2026-11"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/lote_montagem/relacao": {
-      "get": {
-        "tags": [
-          "Lotes de montagem"
-        ],
-        "description": "Relação dos produtos dos lotes, com os filtros da listagem. agrupar (lote | produto | cliente | pedido), composicao=1 (soma dos componentes com o estoque atual). Com produto, só as linhas dele. Até 20.000 linhas (422). Permissão 063.05.",
-        "parameters": [
-          {
-            "name": "agrupar",
-            "in": "query"
-          },
-          {
-            "name": "produto",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "composicao",
-            "in": "query"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/sysnf/sefaz/situacao": {
-      "get": {
-        "tags": [
-          "Fiscal - Integração SysNF"
-        ],
-        "description": "Situação do serviço da SEFAZ (no ar ou parado) para a NF-e e a NFC-e de uma empresa, consultada pelo SysNF. Só consulta: não emite nem grava nada.\r \t Devolve { filial, empresa, uf, usa_sysnf, mensagem, documentos: [{ tipo, nome, situacao, situacao_texto, mensagem, cstat, motivo, ambiente, autorizador, previsao_retorno, observacao, consultado_em }], empresas }.\r \t situacao: operando, paralisada, recusada, sem_resposta ou nao_consultada. A resposta da SEFAZ vale por 1 minuto. Empresa sem o SysNF volta com usa_sysnf false. Exige 033.20 (403); empresa não liberada: 404.",
-        "parameters": [
-          {
-            "name": "filial",
-            "in": "query",
-            "type": "integer",
-            "description": "Empresa (sem ela, a primeira liberada que usa o SysNF)"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
         ]
       }
     }
