@@ -47,10 +47,10 @@ const textoTransacao = (x) => `${x.codigo} - ${x.nome} (empresa ${x.filial})`;
 const resumoTransacoes = (lista, max = 5) => `${lista.slice(0, max).map(textoTransacao).join(', ')}${lista.length > max ? ` e mais ${lista.length - max}` : ''}`;
 
 /** Grava a regra (nova sem `codigo`). Recusa (409) o CFOP repetido no mesmo sentido. Devolve { antes, depois } (para o log). */
-async function gravar(codigo, dados) {
+async function gravar(codigo, dados, { transaction = null } = {}) {
 	const nova = regras.normalizar(dados);
 	const c = nova.colunas;
-	return b.emTransacao(null, async (tr) => {
+	return b.emTransacao(transaction, async (tr) => {
 		const gravada = codigo ? await consulta.bruta(codigo, tr, { travar: true }) : null;
 		if (codigo && !gravada) throw regras.erro(404, `Regra de CFOP ${codigo} não encontrada.`);
 		await conferir(tr, nova);

@@ -80,6 +80,8 @@ module.exports = function (app) {
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
     app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
     app.use('/regra_cofins', require('./routes/geral/regra_cofins'));
+    // Simulação, vigência e aprovação das regras de imposto (services/geral/regra_alteracao)
+    app.use('/regra_imposto', require('./routes/geral/regra_imposto'));
     app.use('/regra_icms', require('./routes/geral/regra_icms'));
     app.use('/regra_ibscbs', require('./routes/geral/regra_ibscbs'));
     app.use('/regra_cfop', require('./routes/geral/regra_cfop'));

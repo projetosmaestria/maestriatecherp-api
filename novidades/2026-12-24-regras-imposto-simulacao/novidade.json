@@ -1,0 +1,9 @@
+{
+  "titulo": "Regras de imposto: simule e programe a mudança",
+  "descricao": "Antes de salvar uma regra, clique em \"Simular\": o SAX recalcula as 50 notas mais recentes com a regra atual e com a nova e mostra o que muda em cada imposto e no CFOP. Nada é gravado, e as notas emitidas não mudam.\nA regra também pode começar a valer numa data futura. Até lá continua valendo a regra atual e, no dia, o SAX aplica a alteração sozinho, também no SAX desktop.\nEm \"Alterações programadas\" você acompanha, cancela ou aprova as mudanças.\nPara o contador, a simulação é obrigatória, e os supervisores são avisados no sino quando ele muda uma regra. Em Parâmetros do sistema dá para avisar de todas as alterações e exigir a aprovação de um supervisor.\nVale para as regras de Cofins, PIS/Pasep e CSLL, CFOP, FCP, ISS e contribuição previdenciária.\nOnde fica: Venda e Faturamento > Regras de tributação.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-regras-de-cofins-pis-pasep-e-csll/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
