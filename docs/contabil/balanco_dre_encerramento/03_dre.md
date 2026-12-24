@@ -22,7 +22,8 @@ Data: 24/12/2026. Decisões 11 a 15 de `01_levantamento.md`. O desktop não tem 
 
 - `scripts_banco/script_dre_contabil.sql`: tabelas `contabil_dre_linha` e `contabil_dre_conta` no banco principal e as funções 167.05 e 167.06. Nenhum impacto na lógica do desktop.
 - `ID_CONTA` é único. Conta apagada do plano aparece na linha como "não existe mais no plano".
-- **Pendente:** incluir a 167.05 e a 167.06 no `PERMISSOES.xml` do newsax, depois de "Balanço patrimonial" (167.04), e reservar e gravar a versão do script para os clientes. Sem o XML, o desktop apaga as duas funções do catálogo quando regera as permissões.
+- As funções 167.05 e 167.06 estão no `PERMISSOES.xml` do desktop, depois de "Balanço patrimonial" (167.04), no ramo `tarefa/balanco-patrimonial-permissao` do newsax. Sem o XML, o desktop apaga as duas do catálogo quando regera as permissões.
+- O script foi gravado na `versao_script_sax` como 4.5.2.3 (id 3551, 24/12/2026).
 
 ## Fora desta etapa
 
