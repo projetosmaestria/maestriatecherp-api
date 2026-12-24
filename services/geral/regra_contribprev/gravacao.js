@@ -48,10 +48,10 @@ async function conferir(tr, nova) {
 }
 
 /** Grava a regra (nova sem `codigo`). Recusa (409) a regra equivalente a outra no mesmo período. Devolve { antes, depois } (para o log). */
-async function gravar(codigo, dados) {
+async function gravar(codigo, dados, { transaction = null } = {}) {
 	const nova = regras.normalizar(dados);
 	const c = nova.colunas;
-	return b.emTransacao(null, async (tr) => {
+	return b.emTransacao(transaction, async (tr) => {
 		const gravada = codigo ? await consulta.bruta(codigo, tr, { travar: true }) : null;
 		if (codigo && !gravada) throw regras.erro(404, `Regra de contribuição previdenciária ${codigo} não encontrada.`);
 		await conferir(tr, nova);

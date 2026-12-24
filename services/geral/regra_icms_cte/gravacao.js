@@ -1,6 +1,7 @@
 const b = require('../../financeiro/baixa/banco');
 const regras = require('./regras');
 const consulta = require('./consulta');
+const rf = require('../regras_filiais');
 
 /*
  * Gravação das regras de ICMS do CT-e (TRegraICMSCTe.salvar / excluir e TFrmCadastroRegraICMSCTe.setRegra do
@@ -13,17 +14,20 @@ const consulta = require('./consulta');
  *   - código da regra nova acima dos gravados nos conhecimentos; regra usada em conhecimento não é excluída (o desktop
  *     excluía, e o conhecimento ficava apontando para regra inexistente);
  *   - grava só as colunas que o banco tem (um banco não tem CST, benefício fiscal e destinatário contribuinte).
+ *   - com `filiais` (as empresas liberadas ao usuário), a regra de outra empresa é "não encontrada" e a regra só pode
+ *     ser de todas as empresas ou de uma liberada (o desktop não conferia).
  */
 
 const titulo = (r) => `${r.codigo} - ${r.descricao}`;
 
 /** Grava a regra (nova sem `id`). Recusa (409) a regra equivalente a outra. Devolve { antes, depois } (para o log). */
-async function gravar(id, dados) {
+async function gravar(id, dados, { filiais = null } = {}) {
 	const nova = regras.normalizar(dados);
 	const c = nova.colunas;
 	return b.emTransacao(null, async (tr) => {
 		const gravada = id ? await consulta.bruta(id, tr, { travar: true }) : null;
-		if (id && !gravada) throw regras.erro(404, `Regra de ICMS do CT-e ${id} não encontrada.`);
+		if (id && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de ICMS do CT-e ${id} não encontrada.`);
+		rf.conferirEmpresa(c.EMPRESA_ID, filiais, regras.erro);
 		if (c.EMPRESA_ID) {
 			const [emp] = await b.consultar(`SELECT FILIAL FROM ${b.PRI()}.empresas WHERE FILIAL = :f`, { f: c.EMPRESA_ID }, tr);
 			if (!emp) throw regras.erro(422, `Empresa ${c.EMPRESA_ID} não encontrada.`);
@@ -58,13 +62,13 @@ async function gravar(id, dados) {
 }
 
 /** Exclui as regras (tudo ou nada) com as UFs. Recusa (409) as usadas em conhecimentos. Devolve as excluídas (para o log). */
-async function excluir(ids) {
+async function excluir(ids, { filiais = null } = {}) {
 	const lista = [...new Set(ids.map(Number).filter((n) => n > 0))];
 	if (!lista.length) throw regras.erro(422, 'Escolha ao menos uma regra.');
 	return b.emTransacao(null, async (tr) => {
 		const alvos = [];
 		for (const id of lista) {
-			const r = await consulta.ler(id, tr);
+			const r = await consulta.ler(id, tr, { filiais });
 			if (!r) throw regras.erro(404, `Regra de ICMS do CT-e ${id} não encontrada.`);
 			alvos.push(r);
 		}

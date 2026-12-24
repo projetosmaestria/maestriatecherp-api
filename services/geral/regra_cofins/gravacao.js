@@ -55,10 +55,10 @@ async function conferirConflitos(tr, nova, gravada, codigo) {
 	}
 }
 
-/** Grava a regra (nova sem `codigo`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log). */
-async function gravar(codigo, dados) {
+/** Grava a regra (nova sem `codigo`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log). `transaction`: a de quem chama (simulação e regra programada). */
+async function gravar(codigo, dados, { transaction = null } = {}) {
 	const nova = regras.normalizar(dados);
-	return b.emTransacao(null, async (tr) => {
+	return b.emTransacao(transaction, async (tr) => {
 		const e = await consulta.estrutura(tr);
 		const gravada = codigo ? await consulta.bruta(codigo, tr, { travar: true }) : null;
 		if (codigo && !gravada) throw regras.erro(404, `Regra de Cofins, PIS/Pasep e CSLL ${codigo} não encontrada.`);

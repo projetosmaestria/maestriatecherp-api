@@ -1,0 +1,9 @@
+{
+  "titulo": "Balanço patrimonial",
+  "descricao": "O balanço patrimonial agora sai direto do SAX Web, com ativo, passivo e patrimônio líquido no fim do mês escolhido.\nAo lado aparece o fim do exercício anterior, para comparar.\nVocê escolhe até que nível do plano contábil quer ver, e o clique numa conta abre o razão dela.\nCom a competência em aberto, o balanço sai marcado como provisório e mostra o resultado do período no patrimônio líquido.\nSe o ativo e o passivo não fecharem, a tela mostra a diferença e o que se sabe dela.\nO botão Conferir o plano lista as contas que parecem mal classificadas.\nExporta em PDF, com espaço para as assinaturas, em Excel e em CSV.\nOnde fica: Contábil e Escrita > Razão, diário e balancete > Balanço patrimonial.\nPermissão: 167 - Relatório Balancete > Balanço patrimonial.",
+  "modulo": 4,
+  "data_inicio": "2026-12-28",
+  "data_fim": "2027-01-27",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-balanco-patrimonial/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
