@@ -19,6 +19,7 @@ const regrasNotaDebito = require('../nota_debito_antecipacao/regras');
 const { gruposDigitados } = require('../../fiscal/tributacao/digitados');
 const ibscbsDigitado = require('../../fiscal/tributacao/ibscbs_digitado');
 const rastreabilidade = require('../../financeiro/rastreabilidade_nfe');
+const dadosVeiculo = require('../../financeiro/dados_veiculo_nfe');
 
 /*
  * Conferência da nota de saída manual antes de gravar (e na prévia): decisão 7 da etapa 2 do faturamento de saída.
@@ -217,13 +218,18 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 		const rastro = rastreabilidade.lerDigitado(notaDebito ? null : p.rastreabilidade, { quantidade: p.quantidade, rotulo, ligado: sn(par.INFORMAR_RASTREABILIDADE_VENDAS) });
 		erros.push(...rastro.erros);
 		avisos.push(...rastro.avisos);
+		// Dados do veículo novo (grupo veicProd da NF-e): um por item
+		const veiculo = dadosVeiculo.lerDigitado(notaDebito ? null : p.dadosVeiculo, { quantidade: p.quantidade, rotulo });
+		erros.push(...veiculo.erros);
+		avisos.push(...veiculo.avisos);
 		if (complementar && !digitado.colunas && !(bruto > 0)) erros.push(`${rotulo}: na complementar, informe o valor ou os impostos a complementar.`);
 		produtos.push({
 			...p, cad, rotulo, bruto, movimenta: !complementar && !notaDebito && p.regraSituacao.estoque && movimenta(tr, cad), tributosDigitados: digitado.colunas, tributosGrupos: porGrupo.grupos ? tributos : null,
-			ibscbs: ibscbs.digitado ? p.ibscbs : null, ibscbsDigitado: ibscbs.digitado, rastro: rastro.linha,
+			ibscbs: ibscbs.digitado ? p.ibscbs : null, ibscbsDigitado: ibscbs.digitado, rastro: rastro.linha, veiculo: veiculo.linha,
 			cfop: tributacaoNota.cfopComPonto(p.cfop),
 		});
 	}
+	erros.push(...dadosVeiculo.chassisRepetidos(produtos));
 	const servicos = [];
 	for (const doCorpo of n.servicos) {
 		const s = regras.aplicarSituacao(tr, doCorpo, 'S');

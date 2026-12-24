@@ -594,3 +594,23 @@ describe('IBS/CBS e rastreabilidade digitados (24/12/2026)', () => {
 		expect(ibsCbsDaTela({ cst: '' })).toBeNull();
 	});
 });
+
+describe('dados do veículo no item (24/12/2026)', () => {
+	const dados_veiculo = require('../financeiro/dados_veiculo_exemplo');
+	const produto = (extra) => corpo({ produtos: [{ produto: 50, quantidade: 1, valor_unitario: 10, ...extra }] });
+
+	test('vai ao item gravado e ao log', async () => {
+		nucleo.gravarItem.mockClear();
+		await notaSaida.gravar(produto({ dados_veiculo }), { req });
+		expect(nucleo.gravarItem.mock.calls[0][0].item.veiculo).toMatchObject({ chassi: '9BWZZZ377VT004251', tipo_veiculo: '10' });
+		expect(auditoria.registrar.mock.calls.map((c) => c[1]).filter((a) => a.tabela === 'cad_nf').pop().depois.veiculos).toMatch(/^Item 1: chassi 9BWZZZ377VT004251/);
+	});
+	test('sem veículo nada muda; incompleto ou com chassi repetido: 422', async () => {
+		nucleo.gravarItem.mockClear();
+		await notaSaida.gravar(produto({}), { req });
+		expect(nucleo.gravarItem.mock.calls[0][0].item.veiculo).toBeNull();
+		expect((await erroDe(produto({ dados_veiculo: { ...dados_veiculo, chassi: '123' } }))).erros).toEqual([expect.stringMatching(/chassi deve ter 17/)]);
+		const p = produto({ dados_veiculo }).produtos[0];
+		expect((await erroDe(corpo({ produtos: [p, p] }))).erros).toEqual([expect.stringMatching(/já está em outro item/)]);
+	});
+});

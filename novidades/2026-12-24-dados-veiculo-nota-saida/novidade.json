@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de saída: dados do veículo novo por item",
+  "descricao": "Quem vende veículo novo, reboque ou semirreboque agora informa no SAX Web os dados que a NF-e exige: chassi, marca/modelo, cor, anos, motor, pesos e restrição.\nNa nota de saída manual, abra o menu do produto e escolha \"Dados do veículo\". Ao faturar um pedido, use o botão \"Dados do veículo\" acima dos itens e informe em cada produto.\nO sistema confere o tamanho e o formato dos campos antes de gravar e não aceita o mesmo chassi em dois itens da nota. Use um item para cada veículo.\nOs dados gravados aparecem na visualização da nota.\nOnde fica: Venda e Faturamento > Faturamento > Nova nota > Saída, no menu de cada produto.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-nota-de-saida/",
+  "imagens": ["1.png", "2.png"]
+}

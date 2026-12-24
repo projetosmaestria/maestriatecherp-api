@@ -6,6 +6,7 @@ const Produto = require('../../../models/compra/produto');
 const Transacoes = require('../../../models/geral/transacoes');
 const nucleo = require('../../financeiro/nota_nucleo');
 const rastreabilidade = require('../../financeiro/rastreabilidade_nfe');
+const dadosVeiculo = require('../../financeiro/dados_veiculo_nfe');
 const lotesEstoque = require('../../estoque/lotes');
 const tributacaoNota = require('../../fiscal/tributacao/nota');
 const { ErroCalculo } = require('../../fiscal/tributacao/contexto');
@@ -106,11 +107,13 @@ function escolhas(corpo, pedido = 0, unico = true) {
 	return m;
 }
 
-/** Rastreabilidade digitada nos produtos (`itens[].rastreabilidade`), pela mesma chave de `escolhas`: Map 'P:3' → { lote, quantidade?, fabricacao, validade }. */
-function rastrosDigitados(corpo, pedido = 0, unico = true) {
-	const comRastro = (Array.isArray(corpo.itens) ? corpo.itens : []).filter((i) => i && i.rastreabilidade && String(i.tipo || 'P').toUpperCase() !== 'S');
-	return escolhas({ itens: comRastro.map((i) => ({ ...i, quantidade: i.rastreabilidade })) }, pedido, unico);
+/** Dado digitado nos produtos (`itens[].<campo>`), pela mesma chave de `escolhas`: Map 'P:3' → o que veio no campo. */
+function digitadosNosProdutos(corpo, campo, pedido = 0, unico = true) {
+	const com = (Array.isArray(corpo.itens) ? corpo.itens : []).filter((i) => i && i[campo] && String(i.tipo || 'P').toUpperCase() !== 'S');
+	return escolhas({ itens: com.map((i) => ({ ...i, quantidade: i[campo] })) }, pedido, unico);
 }
+/** Rastreabilidade digitada nos produtos: { lote, quantidade?, fabricacao, validade }. */
+const rastrosDigitados = (corpo, pedido, unico) => digitadosNosProdutos(corpo, 'rastreabilidade', pedido, unico);
 
 // Contrato (cad_orca.TIPO 4): só pela ordem de faturamento, que fatura a parcela do mês (a situação do contrato não muda)
 const ehContrato = (p) => String(p && p.TIPO) === '4';
@@ -151,6 +154,7 @@ function conferirItens(d, tr, corpo, { varios, empresa, recebimento = false }) {
 	const aFaturar = dados.itensAFaturar(d, tr, { semEstoque: recebimento });
 	const escolha = escolhas(corpo, num(p.CODIGO), !varios);
 	const rastros = rastrosDigitados(corpo, num(p.CODIGO), !varios);
+	const veiculos = digitadosNosProdutos(corpo, 'dados_veiculo', num(p.CODIGO), !varios);
 	const avisos = [];
 	const doPedido = varios ? `Pedido ${num(p.CODIGO)}, ` : '';
 	const produtos = [];
@@ -164,7 +168,10 @@ function conferirItens(d, tr, corpo, { varios, empresa, recebimento = false }) {
 		const rastro = rastreabilidade.lerDigitado(rastros.get(`P:${i.sequencia}`), { quantidade: q.quantidade, rotulo, ligado: sn(d.parametros && d.parametros.INFORMAR_RASTREABILIDADE_VENDAS) });
 		erros.push(...rastro.erros);
 		avisos.push(...rastro.avisos);
-		produtos.push({ ...i, quantidade: q.quantidade, rotulo, pedido: num(p.CODIGO), rastro: rastro.linha });
+		const veiculo = dadosVeiculo.lerDigitado(veiculos.get(`P:${i.sequencia}`), { quantidade: q.quantidade, rotulo });
+		erros.push(...veiculo.erros);
+		avisos.push(...veiculo.avisos);
+		produtos.push({ ...i, quantidade: q.quantidade, rotulo, pedido: num(p.CODIGO), rastro: rastro.linha, veiculo: veiculo.linha });
 	}
 	const servicos = [];
 	for (const i of aFaturar.servicos) {
@@ -244,6 +251,7 @@ async function conferirVarios(ds, corpo, { req, transaction, integracao = false,
 		pedidos.push({ d, produtos: r.produtos, servicos: r.servicos, avisos: r.avisos });
 	}
 	const todosProdutos = pedidos.flatMap((x) => x.produtos);
+	erros.push(...dadosVeiculo.chassisRepetidos(todosProdutos));
 
 	const setor = num(corpo.setor) || num(p.SETOR) || num(tr && tr.SETOR);
 	if (todosProdutos.some((i) => i.movimenta) && !setor) erros.push('Informe o setor de estoque: a transação movimenta o estoque dos produtos.');
@@ -635,7 +643,7 @@ async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos =
 				produto, produtoId: i.produto, quantidade: i.quantidade, unitario: num(l.UNITARIO), desconto,
 				total: arred(i.quantidade * num(l.UNITARIO)), cfop: '', numero: indice + 1, lotes,
 				unid: { item: num(l.ITEM_UNID), fatorQtde: num(l.FATOR_QTDE) || 1, fatorVal: num(l.FATOR_VAL) || 1, sigla: texto(l.UNIDADE) || 'UN' },
-				tributosDigitados: recalcula ? null : digitadosDoPedido(l, i.rotulo), rastro: i.rastro || null,
+				tributosDigitados: recalcula ? null : digitadosDoPedido(l, i.rotulo), rastro: i.rastro || null, veiculo: i.veiculo || null,
 				// Dados do item do pedido, gravados pela rotina única no INSERT do movimento
 				colunasSeExistirem: {
 					VEIO_PED: 'S', COMPLEMENTO: texto(l.COMPLEMENTO), PRECO_TABELA: num(l.PRECO_TABELA), GRADE: num(l.GRADE), PADRONIZADO: num(l.PADRONIZADO),
@@ -719,10 +727,11 @@ async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos =
 		for (const [i, d] of ds.entries()) {
 			const outros = codigosPedidos.filter((x) => x !== num(d.pedido.CODIGO));
 			const rastros = rastreabilidade.descrever(c.pedidos[i].produtos.map((x) => ({ numero: x.sequencia, rastro: x.rastro })));
+			const veiculos = dadosVeiculo.descrever(c.pedidos[i].produtos.map((x) => ({ numero: x.sequencia, veiculo: x.veiculo })));
 			await auditoria.registrar(req, {
 				tabela: 'cad_orca', entidade: 'Pedido de venda', registroId: num(d.pedido.CODIGO), acao: 'A',
-				antes: { situacao: texto(d.pedido.SITUACAO) }, depois: { situacao: situacoes[i].situacao, ...(rastros ? { rastreabilidade: rastros } : {}) },
-				rotulos: { situacao: 'Situação', rastreabilidade: 'Rastreabilidade digitada na nota' },
+				antes: { situacao: texto(d.pedido.SITUACAO) }, depois: { situacao: situacoes[i].situacao, ...(rastros ? { rastreabilidade: rastros } : {}), ...(veiculos ? { veiculos } : {}) },
+				rotulos: { situacao: 'Situação', rastreabilidade: 'Rastreabilidade digitada na nota', veiculos: 'Dados dos veículos na nota' },
 				descricao: `faturado na nota ${texto(c.serie.NOME)}-${numeracao.numero}${outros.length ? ` junto com o(s) pedido(s) ${outros.join(', ')}` : ''}${credito && credito.liberado ? ' com o bloqueio de venda liberado' : ''}${previsao.historico.has(num(d.pedido.CODIGO)) ? `, ${previsao.historico.get(num(d.pedido.CODIGO))}` : ''}${freteTitulo && i === 0 ? `, conta a pagar do frete ${freteTitulo.titulo} gerada` : ''}${fretePg.proposta && !freteTitulo && fretePg.alterado && i === 0 ? ', conta a pagar do frete não gerada (escolhido no faturamento)' : ''}`,
 			});
 		}
