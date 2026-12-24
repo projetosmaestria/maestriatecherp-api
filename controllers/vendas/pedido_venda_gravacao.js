@@ -1254,5 +1254,5 @@ module.exports.CAMPOS_CONTRATO = CAMPOS_CONTRATO;
 module.exports.interno = {
 	regrasContrato, regrasParcelasContrato, validarPagamento,
 	inserir, atualizar, gravarProdutos, gravarServicos, gravarParcelas, totais, ratearDesconto, validarCodigos, enderecoDoCliente,
-	resumoParaLog, calcularImpostos, gravarImpostosItens, valorNumero, resolverUnidades,
+	resumoParaLog, calcularImpostos, gravarImpostosItens, valorNumero, resolverUnidades, colunasDe, ROTULOS,
 };
