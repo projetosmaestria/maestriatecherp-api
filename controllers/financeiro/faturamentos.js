@@ -19,6 +19,7 @@ const conferenciaNfse = require('../../services/compra/xml_nfse/conferencia');
 const { ehNfse } = require('../../services/compra/xml_nfse/leitura');
 const diferencasXml = require("../../services/compra/xml_nota/diferencas");
 const clienteNaNota = require("../../services/financeiro/nota_entrada_cliente");
+const parametrosEntrada = require('../../services/financeiro/nota_entrada_parametros');
 const xmlNaNota = require("../../services/compra/xml_nota/gravacao");
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
 const WhatsappAprovacao = require("../../services/financeiro/whatsapp_aprovacao");
@@ -683,6 +684,9 @@ module.exports.conferirXml = consultaPedidoNaNota((req) => (ehNfse(req.body && r
 module.exports.diferencasXml = consultaPedidoNaNota((req) => diferencasXml.diferencas(req.body || {}, { req }));
 module.exports.pedidosCompra = consultaPedidoNaNota(pedidoNaNota.listar);
 module.exports.pedidosCompraItens = consultaPedidoNaNota(pedidoNaNota.itensParaNota);
+/** Parâmetros do sistema que mudam a tela da nota de entrada e o código do produto escolhido para os itens. */
+module.exports.parametrosEntrada = consultaPedidoNaNota(parametrosEntrada.regras);
+module.exports.codigosEntrada = consultaPedidoNaNota(async (req) => ({ codigos: await parametrosEntrada.codigos(req) }));
 /** Itens da nota de saída que o cliente está devolvendo, para a nota de entrada. */
 module.exports.itensNotaOrigem = consultaPedidoNaNota(clienteNaNota.itensDaOrigem);
 
