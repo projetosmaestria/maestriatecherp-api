@@ -296,34 +296,25 @@ async function consultarTaxa(req, q) {
 }
 
 /**
- * GET /contabil_taxa_inadimplencia/titulos — os títulos do vencido de um mês (filiais, periodo, tipo = '12m' ou 'total'),
- * com as regras de visibilidade de Recebimentos (`condicaoAcesso`). Até 2.000, do vencimento mais antigo.
+ * Títulos a receber de uma condição (alias cr; replacements com `limite` e `fim_mes`), do vencimento mais antigo, até
+ * 2.000, com as regras de visibilidade de Recebimentos (`condicaoAcesso`); `ocultos` conta os que elas não deixam ver.
+ * Usada também por services/contabil/condominio_publicidade.js.
  */
-async function titulos(req, q, condicaoAcesso = '') {
-	const f = await lerFiltros(req, { filiais: q.filiais, inicio: q.periodo, fim: q.periodo });
-	const p = f.fim;
-	const tipo = q.tipo === '12m' ? '12m' : 'total';
-	const repl = { filiais: f.filiais, limite: limiteVencimento(p, f.hoje), fim_mes: fimDoMes(p), de: somarMeses(p, -11), p, max: MAX_TITULOS };
-	const competencia = tipo === '12m' ? ` AND ${COMPETENCIA_TITULO} BETWEEN :de AND :p` : '';
+async function listarTitulos({ condicao, repl, condicaoAcesso = '' }) {
 	const [todos, visiveis] = await Promise.all([
-		consultar(`SELECT COUNT(*) qtd, IFNULL(SUM(cr.VALOR), 0) valor FROM ${fin()}.ct_receb cr WHERE ${VENCIDO_NO_MES}${competencia}`, repl),
-		consultar(`SELECT COUNT(*) qtd, IFNULL(SUM(cr.VALOR), 0) valor FROM ${fin()}.ct_receb cr WHERE ${VENCIDO_NO_MES}${competencia}${condicaoAcesso}`, repl),
+		consultar(`SELECT COUNT(*) qtd, IFNULL(SUM(cr.VALOR), 0) valor FROM ${fin()}.ct_receb cr WHERE ${condicao}`, repl),
+		consultar(`SELECT COUNT(*) qtd, IFNULL(SUM(cr.VALOR), 0) valor FROM ${fin()}.ct_receb cr WHERE ${condicao}${condicaoAcesso}`, repl),
 	]);
 	const linhas = await consultar(`SELECT cr.CODIGO codigo, cr.FILIAL filial, TRIM(cr.DOCUMENTO) documento, cr.PARCELA parcela, cr.CLIENTE cliente,
 		IFNULL(NULLIF(TRIM(c.APELIDO), ''), TRIM(c.NOME)) cliente_nome, cr.COMPETENCIA competencia, cr.VENCIMENTO vencimento, cr.VALOR valor,
 		IF(cr.DATA_PGTO > '1900-01-01', cr.DATA_PGTO, NULL) pago_em, DATEDIFF(:limite, cr.VENCIMENTO) + IF(:limite < :fim_mes, 1, 0) dias
 		FROM ${fin()}.ct_receb cr LEFT JOIN ${pub()}.cad_clie c ON c.CODIGO = cr.CLIENTE
-		WHERE ${VENCIDO_NO_MES}${competencia}${condicaoAcesso}
-		ORDER BY cr.VENCIMENTO, cr.CODIGO LIMIT :max`, repl);
+		WHERE ${condicao}${condicaoAcesso}
+		ORDER BY cr.VENCIMENTO, cr.CODIGO LIMIT :max`, { ...repl, max: MAX_TITULOS });
 	const data = (d) => (d ? (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10)) : null);
 	const total = todos[0] || {};
 	const vis = visiveis[0] || {};
 	return {
-		periodo: isoPeriodo(p),
-		rotulo: textoPeriodo(p),
-		tipo,
-		tipo_texto: tipo === '12m' ? 'Vencido nos 12 meses' : 'Vencido total',
-		data_posicao: fimDoMes(p) < f.hoje ? fimDoMes(p) : f.hoje,
 		total: Number(vis.qtd) || 0,
 		valor: Number(vis.valor) || 0,
 		ocultos: Math.max((Number(total.qtd) || 0) - (Number(vis.qtd) || 0), 0),
@@ -341,6 +332,27 @@ async function titulos(req, q, condicaoAcesso = '') {
 			pago_em: data(l.pago_em),
 			dias_atraso: Math.max(Number(l.dias) || 0, 0),
 		})),
+	};
+}
+
+/**
+ * GET /contabil_taxa_inadimplencia/titulos — os títulos do vencido de um mês (filiais, periodo, tipo = '12m' ou 'total'),
+ * com as regras de visibilidade de Recebimentos (`condicaoAcesso`). Até 2.000, do vencimento mais antigo.
+ */
+async function titulos(req, q, condicaoAcesso = '') {
+	const f = await lerFiltros(req, { filiais: q.filiais, inicio: q.periodo, fim: q.periodo });
+	const p = f.fim;
+	const tipo = q.tipo === '12m' ? '12m' : 'total';
+	const repl = { filiais: f.filiais, limite: limiteVencimento(p, f.hoje), fim_mes: fimDoMes(p), de: somarMeses(p, -11), p };
+	const competencia = tipo === '12m' ? ` AND ${COMPETENCIA_TITULO} BETWEEN :de AND :p` : '';
+	const lista = await listarTitulos({ condicao: `${VENCIDO_NO_MES}${competencia}`, repl, condicaoAcesso });
+	return {
+		periodo: isoPeriodo(p),
+		rotulo: textoPeriodo(p),
+		tipo,
+		tipo_texto: tipo === '12m' ? 'Vencido nos 12 meses' : 'Vencido total',
+		data_posicao: fimDoMes(p) < f.hoje ? fimDoMes(p) : f.hoje,
+		...lista,
 	};
 }
 
@@ -365,5 +377,5 @@ async function opcoes(req) {
 
 module.exports = {
 	MAX_MESES, MAX_TITULOS, ErroLote, periodoDe, somarMeses, listaPeriodos, fimDoMes, limiteVencimento, codigosDe, expandirContas,
-	lerFiltros, montar, consultarTaxa, titulos, opcoes,
+	lerFiltros, montar, consultarTaxa, titulos, opcoes, listarTitulos, nomesDasEmpresas, isoPeriodo, textoPeriodo, COMPETENCIA_TITULO, VENCIDO_NO_MES,
 };
