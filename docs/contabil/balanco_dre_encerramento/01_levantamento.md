@@ -3,7 +3,7 @@
 - **Data:** 24/12/2026
 - **Chamado:** sem chamado (Refatoração: encerramento contábil no SAX Web)
 - **Fontes:** desktop `../newsax` (ramo develop): `Forms And Units/CONTABIL/forms_cadastro/u_ApuracaoResultados.pas`, `forms_consulta/u_ConsultaCompetencia.pas` (`btnApuracaoClick`, permissão 176.01), `FuncoesContabil.pas`, `entidade/uIntegraContab.pas`, `_Shared/CadEmpresa.dfm` (aba Contabilidade/SPED, bloco "Apuração de resultados"), `Resources/Permissoes/PERMISSOES.xml`; bancos locais, só leitura.
-- **Situação:** 16 decisões aprovadas em 24/12/2026. Etapa 1 (encerramento) implementada; etapas 2 (balanço) e 3 (DRE contábil) a fazer.
+- **Situação:** 16 decisões aprovadas em 24/12/2026. Etapas 1 (encerramento), 2 (balanço, `02_balanco.md`) e 3 (DRE contábil, `03_dre.md`) implementadas.
 
 ## Como o desktop encerra
 
@@ -71,4 +71,4 @@ Mensal ou anual por `contabil_estrutura.TIPO_COMPETENCIA`; lote no último dia d
 2. O lucro e o prejuízo vão para a mesma conta ou para contas separadas? (Hoje: a mesma, como o desktop. É a única resposta que muda o que foi feito.)
 3. O CPC 51 (2027) atinge estes clientes?
 
-Antes de fechar o modelo do DRE (etapa 3), conferir os arts. 178 e 187 da Lei 6.404/1976 e o manual da ECD na fonte oficial.
+Os arts. 178 e 187 da Lei 6.404/1976 foram conferidos no site do Planalto (24/12/2026). Falta conferir o manual da ECD, antes da etapa da ECD.
