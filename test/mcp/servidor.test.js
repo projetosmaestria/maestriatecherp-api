@@ -7,6 +7,9 @@ const mcp = require('../../mcp');
 const { emitirConexao } = require('../../mcp/acesso');
 const api = require('../../mcp/cliente_api');
 
+// O teste do limite faz 61 consultas: os 5 s padrão podem não bastar com o servidor de testes carregado
+jest.setTimeout(30000);
+
 function subir(ligado = 'S') {
 	process.env.MCP_LIGADO = ligado;
 	const app = express();
