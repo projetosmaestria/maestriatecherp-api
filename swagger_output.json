@@ -14660,7 +14660,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. Exige 355.02.",
+        "description": "Nova regra (mesmo formato do GET /:id, mais vigencia_inicio AAAA-MM-DD, vazio = hoje, e simulacao = comprovante de POST /regra_imposto/PIS_COFINS/simular, \t obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. Exige 355.02.",
         "responses": {
           "default": {
             "description": ""
@@ -14726,7 +14726,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 355.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Exige 355.03.",
         "parameters": [
           {
             "name": "id",
@@ -14746,6 +14746,111 @@
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
         "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) regra gravada em vendas, espelhos, pré-notas ou orçamentos. Exige 355.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/regra_imposto/{imposto}/simular": {
+      "post": {
+        "tags": [
+          "Tributações - Alterações das regras"
+        ],
+        "description": "Recalcula até 50 notas recentes (só as que o usuário pode ver) com as regras atuais e com a regra enviada, sem gravar nada. Corpo: \t { codigo (vazio = regra nova), regra (mesmo corpo do POST/PUT da regra), filtros: { inicio, fim, transacao, filial } }. Devolve quantas notas mudam, os totais \t por imposto antes e depois, a lista das notas e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS. Exige a permissão \t Nova (.02) ou Alterar (.03) da tela da regra.",
+        "parameters": [
+          {
+            "name": "imposto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/regra_imposto/{imposto}/alteracoes": {
+      "get": {
+        "tags": [
+          "Tributações - Alterações das regras"
+        ],
+        "description": "Alterações programadas ou aguardando aprovação e as últimas concluídas (?regra= só as de uma regra), e se quem pede precisa simular ou de aprovação para salvar. Exige a permissão Consultar (.01) da tela da regra.",
+        "parameters": [
+          {
+            "name": "imposto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/regra_imposto/alteracao/{id}/aprovar": {
+      "post": {
+        "tags": [
+          "Tributações - Alterações das regras"
+        ],
+        "description": "Aprova a alteração: vale na hora se a data de início já chegou; senão, fica programada. Só supervisor.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/regra_imposto/alteracao/{id}/recusar": {
+      "post": {
+        "tags": [
+          "Tributações - Alterações das regras"
+        ],
+        "description": "Recusa a alteração, com o motivo ({ motivo }). Continua valendo a regra atual. Só supervisor.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/regra_imposto/alteracao/{id}/cancelar": {
+      "post": {
+        "tags": [
+          "Tributações - Alterações das regras"
+        ],
+        "description": "Cancela a alteração programada ou aguardando aprovação. Quem programou ou um supervisor.",
         "parameters": [
           {
             "name": "id",
@@ -130488,6 +130593,9 @@
     },
     {
       "name": "Transferências entre setores"
+    },
+    {
+      "name": "Tributações - Alterações das regras"
     },
     {
       "name": "Tributações - Itens da lista de serviços"

@@ -73,6 +73,7 @@ const ROTAS = [
 	['/regra_contribprev', crud('378')],
 	['/regra_icms_cte', crud('712')],
 	['/regra_pis_cofins_cte', crud('713')],
+	['/regra_imposto', { GET: LIVRE, POST: LIVRE }], // simulação e alterações programadas: o controller confere a permissão da regra
 
 	// XML em lote: baixar sim; enviar e-mail aos clientes da empresa, não
 	['/exportacao_lote', tela('368.01', '368.01')],

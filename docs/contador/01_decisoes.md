@@ -102,3 +102,45 @@ SPED, contabilidade). API: `GET /contabil_area_contador?filial=&mes=` (`services
 
 **Correção da etapa 1**: o contador só via as notas em que era o vendedor (033.17) e das transações dele (033.36), então a
 Exportação em Lote dele saía vazia. `faturamento_acoes.condicao` agora aplica ao contador só o limite das empresas liberadas.
+
+## Etapa 4: regras de imposto com simulação, vigência, aviso e aprovação (24/12/2026)
+
+Primeira entrega: parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins, PIS/Pasep e CSLL** (355). As outras
+entram pelo registro `impostos.js`, sem mudar o fluxo.
+
+### Decisões aprovadas
+
+1. **Simulação** nas 50 notas mais recentes que o usuário pode ver (empresas liberadas), com período e transação opcionais.
+2. Obrigatória para o contador; opcional para os demais.
+3. **Aviso** no sino dos supervisores, menos quem alterou e quem aprovou.
+4. Quando avisar: parâmetro do sistema `regra_imposto_aviso` (só do contador, o padrão; todas; nenhuma). Vale para exclusões.
+5. **Vigência** de hoje ou futura (até dois anos), nunca passada; uma alteração pendente por regra, que pode ser cancelada.
+6. Regra mudada por outra pessoa ou pelo desktop antes da data: não grava por cima, fica "Não aplicada" e avisa quem
+   programou e os supervisores.
+7. **Aprovação**: parâmetro do sistema `regra_imposto_aprovacao` (não exigir, o padrão; do contador; de todos os não supervisores).
+8. Só supervisor aprova ou recusa, sem permissão nova. A recusa pede o motivo.
+9. CT-e: vigência, aviso e aprovação primeiro; a simulação depois, porque o cálculo é outro.
+10. Ordem: PIS/COFINS; depois CFOP, FCP, ISS e contribuição previdenciária; IPI, ICMS, IBS/CBS e CT-e depois da trava por empresa.
+
+### Como funciona
+
+- **Simular**: a regra é gravada dentro de uma transação sempre desfeita e as notas são recalculadas com
+  `gravarTributos(..., { somenteCalcular: true })`. Só roda com as tabelas da regra em InnoDB. Compara cálculo com cálculo, e
+  não com o que está gravado na nota. Limite de 20 segundos em cada passada; a tela diz quantas notas ficaram de fora.
+- **Comprovante**: a simulação devolve um texto assinado (usuário, empresa, imposto, regra e conteúdo; 2 horas). Mudar um
+  campo invalida, então o contador só grava exatamente o que simulou. A API confere, não só a tela.
+- **Vigência**: as tabelas de regra não têm data e o desktop lê as mesmas. A alteração futura fica em
+  `principal.regra_imposto_alteracao` e a rotina (`cron.js`, a cada 15 minutos) a grava no dia. A linha fica travada, e duas
+  instâncias da API não aplicam duas vezes. O log sai no nome de quem programou.
+
+### Limites conhecidos
+
+- Alteração feita no SAX desktop vale na hora, sem simulação, aviso nem aprovação.
+- Nota com data anterior, mas lançada ou recalculada depois da virada, usa a regra nova: o cálculo não olha a data da nota.
+- Com a API parada na virada, a alteração entra quando ela voltar.
+- Excluir regra (só a que nunca foi usada) avisa, mas não passa por aprovação.
+- As regras de Cofins, PIS/Pasep e CSLL não têm empresa: valem para todas, e a tela diz isso.
+
+### Ao publicar
+
+Aplicar `script_regra_imposto_alteracao.sql` antes da API. Sem a tabela, gravar na hora continua funcionando.
