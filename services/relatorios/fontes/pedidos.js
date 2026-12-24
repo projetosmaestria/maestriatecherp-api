@@ -96,6 +96,8 @@ const JUNCOES = () => `
 module.exports = {
 	chave: 'pedidos', nome: 'Pedidos de venda', modulo: 'Vendas', nivel: 'pedido',
 	descricao: 'Pedidos com cliente, vendedor, situação e totais.',
+	registro: ['c.CODIGO'],
+	inicial: { colunas: ['pedido', 'data_pedido', 'cliente', 'vendedor', 'situacao', 'total_geral'], totais: [{ campo: 'total_geral', funcao: 'soma' }] },
 	datas: DATAS, opcoes: OPCOES, condicoes, campos, listas, acesso,
 	filtros: () => filtrosVenda.campos('pedidos'),
 	de: () => `${c.PRI()}.cad_orca c${JUNCOES()}`,

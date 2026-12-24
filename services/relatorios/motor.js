@@ -124,4 +124,4 @@ async function gerar(validado, fonte, onde, consultar, { arquivo = false } = {})
 	};
 }
 
-module.exports = { gerar, organizar, textoGrupo, LIMITE_PREVIA, LIMITE_ARQUIVO };
+module.exports = { rotuloTotal, gerar, organizar, textoGrupo, LIMITE_PREVIA, LIMITE_ARQUIVO };

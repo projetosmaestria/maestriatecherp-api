@@ -9,7 +9,7 @@ const campos = {
 	valor: { rotulo: 'Valor', tipo: 'moeda', sql: 't.VALOR', medida: 't.VALOR', agrupa: false },
 };
 const fonte = {
-	chave: 'teste', nome: 'Teste', datas: { vencimento: { rotulo: 'Vencimento', sql: 't.VENC' } }, de: () => 'tabela t', condicoes: () => ['t.ATIVO = 1'],
+	chave: 'teste', nome: 'Teste', datas: { vencimento: { rotulo: 'Vencimento', sql: 't.VENC' } }, de: () => 'tabela t', condicoes: () => ['t.ATIVO = 1'], registro: ['t.ID'],
 	campos: () => campos, filtros: () => ({ cidade: { rotulo: 'Cidade', grupo: 'x', tipo: 'texto', sql: 't.CIDADE' } }),
 };
 const definicao = (extra) => validar({ periodo: { data: 'vencimento', tipo: 'mes_atual' }, colunas: ['cliente', 'valor'], ...extra }, fonte, { hoje: '2026-12-24' });
@@ -30,6 +30,11 @@ describe('SQL do relatório personalizado', () => {
 		const s = montar(definicao({ filtro }), fonte, ['t.FILIAL IN (1)']).nivel(0);
 		expect(s).toContain("x\\' OR 1=1 --%'");
 		expect(s).toMatch(/AND \(\(?.*CIDADE/);
+	});
+
+	test('linhas sempre na mesma ordem: a escolhida, a data do período e o registro', () => {
+		expect(montar(definicao({}), fonte).linhas(10)).toContain('ORDER BY t.VENC, t.ID');
+		expect(montar(definicao({ ordem: [{ campo: 'valor', direcao: 'desc' }] }), fonte).linhas(10)).toContain('ORDER BY o0 IS NULL, o0 DESC, t.VENC, t.ID');
 	});
 
 	test('agrupa pelo código, e não pelo nome', () => {

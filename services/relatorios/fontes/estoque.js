@@ -87,6 +87,8 @@ async function acesso(req) {
 module.exports = {
 	chave: 'estoque', nome: 'Estoque atual', modulo: 'Compras', nivel: 'produto no setor',
 	descricao: 'Saldo atual dos produtos em cada setor, com mínimo, localização e valor.',
+	registro: ['p.DESCRICAO', 'ps.PRODUTO', 'ps.CODIGO'],
+	inicial: { colunas: ['produto_codigo', 'produto', 'setor', 'estoque'], totais: [{ campo: 'estoque', funcao: 'soma' }] },
 	datas: {}, // posição atual: sem período
 	opcoes: { incluir_zerados: { rotulo: 'Incluir produtos com estoque zerado' } },
 	condicoes: (opcoes = {}) => ['ps.LIG_COD_REFERENCIA = 0', ...(opcoes.incluir_zerados === 'S' ? [] : ['ps.ESTOQUE <> 0'])],

@@ -61,7 +61,7 @@ function montar({ definicao, periodo, compilado }, fonte, onde = []) {
 		return `SELECT ${fora.join(', ')}\n  FROM (SELECT ${dentro.length ? dentro.join(',\n       ') : '1 AS um'}\n ${origem}) x${chaves.length ? `\n GROUP BY ${chaves.join(', ')}` : ''}${limite ? `\n LIMIT ${Number(limite)}` : ''}`;
 	}
 
-	/** Linhas detalhadas, na ordem dos grupos e depois na escolhida. */
+	/** Linhas detalhadas, na ordem dos grupos, na escolhida e, por fim, pela data do período. */
 	function linhas(limite) {
 		const selecao = [...deGrupo.flatMap((g) => [g.chave, g.texto]), ...colunas.map((c, i) => `${campos[c].sql} AS c${i}`)];
 		const ordens = grupos.flatMap((g, i) => {
@@ -74,6 +74,8 @@ function montar({ definicao, periodo, compilado }, fonte, onde = []) {
 			selecao.push(`${c.ordenaPelaChave ? c.chave : c.sql} AS o${i}`);
 			ordens.push(`o${i} IS NULL`, `o${i} ${o.direcao.toUpperCase()}`);
 		});
+		// Desempate: pela data do período e pelo registro, para a tela, a planilha e o PDF saírem na mesma ordem
+		ordens.push(...(periodo ? [fonte.datas[periodo.data].sql] : []), ...(fonte.registro || []));
 		return `SELECT ${selecao.join(',\n       ')}\n  ${origem}${ordens.length ? `\n ORDER BY ${ordens.join(', ')}` : ''}\n LIMIT ${Number(limite)}`;
 	}
 

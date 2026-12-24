@@ -205,4 +205,18 @@ supervisor e para um usuário restrito.
   onde a decisão A restringe mais. Diferença conhecida: o **valor do estoque** é calculado setor a setor, e a tela de
   movimentação abate o saldo negativo de um setor no de outro (demo: 3.739.612,08 no relatório, 3.728.455,54 na tela).
 
-Faltam as telas do SAX Web.
+### Ordem das linhas
+
+As linhas saem na ordem escolhida e, no empate, pela data do período e pelo registro (`registro` da fonte). Sem isso o
+banco devolvia as linhas em ordem diferente a cada consulta e a planilha não batia com a tela.
+
+## 12. Telas do SAX Web
+
+- `general/custom_reports` (`App\Controllers\General\Custom_reports`), com atalho no menu de Venda e Faturamento, Compra e
+  Estoque e Financeiro. Listagem no padrão, montagem com prévia ao lado e página do relatório com as perguntas.
+- O filtro da montagem é o filtro avançado das listagens, em modo `embutido` (`helpers/filtro_avancado.js`); as perguntas
+  ao abrir usam o modo `fixo`, em que só os valores mudam.
+- Exportação do relatório inteiro em XLSX (abas Linhas e Totais), CSV e PDF (até 5.000 linhas). Acima de 1.000 linhas,
+  roda em segundo plano e o sino avisa.
+- A permissão 1071 fica nas abas Venda e Faturamento, Contábil e Escrita e Financeiro (os módulos com a 065).
+- Etapas seguintes: gráficos e modelos prontos (2) e envio agendado (3, função 1071.07).

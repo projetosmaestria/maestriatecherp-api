@@ -55,6 +55,8 @@ async function acesso(req) {
 module.exports = {
 	chave: 'pedidos_itens', nome: 'Itens de pedidos', modulo: 'Vendas', nivel: 'item do pedido',
 	descricao: 'Produtos vendidos nos pedidos, com quantidades, saldo a atender e valores.',
+	registro: ['c.CODIGO', 'po.CODIGO'],
+	inicial: { colunas: ['pedido', 'data_pedido', 'cliente', 'produto', 'quantidade', 'total'], totais: [{ campo: 'quantidade', funcao: 'soma' }, { campo: 'total', funcao: 'soma' }] },
 	datas: pedidos.datas, opcoes: pedidos.opcoes, campos, listas, acesso,
 	filtros: () => tela.campos(),
 	condicoes: (opcoes) => ['po.PRODUTO > 0', ...pedidos.condicoes(opcoes)],

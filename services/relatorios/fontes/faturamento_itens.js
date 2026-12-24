@@ -109,6 +109,8 @@ async function acesso(req) {
 module.exports = {
 	chave: 'faturamento_itens', nome: 'Faturamento por item', modulo: 'Vendas', nivel: 'item da nota',
 	descricao: 'Produtos faturados, já descontadas as devoluções, com cliente, vendedor, impostos, custo e lucro.',
+	registro: ['nf.CODIGO', 'mp.ITEM', 'mp.PRODUTO'],
+	inicial: { colunas: ['numero_nf', 'data_saida', 'cliente', 'produto', 'quantidade', 'liquido'], totais: [{ campo: 'quantidade', funcao: 'soma' }, { campo: 'liquido', funcao: 'soma' }] },
 	datas: {
 		data_saida: { rotulo: 'Data de saída / entrada', sql: 'nf.DATA_SAIDA_ENTRADA' },
 		data_emissao: { rotulo: 'Data de emissão', sql: 'nf.DATA_EMISSAO' },

@@ -6,6 +6,8 @@
  *   datas        { chave: { rotulo, sql } } datas do período obrigatório (coluna sem função, para usar o índice); {} = sem
  *                período (posição atual)
  *   opcoes       { chave: { rotulo, ajuda } } opções sim/não próprias da fonte
+ *   registro     [colunas] que identificam a linha: desempate da ordem (sem período, comece pela ordem natural da fonte)
+ *   inicial      { colunas, totais } com que a montagem começa ao escolher o assunto
  *   de(precisa)  o FROM; precisa = Set com o `precisa` dos campos usados (junções opcionais, ex.: tributos)
  *   campos()     { chave: { rotulo, grupo, tipo, sql, ... } }, ver abaixo
  *   filtros()    catálogo do filtro avançado (utils/filtro_avancado.js)

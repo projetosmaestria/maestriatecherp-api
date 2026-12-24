@@ -32,7 +32,7 @@ const EXEC = () => `${P()}_principal.relatorio_personalizado_execucao`;
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 const executar = (sql, replacements) => db_principal.query(sql, { replacements });
 
-const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o colaborador &gt; Permissões de Acesso &gt; 1071 - Meus relatórios';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o colaborador &gt; Permissões de Acesso &gt; Aba Venda e Faturamento, Contábil e Escrita ou Financeiro &gt; Supervisor &gt; 1071 - Meus relatórios';
 const PERMISSOES = {
 	consultar: ['1071.01', 'Consultar'], novo: ['1071.02', 'Novo'], alterar: ['1071.03', 'Alterar'], excluir: ['1071.04', 'Excluir'],
 	exportar: ['1071.05', 'Exportar'], compartilhar: ['1071.06', 'Compartilhar com todos'],
@@ -184,6 +184,14 @@ module.exports.fontes = rota('carregar os assuntos', async (req, res) => {
 
 const paraLista = (obj) => Object.entries(obj).map(([valor, v]) => ({ valor, texto: v.rotulo || v, ...(v.ajuda ? { ajuda: v.ajuda } : {}) }));
 
+/** Colunas e totais com que a montagem começa, só com o que o usuário pode usar. */
+function montagemInicial(fonte, permitido) {
+	const campos = fonte.campos();
+	const pode = (k) => campos[k] && permitido(k, campos[k]);
+	const { colunas, totais } = fonte.inicial;
+	return { colunas: colunas.filter(pode), totais: totais.filter((t) => pode(t.campo)) };
+}
+
 module.exports.fonte = rota('carregar os campos do assunto', async (req, res) => {
 	const { fonte, acesso, permitido } = await abrirFonte(req, req.params.fonte);
 	const { listas, disponiveis } = await fonte.listas(req);
@@ -198,6 +206,7 @@ module.exports.fonte = rota('carregar os campos do assunto', async (req, res) =>
 			funcoes: definicoes.funcoesDoCampo(c), distintos: c.distintos || null,
 		})),
 		filtros, datas: paraLista(fonte.datas), opcoes: paraLista(fonte.opcoes || {}),
+		inicial: montagemInicial(fonte, permitido),
 		periodos: paraLista(definicoes.PERIODOS), intervalos: paraLista(definicoes.INTERVALOS), funcoes: paraLista(definicoes.FUNCOES),
 		limites: { colunas: definicoes.MAX_COLUNAS, grupos: definicoes.MAX_GRUPOS, totais: definicoes.MAX_TOTAIS, meses: definicoes.MAX_MESES, previa: motor.LIMITE_PREVIA, arquivo: motor.LIMITE_ARQUIVO },
 	});
@@ -220,7 +229,7 @@ module.exports.read = rota('abrir o relatório', async (req, res) => {
 	const negado = fonte ? (await fonte.acesso(req)).negado : 'Este relatório usa um assunto que não existe nesta versão.';
 	res.json({
 		...r, fonte_nome: fonte ? fonte.nome : r.fonte, meu: Number(r.usuario_id) === usuarioDe(req), pode_alterar: podeMexer(req, r),
-		bloqueado: negado || null, perguntas: fonte ? perguntasDe(r.definicao, fonte) : null,
+		bloqueado: negado || null, perguntas: fonte ? perguntasDe(r.definicao, fonte) : null, montagem: montagem(r.definicao, fonte),
 	});
 });
 
@@ -255,22 +264,24 @@ async function validarCadastro(req, atual = null) {
 	return { nome, descricao: descricao || null, fonte: fonte.chave, compartilhado, ativo, definicao };
 }
 
-/** Montagem legível para o histórico de alterações. */
-function resumo(def, fonte) {
+/** Montagem legível, em pares [rótulo, texto]: prévia da listagem e histórico de alterações. */
+function montagem(def, fonte) {
 	const campos = fonte ? fonte.campos() : {};
 	const nome = (c) => (campos[c] ? campos[c].rotulo : c);
+	const br = (d) => String(d).split('-').reverse().join('/');
 	const partes = [];
 	const p = def.periodo;
-	if (p) partes.push(`Período: ${definicoes.PERIODOS[p.tipo] || ''}${p.inicio ? ` (${p.inicio} a ${p.fim})` : ''} por ${fonte && fonte.datas[p.data] ? fonte.datas[p.data].rotulo.toLowerCase() : p.data}`);
-	if ((def.grupos || []).length) partes.push(`Grupos: ${def.grupos.map((g) => nome(g.campo)).join(', ')}`);
-	if ((def.totais || []).length) partes.push(`Totais: ${def.totais.map((t) => (t.campo ? `${definicoes.FUNCOES[t.funcao]} de ${nome(t.campo)}` : 'Quantidade')).join(', ')}`);
-	if ((def.colunas || []).length) partes.push(`Colunas: ${def.colunas.map(nome).join(', ')}`);
+	if (p) partes.push(['Período', `${definicoes.PERIODOS[p.tipo] || ''}${p.inicio ? ` (${br(p.inicio)} a ${br(p.fim)})` : ''} por ${fonte && fonte.datas[p.data] ? fonte.datas[p.data].rotulo.toLowerCase() : p.data}`]);
+	if ((def.grupos || []).length) partes.push(['Grupos', def.grupos.map((g) => nome(g.campo)).join(', ')]);
+	if ((def.totais || []).length) partes.push(['Totais', def.totais.map((t) => (t.campo && campos[t.campo] ? motor.rotuloTotal(t, campos) : t.campo || 'Quantidade')).join(', ')]);
+	if ((def.colunas || []).length) partes.push(['Colunas', def.colunas.map(nome).join(', ')]);
 	let condicoes = 0;
 	const contar = (g) => ((g && g.itens) || []).forEach((i) => { if (Array.isArray(i.itens)) contar(i); else condicoes++; });
 	contar(def.filtro);
-	if (condicoes) partes.push(`Filtro: ${condicoes} ${condicoes === 1 ? 'condição' : 'condições'}`);
-	return partes.join('; ');
+	if (condicoes) partes.push(['Filtro', `${condicoes} ${condicoes === 1 ? 'condição' : 'condições'}`]);
+	return partes;
 }
+const resumo = (def, fonte) => montagem(def, fonte).map(([rotulo, texto]) => `${rotulo}: ${texto}`).join('; ');
 
 const paraLog = (r) => ({
 	nome: r.nome, descricao: r.descricao || '', fonte: (fontes.obter(r.fonte) || { nome: r.fonte }).nome, compartilhado: r.compartilhado, ativo: r.ativo,

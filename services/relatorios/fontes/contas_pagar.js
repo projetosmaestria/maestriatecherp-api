@@ -94,6 +94,8 @@ async function acesso(req) {
 module.exports = {
 	chave: 'contas_pagar', nome: 'Contas a pagar', modulo: 'Financeiro', nivel: 'título',
 	descricao: 'Títulos a pagar e pagos, com fornecedor, classificação e valores.',
+	registro: ['ct_pagar.CODIGO'],
+	inicial: { colunas: ['fornecedor', 'documento', 'vencimento', 'situacao', 'valor'], totais: [{ campo: 'valor', funcao: 'soma' }] },
 	datas: {
 		vencimento: { rotulo: 'Vencimento', sql: 'ct_pagar.VENCIMENTO' },
 		data_lancamento: { rotulo: 'Lançamento', sql: 'ct_pagar.DATA_LANCAMENTO' },
