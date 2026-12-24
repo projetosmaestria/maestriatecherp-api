@@ -25,11 +25,17 @@ const CONTAS = [
   [9173, '2.2.9.01', 'Reserva legal', 'A', 'P', 'C'],
   [9174, '3.1.90', 'Depreciação', 'A', 'R', 'D'],
   [9175, '3.1.91', 'Perdas estimadas com clientes', 'A', 'R', 'D'],
+  // Usadas também pelo DRE contábil (dados/dre_contabil.js)
+  [9176, '3.1.92', 'Comissões sobre vendas', 'A', 'R', 'D'],
+  [9177, '3.1.93', 'Juros de financiamento', 'A', 'R', 'D'],
+  [9178, '7.1.50', 'Impostos sobre vendas', 'A', 'R', 'D'],
+  [9179, '7.1.60', 'Rendimentos de aplicações', 'A', 'R', 'C'],
 ];
 const [BANCO, FORNECEDORES, CAPITAL, LUCROS] = [9005, 9013, 9152, 9153];
 const [CLIENTES, PERDAS, ESTOQUE, IMOBILIZADO, DEPRECIACAO, FINANCIAMENTO] = [9162, 9163, 9165, 9168, 9169, 9172];
 const [VENDAS, CUSTO, ALUGUEL, DESP_DEPRECIACAO, DESP_PERDAS] = [9145, 9146, 9023, 9174, 9175];
-const RESULTADO = [VENDAS, CUSTO, ALUGUEL, DESP_DEPRECIACAO, DESP_PERDAS];
+const [COMISSOES, JUROS, IMPOSTOS, RENDIMENTOS] = [9176, 9177, 9178, 9179];
+const RESULTADO = [VENDAS, CUSTO, ALUGUEL, DESP_DEPRECIACAO, DESP_PERDAS, COMISSOES, JUROS, IMPOSTOS, RENDIMENTOS];
 
 async function gerar(ctx) {
   const T = (t) => u.T('principal', t);
@@ -67,6 +73,8 @@ async function gerar(ctx) {
     [CLIENTES, VENDAS, 264500, 'Vendas a prazo'], [BANCO, CLIENTES, 198300, 'Recebimento de clientes'], [CUSTO, ESTOQUE, 138700, 'Custo das vendas'],
     [FORNECEDORES, BANCO, 156000, 'Pagamento a fornecedores'], [ALUGUEL, BANCO, 42000, 'Aluguel do exercício'],
     [DESP_DEPRECIACAO, DEPRECIACAO, 12000, 'Depreciação do exercício'],
+    [IMPOSTOS, BANCO, 23800, 'Impostos sobre as vendas'], [COMISSOES, BANCO, 7900, 'Comissões do exercício'],
+    [JUROS, BANCO, 9600, 'Juros do financiamento'], [BANCO, RENDIMENTOS, 1450, 'Rendimento de aplicação'],
   ]);
   await lote(ano - 1, 12, 'E', 'Encerramento do exercício', 'E', RESULTADO.filter((c) => saldos.get(c)).map((c) => {
     const v = saldos.get(c) / 100;
@@ -82,6 +90,8 @@ async function gerar(ctx) {
       [CUSTO, ESTOQUE, 16900 + m * 280, 'Custo das vendas'], [ESTOQUE, FORNECEDORES, 17800 + m * 150, 'Compra de mercadorias'],
       [FORNECEDORES, BANCO, 18400, 'Pagamento a fornecedores'], [ALUGUEL, BANCO, 3800, 'Aluguel do mês'],
       [FINANCIAMENTO, BANCO, 2500, 'Parcela do financiamento'], [DESP_DEPRECIACAO, DEPRECIACAO, 1000, 'Depreciação do mês'],
+      [IMPOSTOS, BANCO, 2800 + m * 57.6, 'Impostos sobre as vendas'], [COMISSOES, BANCO, 930 + m * 19.2, 'Comissões do mês'],
+      [JUROS, BANCO, 760 - m * 15, 'Juros do financiamento'], [BANCO, RENDIMENTOS, 140 + m * 8.5, 'Rendimento de aplicação'],
       ...(m === mes ? [[DESP_PERDAS, PERDAS, 1850, 'Perdas estimadas com clientes']] : []),
     ]);
   }
