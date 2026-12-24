@@ -202,6 +202,7 @@ supervisor e para um usuário restrito.
 | Pedidos de compra | 028.01 | `visibilidade` e `TIPOS.pedido` de `orcamento_compra_regras.js`: empresas liberadas, fornecedores do colaborador e só pedidos (orçamentos ficam de fora) |
 | Itens de pedidos de compra | 028.01 | a dos pedidos de compra |
 | Estoque atual | 051.01 | empresas dos setores e `setoresDoUsuario` de `movimentacao_estoque.js` |
+| Movimentação de estoque | 051.01 | a do estoque atual (`condicaoSetores`); a empresa é a do setor, não a da nota |
 
 - Custo, lucro e margem (faturamento e estoque), e os filtros que os revelam, exigem a 009.11.
 - Compras (24/12/2026, sem mudança no banco): **saldo a receber** = (`QUANTIDADE` − `QTDE_MOV`) × `FATOR_QTDE`, só em pedidos
@@ -210,6 +211,12 @@ supervisor e para um usuário restrito.
   total do pedido, mas não são itens. Plano financeiro e projeto ficaram de fora por quase não serem preenchidos.
   Conferido no demo e na engepad local: quantidades e somas iguais às da tela Pedidos de compra.
 - Estoque não tem período (`datas: {}`): é a posição gravada agora, na unidade base.
+- Movimentação de estoque (24/12/2026, sem mudança no banco): só entrada ou saída que mexeu no estoque, como a tela. Ficam de fora
+  as linhas de quantidade zero (mais da metade de `mvto_produtos` na engepad: balanço e corretor de estoque) e as sem setor válido.
+  A transferência conta nas entradas e nas saídas, como na tela; os modelos em que ela distorce já a excluem. Só o custo médio: o
+  último custo não é gravado nas transferências. Sem saldo anterior nem acumulado (Extrato de produtos e Evolução do estoque).
+  Entradas e saídas iguais às do painel da tela no demo e na engepad local (tudo, transferências, um setor). Prévia de 2 anos na
+  engepad (75 mil movimentos): de 4 a 11 s, conforme o grupo.
 - Percentual e preço médio usam `razao`: calculados sobre as somas de cada nível, nunca pela soma ou média das linhas.
 - Orçamentos (24/12/2026, sem mudança no banco): orçamento e pedido são o mesmo registro de `cad_orca`, por isso a conversão é uma
   fonte à parte, pela data de cadastro, com o valor atual. O banco não guarda se houve negociação: sem a opção "Incluir vendas

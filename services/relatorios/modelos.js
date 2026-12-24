@@ -188,6 +188,39 @@ const MODELOS = [
 			ordem: [{ campo: 'produto', direcao: 'asc' }], opcoes: { incluir_zerados: 'S' },
 		},
 	},
+	{
+		chave: 'entradas_saidas_por_mes', nome: 'Entradas e saídas do estoque por mês', fonte: 'estoque_movimentos',
+		descricao: 'O que entrou e o que saiu do estoque em cada mês, sem as transferências entre setores.',
+		definicao: {
+			periodo: periodo('data', 'ultimos_12_meses'), filtro: onde({ campo: 'tipo_mvto', operador: 'nao_em', valor: ['T'] }),
+			grupos: [porMes('data')], totais: [soma('entradas'), soma('saidas'), soma('diferenca')], grafico: grafico('colunas', soma('saidas')),
+		},
+	},
+	{
+		chave: 'produtos_com_mais_saida', nome: 'Produtos com mais saída', fonte: 'estoque_movimentos',
+		descricao: 'Produtos que mais saíram por nota, requisição, expedição e produção, na unidade base de cada um.',
+		definicao: {
+			periodo: periodo('data', 'ultimos_90'), filtro: onde({ campo: 'tipo_mvto', operador: 'em', valor: ['F', 'Q', 'R', 'E', 'PU'] }, { campo: 'ent_sai', operador: 'em', valor: ['S'] }),
+			grupos: [ranking('produto')], totais: [soma('saidas'), distintos('documento')], grafico: grafico('barras', soma('saidas')),
+		},
+	},
+	{
+		chave: 'consumo_por_setor', nome: 'Consumo por setor requisitante', fonte: 'estoque_movimentos',
+		descricao: 'Valor das requisições de material de cada setor, pelo custo médio, e o que voltou ao estoque por estorno.',
+		definicao: {
+			periodo: periodo('data', 'mes_atual'), filtro: onde({ campo: 'tipo_mvto', operador: 'em', valor: ['Q'] }),
+			grupos: [ranking('setor_destino')], totais: [soma('valor_saidas'), soma('valor_entradas'), distintos('produto')], grafico: grafico('barras', soma('valor_saidas')),
+		},
+	},
+	{
+		chave: 'acertos_por_colaborador', nome: 'Acertos de estoque por colaborador', fonte: 'estoque_movimentos',
+		descricao: 'Os acertos de cada colaborador, com o produto, a quantidade e o histórico.',
+		definicao: {
+			periodo: periodo('data', 'mes_atual'), filtro: onde({ campo: 'tipo_mvto', operador: 'em', valor: ['A'] }),
+			grupos: [{ campo: 'colaborador_acerto', ordem: 'nome', direcao: 'asc' }], detalhe: 'S', colunas: ['data', 'documento', 'produto', 'setor', 'entradas', 'saidas', 'historico_acerto'],
+			totais: [QUANTIDADE, soma('entradas'), soma('saidas')],
+		},
+	},
 ];
 
 const completo = (m) => ({
