@@ -123,7 +123,7 @@ function criar(modeloDoc) {
 
 	async function lerCabecalho(fatur, t = null) {
 		const [n] = await b.consultar(`SELECT N.CODIGO, N.FILIAL, N.NUMERO_NF, N.SITUACAO_NFE, N.CHAVE_NFE, N.PROTOCOLO_NFE, N.AMBIENTE_NFE, N.ULT_MOTIVO_NFE,
-				N.EMISSAO_NFE, N.DATA_HORA_CONTINGENCIA, S.SERIE AS SERIE_NUM, S.MODELO
+				N.EMISSAO_NFE, N.DATA_HORA_CONTINGENCIA, S.SERIE AS SERIE_NUM, S.MODELO, S.ORIGEM
 			FROM ${PRI()}.cad_nf N LEFT JOIN ${PRI()}.series S ON S.CODIGO = N.SERIE WHERE N.CODIGO = :f`, { f: int(fatur) }, t);
 		if (!n) throw new ErroDocumento(404, 'Faturamento não encontrado.');
 		if (texto(n.MODELO) !== DOC.modelo) throw new ErroDocumento(422, `Este faturamento não é de uma série modelo ${DOC.modelo} (${NOME}).`);
@@ -332,6 +332,38 @@ function criar(modeloDoc) {
 			erros.push(...payload.conferirPagamentos(corpo, DOC.modelo));
 		}
 		return { pronto: !erros.length, erros, ambiente: dados.ambiente, numero: int(dados.nf.NUMERO_NF), serie: dados.serieNumero, totais, corpo };
+	}
+
+	/**
+	 * Espelho da NF-e para conferência, com os dados atuais do faturamento: o XML sem assinatura ou o DANFE com a faixa
+	 * "ESPELHO - SEM VALOR FISCAL" (formato: 'xml' | 'pdf'). O SysNF não reserva o número, não grava e não fala com a SEFAZ;
+	 * aqui também nada é travado nem gravado, por isso vale em qualquer situação da nota.
+	 */
+	async function espelho(fatur, { formato = 'pdf', orientacao, http, env } = {}) {
+		if (DOC.modelo !== '55') throw new ErroDocumento(422, 'O espelho é só da NF-e (modelo 55).');
+		if (!['pdf', 'xml'].includes(formato)) throw new ErroDocumento(422, 'O formato do espelho é pdf ou xml.');
+		const cab = await lerCabecalho(fatur);
+		if (texto(cab.ORIGEM) === 'T') throw new ErroDocumento(422, 'Esta NF-e é de série de terceiros: o espelho é só das notas emitidas pela empresa.');
+		const config = await parametros.ler(cab.FILIAL);
+		exigirConfiguracao(config, env);
+		const { erros, corpo } = await previa(fatur);
+		if (erros.length) throw new ErroDocumento(422, erros.join(' '), { erros });
+		const pdf = formato === 'pdf';
+		let r;
+		try {
+			r = await requisitar(config, { metodo: 'POST', caminho: `/api/v1/nfe/espelho?formato=${formato}${pdf && orientacao === 'paisagem' ? '&orientacao=paisagem' : ''}`, corpo, binario: true, http, env: env || process.env });
+		} catch (e) {
+			// SysNF de versão anterior: a rota não existe (404 ou 405 sem código de erro)
+			if ([404, 405].includes(e.status) && !e.codigo) throw new ErroDocumento(409, 'O SysNF desta empresa ainda não gera o espelho da NF-e. É preciso atualizar o SysNF.', { codigo: 'sysnf_sem_espelho' });
+			const erro = traduzir(e);
+			// "Dados da NF-e inválidos" sozinho não diz o que corrigir: a mensagem leva a lista do SysNF
+			const lista = (Array.isArray(erro.erros) ? erro.erros : []).map((x) => (typeof x === 'string' ? x : x && x.mensagem)).filter(Boolean);
+			if (lista.length) erro.message = `${erro.message} ${lista.join(' ')}`;
+			throw erro;
+		}
+		const buffer = r.arquivo && r.arquivo.buffer;
+		if (!buffer || !(pdf ? String(buffer.slice(0, 4)) === '%PDF' : /<NFe[\s>]/.test(buffer.toString('utf8')))) throw new ErroDocumento(502, 'O SysNF não devolveu o espelho da NF-e.');
+		return { buffer, nome: `Espelho_NFe_${so(cab.SERIE_NUM) || 0}_${int(cab.NUMERO_NF)}.${formato}`, numero: int(cab.NUMERO_NF), formato };
 	}
 
 	/**
@@ -730,7 +762,7 @@ function criar(modeloDoc) {
 	}
 
 	return {
-		modelo: DOC.modelo, chave: DOC.chave, nome: NOME, previa, emitir, consultar, cancelar, corrigir, transmitirContingencia, horasEmContingencia,
+		modelo: DOC.modelo, chave: DOC.chave, nome: NOME, previa, espelho, emitir, consultar, cancelar, corrigir, transmitirContingencia, horasEmContingencia,
 		pdf: (fatur, op, ctx) => arquivo(fatur, 'pdf', { ...(op || {}), ...(ctx || {}) }), xml: (fatur, ctx) => arquivo(fatur, 'xml', ctx || {}),
 		// internos expostos para teste
 		carregarDados, conferirSituacaoParaEmitir, exigirConfiguracao, consultarNaSefaz,

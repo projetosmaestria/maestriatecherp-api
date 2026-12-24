@@ -98947,6 +98947,53 @@
         }
       }
     },
+    "/sysnf/nfe/{id}/espelho": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Espelho da NF-e para conferência, com os dados atuais do faturamento: DANFE em PDF com a faixa ESPELHO - SEM VALOR FISCAL (padrão) ou o XML sem assinatura, sempre em homologação. Não emite, não usa o número e não fala com a SEFAZ; vale em qualquer situação da nota. Só nota de série própria, modelo 55. A geração fica no histórico. Exige 033.20 (403); cadastro incompleto: 422 com a lista de erros; empresa sem o SysNF ou SysNF sem este recurso: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "pdf",
+              "xml"
+            ],
+            "description": "pdf (padrão) ou xml"
+          },
+          {
+            "name": "orientacao",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "retrato",
+              "paisagem"
+            ],
+            "description": "Só no PDF"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/sysnf/nfe/{id}/emitir": {
       "post": {
         "tags": [

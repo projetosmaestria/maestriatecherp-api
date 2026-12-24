@@ -8,7 +8,7 @@ const { comuns } = require('./sysnf_nfse');
  * código do faturamento (cad_nf), codificado como nas demais rotas de faturamento. Permissão 033.20 (Nota Fiscal Eletrônica).
  */
 
-const ROTULOS = { situacao: 'Situação', chave_acesso: 'Chave de acesso', protocolo: 'Protocolo', ambiente: 'Ambiente', numero: 'Número' };
+const ROTULOS = { espelho: 'Espelho da NF-e', situacao: 'Situação', chave_acesso: 'Chave de acesso', protocolo: 'Protocolo', ambiente: 'Ambiente', numero: 'Número' };
 
 /** Controller de um documento: servico = sysnf.nfe | sysnf.nfce. */
 function controller(servico) {
@@ -26,6 +26,19 @@ function controller(servico) {
 			if (!codigo) return null;
 			return res.json(await servico.previa(codigo));
 		} catch (e) { return comuns.responderErro(res, e, `GET ${caminho('previa')}`); }
+	};
+	c.espelho = async (req, res) => {
+		try {
+			const codigo = await pedirFaturamento(req, res, `gerar o espelho da ${NOME}`);
+			if (!codigo) return null;
+			const r = await servico.espelho(codigo, { formato: req.query.formato || 'pdf', orientacao: req.query.orientacao });
+			const xml = r.formato === 'xml';
+			await auditar(req, codigo, {}, { espelho: xml ? 'XML gerado' : 'Impresso' }, `Espelho da ${NOME} ${r.numero} ${xml ? 'gerado em XML' : 'impresso'} (faturamento ${codigo})`);
+			res.setHeader('Content-Type', xml ? 'application/xml; charset=utf-8' : 'application/pdf');
+			res.setHeader('Content-Disposition', `${xml ? 'attachment' : 'inline'}; filename="${r.nome}"`);
+			res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+			return res.send(r.buffer);
+		} catch (e) { return comuns.responderErro(res, e, `GET ${caminho('espelho')}`); }
 	};
 	c.emitir = async (req, res) => {
 		try {

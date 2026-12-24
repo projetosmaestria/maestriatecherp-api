@@ -26,6 +26,7 @@ os dois forem o mesmo (409 `ambiente_divergente`). **Com 1, a emissão é em pro
 | Rota | O que faz |
 |---|---|
 | `GET /sysnf/:tipo/:id/previa` | confere o cadastro e devolve o corpo que seria enviado e os totais, sem travar nem enviar |
+| `GET /sysnf/nfe/:id/espelho` | espelho para conferência: `?formato=pdf` (padrão; DANFE com a faixa "ESPELHO - SEM VALOR FISCAL", `&orientacao=paisagem`) ou `xml` (sem assinatura, sempre homologação). Não trava, não grava na nota e não fala com a SEFAZ; vale em qualquer situação. Usa `POST /api/v1/nfe/espelho` do SysNF |
 | `POST /sysnf/:tipo/:id/emitir` | emite; 201 com `{ situacao: 'A', numero, serie, chave_acesso, protocolo, ambiente, xml_gravado }` |
 | `POST /sysnf/:tipo/:id/consultar` | consulta a SEFAZ e atualiza o faturamento; `{ chave_acesso }` opcional (ver abaixo) |
 | `POST /sysnf/:tipo/:id/cancelar` | `{ justificativa: 15 a 255 caracteres }`; só nota autorizada |

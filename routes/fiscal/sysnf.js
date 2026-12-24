@@ -101,6 +101,14 @@ router.get('/nfe/:id/previa', verificarjwt, (req, res) => {
 	   #swagger.description = 'Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.' */
 	notas.nfe.previa(req, res);
 });
+router.get('/nfe/:id/espelho', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = 'Espelho da NF-e para conferência, com os dados atuais do faturamento: DANFE em PDF com a faixa ESPELHO - SEM VALOR FISCAL (padrão) ou o XML sem assinatura, sempre em homologação. Não emite, não usa o número e não fala com a SEFAZ; vale em qualquer situação da nota. Só nota de série própria, modelo 55. A geração fica no histórico. Exige 033.20 (403); cadastro incompleto: 422 com a lista de erros; empresa sem o SysNF ou SysNF sem este recurso: 409.'
+	   #swagger.parameters['formato'] = { in: 'query', type: 'string', enum: ['pdf', 'xml'], description: 'pdf (padrão) ou xml' }
+	   #swagger.parameters['orientacao'] = { in: 'query', type: 'string', enum: ['retrato', 'paisagem'], description: 'Só no PDF' } */
+	notas.nfe.espelho(req, res);
+});
 router.post('/nfe/:id/emitir', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
 	   #swagger.description = `Emite a NF-e do faturamento pelo SysNF (201 com { situacao: 'A', numero, serie, chave_acesso, protocolo, ambiente, xml_gravado }).
