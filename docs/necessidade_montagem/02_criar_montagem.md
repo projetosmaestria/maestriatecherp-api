@@ -25,8 +25,8 @@ eles são os componentes. Ao finalizar o lote, os itens saem do pedido e o produ
 
 ## Diferenças do desktop
 
-- O desktop não confere se o pedido mudou depois de abrir o lote nem recalcula os impostos com aviso. A web recusa ou pede
-  confirmação antes de gravar.
+- O desktop tira do pedido pelo produto, sem conferir a linha, não calcula os impostos do produto montado e grava fora da
+  transação do estoque. A web confere produto e quantidade, calcula os impostos e grava tudo junto ou nada.
 - Item já faturado, não aprovado ou com lote/série separado impede a troca.
 - Lote de "Criar Montagem" sem pedido: só monta, como no desktop.
 - `pro_lote.SEQUENCIA` aponta para o item de maior quantidade, como o desktop grava. A troca usa todos os componentes.
