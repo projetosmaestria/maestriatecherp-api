@@ -408,7 +408,7 @@ async function opcoes(req) {
 
 module.exports = {
 	MODOS, NIVEIS, TIPOS_CONTA, MESES_CURTOS, comNatureza, natureza, profundidade, abaixoDe, lerFiltros, montar, ultimoMesDoAnual,
-	consultarBalancete, opcoes,
+	consultarBalancete, opcoes, tipoCompetencia,
 	// Usados pelo resumo do balancete (services/contabil/resumo_balancete.js)
 	planoDoBalancete, movimentoDosMeses, saldosAnteriores, situacoesDoExercicio, comparar, textoSituacao, empresaDoFiltro, hoje, mesAno,
 };
