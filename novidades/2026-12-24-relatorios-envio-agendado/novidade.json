@@ -1,0 +1,13 @@
+{
+  "titulo": "Meus relatórios: envio por e-mail na hora marcada",
+  "descricao": "Agora um relatório de Meus relatórios pode chegar por e-mail sozinho: todos os dias, em dias da semana ou uma vez por mês, no horário que você escolher, em Excel, CSV ou PDF.\nEscolha até 10 colaboradores. Cada pessoa recebe só os dados que as permissões dela liberam, e o histórico mostra quem recebeu. Também dá para enviar na hora, pausar e voltar a ligar.\nQuem recebe precisa ter e-mail no cadastro. Para agendar, é preciso a permissão 1071.07 - Agendar envio.\nOnde fica: Meus relatórios > abra o relatório > Mais ações > Envio por e-mail.",
+  "modulo": 0,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-meus-relatorios/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}
