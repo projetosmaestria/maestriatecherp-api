@@ -40,3 +40,53 @@ describe('Vendedor do pedido nas ordens de produção', () => {
 		expect(JSON.stringify(Object.values(repl))).toContain("Ana'");
 	});
 });
+
+describe('Características, imagens, estoque separado e encerramento parcial nas ordens de produção', () => {
+	const compilarUm = (condicao) => compilar(JSON.stringify({ op: 'E', itens: [condicao] }), filtros.campos(), { permitido: tudo });
+
+	test('estão nos dois catálogos', () => {
+		const COLUNAS = filtros.colunas();
+		expect(COLUNAS.caracteristicas).toMatchObject({ rotulo: 'Características', tipo: 'texto', ordem: false });
+		expect(COLUNAS.imagens).toMatchObject({ rotulo: 'Imagens', tipo: 'numero' });
+		expect(COLUNAS.separados).toMatchObject({ rotulo: 'Componentes separados', tipo: 'numero' });
+		expect(COLUNAS.encerrado_parcial).toMatchObject({ rotulo: 'Encerrado parcialmente', tipo: 'quantidade' });
+		const CAMPOS = filtros.campos();
+		['com_imagens', 'com_separacao', 'com_parcial'].forEach((c) => expect(CAMPOS[c].tipo).toBe('sn'));
+		expect(CAMPOS.caracteristicas.tipo).toBe('texto');
+		expect(CAMPOS.encerrado_parcial.tipo).toBe('numero');
+	});
+
+	test('as chaves servem para a exportação (só letras minúsculas e _)', () => {
+		Object.keys(filtros.colunas()).forEach((c) => expect(c).toMatch(/^[a-z_]+$/));
+	});
+
+	test('o texto da característica vai por parâmetro e "não contém" quer dizer nenhuma delas', () => {
+		const contem = compilarUm({ campo: 'caracteristicas', operador: 'contem', valor: "Preto' OR 1" });
+		expect(contem.sql).toMatch(/^\(\(EXISTS/);
+		expect(contem.sql).not.toContain("Preto'");
+		expect(Object.values(contem.repl)).toEqual(["%Preto' OR 1%"]);
+		expect(compilarUm({ campo: 'caracteristicas', operador: 'nao_contem', valor: 'Preto' }).sql).toMatch(/^\(\(NOT EXISTS/);
+		expect(compilarUm({ campo: 'caracteristicas', operador: 'vazio' }).sql).toContain('NOT EXISTS');
+	});
+
+	test('o valor de uma característica pede qual é, e a ordem que não a tem fica de fora', () => {
+		const { sql, repl } = compilarUm({ campo: 'caracteristica_valor', parametro: '1', operador: 'menor', valor: '1.190,5' });
+		expect(sql).not.toContain('COALESCE');
+		expect(Object.values(repl)).toEqual([1, 1190.5]);
+		expect(() => compilarUm({ campo: 'caracteristica_valor', operador: 'menor', valor: 5 })).toThrow('Escolha nome da característica');
+	});
+
+	test('nos outros números, sem valor continua contando como zero', () => {
+		expect(compilarUm({ campo: 'encerrado_parcial', operador: 'menor', valor: 5 }).sql).toMatch(/^\(\(COALESCE\(/);
+	});
+
+	test('o encerrado parcialmente soma só a última operação já marcada', () => {
+		expect(filtros.sql.PARCIAL).toContain("d.ENCERRAMENTO_PARCIAL = 'S'");
+		expect(filtros.sql.PARCIAL).toContain('MAX(x.PRIORIDADE)');
+	});
+
+	test('sem a coluna do valor de texto na base, só as características do tipo número entram', () => {
+		expect(filtros.sql.CARACTERISTICAS()).not.toContain('VALOR_TEXTO');
+		expect(filtros.sql.CARACTERISTICAS()).toContain("<> 'TEXTO'");
+	});
+});
