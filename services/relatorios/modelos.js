@@ -223,8 +223,60 @@ const MODELOS = [
 	},
 ];
 
+const MODELOS_PPCP = [
+	{
+		chave: 'ordens_atrasadas', nome: 'Ordens de produção atrasadas', fonte: 'ordens_producao',
+		descricao: 'Ordens abertas com a previsão vencida, da mais atrasada para a menos atrasada.',
+		definicao: {
+			periodo: periodo('previsao', 'ultimos_12_meses'), filtro: onde({ campo: 'atrasada', operador: 'sim' }),
+			colunas: ['ordem', 'produto', 'clientes', 'previsao', 'dias_atraso', 'etapa_atual', 'quantidade', 'concluida'], totais: [QUANTIDADE],
+			ordem: [{ campo: 'dias_atraso', direcao: 'desc' }],
+		},
+	},
+	{
+		chave: 'ordens_encerradas_por_mes', nome: 'Ordens encerradas por mês', fonte: 'ordens_producao',
+		descricao: 'Ordens, produtos e quantidade concluída de cada mês, nos últimos 12 meses.',
+		definicao: {
+			periodo: periodo('termino', 'ultimos_12_meses'), filtro: onde({ campo: 'situacao', operador: 'em', valor: ['E'] }), grupos: [porMes('termino')],
+			totais: [QUANTIDADE, distintos('produto'), soma('concluida'), { campo: 'dias_producao', funcao: 'media' }], grafico: grafico('colunas', QUANTIDADE),
+		},
+	},
+	{
+		chave: 'producao_por_produto', nome: 'Produção por produto', fonte: 'ordens_producao',
+		descricao: 'Produtos das ordens encerradas, da maior para a menor quantidade concluída, na unidade base de cada um.',
+		definicao: {
+			periodo: periodo('termino', 'ultimos_90'), filtro: onde({ campo: 'situacao', operador: 'em', valor: ['E'] }), grupos: [ranking('produto')],
+			totais: [soma('concluida'), QUANTIDADE], grafico: grafico('barras', soma('concluida')),
+		},
+	},
+	{
+		chave: 'tempo_por_celula', nome: 'Tempo previsto e realizado por célula', fonte: 'producao_etapas',
+		descricao: 'Horas previstas e realizadas em cada célula, só das etapas com os dois tempos.',
+		definicao: {
+			periodo: periodo('termino_real', 'ultimos_90'), filtro: onde({ campo: 'com_os_dois_tempos', operador: 'sim' }), grupos: [ranking('celula')],
+			totais: [soma('realizado'), soma('previsto'), soma('diferenca'), razao('percentual_tempo'), QUANTIDADE], grafico: grafico('barras', soma('realizado')),
+		},
+	},
+	{
+		chave: 'perdas_por_produto', nome: 'Perdas por produto', fonte: 'producao_apontamentos',
+		descricao: 'Quanto se perdeu de cada produto, em todas as etapas, e em quantas ordens.',
+		definicao: {
+			periodo: periodo('data', 'ultimos_90'), filtro: onde({ campo: 'perdido', operador: 'maior', valor: 0 }), grupos: [ranking('produto')],
+			totais: [soma('perdido'), distintos('ordem')], grafico: grafico('barras', soma('perdido')),
+		},
+	},
+	{
+		chave: 'producao_por_dia', nome: 'Produção por dia', fonte: 'producao_apontamentos',
+		descricao: 'O que ficou pronto em cada dia: os apontamentos da última etapa das ordens.',
+		definicao: {
+			periodo: periodo('data', 'mes_atual'), filtro: onde({ campo: 'ultima_etapa', operador: 'sim' }), grupos: [porDia('data')],
+			totais: [soma('produzido'), soma('perdido'), distintos('ordem')], grafico: grafico('colunas', soma('produzido')),
+		},
+	},
+];
+
 const completo = (m) => ({
 	...m, definicao: { fonte: m.fonte, periodo: null, filtro: null, colunas: [], grupos: [], totais: [], ordem: [], detalhe: 'N', opcoes: {}, grafico: null, ...m.definicao },
 });
 
-module.exports = { todos: () => MODELOS.map(completo) };
+module.exports = { todos: () => [...MODELOS, ...MODELOS_PPCP].map(completo) };
