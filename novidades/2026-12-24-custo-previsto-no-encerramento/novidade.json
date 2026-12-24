@@ -1,0 +1,9 @@
+{
+  "titulo": "Custo previsto ao encerrar a ordem de produção",
+  "descricao": "A janela \"Encerrar ordem\" agora mostra o custo dos componentes e o custo unitário previsto do produto acabado, antes de gravar.\nOs valores são refeitos na hora quando você muda o utilizado ou o perdido de um componente. Se algum componente estiver sem custo na ordem, a janela avisa.\nOnde fica: PPCP > Ordens de produção > Mais ações > Encerrar ordem.\nPermissão: 424.06 - Encerrar.",
+  "modulo": 9,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-producao/",
+  "imagens": ["1.jpg"]
+}
