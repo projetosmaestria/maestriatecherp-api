@@ -66,6 +66,8 @@ const VINCULOS_CANCELAMENTO = [
 	['financeiro', 'caixa_mvto_credito_cliente_nf', 'NOTA_FISCAL_ID', 'crédito do cliente usado no caixa'],
 	['financeiro', 'cheques', 'CHAVE_MVTO', 'cheques recebidos'],
 	['financeiro', 'che_emit', 'CHAVE_MVTO', 'cheques emitidos'],
+	// A guia aponta para a conta a pagar, que sai no cancelamento: sem isto o banco recusaria depois de a SEFAZ já ter cancelado
+	['principal', 'gnre', 'NOTA_FISCAL_ID', 'guia GNRE transmitida', exclusao.GNRE_TRANSMITIDA],
 ];
 
 /** Nota com o que o cancelamento precisa (cabeçalho, documento eletrônico, títulos). null se não existe. */
@@ -77,6 +79,7 @@ async function lerNota(codigo) {
 		FROM ${P()}_principal.cad_nf WHERE CODIGO = :codigo`, { codigo: num(codigo) });
 	Object.assign(n, extra || {});
 	n.titulos = await exclusao.titulosDaNota(n.codigo);
+	n.guiasGnre = await exclusao.guiasGnre(n.codigo);
 	return n;
 }
 
@@ -205,6 +208,7 @@ async function desfazer(nota, { justificativa, req }) {
 			await credito.excluirDaNota(transaction, { nota: codigo, codigos: await exclusao.creditosDaNota(codigo, transaction) });
 		}
 		if (await existe('financeiro', 'cred_forn')) await exclusao.estornarCreditoFornecedor(nota, transaction);
+		if (await existe('principal', 'gnre')) await executar(`DELETE FROM ${P()}_principal.gnre WHERE NOTA_FISCAL_ID = :codigo`, { codigo }, transaction);
 		// Títulos: os que existiam antes da nota só perdem a ligação; os gerados por ela (em aberto) saem
 		await executar(`UPDATE ${P()}_financeiro.ct_receb SET CHAVE_MVTO = 0 WHERE CHAVE_MVTO = :codigo AND ${await exclusao.condicaoTituloPreservado()}`, { codigo }, transaction);
 		if (await existe('financeiro', 'ct_rateio')) {
@@ -250,6 +254,12 @@ async function auditar(req, nota, { justificativa, orgao }) {
 		},
 		descricao: `Faturamento ${descricao} cancelado`,
 	});
+	for (const g of nota.guiasGnre || []) {
+		await auditoria.registrar(req, {
+			tabela: 'gnre', entidade: 'Guia GNRE', registroId: g.id, acao: 'E', rotulos: { imposto: 'Imposto', conta: 'Conta a pagar' },
+			antes: { imposto: g.imposto, conta: g.conta }, descricao: `excluída com o cancelamento do faturamento ${descricao}`,
+		});
+	}
 	for (const t of nota.titulos) {
 		const preservado = num(t.preservar);
 		await auditoria.registrar(req, {

@@ -411,6 +411,9 @@ module.exports = function (app) {
     app.use('/fiscal/impostos', require('./routes/fiscal/impostos'));
     // Vendas > Documentos fiscais recebidos (MD-e e Distribuição DF-e de NF-e e CT-e; services/fiscal/dfe)
     app.use('/dfe', require('./routes/fiscal/dfe'));
+    // Guia GNRE do faturamento (/faturamentos/:id/gnre) e parâmetros da GNRE por empresa (services/fiscal/gnre)
+    app.use('/faturamentos', require('./routes/fiscal/gnre_faturamento'));
+    app.use('/gnre', require('./routes/fiscal/gnre'));
     // Contábil e Escrita > Créditos de CBS/IBS (services/fiscal/credito_ibscbs)
     app.use('/credito_ibscbs', require('./routes/fiscal/credito_ibscbs'));
     // Contábil e Escrita > Débitos de CBS (services/fiscal/debito_cbs)
