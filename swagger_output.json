@@ -36294,7 +36294,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Exclui uma ou mais notas de faturamento (códigos separados por vírgula em :id), tudo ou nada: junto com a nota saem os itens (com o estoque devolvido), tributos, vendedores, rejeições da NF-e, fotos, envios do WhatsApp e os títulos em aberto que ela gerou. A nota de compra que atualizou o custo dos produtos volta o custo e os preços de antes.<br><br>  O pedido (de venda ou de compra) ligado à nota volta a ter o saldo, a separação ou conferência, os lotes e a situação de antes.<br><br>  Permissões: 033.09 (Excluir - Entrada) ou 033.04 (Excluir - Saída) e, para nota lançada antes de um balanço encerrado, 033.43 (403 com o caminho).<br>  Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo médio alterado depois da nota, SPED, GNRE ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br>  Com o armazém (WMS) ligado, o endereçamento das notas volta aos endereços na mesma transação; <code>avisos</code> (quando houver) traz o que foi desfeito e o que não pôde ser baixado do endereço.<br><br>  <b>Exemplo</b>: <code>DELETE /faturamentos/12,13,14</code>",
+        "description": "Exclui uma ou mais notas de faturamento (códigos separados por vírgula em :id), tudo ou nada: junto com a nota saem os itens (com o estoque devolvido), tributos, vendedores, rejeições da NF-e, fotos, envios do WhatsApp e os títulos em aberto que ela gerou. A nota de compra que atualizou o custo dos produtos volta o custo e os preços de antes.<br><br>  O pedido (de venda ou de compra) ligado à nota volta a ter o saldo, a separação ou conferência, os lotes e a situação de antes.<br><br>  Permissões: 033.09 (Excluir - Entrada) ou 033.04 (Excluir - Saída) e, para nota lançada antes de um balanço encerrado, 033.43 (403 com o caminho).<br>  Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo médio alterado depois da nota, SPED, guia GNRE transmitida ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br>  Com o armazém (WMS) ligado, o endereçamento das notas volta aos endereços na mesma transação; <code>avisos</code> (quando houver) traz o que foi desfeito e o que não pôde ser baixado do endereço.<br><br>  <b>Exemplo</b>: <code>DELETE /faturamentos/12,13,14</code>",
         "parameters": [
           {
             "name": "id",
@@ -96412,6 +96412,291 @@
         }
       }
     },
+    "/faturamentos/{id}/gnre": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Guias GNRE do faturamento e a proposta de geração: imposto e valor pelo cálculo da transação, padrões da UF de destino e as opções de receita, documento, produto e detalhamento. Sem guia a gerar, o motivo vem em <code>motivo</code>. Exige 033.34 ou 033.40.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Gera a guia GNRE e a conta a pagar na mesma transação. O valor é o da nota (não vem no corpo). Não transmite ao portal. Exige 033.34; acima do teto de gastos, 115.22. 422 campos ou nota sem valor; 409 já existe guia do mesmo imposto.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "fornecedor": {
+                  "type": "number",
+                  "example": 10
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 13
+                },
+                "centro_custo": {
+                  "type": "number",
+                  "example": 1
+                },
+                "tipo_pagamento": {
+                  "type": "number",
+                  "example": 5
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2026-12-30"
+                },
+                "lancamento": {
+                  "type": "string",
+                  "example": "2026-12-24"
+                },
+                "documento_pagar": {
+                  "type": "string",
+                  "example": "1-000000123"
+                },
+                "receita": {
+                  "type": "number",
+                  "example": 1
+                },
+                "documento": {
+                  "type": "number",
+                  "example": 1
+                },
+                "produto": {
+                  "type": "number",
+                  "example": 1
+                },
+                "detalhamento": {
+                  "type": "number",
+                  "example": 1
+                },
+                "transmitir_ie": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "periodo": {
+                  "type": "string",
+                  "example": "0"
+                },
+                "mes_referencia": {
+                  "type": "number",
+                  "example": 12
+                },
+                "ano_referencia": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "data_despacho": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/gnre/{guia}": {
+      "put": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Altera os dados da guia GNRE ainda não autorizada (imposto, receita, documento, produto, detalhamento, inscrição estadual, período, referência e data do despacho). Não muda a conta a pagar. Exige 033.40. 409 guia autorizada ou em processamento.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo_imposto": {
+                  "type": "string",
+                  "example": "ICMS"
+                },
+                "receita": {
+                  "type": "number",
+                  "example": 1
+                },
+                "documento": {
+                  "type": "number",
+                  "example": 1
+                },
+                "produto": {
+                  "type": "number",
+                  "example": 1
+                },
+                "detalhamento": {
+                  "type": "number",
+                  "example": 1
+                },
+                "transmitir_ie": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "periodo": {
+                  "type": "string",
+                  "example": "0"
+                },
+                "mes_referencia": {
+                  "type": "number",
+                  "example": 12
+                },
+                "ano_referencia": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "data_despacho": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/gnre/parametros/{filial}": {
+      "get": {
+        "tags": [
+          "Fiscal - GNRE"
+        ],
+        "description": "Parâmetros da GNRE da empresa: ambiente, último lote transmitido e padrões por UF de destino, com as opções dos cadastros GNRE. Exige 315.03.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Fiscal - GNRE"
+        ],
+        "description": "Grava o ambiente, o último lote e a lista completa de padrões por UF (uma linha por UF; a UF que não vier é retirada). Exige 315.03.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ambiente": {
+                  "type": "string",
+                  "example": "HOMOLOGACAO"
+                },
+                "ultimo_lote": {
+                  "type": "number",
+                  "example": 0
+                },
+                "padroes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "uf": {
+                        "type": "string",
+                        "example": "PR"
+                      },
+                      "tipo_imposto": {
+                        "type": "string",
+                        "example": "ICMS"
+                      },
+                      "receita": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "documento": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "produto": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "detalhamento": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "transmitir_ie": {
+                        "type": "string",
+                        "example": "N"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/credito_ibscbs/filtros": {
       "get": {
         "tags": [
@@ -129198,6 +129483,9 @@
     },
     {
       "name": "Fiscal - Documentos fiscais recebidos"
+    },
+    {
+      "name": "Fiscal - GNRE"
     },
     {
       "name": "Fiscal - Integração SysNF"
