@@ -218,4 +218,4 @@ async function imprimir(codigoNota, codigoGuia, { usuario = null } = {}) {
 	return { nome: `GNRE-${num(codigoNota)}-${g.id}.pdf`, pdf: resultado.pdf };
 }
 
-module.exports = { transmitir, consultar, imprimir, pendencias, xmlDaGuia, ambienteDaEmpresa };
+module.exports = { transmitir, consultar, imprimir, dadosDaGuia, pendencias, xmlDaGuia, ambienteDaEmpresa };

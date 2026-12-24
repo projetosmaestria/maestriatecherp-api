@@ -5,6 +5,7 @@ const acoes = require('../financeiro/faturamento_acoes');
 const guia = require('../../services/fiscal/gnre/guia');
 const parametros = require('../../services/fiscal/gnre/parametros');
 const transmissao = require('../../services/fiscal/gnre/transmissao');
+const lote = require('../../services/fiscal/gnre/lote');
 const { AUXILIARES, IMPOSTOS, PERIODOS } = require('../../services/fiscal/gnre/regras');
 
 /*
@@ -16,18 +17,27 @@ const { AUXILIARES, IMPOSTOS, PERIODOS } = require('../../services/fiscal/gnre/r
  *   POST /faturamentos/:id/gnre/:guia/transmitir   033.37   envia ao Portal GNRE
  *   POST /faturamentos/:id/gnre/:guia/consultar    033.39   busca o resultado e grava a situação
  *   GET  /faturamentos/:id/gnre/:guia/pdf          033.38   PDF devolvido pelo portal
+ *   GET  /gnre/lote                      710.01             confere as guias das notas marcadas (?notas=) ou filtradas
+ *   GET  /gnre/lote/divergencias         710.02             as guias que não podem ser enviadas ou foram rejeitadas
+ *   POST /gnre/lote/:id/:guia/transmitir 710.01             completa com o padrão da UF e envia uma guia do lote
+ *   POST /gnre/lote/:id/:guia/consultar  710.01             resultado de uma guia do lote
+ *   GET  /gnre/oferta                    033.34             notas recém-faturadas que devem gerar a guia
  *   GET  /gnre/parametros/:filial        315.03             ambiente, último lote e padrões por UF
  *   PUT  /gnre/parametros/:filial        315.03
  */
 
 const RAIZ = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento';
 const FATURAMENTO = `${RAIZ} &gt; Faturamento &gt; 033 - Gerenciador de faturamentos`;
+// No catálogo, a 710 (Transmissão de GNRe em Lote) aparece no menu do Contábil com o nome "Lote de Lançamentos"
+const LOTE = `${RAIZ.replace('Aba Venda e Faturamento', 'Aba Contábil')} &gt; Contábil &gt; 710 - Lote de Lançamentos`;
 const PERM = {
 	gerar: { codigo: '033.34', acao: 'gerar a guia GNRE', caminho: `${FATURAMENTO} &gt; Marcar Gerar GNRE (033.34)` },
 	transmitir: { codigo: '033.37', acao: 'transmitir a guia GNRE', caminho: `${FATURAMENTO} &gt; Marcar Transmitir GNRE (033.37)` },
 	imprimir: { codigo: '033.38', acao: 'imprimir a guia GNRE', caminho: `${FATURAMENTO} &gt; Marcar Imprimir GNRE (033.38)` },
 	consultar: { codigo: '033.39', acao: 'consultar a situação da guia GNRE', caminho: `${FATURAMENTO} &gt; Marcar Transmitir NFCom (033.39)` },
 	alterar: { codigo: '033.40', acao: 'alterar os dados da guia GNRE', caminho: `${FATURAMENTO} &gt; Marcar Cancelar NFCom (033.40)` },
+	lote: { codigo: '710.01', acao: 'transmitir a guia GNRE em lote', caminho: `${LOTE} &gt; Marcar Transmitir (710.01)` },
+	divergencias: { codigo: '710.02', acao: 'emitir a relação de divergências da GNRE', caminho: `${LOTE} &gt; Marcar Relatórios (710.02)` },
 	parametros: { codigo: '315.03', acao: 'alterar os parâmetros das empresas', caminho: `${RAIZ} &gt; Supervisor &gt; 315 - Cadastro/parâmetros de empresas &gt; Marcar Alterar (315.03)` },
 };
 // 033.39 e 033.40: o catálogo do desktop chama as funções de "Transmitir NFCom" e "Cancelar NFCom", mas são elas que o
@@ -102,12 +112,13 @@ const ROTULOS_ENVIO = { situacao: 'Situação', retorno: 'Retorno do portal', re
 const envioParaLog = (g) => ({ situacao: g.situacao_nome, retorno: [g.codigo_retorno, g.descricao_retorno].filter(Boolean).join(' - '), recibo: g.recibo || '', lote: g.lote || '' });
 const auditarEnvio = (req, antes, depois, descricao) => auditoria.registrar(req, { tabela: 'gnre', entidade: 'Guia GNRE', registroId: depois.id, acao: 'A', antes: envioParaLog(antes), depois: envioParaLog(depois), rotulos: ROTULOS_ENVIO, descricao });
 
-module.exports.transmitir = async function (req, res) {
+/** Envio de uma guia, pela nota ou pelo lote. `enviar(nota, guia)` devolve o resultado de transmissao.transmitir. */
+async function transmitirGuia(req, res, permissao, enviar) {
 	try {
-		if (!(await pode(req, PERM.transmitir))) return negar(res, PERM.transmitir);
+		if (!(await pode(req, permissao))) return negar(res, permissao);
 		const codigo = await notaVisivel(req, res);
 		if (!codigo) return;
-		const r = await transmissao.transmitir(codigo, Number(req.params.guia) || 0, { usuario: req.userId, confirmarReenvio: (req.body || {}).confirmar_reenvio === true });
+		const r = await enviar(codigo, Number(req.params.guia) || 0);
 		await auditarEnvio(req, r.antes, r.guia, 'transmissão ao Portal GNRE');
 		res.json({ message: r.mensagem, aceita: r.aceita, guia: r.guia });
 	} catch (erro) {
@@ -115,17 +126,73 @@ module.exports.transmitir = async function (req, res) {
 		if (erro.extra && erro.extra.sem_resposta) await auditoria.registrar(req, { tabela: 'gnre', entidade: 'Guia GNRE', registroId: Number(req.params.guia), acao: 'A', antes: { situacao: '' }, depois: { situacao: 'Enviada, sem resposta do portal' }, rotulos: ROTULOS_ENVIO, descricao: 'transmissão ao Portal GNRE' });
 		responderErro(res, 'transmitir a guia GNRE', erro, 'Abra a guia de novo e confira a situação antes de repetir.');
 	}
-};
+}
 
-module.exports.consultar = async function (req, res) {
+module.exports.transmitir = (req, res) => transmitirGuia(req, res, PERM.transmitir,
+	(nota, g) => transmissao.transmitir(nota, g, { usuario: req.userId, confirmarReenvio: (req.body || {}).confirmar_reenvio === true }));
+
+module.exports.transmitirLote = (req, res) => transmitirGuia(req, res, PERM.lote, (nota, g) => lote.transmitir(nota, g, {
+	usuario: req.userId,
+	aoCompletar: (antes, depois) => auditoria.registrar(req, { tabela: 'gnre', entidade: 'Guia GNRE', registroId: depois.id, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), rotulos: ROTULOS, descricao: 'padrão da UF, na transmissão em lote' }),
+}));
+
+async function consultarGuia(req, res, permissao) {
 	try {
-		if (!(await pode(req, PERM.consultar))) return negar(res, PERM.consultar);
+		if (!(await pode(req, permissao))) return negar(res, permissao);
 		const codigo = await notaVisivel(req, res);
 		if (!codigo) return;
 		const r = await transmissao.consultar(codigo, Number(req.params.guia) || 0, { usuario: req.userId });
 		if (r.mudou) await auditarEnvio(req, r.antes, r.guia, 'consulta ao Portal GNRE');
 		res.json({ message: r.mensagem, guia: r.guia });
 	} catch (erro) { responderErro(res, 'consultar a guia GNRE', erro); }
+}
+module.exports.consultar = (req, res) => consultarGuia(req, res, PERM.consultar);
+module.exports.consultarLote = (req, res) => consultarGuia(req, res, PERM.lote);
+
+/** Códigos de ?notas=1,2 (sem repetição) ou null quando o parâmetro não veio. */
+const notasPedidas = (req) => {
+	const q = (req.query || {}).notas;
+	return q === undefined || q === '' ? null : [...new Set(String(q).split(',').map((c) => Number(helper.verificarDecodificarPk(c.trim())) || 0).filter(Boolean))];
+};
+
+/** Notas do lote que o usuário pode ver: as marcadas ou, sem marcar, as dos filtros da listagem com guia por autorizar. */
+async function notasDoLote(req) {
+	const pedidas = notasPedidas(req);
+	if (pedidas) {
+		if (pedidas.length > lote.LIMITE) throw new guia.ErroGnre(422, `Marque até ${lote.LIMITE} notas por vez.`);
+		const visiveis = new Set((await acoes.visiveis(req, pedidas)).map(Number));
+		return { notas: pedidas.filter((c) => visiveis.has(c)), marcadas: true, excedeu: false };
+	}
+	const { sql, erro } = await require('../financeiro/faturamento_documentos')._interno.condicaoListagem(req);
+	if (erro) throw new guia.ErroGnre(erro.status, erro.message);
+	const notas = await lote.notasFiltradas(sql);
+	return { notas: notas.slice(0, lote.LIMITE), marcadas: false, excedeu: notas.length > lote.LIMITE };
+}
+
+module.exports.conferirLote = async function (req, res) {
+	try {
+		if (!(await pode(req, PERM.lote))) return negar(res, PERM.lote);
+		const { notas, marcadas, excedeu } = await notasDoLote(req);
+		// Nas filtradas, a guia que já foi autorizada não interessa
+		const itens = (await lote.conferir(notas)).filter((i) => marcadas || i.situacao !== 'AUTORIZADA' || i.acao);
+		res.json({ itens, marcadas, excedeu, limite: lote.LIMITE });
+	} catch (erro) { responderErro(res, 'conferir as guias GNRE', erro); }
+};
+
+module.exports.divergenciasLote = async function (req, res) {
+	try {
+		if (!(await pode(req, PERM.divergencias))) return negar(res, PERM.divergencias);
+		const { notas } = await notasDoLote(req);
+		res.json({ itens: lote.divergencias(await lote.conferir(notas)), notas: notas.length });
+	} catch (erro) { responderErro(res, 'gerar a relação de divergências da GNRE', erro); }
+};
+
+module.exports.oferta = async function (req, res) {
+	try {
+		if (!(await pode(req, PERM.gerar))) return negar(res, PERM.gerar);
+		const pedidas = (notasPedidas(req) || []).slice(0, 500);
+		res.json({ notas: await lote.oferta(await acoes.visiveis(req, pedidas)) });
+	} catch (erro) { responderErro(res, 'verificar as guias GNRE das notas', erro); }
 };
 
 module.exports.imprimir = async function (req, res) {

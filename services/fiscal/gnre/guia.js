@@ -243,4 +243,4 @@ async function alterar(codigoNota, codigoGuia, corpo) {
 	});
 }
 
-module.exports = { ErroGnre, abrir, gerar, alterar, guias, opcoes, conferirAuxiliares, estrutura, exigirEstrutura };
+module.exports = { ErroGnre, abrir, gerar, alterar, nota, descricaoNota, guias, opcoes, conferirAuxiliares, estrutura, exigirEstrutura };
