@@ -62246,6 +62246,33 @@
         ]
       }
     },
+    "/fornecedor_ocorrencia/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Prévia da ocorrência (1030.01): registro, <code>contato</code> do fornecedor (002.01), <code>avaliacao</code> do mês (1029.01; nulo com a avaliação desligada), <code>pedido_dados</code> e <code>nota_dados</code> (só <code>restrito</code> quando são de empresa não liberada) e <code>outras</code> ocorrências do fornecedor. Bloco sem permissão volta com <code>bloqueado</code> e a mensagem. <code>imprimir=1</code> (PDF da ocorrência) exige 1030.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/cotacoes_compra/": {
       "get": {
         "tags": [
@@ -94574,6 +94601,46 @@
         }
       }
     },
+    "/colaborador/{id}/acesso_contador": {
+      "get": {
+        "tags": [
+          "Vendas - Colaboradores"
+        ],
+        "description": "Acesso do contador: { disponivel, contador, valido_ate, vencido, supervisor, xkey_vinculado }. Só supervisor ou acesso restrito (403). 404 colaborador inexistente.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Vendas - Colaboradores"
+        ],
+        "description": "Marca o colaborador como contador e define o último dia de acesso: { contador: S ou N, valido_ate: AAAA-MM-DD ou null }. O contador entra só pela conta Xkey (a senha do SAX é desativada), nunca é supervisor e só chama as rotas de utils/contador_rotas.js. Só supervisor ou acesso restrito (403). 404 colaborador inexistente, 409 base sem as colunas, 422 supervisor, sem usuário Xkey ou data inválida.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/colaborador/{id}/${lista}": {
       "get": {
         "description": "",
@@ -102867,6 +102934,198 @@
           },
           "500": {
             "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Relatórios personalizados do usuário e os compartilhados (permissão 1071.01). Filtros: <code>texto</code>, <code>fonte</code>, <code>ativo</code> (S/N), <code>dono</code> (meus/outros), <code>avancado</code>, <code>colunas</code>, <code>ordem</code>, <code>offset</code>, <code>limit</code> e <code>somente_total=1</code>. <code>bloqueado</code> traz a permissão que falta na tela de origem dos dados.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Salva um relatório: <code>{ nome, descricao, compartilhado: 'S'|'N', ativo, definicao }</code> (1071.02; para todos, 1071.06). A definição é validada pelo catálogo do assunto (422 com os problemas) e o nome é único por usuário.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/filtros": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Campos, operadores e filtros prontos do filtro avançado da listagem Meus relatórios.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/fontes": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Assuntos (fontes de dados) disponíveis no gerador de relatórios; <code>bloqueado</code> traz o caminho da permissão que falta ao usuário.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/fontes/{fonte}": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Campos, filtros, datas, períodos, cálculos e limites para montar um relatório do assunto (ex.: contas_receber). Só o que as permissões do usuário liberam; 403 sem a permissão da tela de origem.",
+        "parameters": [
+          {
+            "name": "fonte",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/executar": {
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Gera o relatório: <code> </code> </code> (teste da montagem, com 1071.02 ou 1071.03). <code>modo</code>: tela, previa ou arquivo (tudo, com 1071.05). Os dados seguem as permissões e as empresas liberadas do usuário. 422 com os problemas da definição, 429 com outro relatório em andamento e 503 quando passa do tempo limite.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": []
+      }
+    },
+    "/relatorios_personalizados/{id}": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Relatório com a <code>definicao</code> e as <code>perguntas</code> feitas ao abrir. 404 quando não é do usuário nem compartilhado.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Altera o relatório (1071.03). Só quem criou ou um supervisor (403).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Exclui um ou vários relatórios (códigos separados por vírgula; 1071.04). Só quem criou ou um supervisor; se algum não puder, nenhum é excluído.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
           }
         },
         "security": [

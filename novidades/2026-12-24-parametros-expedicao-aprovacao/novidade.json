@@ -1,0 +1,9 @@
+{
+  "titulo": "Parâmetros de expedição e de aprovação de pagamentos",
+  "descricao": "Seis parâmetros que só podiam ser alterados no SAX desktop agora estão no SAX Web:\n- Separar as caixas antes da entrega, calcular o peso e o volume por característica do produto e a característica de cubagem do arquivo NOTFIS, no assunto Vendas: expedição e mapa de carga.\n- Avisar sobre aprovação de pagamentos, no assunto Contas a pagar.\n- Característica de divisão da quantidade, no assunto Vendas.\nOnde fica: Parâmetros e Configurações > Parâmetros > Parâmetros do sistema. Valem para todas as empresas, no SAX desktop e no SAX Web.\nPermissão para alterar: 076.01 (Parâmetros do sistema).",
+  "modulo": 11,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-parametros-do-sistema/",
+  "imagens": ["1.png"]
+}

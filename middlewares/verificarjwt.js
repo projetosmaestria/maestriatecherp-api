@@ -11,6 +11,8 @@ const empresas = require('../services/geral/empresa_cnpj');
 const erroBanco = require('../utils/erro_banco');
 const integracao = require('../services/geral/token_integracao');
 const rotasIntegracao = require('../utils/token_api_rotas');
+const acessoContador = require('../services/geral/acesso_contador');
+const rotasContador = require('../utils/contador_rotas');
 
 // O Express 4 não trata a rejeição de um middleware async: sem este try/catch, uma falha ao consultar o
 // banco (ex.: pool esgotado, "Operation timeout") deixava a requisição sem resposta e virava
@@ -106,6 +108,11 @@ async function seguirComoIntegracao(req, res, next, { reg, forma }) {
     });
 }
 
+async function temAlguma(codigos, userId) {
+    for (const codigo of codigos) if (await helper.verificarPermissao(codigo, userId)) return true;
+    return false;
+}
+
 async function verificar(req, res, next) {
     let doToken;
     try {
@@ -170,6 +177,18 @@ async function verificar(req, res, next) {
     if (decoded.restrito !== true && colaborador && (colaborador.get('ativo') !== 'S' || colaborador.get('acesso') !== 'S' || String(colaborador.get('bloqueado') || 'N').toUpperCase() === 'S')) {
         return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: 'O seu acesso foi bloqueado ou desativado. Procure um supervisor.' });
     }
+
+    // Contador (alguém de fora da empresa): com prazo de acesso e só as rotas de utils/contador_rotas.js
+    const contador = decoded.restrito === true && !decoded.acessado_por ? acessoContador.INTERNO : await acessoContador.ler(userId);
+    if (acessoContador.vencido(contador)) {
+        return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: acessoContador.MSG_VENCIDO });
+    }
+    let codigosContador = [];
+    if (contador.contador) {
+        const rota = rotasContador.permissaoDaRota(req.method, req.originalUrl);
+        if (!rota.permitido) return res.status(403).json({ codigo: 'rota_nao_liberada', message: acessoContador.MSG_ROTA });
+        codigosContador = rota.codigos;
+    }
 	    //const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}})
 
     let url = req.originalUrl.split('/')
@@ -214,12 +233,25 @@ async function verificar(req, res, next) {
     // Login "Acesso restrito" (modo admin, validado na Xkey): acesso total, como supervisor,
     // mesmo que o colaborador usado (código 1) não seja supervisor no cadastro do cliente
     req.restrito = decoded.restrito === true && !req.acessadoPor;
-    req.supervisor = req.restrito || (colaborador && helper.ehSupervisor(colaborador.get('supervisor'))) ? 'S' : 'N';
+    // O contador nunca é supervisor, mesmo que o cadastro diga o contrário (o desktop pode marcar)
+    req.supervisor = req.restrito || (!contador.contador && colaborador && helper.ehSupervisor(colaborador.get('supervisor'))) ? 'S' : 'N';
+    req.contador = contador.contador;
     req.tipo = colaborador ? (colaborador.get('tipo') || colaborador.get('TIPO') || 'V') : 'V';
     req.operacoes = operacoes
 
     // helper.verificarPermissao() consulta este contexto para liberar supervisor e acesso restrito
-    contexto.executar({ userId, supervisor: req.supervisor, restrito: req.restrito, acessadoPor: req.acessadoPor }, () => {
+    contexto.executar({ userId, supervisor: req.supervisor, restrito: req.restrito, acessadoPor: req.acessadoPor }, async () => {
+        try {
+            if (codigosContador.length && !(await temAlguma(codigosContador, userId))) {
+                return res.status(403).json({
+                    codigo: 'sem_permissao', permissao: codigosContador[0],
+                    message: `O seu acesso de contador não tem a permissão ${codigosContador.join(' ou ')}.<br><br><b>Peça a um supervisor da empresa a liberação em Cadastros &gt; Colaboradores &gt; Permissões de acesso.</b>`,
+                });
+            }
+        } catch (erro) {
+            console.error('Erro ao conferir a permissão do contador:', erro && erro.message ? erro.message : erro);
+            return res.status(500).json({ message: 'Não foi possível validar o acesso. Tente novamente.' });
+        }
         contexto.vincularRequisicao(req);
         next();
     });

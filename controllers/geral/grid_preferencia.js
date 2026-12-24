@@ -179,6 +179,10 @@ const TELAS = {
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Parâmetros > Configurações de etiquetas (modelos)
+	relatorios_personalizados: () => {
+		const f = require('./relatorio_personalizado_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	modelos_etiqueta: () => {
 		const f = require('./etiqueta_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
