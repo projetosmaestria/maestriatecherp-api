@@ -54716,7 +54716,7 @@
         "tags": [
           "Lotes de montagem"
         ],
-        "description": "Ficha do lote: codigos=1,2 (até 20), custos=1 (com 063.09). Permissão 063.05.",
+        "description": "Ficha do lote: codigos=1,2 (até 20), custos=1 (com 063.09), estoque=1 (estoque atual dos componentes). Traz o cliente do pedido, os lotes/séries separados e os componentes somados. Permissão 063.05.",
         "parameters": [
           {
             "name": "id",
@@ -54731,6 +54731,11 @@
           },
           {
             "name": "custos",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "estoque",
             "in": "query",
             "type": "string"
           }
@@ -54830,7 +54835,7 @@
         "tags": [
           "Lotes de montagem"
         ],
-        "description": "Finaliza o lote (063.07) e movimenta o estoque: entra o que falta produzir e saem os componentes. Faltando lote/série, responde 422 com lotes_necessarios. Em lote de \"Criar Montagem\", os itens do pedido de venda são trocados pelo produto montado na mesma gravação: se o total do pedido mudar ou o cálculo dos impostos tiver avisos, responde 422 com codigo confirmar_montagem e a lista confirmacoes; repita com as chaves em confirmacoes para gravar.",
+        "description": "",
         "parameters": [
           {
             "name": "id",
@@ -54841,20 +54846,13 @@
           {
             "name": "body",
             "in": "body",
+            "description": "lotes: lotes/séries informados. em_lote=true: finalização de vários lotes da listagem, que recusa (422) o lote de Criar Montagem por fazer.",
             "schema": {
               "type": "object",
               "properties": {
-                "composicao": {
-                  "example": "any"
-                },
-                "itens_composicao": {
-                  "example": "any"
-                },
-                "confirmacoes": {
-                  "example": "any"
-                },
-                "lotes": {
-                  "example": "any"
+                "em_lote": {
+                  "type": "boolean",
+                  "example": false
                 }
               }
             }
@@ -55010,7 +55008,14 @@
         "tags": [
           "Compras"
         ],
-        "description": "Comissão de cada responsável pelos produtos dos lotes de montagem, como o relatório do desktop: uma linha por responsável × produto do lote, valor unitário de prod_comis_montagem (empresa + setor + produto) e a regra do lote grande (grupo 1, subgrupo 2, 250 ou mais: quantidade dividida entre os responsáveis e 1,82 por unidade com mais de um). Subtotais por grupo e total geral. Filtros: <code>periodo</code> (finalizacao | abertura), <code>data_inicial</code> e <code>data_final</code> (obrigatórias), <code>situacao</code> (todos | A | F), <code>produto</code>, <code>setor</code>, <code>responsavel</code>, <code>lote</code>, <code>agrupar</code> (lote | produto | responsavel), <code>offset</code>, <code>limit</code> (-1 = todos). Até 20.000 linhas por filtro. Exige 063.05.",
+        "description": "Comissão de cada responsável pelos produtos dos lotes de montagem, como o relatório do desktop: uma linha por responsável × produto do lote, valor unitário de prod_comis_montagem (empresa + setor + produto) e a regra do lote grande (grupo 1, subgrupo 2, 250 ou mais: quantidade dividida entre os responsáveis e 1,82 por unidade com mais de um). Subtotais por grupo e total geral. Filtros: <code>periodo</code> (finalizacao | abertura), <code>data_inicial</code> e <code>data_final</code> (obrigatórias), <code>situacao</code> (todos | A | F), <code>produto</code>, <code>setor</code>, <code>responsavel</code>, <code>lote</code>, <code>agrupar</code> (lote | produto | responsavel), <code>offset</code>, <code>limit</code> (-1 = todos), <code>insumos</code> (1 = componentes de cada produto do lote, com a quantidade e a montada). Até 20.000 linhas por filtro. Exige 063.05.",
+        "parameters": [
+          {
+            "name": "insumos",
+            "in": "query",
+            "type": "string"
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -129598,6 +129603,34 @@
         "responses": {
           "default": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/lote_montagem/relacao": {
+      "get": {
+        "tags": [
+          "Lotes de montagem"
+        ],
+        "description": "Relação dos produtos dos lotes, com os filtros da listagem. agrupar (lote | produto | cliente | pedido), composicao=1 (soma dos componentes com o estoque atual). Com produto, só as linhas dele. Até 20.000 linhas (422). Permissão 063.05.",
+        "parameters": [
+          {
+            "name": "agrupar",
+            "in": "query"
+          },
+          {
+            "name": "produto",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "composicao",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }

@@ -18,8 +18,14 @@ do lote e os componentes saem dele.
   produção parcial, sem produtos...) e salve o filtro para você ou para todos. Prontos: Abertos, Finalizados no mês e
   Com produção parcial.
 - **Colunas:** escolha as colunas (responsáveis, pedidos, quantidades, % produzido, horas, faturamentos...) e a ordem.
-- **Exportar:** planilha (XLSX), CSV e lista em PDF com todos os lotes dos filtros; "Imprimir os selecionados" gera a
-  ficha de cada lote marcado (até 10).
+- **Exportar:** planilha (XLSX), CSV e lista em PDF com todos os lotes dos filtros.
+- **Relação de lotes** (menu Exportar): um produto por linha, agrupada por lote, produto, cliente ou pedido, com
+  subtotais. "Componentes somados" acrescenta a quantidade de cada componente nesses lotes e o estoque atual dele. Sai
+  em PDF, Excel ou CSV, com os filtros da tela ou só com os lotes marcados.
+- **Imprimir os selecionados** (menu Exportar): a ficha de cada lote marcado (até 10). Escolha se os componentes saem
+  por produto, somados no lote ou não saem, e se a ficha mostra o estoque atual e os custos. O sistema lembra as
+  últimas opções.
+- **Finalizar:** marque até 50 lotes e finalize todos de uma vez. No fim aparece o resultado de cada um.
 - **Prévia:** um clique na linha abre ao lado o resumo do lote (datas, setor, responsáveis, produtos com o produzido,
   movimentos de estoque e pedidos). Duplo clique ou Enter abre o lote.
 - **Mais ações** (botão ▾ ao lado de "Ver" e no rodapé da prévia): Alterar, Finalizar, Reabrir, Excluir, Componentes
@@ -54,6 +60,10 @@ A tela do lote mostra os dados, os produtos com a composição (separado e monta
   lote/série separado não muda nem sai do lote; só a observação.
 - **Excluir** só lote aberto e sem produção. Ao excluir vários de uma vez, se algum não puder, **nenhum** é excluído e
   a mensagem lista os que impedem.
+- **Finalizar vários lotes:** o lote que pede lote/série, é de "Criar Montagem", é automático, não tem produtos ou não
+  tem estoque suficiente continua aberto, com o motivo. Os outros são finalizados normalmente.
+- Se a empresa permite estoque negativo, finalizar um lote pode deixar o componente com saldo negativo.
+- Na relação, o filtro de produto mostra só as linhas dele, e não os outros produtos do lote.
 - Lote **sem setor** é o lote automático do faturamento (parâmetro "Montagem no faturamento" da empresa): aparece para
   todos e já vem finalizado.
 - Você só vê os lotes dos setores das empresas liberadas para você (Colaboradores > Liberação de filial).
