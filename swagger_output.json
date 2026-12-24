@@ -35378,6 +35378,91 @@
         ]
       }
     },
+    "/faturamentos/entrada/parametros": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Parâmetros do sistema que valem na nota de entrada (só leitura; exige 032.01): <code>agrupar_repetido</code> (somar a quantidade ao lançar de novo um produto que já está na nota), <code>setor_da_empresa</code> (a busca de setor mostra só os setores da empresa da nota) e <code>codigo_produto</code> (código mostrado nos itens: 0 código, 1 nº do fabricante, 2 nº original, 3 outro código).",
+        "responses": {
+          "200": {
+            "description": "Parâmetros.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "agrupar_repetido": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "setor_da_empresa": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "codigo_produto": {
+                  "type": "number",
+                  "example": 1
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/entrada/codigos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Código dos produtos conforme o parâmetro \"Código do produto nas consultas de compras\", para os itens da nota de entrada (só leitura; exige 032.01). Vêm só os produtos com o código preenchido; com o parâmetro em \"Código do produto\", a lista vem vazia.",
+        "parameters": [
+          {
+            "name": "produtos",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Códigos dos produtos, separados por vírgula (até 1.000).",
+            "example": "50,51"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Código exibido de cada produto.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "object",
+                  "properties": {
+                    "50": {
+                      "type": "string",
+                      "example": "7890000000017"
+                    }
+                  }
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/faturamentos/entrada/pedidos": {
       "get": {
         "tags": [
@@ -35590,6 +35675,53 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/saida/composicao/{produto(\\\\d+)}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Composição que a nota de saída manual grava sozinha para o item (só leitura; exige 031.01): os componentes do primeiro nível da estrutura do produto com a quantidade para o item. Resposta: <code>{ componentes: [{ seq, subproduto, descricao, quantidade, unidade }] }</code>; vazia = produto sem estrutura. Na nota gravada, GET /faturamentos/:id devolve em <code>itens[].composicao</code>. Quantidade zero ou negativa: 422.",
+        "parameters": [
+          {
+            "name": "produto(\\\\d+)",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "quantidade",
+            "in": "query",
+            "type": "number",
+            "description": "Quantidade do item, na unidade dele (padrão 1).",
+            "example": 2
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "Sigla da unidade do item; sem ela, a padrão de saída.",
+            "example": "CX"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
           },
           "500": {
             "description": "Internal Server Error"
@@ -94400,6 +94532,46 @@
         }
       }
     },
+    "/colaborador/{id}/acesso_contador": {
+      "get": {
+        "tags": [
+          "Vendas - Colaboradores"
+        ],
+        "description": "Acesso do contador: { disponivel, contador, valido_ate, vencido, supervisor, xkey_vinculado }. Só supervisor ou acesso restrito (403). 404 colaborador inexistente.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Vendas - Colaboradores"
+        ],
+        "description": "Marca o colaborador como contador e define o último dia de acesso: { contador: S ou N, valido_ate: AAAA-MM-DD ou null }. O contador entra só pela conta Xkey (a senha do SAX é desativada), nunca é supervisor e só chama as rotas de utils/contador_rotas.js. Só supervisor ou acesso restrito (403). 404 colaborador inexistente, 409 base sem as colunas, 422 supervisor, sem usuário Xkey ou data inválida.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/colaborador/{id}/${lista}": {
       "get": {
         "description": "",
@@ -129540,138 +129712,6 @@
         },
         "tags": [
           "Geral"
-        ]
-      }
-    },
-    "/faturamentos/entrada/parametros": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Parâmetros do sistema que valem na nota de entrada (só leitura; exige 032.01): <code>agrupar_repetido</code> (somar a quantidade ao lançar de novo um produto que já está na nota), <code>setor_da_empresa</code> (a busca de setor mostra só os setores da empresa da nota) e <code>codigo_produto</code> (código mostrado nos itens: 0 código, 1 nº do fabricante, 2 nº original, 3 outro código).",
-        "responses": {
-          "200": {
-            "description": "Parâmetros.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "agrupar_repetido": {
-                  "type": "boolean",
-                  "example": false
-                },
-                "setor_da_empresa": {
-                  "type": "boolean",
-                  "example": false
-                },
-                "codigo_produto": {
-                  "type": "number",
-                  "example": 1
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
-    "/faturamentos/entrada/codigos": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Código dos produtos conforme o parâmetro \"Código do produto nas consultas de compras\", para os itens da nota de entrada (só leitura; exige 032.01). Vêm só os produtos com o código preenchido; com o parâmetro em \"Código do produto\", a lista vem vazia.",
-        "parameters": [
-          {
-            "name": "produtos",
-            "in": "query",
-            "type": "string",
-            "required": true,
-            "description": "Códigos dos produtos, separados por vírgula (até 1.000).",
-            "example": "50,51"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Código exibido de cada produto.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "codigos": {
-                  "type": "object",
-                  "properties": {
-                    "50": {
-                      "type": "string",
-                      "example": "7890000000017"
-                    }
-                  }
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
-    "/faturamentos/saida/composicao/{produto(\\\\d+)}": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Composição que a nota de saída manual grava sozinha para o item (só leitura; exige 031.01): os componentes do primeiro nível da estrutura do produto com a quantidade para o item. Resposta: <code>{ componentes: [{ seq, subproduto, descricao, quantidade, unidade }] }</code>; vazia = produto sem estrutura. Na nota gravada, GET /faturamentos/:id devolve em <code>itens[].composicao</code>. Quantidade zero ou negativa: 422.",
-        "parameters": [
-          {
-            "name": "produto(\\\\d+)",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "quantidade",
-            "in": "query",
-            "type": "number",
-            "description": "Quantidade do item, na unidade dele (padrão 1).",
-            "example": 2
-          },
-          {
-            "name": "unidade",
-            "in": "query",
-            "type": "string",
-            "description": "Sigla da unidade do item; sem ela, a padrão de saída.",
-            "example": "CX"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
         ]
       }
     }
