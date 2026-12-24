@@ -419,6 +419,9 @@ module.exports = function (app) {
     // Guia GNRE do faturamento (/faturamentos/:id/gnre) e parâmetros da GNRE por empresa (services/fiscal/gnre)
     app.use('/faturamentos', require('./routes/fiscal/gnre_faturamento'));
     app.use('/gnre', require('./routes/fiscal/gnre'));
+    // Etiqueta dos Correios do faturamento (/faturamentos/:id/correios) e PDF do lote (services/logistica/correios)
+    app.use('/faturamentos', require('./routes/logistica/correios_faturamento'));
+    app.use('/correios', require('./routes/logistica/correios'));
     // Contábil e Escrita > Créditos de CBS/IBS (services/fiscal/credito_ibscbs)
     app.use('/credito_ibscbs', require('./routes/fiscal/credito_ibscbs'));
     // Contábil e Escrita > Débitos de CBS (services/fiscal/debito_cbs)

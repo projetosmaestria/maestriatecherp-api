@@ -15,6 +15,7 @@ jest.mock('../../utils/banco_empresa', () => ({
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
 jest.mock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn(async () => true), verificarDecodificarPk: (v) => v }));
 jest.mock('../../controllers/financeiro/faturamento_acoes', () => ({ visivel: jest.fn(async () => true) }));
+jest.mock('../../services/logistica/correios', () => ({ aposAutorizar: jest.fn(async () => {}) }));
 
 const mockPayload = { erros: [], errosPagamento: [], montarErro: null };
 jest.mock('../../services/fiscal/sysnf/nfe_payload', () => ({
@@ -158,6 +159,22 @@ describe('emitir NF-e', () => {
 		expect(emissao[0]).toBe(`${URL}/api/v1/nfe/emitir`);
 		expect(emissao[1].headers['Idempotency-Key']).toBe('sax-1-700-1034');
 		expect(corpoDe({ mock: { calls: [emissao] } })).toMatchObject({ modelo_teste: '55', numero: 1034 });
+	});
+
+	test('autorizada: pede a etiqueta dos Correios sem esperar por ela', async () => {
+		const correios = require('../../services/logistica/correios');
+		correios.aposAutorizar.mockImplementationOnce(() => new Promise(() => {})); // Correios que nunca respondem
+		const http = rotas([ambienteOk, ['POST', /nfe\/emitir$/, respostaHttp(200, autorizadaNfe())], xmlOk]);
+		await expect(nfe.emitir(700, { http, env: ENV, agora: AGORA })).resolves.toMatchObject({ situacao: 'A' });
+		expect(correios.aposAutorizar).toHaveBeenCalledTimes(1);
+		expect(correios.aposAutorizar.mock.calls[0][0]).toBe(700);
+	});
+
+	test('rejeitada: não pede a etiqueta dos Correios', async () => {
+		const correios = require('../../services/logistica/correios');
+		const recusa = rotas([ambienteOk, ['POST', /nfe\/emitir$/, respostaHttp(400, { sucesso: false, situacao: 'rejeitada', cStat: '539', mensagem: 'x', erros: [] })]]);
+		await expect(nfe.emitir(700, { http: recusa, env: ENV, agora: AGORA })).rejects.toMatchObject({ situacao: 'R' });
+		expect(correios.aposAutorizar).not.toHaveBeenCalled();
 	});
 
 	test('ambiente de produção só quando param_nfe.AMBIENTE = 1 (e o emitente também estiver em produção)', async () => {

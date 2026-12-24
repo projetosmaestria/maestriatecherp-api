@@ -52819,7 +52819,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Integrações refeitas no SAX Web e ativadas em alguma empresa liberada ao usuário (menu &quot;Integrações&quot;). Só nomes, telas e empresas. Em &quot;chaves&quot; vão todas as integrações ativas, inclusive as ainda configuradas no SAX desktop (ex.: qive, precode, correios).",
+        "description": "Integrações refeitas no SAX Web e ativadas em alguma empresa liberada ao usuário (menu &quot;Integrações&quot;). Só nomes, telas e empresas. Em &quot;chaves&quot; vão todas as integrações ativas, inclusive as ainda configuradas no SAX desktop (ex.: qive, precode, correios). <code>empresas_chaves</code> diz em quais empresas liberadas cada uma está ligada.",
         "responses": {
           "default": {
             "description": ""
@@ -97648,6 +97648,192 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/correios": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Etiqueta dos Correios do faturamento: a atual e as anteriores, a embalagem e o peso da nota, as embalagens cadastradas na empresa e, em <code>pendencias</code>, tudo o que falta para gerar. <code>cobranca_pendente</code> = o título do frete do contrato do cliente ainda não foi gerado. Exige 433.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Gera a pré-postagem nos Correios e grava o código de rastreio. Nota que já tem etiqueta devolve a existente (200), sem criar outra; <code>nova</code> verdadeiro cria outra e mantém a anterior no histórico. A embalagem (centímetros) é gravada na nota; o peso (kg) vale só para a etiqueta. Com contrato do cliente, cota o frete e gera um título a receber por nota. Exige 433.20. 422 com <code>erros</code> = dados que faltam; 409 geração em andamento; 502 recusa ou falta de resposta dos Correios (<code>incerto</code> = a etiqueta pode ter sido criada).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "nova": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "peso": {
+                  "type": "number",
+                  "example": 1.5
+                },
+                "embalagem": {
+                  "type": "object",
+                  "properties": {
+                    "tipo": {
+                      "type": "string",
+                      "example": "002"
+                    },
+                    "altura": {
+                      "type": "number",
+                      "example": 10
+                    },
+                    "largura": {
+                      "type": "number",
+                      "example": 20
+                    },
+                    "comprimento": {
+                      "type": "number",
+                      "example": 30
+                    },
+                    "diametro": {
+                      "type": "number",
+                      "example": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/correios/cobranca": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Tenta de novo a cotação do frete e o título a receber do contrato do cliente, quando falharam ao gerar a etiqueta. Exige 433.20. 409 título já gerado ou cliente sem contrato com cobrança.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/correios/pdf": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "PDF da etiqueta dos Correios. Se os Correios ainda não terminaram o arquivo, responde 409 com <code>processando</code>: basta pedir de novo, a etiqueta é a mesma. Exige 433.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/correios/declaracao": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Declaração de conteúdo da etiqueta, em <code>html</code>, como os Correios devolvem. Exige 433.20. 409 nota sem etiqueta.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/correios/etiquetas/pdf": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "PDF único (base64 em <code>pdf</code>) com as etiquetas dos Correios de até 50 faturamentos, na ordem enviada. Não gera etiqueta: as notas sem etiqueta ou com o PDF ainda não pronto vêm em <code>falhas</code>, com o motivo. Exige 433.20.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notas": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
           }
         }
       }
