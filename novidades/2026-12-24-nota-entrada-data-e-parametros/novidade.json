@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de entrada: data de entrada e produto repetido somado",
+  "descricao": "A nota de entrada ganhou o campo Data de entrada. Se você lança a nota dias depois de a mercadoria chegar, informe o dia da chegada: o estoque se movimenta nessa data. Ela vai da data de emissão até hoje.\nCom o parâmetro Agrupar produto repetido ligado, lançar de novo um produto que já está na nota soma a quantidade na mesma linha.\nOs itens mostram também o código escolhido no parâmetro Código do produto nas consultas de compras, como o número do fabricante.\nOnde fica: Compra e Estoque > Faturamento > Nova nota > Entrada.\nPermissão para mudar a data: 032.03 (Alterar Data de Saída/Entrada). Sem ela, vale a data de hoje.",
+  "modulo": 2,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png"]
+}

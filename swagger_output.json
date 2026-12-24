@@ -35330,6 +35330,16 @@
             }
           },
           {
+            "name": "dt_saida_entrada",
+            "in": "body",
+            "description": "Data de entrada (opcional; padrão: hoje), da data de emissão até hoje. Diferente de hoje, exige 032.03 na nota de entrada.",
+            "example": "2026-12-22",
+            "schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
             "name": "chave_nfe",
             "in": "body",
             "description": "Chave da NF-e do fornecedor (opcional), 44 dígitos, só em série de terceiros. O modelo e o número precisam ser os da nota.",
@@ -35644,6 +35654,91 @@
         ]
       }
     },
+    "/faturamentos/entrada/parametros": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Parâmetros do sistema que valem na nota de entrada (só leitura; exige 032.01): <code>agrupar_repetido</code> (somar a quantidade ao lançar de novo um produto que já está na nota), <code>setor_da_empresa</code> (a busca de setor mostra só os setores da empresa da nota) e <code>codigo_produto</code> (código mostrado nos itens: 0 código, 1 nº do fabricante, 2 nº original, 3 outro código).",
+        "responses": {
+          "200": {
+            "description": "Parâmetros.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "agrupar_repetido": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "setor_da_empresa": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "codigo_produto": {
+                  "type": "number",
+                  "example": 1
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/entrada/codigos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Código dos produtos conforme o parâmetro \"Código do produto nas consultas de compras\", para os itens da nota de entrada (só leitura; exige 032.01). Vêm só os produtos com o código preenchido; com o parâmetro em \"Código do produto\", a lista vem vazia.",
+        "parameters": [
+          {
+            "name": "produtos",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Códigos dos produtos, separados por vírgula (até 1.000).",
+            "example": "50,51"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Código exibido de cada produto.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "object",
+                  "properties": {
+                    "50": {
+                      "type": "string",
+                      "example": "7890000000017"
+                    }
+                  }
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/faturamentos/entrada/pedidos": {
       "get": {
         "tags": [
@@ -35814,7 +35909,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Apoio da tela \"Nota de saída\" (só leitura; exige 031.01): empresas liberadas ao usuário (código, nome, UF, presença), as transações de saída que a nota manual faz na empresa (venda, outras saídas, devolução e complementar; liberadas ao vendedor; sem integração obrigatória) com destinatário, produtos/serviços, financeiro, crédito, setor, plano, centro de custo, projeto, transmissão automática e as séries de cada uma com a numeração (<code>num_auto</code>, <code>numero</code> sugerido, <code>numero_editavel</code>, <code>numero_obrigatorio</code>) e o efeito da situação do item em cada uma (<code>situacoes: { produtos: { C, G, D }, servicos: { C, G, D } }</code>, cada letra com <code>{ cobra, estoque, comissao }</code>: C cortesia, G garantia, D repasse direto), e as moedas com \"Utiliza múltiplas moedas\". <code>rastreabilidade</code>: true com o parâmetro \"Informar rastreabilidade nas vendas\" ligado (o produto aceita <code>rastreabilidade</code>). Sem <code>filial</code>, a primeira empresa liberada; empresa não liberada: 404.",
+        "description": "null0",
         "parameters": [
           {
             "name": "filial",
@@ -35874,7 +35969,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null0",
+        "description": "Composição que a nota de saída manual grava sozinha para o item (só leitura; exige 031.01): os componentes do primeiro nível da estrutura do produto com a quantidade para o item. Resposta: <code>{ componentes: [{ seq, subproduto, descricao, quantidade, unidade }] }</code>; vazia = produto sem estrutura. Na nota gravada, GET /faturamentos/:id devolve em <code>itens[].composicao</code>. Quantidade zero ou negativa: 422.",
         "parameters": [
           {
             "name": "produto(\\\\d+)",
@@ -36371,7 +36466,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Exclui uma ou mais notas de faturamento (códigos separados por vírgula em :id), tudo ou nada: junto com a nota saem os itens (com o estoque devolvido), tributos, vendedores, rejeições da NF-e, fotos, envios do WhatsApp e os títulos em aberto que ela gerou. A nota de compra que atualizou o custo dos produtos volta o custo e os preços de antes.<br><br>  O pedido (de venda ou de compra) ligado à nota volta a ter o saldo, a separação ou conferência, os lotes e a situação de antes.<br><br>  Permissões: 033.09 (Excluir - Entrada) ou 033.04 (Excluir - Saída) e, para nota lançada antes de um balanço encerrado, 033.43 (403 com o caminho).<br>  Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo médio alterado depois da nota, SPED, guia GNRE transmitida ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br>  Com o armazém (WMS) ligado, o endereçamento das notas volta aos endereços na mesma transação; <code>avisos</code> (quando houver) traz o que foi desfeito e o que não pôde ser baixado do endereço.<br><br>  <b>Exemplo</b>: <code>DELETE /faturamentos/12,13,14</code>",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",

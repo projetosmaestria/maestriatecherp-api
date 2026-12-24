@@ -61,6 +61,23 @@ router.post('/entrada/xml/diferencas', verificarjwt, (req, res) => {
 	faturamentos.diferencasXml(req, res);
 });
 
+/* Nota de entrada: parâmetros do sistema que valem na tela (services/financeiro/nota_entrada_parametros.js) */
+router.get('/entrada/parametros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Parâmetros do sistema que valem na nota de entrada (só leitura; exige 032.01): <code>agrupar_repetido</code> (somar a quantidade ao lançar de novo um produto que já está na nota), <code>setor_da_empresa</code> (a busca de setor mostra só os setores da empresa da nota) e <code>codigo_produto</code> (código mostrado nos itens: 0 código, 1 nº do fabricante, 2 nº original, 3 outro código).` */
+	/* #swagger.responses[200] = { description: 'Parâmetros.', schema: { agrupar_repetido: false, setor_da_empresa: false, codigo_produto: 1 } } */
+	faturamentos.parametrosEntrada(req, res);
+});
+router.get('/entrada/codigos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Código dos produtos conforme o parâmetro "Código do produto nas consultas de compras", para os itens da nota de entrada (só leitura; exige 032.01). Vêm só os produtos com o código preenchido; com o parâmetro em "Código do produto", a lista vem vazia.` */
+	/* #swagger.parameters['produtos'] = { in: 'query', type: 'string', required: true, description: 'Códigos dos produtos, separados por vírgula (até 1.000).', example: '50,51' } */
+	/* #swagger.responses[200] = { description: 'Código exibido de cada produto.', schema: { codigos: { 50: '7890000000017' } } } */
+	faturamentos.codigosEntrada(req, res);
+});
+
 /* Nota de entrada: pedidos de compra do fornecedor (services/compra/pedido_na_nota.js) */
 router.get('/entrada/pedidos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
@@ -305,6 +322,7 @@ router.post('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['contas_pagar'] = { in: 'body', type: 'array', description: 'Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos. historico é o texto do título; na nota de cliente, sem ele, valem as observações da nota. Na nota de cliente viram contas a receber, com tipo_recebimento (padrão: o do cliente). rateio (opcional) divide a parcela por plano financeiro, centro de custo, projeto e atividade: a soma tem de ser o valor da parcela; exige 115.21 (pagar) ou 102.33 (receber).', example: [{ parcela: 1, valor: 500.0, vencimento: '2026-08-15', documento: 'NF-', rateio: [{ plano: 13, centro: 2, valor: 500.0 }] }] } */
         /* #swagger.parameters['vendedor_id'] = { in: 'body', type: 'integer', description: 'Código do vendedor. Se informado, gera automaticamente um registro em vend_nf vinculando o vendedor a esta nota.', example: 12 } */
         /* #swagger.parameters['data_emissao'] = { in: 'body', type: 'string', description: 'Data de emissão da nota do fornecedor (opcional; padrão: hoje), até hoje e até a data de entrada. Diferente de hoje, exige 032.02 na nota de entrada.', example: '2026-12-19' } */
+        /* #swagger.parameters['dt_saida_entrada'] = { in: 'body', type: 'string', description: 'Data de entrada (opcional; padrão: hoje), da data de emissão até hoje. Diferente de hoje, exige 032.03 na nota de entrada.', example: '2026-12-22' } */
         /* #swagger.parameters['chave_nfe'] = { in: 'body', type: 'string', description: 'Chave da NF-e do fornecedor (opcional), 44 dígitos, só em série de terceiros. O modelo e o número precisam ser os da nota.', example: '35261211222333000181550010000015321123456780' } */
         /* #swagger.parameters['atualizar_custo_medio'] = { in: 'body', type: 'string', description: 'S ou N: resposta da pergunta de atualizar o custo médio, quando a transação pergunta. Sem o campo, atualiza.', example: 'S' } */
         /* #swagger.parameters['itens'] = { in: 'body', type: 'array', description: 'Itens da nota. pedido (opcional) liga o item ao pedido de compra: codigo do pedido e sequência do item nele. item_origem (opcional): número do item na nota de nota_devolvida. ordem_compra e item_ordem_compra (opcionais): ordem de compra informada no XML da NF-e. complemento (até 255 caracteres) e observacoes (até 2000) do item. ibscbs (opcional; exige 033.19 ou transação de impostos digitados): cst, classificacao (código de 6 dígitos), ibs_estadual, ibs_municipal e cbs (cada um com aliquota, reducao, diferimento e devolucao S ou N) e regular (cst, classificacao e as três alíquotas); vale no lugar da regra de IBS/CBS, e as listas estão em GET /fiscal/impostos/ibscbs.', example: [{ produto_id: 1, quantidade: 10, valor_unitario: 36.9, valor_desconto: 0, unidade: 'SC', pedido: { codigo: 1201, item: 1 }, ordem_compra: 'OC-778', item_ordem_compra: 3 }] } */
