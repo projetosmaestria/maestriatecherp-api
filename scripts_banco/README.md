@@ -720,6 +720,7 @@ Atualize a coluna ao aplicar em um cliente.
 | 4.5.1.8 | encerramento_contabil, em `versao_sax/script_encerramento_contabil.sql` (campos de valor do contábil com 15 dígitos; Rodney; 24/12/2026, id 3546) |
 | 4.5.1.9 | balanco_patrimonial_permissao, em `versao_sax/script_balanco_patrimonial_permissao.sql` (função 167.04 - Balanço patrimonial; Rodney; 24/12/2026, id 3547) |
 | 4.5.2.3 | dre_contabil, em `versao_sax/script_dre_contabil.sql` (tabelas `contabil_dre_linha` e `contabil_dre_conta` e funções 167.05 e 167.06; Rodney; 24/12/2026, id 3551) |
+| 4.5.2.5 | assistente_ia, em `versao_sax/script_assistente_ia.sql` (tabelas `assistente_conexao` e `log_assistente`, parâmetro `permitir_assistente_ia` por empresa, desligado, e permissão 1073 - Assistentes de IA; Rodney; 24/12/2026, id 3553) |
 | 4.5.1.0 | integracao_wapstore, em `versao_sax/script_integracao_wapstore.sql` (configuração, pedidos, fotos enviadas e log da Wapstore; Rodney; 24/12/2026, id 3538) |
 
 Já estavam na tabela (versões de 4.2.4.6 a 4.2.8.0): separacao_caixa_parametros, log_alteracao, vinculos_fornecedor,
