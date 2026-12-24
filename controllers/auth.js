@@ -433,6 +433,29 @@ module.exports.acesso = async (req, res) => {
     }
 }
 
+/*
+ * POST /auth/registro_acesso { troca }: linha no log do desktop (xlog.log) de quem entrou no SAX Web, como o "ACESSO AO
+ * SISTEMA" do desktop. O front chama com o token do login recém-feito, porque no login pela Xkey a API do cliente pode
+ * devolver o acesso pronto antes de a pessoa escolher a empresa. `troca` = entrou pela troca de empresa do cabeçalho.
+ * A linha não diz de qual empresa a pessoa veio: seria o nome de um cliente no log de outro.
+ * O Acesso restrito grava o e-mail de quem entrou, e não o apelido do colaborador de referência (contaria como acesso dele).
+ */
+const APELIDO_RESTRITO = 'ACESSO RESTRITO';
+module.exports.registrarAcesso = async (req, res) => {
+    const troca = !!req.body && req.body.troca === true;
+    let historico = `ACESSO AO SISTEMA PELO SAX WEB${troca ? ' (TROCA DE EMPRESA)' : ''}`;
+    let quem = req;
+    if (req.restrito) {
+        historico += ` - Acesso restrito: ${String(req.restritoUsuario || '').trim().slice(0, 150) || 'usuário não informado'}`;
+        quem = {
+            userId: req.userId, headers: req.headers, ip: req.ip, socket: req.socket,
+            _usuarioAuditoria: { apelido: APELIDO_RESTRITO, nome: APELIDO_RESTRITO },
+        };
+    }
+    await auditoria.logDesktop(quem, '5', historico);
+    return res.json({ ok: true });
+}
+
 module.exports.modulos = async (req, res) => {
     const sql = `SELECT m.* FROM permissoes p
                 JOIN permissoes_item i ON (i.opcao = p.opcoes AND i.tipo != 'menu') OR (p.opcoes LIKE concat(i.opcao, '%') AND i.tipo = 'menu')

@@ -301,6 +301,34 @@
         "security": []
       }
     },
+    "/auth/registro_acesso": {
+      "post": {
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Grava no log do sistema (o mesmo do desktop) a entrada do usuário logado no SAX Web, com data, hora e IP. Corpo: { troca: true } quando a entrada foi pela troca de empresa do cabeçalho. Chamado pelo SAX Web logo depois do login. Responde { ok: true }; uma falha ao gravar o log não é devolvida.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "troca": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": []
+      }
+    },
     "/auth/modulos": {
       "get": {
         "description": "",

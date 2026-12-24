@@ -28,6 +28,7 @@ const BLOQUEADA = { GET: NEGADA, POST: NEGADA, PUT: NEGADA, DELETE: NEGADA };
 const ROTAS = [
 	// Sessão e recursos comuns das telas
 	['/auth/acesso$', consulta(LIVRE)],
+	['/auth/registro_acesso$', { POST: LIVRE }],
 	['/notificacao', tela(LIVRE)],
 	['/novidade/pendentes$', consulta(LIVRE)],
 	['/novidade/vistas$', { POST: LIVRE }],
