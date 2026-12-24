@@ -37,6 +37,9 @@
     // Empresa (banco) de cada requisição: JWT, /cnpj/<cnpj>/... ou header x-empresa (ver middlewares/identificar_empresa.js)
     app.use(require('./middlewares/identificar_empresa'));
 
+    // Assistentes de IA (servidor MCP em /mcp): só com MCP_LIGADO=S (mcp/index.js)
+    require('./mcp').montar(app);
+
     const endpoints = require('./endpoints')
 
     app = endpoints(app)
