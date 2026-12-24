@@ -105,8 +105,8 @@ Exportação em Lote dele saía vazia. `faturamento_acoes.condicao` agora aplica
 
 ## Etapa 4: regras de imposto com simulação, vigência, aviso e aprovação (24/12/2026)
 
-Primeira entrega: parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins, PIS/Pasep e CSLL** (355). As outras
-entram pelo registro `impostos.js`, sem mudar o fluxo.
+Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins, PIS/Pasep e CSLL** (355), **CFOP** (036),
+**FCP** (391), **ISS** (1020) e **contribuição previdenciária** (378). As outras entram pelo registro `impostos.js`, sem mudar o fluxo.
 
 ### Decisões aprovadas
 
@@ -133,13 +133,24 @@ entram pelo registro `impostos.js`, sem mudar o fluxo.
   `principal.regra_imposto_alteracao` e a rotina (`cron.js`, a cada 15 minutos) a grava no dia. A linha fica travada, e duas
   instâncias da API não aplicam duas vezes. O log sai no nome de quem programou.
 
+### Particularidades de cada regra
+
+- **CFOP**: a simulação recalcula só as notas das transações que usam a regra e mostra o CFOP que as regras escolhem
+  (5.102 → 5.405), porque na nota emitida prevalece o CFOP gravado. Regra nova não muda nenhuma nota até entrar numa
+  transação, e a tela diz isso.
+- **FCP**: recalcula notas com produtos. O FCP do destino aparece somado ao DIFAL.
+- **ISS**: recalcula notas com serviços. A regra aplicada por filiais só aceita as filiais liberadas ao usuário; isso é
+  conferido quando a alteração é pedida, e não de novo no dia em que ela entra.
+- **Contribuição previdenciária**: a regra já tem vigência própria, usada no cálculo pela data de emissão. A "Data de
+  início" é outra coisa: quando a alteração entra no sistema.
+
 ### Limites conhecidos
 
 - Alteração feita no SAX desktop vale na hora, sem simulação, aviso nem aprovação.
 - Nota com data anterior, mas lançada ou recalculada depois da virada, usa a regra nova: o cálculo não olha a data da nota.
 - Com a API parada na virada, a alteração entra quando ela voltar.
 - Excluir regra (só a que nunca foi usada) avisa, mas não passa por aprovação.
-- As regras de Cofins, PIS/Pasep e CSLL não têm empresa: valem para todas, e a tela diz isso.
+- As regras não têm empresa: valem para todas, e a tela diz isso (o ISS pode ser aplicado por filiais).
 
 ### Ao publicar
 

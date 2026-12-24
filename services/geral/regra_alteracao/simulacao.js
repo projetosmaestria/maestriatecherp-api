@@ -33,11 +33,11 @@ async function conferirTabelas(def) {
 }
 
 /** Grava a regra, roda `aoGravar(resultado, tr)` e desfaz tudo. Devolve { antes, depois, extra }. */
-async function ensaiar(def, codigo, dados, aoGravar = async () => null) {
+async function ensaiar(def, codigo, dados, { req = null, aoGravar = async () => null } = {}) {
 	await conferirTabelas(def);
 	try {
 		await b.emTransacao(null, async (tr) => {
-			const r = await def.gravar(codigo, dados, { transaction: tr });
+			const r = await def.gravar(codigo, dados, { transaction: tr, req });
 			throw new Desfazer({ ...r, extra: await aoGravar(r, tr) });
 		});
 	} catch (e) {
@@ -56,10 +56,14 @@ function filtros(f = {}) {
 	return { inicio: f.inicio || null, fim: f.fim || regras.hoje(), transacao: Number(f.transacao) || 0, filial: Number(f.filial) || 0 };
 }
 
-/** As notas mais recentes que o usuário pode ver (não canceladas, com itens). */
-async function notasRecentes(req, f) {
+/** As notas mais recentes que o usuário pode ver (não canceladas, com itens que a regra alcança). */
+async function notasRecentes(req, def, codigo, f) {
 	const { condicao } = require('../../../controllers/financeiro/faturamento_acoes');
 	const PRI = b.PRI();
+	const comItens = [
+		def.itens !== 'S' && `EXISTS (SELECT 1 FROM ${PRI}.mvto_produtos p WHERE p.CHAVE_MVTO = nf.CODIGO AND p.TIPO = 'F')`,
+		def.itens !== 'P' && `EXISTS (SELECT 1 FROM ${PRI}.mvto_servicos s WHERE s.CHAVE_MVTO = nf.CODIGO)`,
+	].filter(Boolean).join(' OR ');
 	return b.consultar(`SELECT nf.CODIGO codigo, COALESCE(NULLIF(nf.NUMERO_NF, 0), nf.NUMERO) numero, nf.FILIAL filial, DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m-%d') data, nf.TRANSACAO transacao, nf.CLI_FOR cli_for,
 			TRIM(COALESCE(IF(nf.CLI_FOR = 'F', fo.RAZAO_SOCIAL, cl.NOME), '')) nome
 		FROM ${PRI}.cad_nf nf
@@ -67,9 +71,9 @@ async function notasRecentes(req, f) {
 		LEFT JOIN ${b.PUB()}.cad_forn fo ON nf.CLI_FOR = 'F' AND fo.CODIGO = nf.CODIGO_CLI_FOR
 		WHERE nf.DATA_EMISSAO <= :fim ${f.inicio ? 'AND nf.DATA_EMISSAO >= :inicio' : ''} ${f.transacao ? 'AND nf.TRANSACAO = :transacao' : ''} ${f.filial ? 'AND nf.FILIAL = :filial' : ''}
 			AND nf.CANCELADA <> 'S'
-			AND (EXISTS (SELECT 1 FROM ${PRI}.mvto_produtos p WHERE p.CHAVE_MVTO = nf.CODIGO AND p.TIPO = 'F') OR EXISTS (SELECT 1 FROM ${PRI}.mvto_servicos s WHERE s.CHAVE_MVTO = nf.CODIGO))
+			AND (${comItens}) ${codigo && def.notas ? `AND ${def.notas()}` : ''}
 			${await condicao(req, 'nf')}
-		ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC LIMIT ${MAXIMO_NOTAS}`, f);
+		ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC LIMIT ${MAXIMO_NOTAS}`, { ...f, regra: codigo });
 }
 
 /** Calcula as notas (até `simultaneas` por vez); a que não calcula fica com null. Para no limite de tempo. */
@@ -99,20 +103,21 @@ async function simular(req, def, codigo, dados, opcoes = {}) {
 	if (!def.simula) throw new ErroBaixa(422, 'Esta regra ainda não tem simulação.');
 	const normalizada = def.normalizar(dados);
 	const f = filtros(opcoes);
-	const lista = await notasRecentes(req, f);
+	const lista = await notasRecentes(req, def, codigo, f);
 	const antes = await calcularNotas(lista, { simultaneas: SIMULTANEAS });
 	const calculadas = lista.filter((x) => antes.get(x.codigo));
-	const { extra: depois } = await ensaiar(def, codigo, dados, (_, tr) => calcularNotas(calculadas, { transaction: tr }));
+	const { extra: depois } = await ensaiar(def, codigo, dados, { req, aoGravar: (_, tr) => calcularNotas(calculadas, { transaction: tr }) });
 
 	const comparadas = calculadas.filter((x) => depois.get(x.codigo)).map((x) => ({ ...x, ...regras.compararNota(antes.get(x.codigo), depois.get(x.codigo)) }));
 	const falharam = [...antes.values()].filter((v) => !v).length + [...depois.values()].filter((v) => !v).length;
 	return {
 		notas: comparadas.length, mudaram: comparadas.filter((x) => x.mudou).length, so_dados: comparadas.filter((x) => x.so_dados).length,
 		nao_calculadas: falharam, parciais: Math.max(lista.length - comparadas.length - falharam, 0), limite: MAXIMO_NOTAS,
+		aviso: def.avisoSimulacao ? def.avisoSimulacao(codigo) : '',
 		periodo: comparadas.length ? { inicio: comparadas[comparadas.length - 1].data, fim: comparadas[0].data } : null,
 		totais: regras.totalizar(comparadas),
-		lista: comparadas.filter((x) => x.mudou).map(({ codigo: c, numero, filial, data, transacao, nome, so_dados, antes: a, depois: d, diferencas }) => ({
-			codigo: c, numero, filial, data, transacao, nome, so_dados, total_antes: a.total, total_depois: d.total,
+		lista: comparadas.filter((x) => x.mudou).map(({ codigo: c, numero, filial, data, transacao, nome, so_dados, cfops, antes: a, depois: d, diferencas }) => ({
+			codigo: c, numero, filial, data, transacao, nome, so_dados, cfops, total_antes: a.total, total_depois: d.total,
 			diferencas: Object.entries(diferencas).map(([k, v]) => ({ imposto: k, rotulo: regras.IMPOSTOS[k], antes: a[k], depois: d[k], diferenca: v })),
 		})),
 		comprovante: regras.comprovante({ usuario: req.userId, banco: bancoEmpresa.prefixo(), imposto: def.chave, codigo, dados: normalizada }),

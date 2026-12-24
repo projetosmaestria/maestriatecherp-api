@@ -10,7 +10,8 @@ jest.mock('../../databases/sq_publico', () => ({
 	escape: (v) => `'${v}'`,
 	transaction: jest.fn(async (rotina) => rotina({ id: 'tx' })),
 }));
-jest.mock('../../utils/banco_empresa', () => ({ banco: (sufixo) => `dp_${sufixo}`, config: () => '0', porEmpresa: (criar) => () => criar() }));
+jest.mock('../../databases/sq_financeiro', () => ({}));
+jest.mock('../../utils/banco_empresa', () => ({ banco: (sufixo) => `dp_${sufixo}`, config: () => '0', multiEmpresa: () => false, porEmpresa: (criar) => () => criar() }));
 jest.mock('../../utils/filiais_usuario', () => ({ permitidas: jest.fn(async () => null), condicao: jest.fn(async () => '') }));
 
 const publico = require('../../databases/sq_publico');
@@ -24,7 +25,8 @@ beforeEach(() => {
 	regras = [];
 	executados = [];
 	jest.clearAllMocks();
-	publico.query.mockImplementation(async (sql, opcoes = {}) => {
+	publico.query.mockImplementation(async (comBanco, opcoes = {}) => {
+		const sql = comBanco.replace(/dp_publico\./g, '');
 		executados.push({ sql, replacements: opcoes.replacements || {}, transaction: opcoes.transaction });
 		const regra = regras.find(([padrao]) => padrao.test(sql));
 		if (!regra) return [];
@@ -158,7 +160,7 @@ describe('duplicidade', () => {
 describe('gravação', () => {
 	test('inclusão grava regra, itens e cidades na mesma transação', async () => {
 		quando(/INSERT INTO regras_issqn/, [77, 1]);
-		await regrasIss.incluir({ ...BASE, aplic_serv: 'E', itens: ['10', '11'], aplicacao_cidade: 'ESPECIFICA', cidades: [{ codigo_ibge: '4113700', codigo_beneficio_municipio: 'B1' }] }).catch(() => null);
+		await regrasIss.gravar(0, { ...BASE, aplic_serv: 'E', itens: ['10', '11'], aplicacao_cidade: 'ESPECIFICA', cidades: [{ codigo_ibge: '4113700', codigo_beneficio_municipio: 'B1' }] }).catch(() => null);
 		expect(publico.transaction).toHaveBeenCalledTimes(1);
 		const [regra] = sqlCom('INSERT INTO regras_issqn');
 		expect(regra.transaction).toEqual({ id: 'tx' });
@@ -170,9 +172,17 @@ describe('gravação', () => {
 		expect(cidades.replacements).toMatchObject({ id: 77, c0: '4113700', b0: 'B1', s0: '' });
 	});
 
+	test('com a transação da simulação, não abre outra e lê tudo por ela', async () => {
+		quando(/FROM regras_issqn r/, [{ codigo: 9, descricao: 'PR 2%', aplic_serv: 'G', subaplic_serv: 'S', aplicacao_cidade: 'GERAL', aliq_issqn: '2.00' }]);
+		const { antes, depois } = await regrasIss.gravar(9, { ...BASE, item_lista_servico: 52 }, { transaction: { id: 'simulacao' } });
+		expect([antes.codigo, depois.codigo]).toEqual([9, 9]);
+		expect(publico.transaction).not.toHaveBeenCalled();
+		expect(executados.filter((e) => !/^SHOW/.test(e.sql)).every((e) => e.transaction && e.transaction.id === 'simulacao')).toBe(true);
+	});
+
 	test('alteração troca itens e cidades e atualiza a data da regra', async () => {
 		quando(/FROM regras_issqn r LEFT JOIN lista_servicos/, [{ codigo: 9, descricao: 'PR', aplic_serv: 'G', aplicacao_cidade: 'GERAL', aliq_issqn: '2.00' }]);
-		await regrasIss.alterar('9', BASE);
+		await regrasIss.gravar(9, BASE);
 		const [update] = sqlCom('UPDATE regras_issqn');
 		expect(update.sql).toMatch('DATA_REGRA = NOW()');
 		expect(update.replacements.id).toBe(9);
@@ -182,7 +192,7 @@ describe('gravação', () => {
 	});
 
 	test('regra inexistente na alteração: nao_encontrado', async () => {
-		await expect(regrasIss.alterar('9', BASE)).rejects.toMatchObject({ tipo: 'nao_encontrado' });
+		await expect(regrasIss.gravar(9, BASE)).rejects.toMatchObject({ tipo: 'nao_encontrado' });
 	});
 });
 
@@ -228,7 +238,7 @@ describe('estrutura do banco', () => {
 		quando(/INSERT INTO regras_issqn/, [5, 1]);
 		const dados = await regrasIss.validar({ ...BASE, aplicacao_cidade: 'ESPECIFICA', cidades: [{ codigo_ibge: '4113700' }], item_lista_servico: 52, tributacao_municipio_id: 3 });
 		expect(dados).toMatchObject({ aplicacao_cidade: 'GERAL', cidades: [], tributacao_municipio_id: 0 });
-		await regrasIss.incluir(BASE).catch(() => null);
+		await regrasIss.gravar(0, BASE).catch(() => null);
 		const [insert] = sqlCom('INSERT INTO regras_issqn');
 		expect(insert.sql).not.toMatch('APLICACAO_CIDADE');
 		expect(insert.sql).not.toMatch('TRIBUTACAO_MUNICIPIO_ID');

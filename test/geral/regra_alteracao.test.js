@@ -80,10 +80,34 @@ describe('comparação das notas', () => {
 	});
 	test('só o CST mudou: conta como mudança de dados', () => expect(regras.compararNota(calculo(1.65), calculo(1.65, '06'))).toMatchObject({ mudou: true, so_dados: true, diferencas: {} }));
 	test('só o código da regra mudou: nada muda para o usuário', () => expect(regras.compararNota(calculo(1.65), calculo(1.65, '01', 9)).mudou).toBe(false));
+	test('regra de CFOP: mostra as trocas de CFOP dos itens, sem repetir, mesmo com o CFOP gravado na nota', () => {
+		const comCfop = (...lista) => {
+			const c = calculo(1.65);
+			c.resultado.produtos.itens = lista.map((cfopFormatado) => ({ regras: { cfop: { cfopFormatado } } }));
+			return c;
+		};
+		const r = regras.compararNota(comCfop('5.102', '5.102', '5.405', ''), comCfop('5.108', '5.108', '5.405', '5.108'));
+		expect(r).toMatchObject({ mudou: true, so_dados: true, diferencas: {}, cfops: [{ antes: '5.102', depois: '5.108' }, { antes: '', depois: '5.108' }] });
+		expect(regras.compararNota(comCfop('5.102'), comCfop('5.102'))).toMatchObject({ mudou: false, cfops: [] });
+	});
 	test('totais: só os impostos com valor, com a diferença arredondada', () => {
 		const n = regras.compararNota(calculo(0.1), calculo(0.3));
 		const t = regras.totalizar([n, n]);
 		expect(t.map((x) => x.imposto)).toEqual(['icms', 'pis', 'cofins', 'iss', 'total']);
 		expect(t.find((x) => x.imposto === 'pis')).toEqual({ imposto: 'pis', rotulo: 'PIS', antes: 0.4, depois: 0.8, diferenca: 0.4 });
 	});
+});
+
+describe('regras de imposto ligadas ao fluxo', () => {
+	const { DEFINICOES, definicao } = require('../../services/geral/regra_alteracao/impostos');
+	test.each(Object.keys(DEFINICOES))('%s tem tudo o que o fluxo usa', (imposto) => {
+		const d = definicao(imposto);
+		for (const f of ['normalizar', 'bruta', 'gravar', 'paraLog']) expect(typeof d[f]).toBe('function');
+		expect(d.log).toMatchObject({ tabela: d.tabelas.publico[0], rotulos: expect.any(Object) });
+		expect(d.alcance).toBeTruthy();
+		expect(d.paraLog(null)).toBeNull();
+		// Regra vazia é recusada antes de ir ao banco, como erro de negócio
+		expect(() => d.normalizar({})).toThrow(expect.objectContaining({ status: 422 }));
+	});
+	test('imposto desconhecido não existe', () => { for (const x of ['', 'constructor', 'XYZ', null]) expect(definicao(x)).toBeNull(); });
 });

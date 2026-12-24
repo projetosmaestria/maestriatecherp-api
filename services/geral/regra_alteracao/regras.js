@@ -106,7 +106,24 @@ function dadosDosItens(calculo) {
 	return [...produtos, ...servicos].map((i) => ({ item: i.item, colunas: limpar(i.colunas), tributos: limpar(i.tributos) }));
 }
 
-/** Compara o cálculo de uma nota com a regra atual e com a nova: { mudou, so_dados, diferencas: { pis: 1.5 } }. */
+/**
+ * CFOP que as regras escolhem para cada item. As colunas previstas trazem o CFOP gravado na nota, que prevalece, e por
+ * isso não mostram a mudança de uma regra de CFOP.
+ */
+function cfopsDosItens(calculo) {
+	const { produtos, servicos } = (calculo && calculo.resultado) || {};
+	const de = (parte) => ((parte && parte.itens) || []).map((i) => (i.regras && i.regras.cfop && i.regras.cfop.cfopFormatado) || '');
+	return [...de(produtos), ...de(servicos)];
+}
+/** Trocas de CFOP entre os dois cálculos, sem repetir: [{ antes: '5.102', depois: '5.405' }]. */
+function cfopsMudados(antes, depois) {
+	const a = cfopsDosItens(antes);
+	const trocas = new Map();
+	cfopsDosItens(depois).forEach((novo, i) => { if ((a[i] || '') !== novo) trocas.set(`${a[i]}|${novo}`, { antes: a[i] || '', depois: novo }); });
+	return [...trocas.values()];
+}
+
+/** Compara o cálculo de uma nota com a regra atual e com a nova: { mudou, so_dados, cfops, diferencas: { pis: 1.5 } }. */
 function compararNota(antes, depois) {
 	const a = valoresDaNota(antes.resultado);
 	const d = valoresDaNota(depois.resultado);
@@ -116,8 +133,9 @@ function compararNota(antes, depois) {
 		if (dif) diferencas[k] = dif;
 	}
 	const valores = Object.keys(diferencas).length > 0;
-	const dados = valores || resumo(dadosDosItens(antes)) !== resumo(dadosDosItens(depois));
-	return { mudou: dados, so_dados: dados && !valores, antes: a, depois: d, diferencas };
+	const cfops = cfopsMudados(antes, depois);
+	const dados = valores || cfops.length > 0 || resumo(dadosDosItens(antes)) !== resumo(dadosDosItens(depois));
+	return { mudou: dados, so_dados: dados && !valores, cfops, antes: a, depois: d, diferencas };
 }
 
 /** Soma por imposto das notas comparadas; só os que têm valor antes ou depois. */

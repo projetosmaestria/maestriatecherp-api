@@ -69,16 +69,19 @@ async function conferirPendentes(def, codigos) {
 		if (semTabela(e)) return;
 		throw e;
 	}
-	if (linhas.length) throw jaPendente(linhas[0]);
+	if (linhas.length) throw jaPendente(linhas[0], def);
 }
-function jaPendente(l) {
+function jaPendente(l, def) {
 	const quando = !l ? 'uma alteração pendente' : l.situacao === 'PROGRAMADA' ? `uma alteração programada para ${regras.dataBr(l.inicio)}` : 'uma alteração aguardando aprovação';
-	return erro(409, `${l ? `A regra ${l.regra_id}` : 'A regra'} já tem ${quando}. Cancele aquela em "Alterações programadas" antes de mudar a regra de novo.`, { pendente: l ? Number(l.id) : 0 });
+	return erro(409, `${l ? `A regra ${codigoTela(def, l.regra_id)}` : 'A regra'} já tem ${quando}. Cancele aquela em "Alterações programadas" antes de mudar a regra de novo.`, { pendente: l ? Number(l.id) : 0 });
 }
 
 const diferencas = (def, antes, depois) => auditoria.diferencas(antes, depois, { rotulos: def.log.rotulos });
-const nomeRegra = (codigo, descricao) => `${codigo ? `${codigo} - ` : ''}${descricao}`;
-const linkRegra = (def, codigo) => (codigo ? `${def.tela}/view/${codigo}` : def.tela);
+// Código como a tela o mostra e recebe (algumas telas usam o código codificado)
+const codigoTela = (def, codigo) => (codigo && def.codificar ? def.codificar(codigo) : codigo);
+const nomeRegra = (def, codigo, descricao) => `${codigo ? `${codigoTela(def, codigo)} - ` : ''}${descricao}`;
+const descricaoDe = (def, regra) => (def.nome ? def.nome(regra) : regra.descricao);
+const linkRegra = (def, codigo) => (codigo ? `${def.tela}/view/${codigoTela(def, codigo)}` : def.tela);
 const linkPendentes = (def) => `${def.tela}?alteracoes=1`;
 
 /** Avisa os supervisores da alteração que já vale, conforme o parâmetro. */
@@ -91,10 +94,10 @@ async function avisarAlteracao(def, { quem, usuario, acao, codigo, descricao, li
 		const nome = await avisos.nomeUsuario(usuario);
 		const verbo = { I: 'incluída', A: 'alterada', E: 'excluída' }[acao];
 		await avisos.enviar(para, {
-			titulo: `${def.titulo} ${verbo}: ${nomeRegra(codigo, descricao)}`,
+			titulo: `${def.titulo} ${verbo}: ${nomeRegra(def, codigo, descricao)}`,
 			mensagem: [`${nome}${quem === 'CONTADOR' ? ' (contador)' : ''} ${{ I: 'incluiu', A: 'alterou', E: 'excluiu' }[acao]} esta regra. Vale desde ${regras.dataBr(regras.hoje())}, também no SAX desktop.${origem ? ` ${origem}` : ''}`,
 				acao === 'A' ? avisos.textoDiferencas(lista) : ''].filter(Boolean).join('\n'),
-			link: acao === 'E' ? def.tela : linkRegra(def, codigo), registroTabela: def.log.tabela, registroId: codigo,
+			link: acao === 'E' ? def.tela : linkRegra(def, codigo), registroTabela: def.log.tabela, registroId: codigoTela(def, codigo),
 		});
 	} catch (e) {
 		console.error('[Regras de imposto] aviso:', e.message || e);
@@ -105,8 +108,9 @@ async function avisarAlteracao(def, { quem, usuario, acao, codigo, descricao, li
 async function registrarLog(req, def, { antes, depois }) {
 	const a = def.paraLog(antes);
 	const d = def.paraLog(depois);
-	await auditoria.registrar(req, { ...def.log, registroId: depois.codigo, acao: antes ? 'A' : 'I', antes: a, depois: d, descricao: nomeRegra(depois.codigo, depois.descricao) });
-	return { acao: antes ? 'A' : 'I', codigo: depois.codigo, descricao: depois.descricao, lista: antes ? diferencas(def, a, d) : [] };
+	const descricao = descricaoDe(def, depois);
+	await auditoria.registrar(req, { ...def.log, registroId: codigoTela(def, depois.codigo), acao: antes ? 'A' : 'I', antes: a, depois: d, descricao: nomeRegra(def, depois.codigo, descricao) });
+	return { acao: antes ? 'A' : 'I', codigo: depois.codigo, descricao, lista: antes ? diferencas(def, a, d) : [] };
 }
 
 /**
@@ -129,16 +133,16 @@ async function gravar(req, imposto, codigo, corpo) {
 	const aprovacao = regras.exigeAprovacao(p.regra_imposto_aprovacao, quem);
 	if (aprovacao || v.futura) return programar(req, def, codigo, dados, { inicio: v.inicio, aprovacao, quem });
 
-	const log = await registrarLog(req, def, await def.gravar(codigo, dados));
+	const log = await registrarLog(req, def, await def.gravar(codigo, dados, { req }));
 	await avisarAlteracao(def, { quem, usuario: req.userId, ...log });
-	return { situacao: 'APLICADA', codigo: log.codigo, message: `Regra ${nomeRegra(log.codigo, log.descricao)} gravada.` };
+	return { situacao: 'APLICADA', codigo: log.codigo, message: `Regra ${nomeRegra(def, log.codigo, log.descricao)} gravada.` };
 }
 
 /** Guarda a alteração para depois. Ensaia a gravação antes: o que não gravaria hoje já é recusado agora. */
 async function programar(req, def, codigo, dados, { inicio, aprovacao, quem }) {
 	if (!(await disponivel())) throw erro(422, SEM_TABELA);
 	const bruta = codigo ? await def.bruta(codigo) : null;
-	const { antes, depois } = await simulacao.ensaiar(def, codigo, dados);
+	const { antes, depois } = await simulacao.ensaiar(def, codigo, dados, { req });
 	const logAntes = def.paraLog(antes);
 	const logDepois = def.paraLog(depois);
 	const lista = antes ? diferencas(def, logAntes, logDepois) : [];
@@ -148,7 +152,7 @@ async function programar(req, def, codigo, dados, { inicio, aprovacao, quem }) {
 	try {
 		id = await b.inserir(`INSERT INTO ${T()} (IMPOSTO, REGRA_ID, PENDENTE_CHAVE, DESCRICAO, DADOS, DADOS_ANTES, VIGENCIA_INICIO, SITUACAO, USUARIO_ID, DATA_CADASTRO)
 			VALUES (:imposto, :regra, :chave, :descricao, :dados, :antes, :inicio, :situacao, :usuario, :agora)`, {
-			imposto: def.chave, regra: codigo || null, chave: chavePendente(def.chave, codigo), descricao: String(depois.descricao || '').slice(0, 150),
+			imposto: def.chave, regra: codigo || null, chave: chavePendente(def.chave, codigo), descricao: String(descricaoDe(def, depois) || '').slice(0, 150),
 			dados: paraJson({ regra: dados, log: logDepois, perfil: quem }), antes: bruta ? paraJson({ bruta, log: logAntes }) : null,
 			inicio, situacao, usuario: Number(req.userId) || 0, agora: agora(),
 		});
@@ -156,7 +160,7 @@ async function programar(req, def, codigo, dados, { inicio, aprovacao, quem }) {
 		if (repetido(e)) throw jaPendente(null);
 		throw e;
 	}
-	const nome = nomeRegra(codigo, depois.descricao);
+	const nome = nomeRegra(def, codigo, descricaoDe(def, depois));
 	const quando = inicio > regras.hoje() ? `a partir de ${regras.dataBr(inicio)}` : 'assim que for aprovada';
 	const p = await lerParametros();
 	if (aprovacao || regras.deveAvisar(p.regra_imposto_aviso, quem)) {
@@ -179,9 +183,9 @@ async function excluir(req, imposto, codigos, rotina) {
 	await conferirPendentes(def, codigos);
 	const excluidas = await rotina(codigos);
 	for (const r of excluidas) {
-		const descricao = nomeRegra(r.codigo, r.descricao);
-		await auditoria.registrar(req, { ...def.log, registroId: r.codigo, acao: 'E', antes: def.paraLog(r), descricao });
-		await avisarAlteracao(def, { quem: regras.perfil(req), usuario: req.userId, acao: 'E', codigo: r.codigo, descricao: r.descricao });
+		const descricao = descricaoDe(def, r);
+		await auditoria.registrar(req, { ...def.log, registroId: codigoTela(def, r.codigo), acao: 'E', antes: def.paraLog(r), descricao: nomeRegra(def, r.codigo, descricao) });
+		await avisarAlteracao(def, { quem: regras.perfil(req), usuario: req.userId, acao: 'E', codigo: r.codigo, descricao });
 	}
 	return excluidas;
 }
@@ -224,7 +228,7 @@ async function aplicar(id) {
 	} catch (e) {
 		if (!(e instanceof ErroBaixa)) throw e;
 		if (!(await marcarErro(id, e.message))) return null;
-		const nome = nomeRegra(linha.regra_id, linha.descricao);
+		const nome = nomeRegra(def || {}, linha.regra_id, linha.descricao);
 		await avisos.enviar([Number(linha.usuario_id), ...await avisos.supervisores(linha.usuario_id)], {
 			titulo: `Regra de imposto não aplicada: ${nome}`,
 			mensagem: `A alteração programada para ${regras.dataBr(linha.inicio)} não foi aplicada, e continua valendo a regra atual.\n${e.message}`,
@@ -238,8 +242,8 @@ async function aplicar(id) {
 	const aprovador = linha.aprovador_id ? `, aprovada por ${await avisos.nomeUsuario(linha.aprovador_id)}` : '';
 	await avisarAlteracao(def, { quem: dados.perfil, usuario: linha.usuario_id, aprovador: linha.aprovador_id, ...log, origem: `Alteração programada em ${regras.dataBr(linha.data)}${aprovador}.` });
 	await avisos.enviar([Number(linha.usuario_id)], {
-		titulo: `A sua alteração já está valendo: ${nomeRegra(log.codigo, log.descricao)}`, mensagem: `${def.titulo}: a alteração programada foi aplicada hoje.`,
-		link: linkRegra(def, log.codigo), registroTabela: def.log.tabela, registroId: log.codigo,
+		titulo: `A sua alteração já está valendo: ${nomeRegra(def, log.codigo, log.descricao)}`, mensagem: `${def.titulo}: a alteração programada foi aplicada hoje.`,
+		link: linkRegra(def, log.codigo), registroTabela: def.log.tabela, registroId: codigoTela(def, log.codigo),
 	});
 	return 'APLICADA';
 }
@@ -280,7 +284,7 @@ function paraTela(req, l, nomes) {
 	const supervisor = regras.perfil(req) === 'SUPERVISOR';
 	const pendente = regras.PENDENTES.includes(l.situacao);
 	return {
-		id: Number(l.id), imposto: l.imposto, titulo: def ? def.titulo : l.imposto, regra_id: l.regra_id ? Number(l.regra_id) : null, descricao: l.descricao, nova: !antes,
+		id: Number(l.id), imposto: l.imposto, titulo: def ? def.titulo : l.imposto, regra_id: l.regra_id ? codigoTela(def || {}, Number(l.regra_id)) : null, descricao: l.descricao, nova: !antes,
 		vigencia_inicio: l.inicio, situacao: l.situacao, situacao_texto: regras.SITUACOES[l.situacao], usuario: nomes.get(Number(l.usuario_id)) || '', data: l.data,
 		aprovador: nomes.get(Number(l.aprovador_id)) || '', data_aprovacao: l.data_aprovacao, data_aplicacao: l.data_aplicacao, motivo: l.motivo,
 		alteracoes: def && dados.log ? diferencas(def, antes ? antes.log : null, dados.log) : [],
@@ -294,7 +298,7 @@ async function listar(req, imposto, { regra = 0, limite = 50 } = {}) {
 	const p = await lerParametros();
 	const quem = regras.perfil(req);
 	const base = {
-		disponivel: await disponivel(), simula: def.simula, simulacao_obrigatoria: quem === 'CONTADOR' && def.simula, todas_empresas: !!def.todas_empresas,
+		disponivel: await disponivel(), simula: def.simula, simulacao_obrigatoria: quem === 'CONTADOR' && def.simula, alcance: def.alcance || '',
 		exige_aprovacao: regras.exigeAprovacao(p.regra_imposto_aprovacao, quem), hoje: regras.hoje(), pendentes: 0, data: [],
 	};
 	if (!base.disponivel) return base;
@@ -315,7 +319,7 @@ function exigirSupervisor(req) {
 const jaTratada = () => erro(409, 'Esta alteração já foi tratada por outra pessoa. Atualize a lista.');
 
 async function avisarAutor(l, def, titulo, mensagem) {
-	await avisos.enviar([Number(l.usuario_id)], { titulo: `${titulo}: ${nomeRegra(l.regra_id, l.descricao)}`, mensagem, link: linkPendentes(def), registroTabela: 'regra_imposto_alteracao', registroId: l.id });
+	await avisos.enviar([Number(l.usuario_id)], { titulo: `${titulo}: ${nomeRegra(def, l.regra_id, l.descricao)}`, mensagem, link: linkPendentes(def), registroTabela: 'regra_imposto_alteracao', registroId: l.id });
 }
 
 /** Supervisor aprova: aplica já se a data chegou; senão, fica programada. */

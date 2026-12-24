@@ -3,7 +3,7 @@ const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
 const regra = require('../../controllers/geral/regra_imposto');
 
-/* Simulação, vigência e aprovação das regras de imposto (docs/contador/01_decisoes.md, etapa 4). Por enquanto: PIS_COFINS. */
+/* Simulação, vigência e aprovação das regras de imposto (docs/contador/01_decisoes.md, etapa 4). Por enquanto: PIS_COFINS, CFOP, FCP, ISS e CONTRIB_PREV. */
 
 router.post('/:imposto/simular', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Alterações das regras']
