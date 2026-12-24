@@ -20,6 +20,7 @@ const { ErroCalculo } = require('../fiscal/tributacao/contexto');
 const VendNf = require('../../models/financeiro/vend_nf');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require('../../utils/filiais_usuario');
 const tetoGastos = require('./teto_gastos');
 const composicaoDespesa = require('../vendas/composicao_despesa');
 const balanco = require('../estoque/balanco');
@@ -73,6 +74,9 @@ class ErroPermissao extends Error {
         this.permissao = permissao;
     }
 }
+/** Empresa fora de Colaboradores > Liberação de filial, na nota ou na parcela. */
+const empresaNaoLiberada = (filial) => `A empresa ${filial} não está liberada para você (Cadastros > Colaboradores > Liberação de filial).`;
+
 const PERMISSAO_TRIBUTOS_DIGITADOS = { codigo: '033.19', nome: 'Alterar tributos do Faturamento' };
 
 const PERMISSAO_RATEIO = {
@@ -155,6 +159,7 @@ async function preparar(corpo, { req, usuarioId, origemApp, xml = null, nfse = n
     const empresa = filial ? await Empresa.findOne({ where: { codigo: filial } }) : null;
     if (!filial) erros.push('Informe a empresa.');
     else if (!empresa) erros.push(`Empresa ${filial} não encontrada.`);
+    else if (!await filiais.liberada(req, filial)) erros.push(empresaNaoLiberada(filial));
 
     let serieReg = null;
     if (!serie) erros.push('Informe a série.');
@@ -356,7 +361,7 @@ async function preparar(corpo, { req, usuarioId, origemApp, xml = null, nfse = n
     const parcelasCorpo = Array.isArray(corpo.contas_pagar) ? corpo.contas_pagar : [];
     const parcelas = [];
     if (geraFinanceiro) {
-        parcelasCorpo.forEach((p, i) => {
+        for (const [i, p] of parcelasCorpo.entries()) {
             const n = i + 1;
             const valor = numero(p && p.valor);
             const vencimento = dataIso(p && p.vencimento);
@@ -365,8 +370,11 @@ async function preparar(corpo, { req, usuarioId, origemApp, xml = null, nfse = n
             else if (vencimentos.erro(vencimento)) erros.push(`Parcela ${n}: ${vencimentos.erro(vencimento)}`);
             const linhasRateio = p && Array.isArray(p.rateio) && p.rateio.length ? p.rateio : null;
             if (linhasRateio && valor > 0) erros.push(...rateio.normalizar(linhasRateio, arred(valor)).erros.map((e) => `Rateio da parcela ${n}: ${e}`));
+            // O título pode ficar em outra empresa, desde que também liberada para o usuário
+            const filialParcela = inteiro(p && p.filial);
+            if (filialParcela && filialParcela !== filial && !await filiais.liberada(req, filialParcela)) erros.push(`Parcela ${n}: ${empresaNaoLiberada(filialParcela)}`);
             parcelas.push({ ...p, valor: arred(valor), vencimento, parcela: inteiro(p && p.parcela) || n, rateio: linhasRateio });
-        });
+        }
     }
 
     // Outras despesas (digitadas ou pela composição): conferidas e repartidas pelo líquido de cada item
