@@ -118452,15 +118452,18 @@
     },
     "/celula_trabalho/impressora/imprimir": {
       "post": {
-        "description": "",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        },
         "tags": [
           "PPCP"
-        ]
+        ],
+        "description": "Imprime a etiqueta da ordem de produção na impressora da célula de trabalho do usuário: envia na hora (impressora IP) ou põe na fila do serviço de impressão (API). modo: op (padrão), albuns, album, arquivos_album ou arquivos_todos; nos modos de álbum, producao_id é obrigatório. copias de 1 a 500, por etiqueta. Exige 400.08.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
       }
     },
     "/impressao/etiquetas/pendentes": {
