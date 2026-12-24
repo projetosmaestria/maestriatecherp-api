@@ -275,7 +275,7 @@ banco devolvia as linhas em ordem diferente a cada consulta e a planilha não ba
 
 Sem mudança no banco: os modelos ficam no código e o gráfico, na definição do relatório.
 
-- **Modelos** (`services/relatorios/modelos.js`, `GET /relatorios_personalizados/modelos`): 17 montagens que o usuário abre
+- **Modelos** (`services/relatorios/modelos.js`, `GET /relatorios_personalizados/modelos`): 31 montagens que o usuário abre
   em "Novo relatório", ajusta e salva como dele. Valem as permissões de qualquer relatório; o modelo sem permissão aparece
   com cadeado e o caminho. Modelo novo: acrescente na lista; `test/relatorios/modelos.test.js` confere no catálogo da fonte.
 - **Gráfico** (`definicao.grafico: { tipo, campo, funcao }`, `services/relatorios/grafico.js`): colunas, barras, linha ou
