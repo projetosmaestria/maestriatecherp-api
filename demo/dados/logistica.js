@@ -42,7 +42,7 @@ async function gerar(ctx) {
     const corpo = {
       placa: placa(), uf_placa: u.escolher(UFS), renavam: u.digitos(11), ano, cor: u.escolher(CORES), combustivel, frota,
       observacoes: terceiro ? 'Veículo de transportadora parceira para cargas fechadas.' : '', marca_id: id.marca[marca], modelo_id: id.modelo[modelo],
-      cliente_id: 0, transportadora_id: terceiro ? transportadora : 0, device_id: 0, tipo_veiculo: 0, proprietario_id: terceiro ? transportadora : 0, reboque_proprietario_id: 0,
+      cliente_id: 0, transportadora_id: terceiro ? transportadora : 0, tipo_veiculo: 0, proprietario_id: terceiro ? transportadora : 0, reboque_proprietario_id: 0,
       tipo_proprietario: terceiro ? 1 : 3, peso, tara, controle_revisao: 'QUILOMETROS', tipo_rodado: rodado, tipo_carroceria: carroceria,
       proprietario_rntrc: terceiro ? u.digitos(8) : '', reboque_placa: '', reboque_uf: '', reboque_renavam: '', reboque_tipo_carroceria: '00',
       reboque_capacidade: 0, reboque_tara: 0, reboque_tipo_proprietario: '1', reboque_proprietario_rntrc: '',
