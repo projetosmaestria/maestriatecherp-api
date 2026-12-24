@@ -75,15 +75,20 @@ async function gravarListas(tr, codigo, nova) {
 	}
 }
 
+/** Regra pronta para gravar a partir do corpo da tela: { gravada, ocultas, nova }. As transações que o usuário não vê voltam para a lista. */
+async function montar(codigo, dados, { filiais = null, tr = null, travar = false } = {}) {
+	const gravada = codigo ? await consulta.bruta(codigo, tr, { travar }) : null;
+	if (codigo && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de ICMS ${codigo} não encontrada.`);
+	const corpo = dados && typeof dados === 'object' ? dados : {};
+	rf.conferirEmpresa(regras.inteiro(corpo.empresa), filiais, regras.erro);
+	const ocultas = consulta.transacoesOcultas(gravada, filiais);
+	return { gravada, ocultas, nova: regras.normalizar(rf.aplicarTransacoes(corpo, { ocultas, filiais, erro: regras.erro })) };
+}
+
 /** Grava a regra (nova sem `codigo`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log). */
-async function gravar(codigo, dados, { filiais = null } = {}) {
-	return b.emTransacao(null, async (tr) => {
-		const gravada = codigo ? await consulta.bruta(codigo, tr, { travar: true }) : null;
-		if (codigo && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de ICMS ${codigo} não encontrada.`);
-		const corpo = dados && typeof dados === 'object' ? dados : {};
-		rf.conferirEmpresa(regras.inteiro(corpo.empresa), filiais, regras.erro);
-		const ocultas = consulta.transacoesOcultas(gravada, filiais);
-		const nova = regras.normalizar(rf.aplicarTransacoes(corpo, { ocultas, filiais, erro: regras.erro }));
+async function gravar(codigo, dados, { filiais = null, transaction = null } = {}) {
+	return b.emTransacao(transaction, async (tr) => {
+		const { gravada, ocultas, nova } = await montar(codigo, dados, { filiais, tr, travar: true });
 		const e = await consulta.estrutura(tr);
 		await conferir(tr, nova, e, ocultas);
 		for (const c of await candidatas(tr, nova.colunas, codigo)) {
@@ -147,4 +152,4 @@ async function excluir(codigos, { filiais = null } = {}) {
 	});
 }
 
-module.exports = { gravar, excluir };
+module.exports = { montar, gravar, excluir };

@@ -6,6 +6,7 @@ const parametrosWeb = require('../../../utils/parametros_web');
 const { DEFINICOES, definicao } = require('./impostos');
 const regras = require('./regras');
 const simulacao = require('./simulacao');
+const empresas = require('./empresas');
 const avisos = require('./avisos');
 
 /*
@@ -123,7 +124,9 @@ async function gravar(req, imposto, codigo, corpo) {
 	const v = regras.vigencia(inicio);
 	if (v.erro) throw erro(422, v.erro);
 	const quem = regras.perfil(req);
-	const normalizada = def.normalizar(dados);
+	const filiais = await empresas.doUsuario(req, def);
+	await empresas.exigirVisivel(def, [codigo], filiais, erro);
+	const normalizada = await def.normalizar(dados, { codigo, filiais });
 	if (quem === 'CONTADOR' && def.simula
 		&& !regras.comprovanteValido(comprovante, { usuario: req.userId, banco: bancoEmpresa.prefixo(), imposto: def.chave, codigo, dados: normalizada })) {
 		throw erro(422, 'Simule a regra antes de salvar. Se você mudou algum campo depois de simular, simule de novo.', { simulacao_necessaria: true });
@@ -131,18 +134,18 @@ async function gravar(req, imposto, codigo, corpo) {
 	await conferirPendentes(def, [codigo]);
 	const p = await lerParametros();
 	const aprovacao = regras.exigeAprovacao(p.regra_imposto_aprovacao, quem);
-	if (aprovacao || v.futura) return programar(req, def, codigo, dados, { inicio: v.inicio, aprovacao, quem });
+	if (aprovacao || v.futura) return programar(req, def, codigo, dados, { inicio: v.inicio, aprovacao, quem, filiais });
 
-	const log = await registrarLog(req, def, await def.gravar(codigo, dados, { req }));
+	const log = await registrarLog(req, def, await def.gravar(codigo, dados, { req, filiais }));
 	await avisarAlteracao(def, { quem, usuario: req.userId, ...log });
 	return { situacao: 'APLICADA', codigo: log.codigo, message: `Regra ${nomeRegra(def, log.codigo, log.descricao)} gravada.` };
 }
 
 /** Guarda a alteração para depois. Ensaia a gravação antes: o que não gravaria hoje já é recusado agora. */
-async function programar(req, def, codigo, dados, { inicio, aprovacao, quem }) {
+async function programar(req, def, codigo, dados, { inicio, aprovacao, quem, filiais }) {
 	if (!(await disponivel())) throw erro(422, SEM_TABELA);
 	const bruta = codigo ? await def.bruta(codigo) : null;
-	const { antes, depois } = await simulacao.ensaiar(def, codigo, dados, { req });
+	const { antes, depois } = await simulacao.ensaiar(def, codigo, dados, { req, filiais });
 	const logAntes = def.paraLog(antes);
 	const logDepois = def.paraLog(depois);
 	const lista = antes ? diferencas(def, logAntes, logDepois) : [];
@@ -153,7 +156,8 @@ async function programar(req, def, codigo, dados, { inicio, aprovacao, quem }) {
 		id = await b.inserir(`INSERT INTO ${T()} (IMPOSTO, REGRA_ID, PENDENTE_CHAVE, DESCRICAO, DADOS, DADOS_ANTES, VIGENCIA_INICIO, SITUACAO, USUARIO_ID, DATA_CADASTRO)
 			VALUES (:imposto, :regra, :chave, :descricao, :dados, :antes, :inicio, :situacao, :usuario, :agora)`, {
 			imposto: def.chave, regra: codigo || null, chave: chavePendente(def.chave, codigo), descricao: String(descricaoDe(def, depois) || '').slice(0, 150),
-			dados: paraJson({ regra: dados, log: logDepois, perfil: quem }), antes: bruta ? paraJson({ bruta, log: logAntes }) : null,
+			dados: paraJson({ regra: dados, log: logDepois, perfil: quem, filiais, empresas: empresas.resumo(def, depois) }),
+			antes: bruta ? paraJson({ bruta, log: logAntes, empresas: empresas.resumo(def, antes) }) : null,
 			inicio, situacao, usuario: Number(req.userId) || 0, agora: agora(),
 		});
 	} catch (e) {
@@ -180,8 +184,10 @@ async function programar(req, def, codigo, dados, { inicio, aprovacao, quem }) {
 /** Exclui as regras pela rotina delas, sem deixar alteração programada órfã; registra e avisa. */
 async function excluir(req, imposto, codigos, rotina) {
 	const def = exigir(imposto);
+	const filiais = await empresas.doUsuario(req, def);
+	await empresas.exigirVisivel(def, codigos, filiais, erro);
 	await conferirPendentes(def, codigos);
-	const excluidas = await rotina(codigos);
+	const excluidas = await rotina(codigos, { filiais });
 	for (const r of excluidas) {
 		const descricao = descricaoDe(def, r);
 		await auditoria.registrar(req, { ...def.log, registroId: codigoTela(def, r.codigo), acao: 'E', antes: def.paraLog(r), descricao: nomeRegra(def, r.codigo, descricao) });
@@ -221,7 +227,7 @@ async function aplicar(id) {
 					throw erro(409, 'A regra foi alterada por outra pessoa (no SAX Web ou no SAX desktop) depois que esta alteração foi programada. Confira a regra atual e programe de novo.');
 				}
 			}
-			const r = await def.gravar(Number(linha.regra_id) || 0, dados.regra, { transaction: tr });
+			const r = await def.gravar(Number(linha.regra_id) || 0, dados.regra, { transaction: tr, filiais: dados.filiais });
 			await b.executar(`UPDATE ${T()} SET SITUACAO = 'APLICADA', PENDENTE_CHAVE = NULL, REGRA_ID = :regra, DATA_APLICACAO = :agora WHERE ID = :id`, { id, regra: r.depois.codigo, agora: agora() }, tr);
 			feito = r;
 		});
@@ -277,17 +283,16 @@ async function buscar(id) {
 	throw erro(404, 'Alteração não encontrada.');
 }
 
-function paraTela(req, l, nomes) {
+function paraTela(req, l, nomes, filiais) {
 	const def = definicao(l.imposto);
-	const dados = deJson(l.dados) || {};
-	const antes = deJson(l.dados_antes);
+	const { dados, antes } = l;
 	const supervisor = regras.perfil(req) === 'SUPERVISOR';
 	const pendente = regras.PENDENTES.includes(l.situacao);
 	return {
 		id: Number(l.id), imposto: l.imposto, titulo: def ? def.titulo : l.imposto, regra_id: l.regra_id ? codigoTela(def || {}, Number(l.regra_id)) : null, descricao: l.descricao, nova: !antes,
 		vigencia_inicio: l.inicio, situacao: l.situacao, situacao_texto: regras.SITUACOES[l.situacao], usuario: nomes.get(Number(l.usuario_id)) || '', data: l.data,
 		aprovador: nomes.get(Number(l.aprovador_id)) || '', data_aprovacao: l.data_aprovacao, data_aplicacao: l.data_aplicacao, motivo: l.motivo,
-		alteracoes: def && dados.log ? diferencas(def, antes ? antes.log : null, dados.log) : [],
+		alteracoes: def && dados.log ? diferencas(def, empresas.logVisivel(antes, filiais), empresas.logVisivel(dados, filiais)) : [],
 		pode: { aprovar: supervisor && l.situacao === 'AGUARDANDO_APROVACAO', cancelar: pendente && (supervisor || Number(l.usuario_id) === Number(req.userId)) },
 	};
 }
@@ -298,19 +303,25 @@ async function listar(req, imposto, { regra = 0, limite = 50 } = {}) {
 	const p = await lerParametros();
 	const quem = regras.perfil(req);
 	const base = {
-		disponivel: await disponivel(), simula: def.simula, simulacao_obrigatoria: quem === 'CONTADOR' && def.simula, alcance: def.alcance || '',
+		disponivel: await disponivel(), simula: def.simula, simulacao_obrigatoria: quem === 'CONTADOR' && def.simula, alcance: def.alcance || '', emitidos: def.emitidos || '',
 		exige_aprovacao: regras.exigeAprovacao(p.regra_imposto_aprovacao, quem), hoje: regras.hoje(), pendentes: 0, data: [],
 	};
 	if (!base.disponivel) return base;
 	const filtro = { imposto: def.chave, regra: Number(regra) || 0, pendentes: regras.PENDENTES };
 	const onde = `IMPOSTO = :imposto ${filtro.regra ? 'AND REGRA_ID = :regra' : ''}`;
-	const [[{ q }], linhas] = await Promise.all([
-		b.consultar(`SELECT COUNT(*) q FROM ${T()} WHERE ${onde} AND SITUACAO IN (:pendentes)`, filtro),
-		b.consultar(`SELECT ${COLUNAS} FROM ${T()} WHERE ${onde} ORDER BY SITUACAO IN (:pendentes) DESC, ID DESC LIMIT ${Math.min(Math.max(Number(limite) || 50, 1), 200)}`, filtro),
-	]);
+	const quantas = Math.min(Math.max(Number(limite) || 50, 1), 200);
+	const filiais = await empresas.doUsuario(req, def);
+	// A empresa da regra está no JSON: para quem não vê todas, filtra aqui (as pendentes vêm primeiro)
+	const restrito = filiais !== null;
+	const lidas = (await b.consultar(`SELECT ${COLUNAS} FROM ${T()} WHERE ${onde} ORDER BY SITUACAO IN (:pendentes) DESC, ID DESC LIMIT ${restrito ? 1000 : quantas}`, filtro))
+		.map((l) => ({ ...l, dados: deJson(l.dados) || {}, antes: deJson(l.dados_antes) }));
+	const visiveis = lidas.filter((l) => empresas.alteracaoVisivel(l.dados, l.antes, filiais));
+	const linhas = visiveis.slice(0, quantas);
+	const pendentes = restrito ? visiveis.filter((l) => regras.PENDENTES.includes(l.situacao)).length
+		: (await b.consultar(`SELECT COUNT(*) q FROM ${T()} WHERE ${onde} AND SITUACAO IN (:pendentes)`, filtro))[0].q;
 	const nomes = new Map();
 	for (const c of new Set(linhas.flatMap((l) => [Number(l.usuario_id), Number(l.aprovador_id)]).filter(Boolean))) nomes.set(c, await avisos.nomeUsuario(c));
-	return { ...base, pendentes: Number(q), data: linhas.map((l) => paraTela(req, l, nomes)) };
+	return { ...base, pendentes: Number(pendentes), data: linhas.map((l) => paraTela(req, l, nomes, filiais)) };
 }
 
 function exigirSupervisor(req) {
@@ -361,9 +372,12 @@ async function cancelar(req, l, motivo) {
 	return { situacao: 'CANCELADA', message: 'Alteração cancelada. Continua valendo a regra atual.' };
 }
 
-const simular = (req, imposto, codigo, dados, opcoes) => {
+async function simular(req, imposto, codigo, dados, opcoes) {
 	const { vigencia_inicio: _v, simulacao: _s, ...regra } = dados || {};
-	return simulacao.simular(req, exigir(imposto), Number(codigo) || 0, regra, opcoes);
-};
+	const def = exigir(imposto);
+	const filiais = await empresas.doUsuario(req, def);
+	await empresas.exigirVisivel(def, [Number(codigo) || 0], filiais, erro);
+	return simulacao.simular(req, def, Number(codigo) || 0, regra, opcoes, filiais);
+}
 
 module.exports = { DEFINICOES, definicao, gravar, excluir, simular, listar, buscar, aprovar, recusar, cancelar, aplicar, aplicarVencidas, semTabela };

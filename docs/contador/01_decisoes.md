@@ -106,7 +106,9 @@ Exportação em Lote dele saía vazia. `faturamento_acoes.condicao` agora aplica
 ## Etapa 4: regras de imposto com simulação, vigência, aviso e aprovação (24/12/2026)
 
 Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins, PIS/Pasep e CSLL** (355), **CFOP** (036),
-**FCP** (391), **ISS** (1020) e **contribuição previdenciária** (378). As outras entram pelo registro `impostos.js`, sem mudar o fluxo.
+**FCP** (391), **ISS** (1020), **contribuição previdenciária** (378), **ICMS** (034), **IBS e CBS** (716) e, sem simulação,
+**ICMS do CT-e** (712) e **PIS/COFINS do CT-e** (713). Falta o **IPI**, que espera a trava por empresa; ele entra pelo
+registro `impostos.js`, sem mudar o fluxo.
 
 ### Decisões aprovadas
 
@@ -144,13 +146,30 @@ Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins,
 - **Contribuição previdenciária**: a regra já tem vigência própria, usada no cálculo pela data de emissão. A "Data de
   início" é outra coisa: quando a alteração entra no sistema.
 
+- **ICMS e IBS/CBS**: a regra pode ser de uma empresa; nesse caso a simulação recalcula só as notas dela (se a alteração
+  troca a empresa, recalcula as de todas). A regra de IBS/CBS do CT-e não recalcula notas, e a tela diz isso.
+- **CT-e**: sem simulação (`simula: false`), porque o cálculo do conhecimento não passa por `tributacao/nota.js`. O contador
+  grava sem simular; vigência, aviso e aprovação valem igual.
+
+### Regras com empresa (ICMS, IBS/CBS e CT-e)
+
+`regra_alteracao/empresas.js` leva a trava de `regras_filiais.js` ao fluxo:
+
+- Regra de empresa não liberada responde 404 ao simular, gravar e excluir, antes de dizer se há alteração pendente.
+- "Alterações programadas" mostra a alteração só se a empresa da regra está liberada antes e depois dela. As transações de
+  outras empresas aparecem só como quantidade.
+- A alteração programada guarda as empresas de quem a pediu (`filiais`). No dia, a gravação repete a mesma conferência com
+  elas, e as transações que a pessoa não via continuam na regra. Perder a liberação depois de programar não cancela a
+  alteração: um supervisor pode cancelá-la.
+
 ### Limites conhecidos
 
 - Alteração feita no SAX desktop vale na hora, sem simulação, aviso nem aprovação.
 - Nota com data anterior, mas lançada ou recalculada depois da virada, usa a regra nova: o cálculo não olha a data da nota.
 - Com a API parada na virada, a alteração entra quando ela voltar.
 - Excluir regra (só a que nunca foi usada) avisa, mas não passa por aprovação.
-- As regras não têm empresa: valem para todas, e a tela diz isso (o ISS pode ser aplicado por filiais).
+- Cofins/PIS, CFOP, FCP e contribuição previdenciária não têm empresa: valem para todas, e a tela diz isso (o ISS pode ser
+  aplicado por filiais).
 
 ### Ao publicar
 
