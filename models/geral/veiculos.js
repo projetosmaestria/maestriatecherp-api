@@ -107,12 +107,6 @@ const Veiculos = database.define('cad_veic', {
         allowNull: true,
         field: 'OBSERVACOES'
     },
-    device_id: {
-        type: Sequelize.INTEGER,
-        allowNull: true,
-        defaultValue: 0,
-        field: 'DEVICE_ID'
-    },
     data_cadastro: {
         type: Sequelize.DATEONLY,
         allowNull: true,

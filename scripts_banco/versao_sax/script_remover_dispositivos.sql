@@ -1,0 +1,9 @@
+/*** SAX WEB: script_remover_dispositivos.sql ***/
+
+/***REMOVENDO TABELA DEVICE (CADASTRO DE DISPOSITIVOS DESCONTINUADO)***/
+/***IGNORAR_FALHA***/
+DROP TABLE IF EXISTS `banco_principal`.`device`;
+
+/***REMOVENDO TABELA DISPOSITIVO_MODELO (CADASTRO DE MODELOS DE DISPOSITIVOS DESCONTINUADO)***/
+/***IGNORAR_FALHA***/
+DROP TABLE IF EXISTS `banco_principal`.`dispositivo_modelo`;

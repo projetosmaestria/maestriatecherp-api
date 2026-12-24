@@ -171,6 +171,7 @@ function normalizar(corpo = {}) {
 			creditoPresumido: lerCreditoPresumido(p && p.credito_presumido),
 			ibscbs: (p && p.ibscbs) || null,
 			rastreabilidade: (p && p.rastreabilidade) || null,
+			dadosVeiculo: (p && p.dados_veiculo) || null,
 			complemento: texto(p && p.complemento),
 			tabela: inteiro(p && p.tabela),
 			ordemCompra: texto(p && p.ordem_compra).slice(0, 15),
