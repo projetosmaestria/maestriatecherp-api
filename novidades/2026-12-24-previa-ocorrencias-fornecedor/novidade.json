@@ -1,0 +1,9 @@
+{
+  "titulo": "Ocorrências de fornecedor: prévia, Mais ações e PDF",
+  "descricao": "Clique em uma ocorrência para ver tudo ao lado da lista: descrição, plano de ação, prazo, resultado, pedido, nota fiscal, contato do fornecedor e as outras ocorrências dele. O duplo clique, o Enter ou \"Abrir ocorrência\" abrem o registro.\nEm Mais ações dá para encerrar ou reabrir o plano de ação sem sair da lista, registrar nova ocorrência para o mesmo fornecedor e ir para os pedidos, a avaliação e o cadastro dele.\n\"Imprimir ocorrência\" gera um PDF com espaço para a resposta do fornecedor e para as assinaturas.\nOnde fica: Compra e Estoque > Fornecedores > Ocorrências de fornecedor.\nPermissões: 1030.01 para consultar, 1030.05 para imprimir e 1030.06 para encerrar ou reabrir.",
+  "modulo": 2,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ocorrencias-de-fornecedor/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

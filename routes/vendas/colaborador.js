@@ -34,6 +34,17 @@ router.put('/:id/xkey_usuario', verificarjwt, (req, res) => {
 	   #swagger.description = 'Altera o usuário da Xkey do colaborador, usado no login pela conta Xkey: { xkey_usuario_id } (null ou 0 tira o vínculo). Só supervisor ou acesso restrito (403). 404 colaborador inexistente, 409 usuário já vinculado a outro colaborador, 422 usuário inválido ou fora do CNPJ da empresa.' */
 	acoes.gravarXkeyUsuario(req, res);
 });
+/* Acesso do contador: tipo de acesso e prazo (só supervisor ou acesso restrito) */
+router.get('/:id/acesso_contador', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Colaboradores']
+	   #swagger.description = 'Acesso do contador: { disponivel, contador, valido_ate, vencido, supervisor, xkey_vinculado }. Só supervisor ou acesso restrito (403). 404 colaborador inexistente.' */
+	acoes.lerAcessoContador(req, res);
+});
+router.put('/:id/acesso_contador', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Colaboradores']
+	   #swagger.description = 'Marca o colaborador como contador e define o último dia de acesso: { contador: S ou N, valido_ate: AAAA-MM-DD ou null }. O contador entra só pela conta Xkey (a senha do SAX é desativada), nunca é supervisor e só chama as rotas de utils/contador_rotas.js. Só supervisor ou acesso restrito (403). 404 colaborador inexistente, 409 base sem as colunas, 422 supervisor, sem usuário Xkey ou data inválida.' */
+	acoes.gravarAcessoContador(req, res);
+});
 for (const lista of ['filiais', 'setores', 'contas', 'tabelas', 'aprovacao', 'impressao']) {
 	router.get(`/:id/${lista}`, verificarjwt, (req, res) => acoes.lerLista(lista)(req, res));
 	router.put(`/:id/${lista}`, verificarjwt, (req, res) => acoes.gravarLista(lista)(req, res));

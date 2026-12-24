@@ -10,6 +10,7 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
  *   forma_pagamento     tipos de recebimento/pagamento ativos (tip_rece) da empresa ou de todas (também no "Shopping")
  * E pelos Parâmetros do sistema (assunto "Shopping"):
  *   servico             serviços ativos (cad_serv)
+ *   caracteristica      características dos produtos (também nos assuntos "Vendas" e "Expedição")
  *   cliente             cliente do cadastro: a lista é grande demais, então a API manda só o gravado e a tela escolhe
  *                       pela busca de clientes; ao gravar, o código precisa existir e estar ativo
  * A lista leva "Em branco" (0) e o código gravado, mesmo que não sirva mais, para a tela mostrar o valor atual.
@@ -54,6 +55,10 @@ async function lista(cadastro, filial) {
 	if (cadastro === 'servico') {
 		const l = await b.consultar(`SELECT CODIGO c, TRIM(APLICACAO) n FROM ${PUB}.cad_serv WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY APLICACAO LIMIT 5000`).catch(() => []);
 		return l.map((x) => ({ codigo: Number(x.c), nome: x.n }));
+	}
+	if (cadastro === 'caracteristica') {
+		const l = await b.consultar(`SELECT CODIGO c, TRIM(DESCRICAO) n, TRIM(UNIDADE) u FROM ${PUB}.caracteristicas ORDER BY DESCRICAO LIMIT 5000`).catch(() => []);
+		return l.map((x) => ({ codigo: Number(x.c), nome: x.u ? `${x.n} (${x.u})` : x.n }));
 	}
 	return [];
 }
