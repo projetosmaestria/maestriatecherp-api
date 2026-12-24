@@ -13,6 +13,9 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
  *   caracteristica      características dos produtos (também nos assuntos "Vendas" e "Expedição")
  *   cliente             cliente do cadastro: a lista é grande demais, então a API manda só o gravado e a tela escolhe
  *                       pela busca de clientes; ao gravar, o código precisa existir e estar ativo
+ * E pelo encerramento contábil (assunto "Contábil: encerramento"), também escolhidos pela busca da tela:
+ *   conta_contabil      conta do plano contábil, analítica e ativa (`patrimonial: true` recusa conta de resultado)
+ *   historico_contabil  histórico contábil
  * A lista leva "Em branco" (0) e o código gravado, mesmo que não sirva mais, para a tela mostrar o valor atual.
  */
 
@@ -32,6 +35,38 @@ async function cliente(codigo) {
 	const [c] = await b.consultar(`SELECT CODIGO c, TRIM(IF(NOME REGEXP '[0-9A-Za-z]', NOME, APELIDO)) n, IFNULL(ATIVO, 'S') a FROM ${PUB}.cad_clie WHERE CODIGO = :codigo`, { codigo: Number(codigo) });
 	return c ? { codigo: Number(c.c), nome: c.n, ativo: c.a !== 'N' } : null;
 }
+
+/** Conta do plano contábil pelo código reduzido, ou null. `erro`: por que ela não serve para receber lançamento. */
+async function contaContabil(codigo, def = {}) {
+	if (!(Number(codigo) > 0)) return null;
+	const [c] = await b.consultar(`SELECT CODIGO c, TRIM(COD_CONTABIL) k, TRIM(NOME) n, ANA_SIN s, TIPO_CONTA t, ATIVA a FROM ${PRI}.plano_contabil WHERE CODIGO = :codigo`, { codigo: Number(codigo) });
+	if (!c) return null;
+	let erro = '';
+	if (c.s === 'S') erro = 'é sintética (escolha uma analítica)';
+	else if (c.a === 'N') erro = 'está inativa';
+	else if (def.patrimonial && c.t === 'R') erro = 'é de resultado (escolha uma do patrimônio líquido)';
+	return { codigo: Number(c.c), nome: `${c.k} ${c.n}`, erro };
+}
+
+/** Histórico contábil pelo código, ou null. */
+async function historicoContabil(codigo) {
+	if (!(Number(codigo) > 0)) return null;
+	const [h] = await b.consultar(`SELECT ID_HISTORICO c, TRIM(DESCRICAO) n FROM ${PRI}.contabil_historico WHERE ID_HISTORICO = :codigo`, { codigo: Number(codigo) });
+	return h ? { codigo: Number(h.c), nome: `${h.c} - ${h.n}`, erro: '' } : null;
+}
+
+// Cadastros grandes: a API manda só o gravado e a tela escolhe pela busca
+const POR_BUSCA = {
+	cliente: {
+		artigo: 'o cliente',
+		ler: async (codigo) => {
+			const c = await cliente(codigo);
+			return c && { codigo: c.codigo, nome: `${c.codigo} - ${c.nome}${c.ativo ? '' : ' (inativo)'}`, erro: c.ativo ? '' : 'está inativo' };
+		},
+	},
+	conta_contabil: { artigo: 'a conta', ler: contaContabil },
+	historico_contabil: { artigo: 'o histórico', ler: historicoContabil },
+};
 
 async function lista(cadastro, filial) {
 	if (cadastro === 'fornecedor_receita') {
@@ -71,10 +106,10 @@ async function comOpcoes(assuntos, filial, valores, nivel = 'empresa') {
 		const itens = [];
 		for (const c of a[nivel] || []) {
 			if (c.tipo !== 'cadastro') { itens.push(c); continue; }
-			if (c.cadastro === 'cliente') {
+			if (POR_BUSCA[c.cadastro]) {
 				const codigo = Number(valores && valores[c.chave]) || 0;
-				const gravado = await cliente(codigo).catch(() => null);
-				const nome = gravado ? `${codigo} - ${gravado.nome}${gravado.ativo ? '' : ' (inativo)'}` : `${codigo} - não está mais no cadastro (escolha outro)`;
+				const gravado = await POR_BUSCA[c.cadastro].ler(codigo, c).catch(() => null);
+				const nome = gravado ? gravado.nome : `${codigo} - não está mais no cadastro (escolha outro)`;
 				itens.push({ ...c, opcoes: { 0: 'Em branco', ...(codigo ? { [codigo]: nome } : {}) } });
 				continue;
 			}
@@ -95,9 +130,10 @@ async function conferir(cat, valores, filial, antes = {}) {
 	for (const [chave, v] of Object.entries(valores)) {
 		const def = cat[chave];
 		if (!def || def.tipo !== 'cadastro' || !v || Number(v) === Number(antes[chave])) continue;
-		if (def.cadastro === 'cliente') {
-			const c = await cliente(v);
-			if (!c || !c.ativo) problemas.push(`${def.rotulo}: ${c ? `o cliente ${v} está inativo` : `o cliente ${v} não existe`}`);
+		const busca = POR_BUSCA[def.cadastro];
+		if (busca) {
+			const c = await busca.ler(v, def);
+			if (!c || c.erro) problemas.push(`${def.rotulo}: ${busca.artigo} ${v} ${c ? c.erro : 'não existe'}`);
 			continue;
 		}
 		if (!(await lista(def.cadastro, filial)).some((x) => x.codigo === Number(v))) problemas.push(`${def.rotulo}: escolha um item da lista (o código ${v} não serve)`);
