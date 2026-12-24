@@ -85,7 +85,12 @@ O tipo vem da transação (`transacoes.TIPO_NOTA_DEBITO` / `TIPO_NOTA_CREDITO`, 
 
 - Sem IBS/CBS (reforma tributária), sem desoneração de ICMS (`vICMSDeson`/`motDesICMS`) e sem exportação/exterior: a conferência recusa antes de enviar.
 - CST 60 (ST retida): usa a base e o valor gravados em `mvto_tributos`; a busca do ST retido em `recuperacao_st` não foi portada.
-- `total_tributos` é a soma dos impostos do item (sem tabela IBPT); `data_saida` é omitida.
+- `total_tributos` (vTotTrib): na venda, total do item x alíquota da Tabela IBPT (`ibpt_nota.js`), como no desktop: só a alíquota
+  federal (nacional nas origens 0, 3, 4 e 5; importados nas demais), truncado em centavos. NCM fora da tabela = soma do ICMS, IPI,
+  PIS, COFINS e, na NF-e, FCP. Nas demais transações, zero. O total vai nas informações complementares da NF-e conforme os
+  parâmetros `IMPRIMIR_IBPT_CONSUMIDOR_FINAL` e `IMPRIMIR_IBPT_ZERADO` da empresa.
+- O texto dos tributos em cada produto (`IMPRIMIR_IBPT_PESSOA`, infAdProd) não sai: o SysNF não recebe esse campo na emissão.
+- `data_saida` é omitida.
 - O cancelamento só marca `SITUACAO_NFE = 'C'` (e guarda o XML do evento); estorno de estoque e financeiro não faz parte desta rota.
 - Inutilização de numeração (`POST /api/v1/nfe/inutilizar` e `/api/v1/nfce/inutilizar`): em Cadastros > Séries
   (`services/vendas/serie_inutilizacao.js`, permissão 037.07). O XML (`ProcInutNFe`) vem no campo `xml` da resposta do SysNF.

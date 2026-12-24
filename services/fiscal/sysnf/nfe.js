@@ -4,6 +4,7 @@ const colunas = require('../../vendas/nota_saida_nucleo/colunas');
 const parametros = require('./parametros');
 const { requisitar, chamadaPermitida } = require('./cliente');
 const payload = require('./nfe_payload');
+const ibptNota = require('./ibpt_nota');
 const { semAcentos, somenteAscii } = require('./nfse_dps');
 const { ErroDocumento, traduzir } = require('./erros');
 const { tipoDaNota } = require('../../../utils/notas_debito_credito');
@@ -147,11 +148,11 @@ function criar(modeloDoc) {
 		const [d] = cliente
 			? await b.consultar(`SELECT C.CPF AS documento, C.NOME AS nome, C.RG AS inscricao, C.CONTRIB AS contribuinte, C.ENDERECO AS endereco, C.NUMERO AS numero,
 					C.COMPLEMENTO AS complemento, C.BAIRRO AS bairro, C.COD_CIDADE_IBGE AS municipio_ibge, ME.NOME AS municipio, C.ESTADO AS uf, C.CEP AS cep, C.PAIS AS pais,
-					C.TELEFONE_COM AS telefone, COALESCE(NULLIF(C.EMAIL_FISCAL, ''), C.EMAIL) AS email
+					C.TELEFONE_COM AS telefone, COALESCE(NULLIF(C.EMAIL_FISCAL, ''), C.EMAIL) AS email, C.CONSUMIDOR_FINAL AS consumidor_final
 				FROM ${PUB()}.cad_clie C LEFT JOIN ${PUB()}.municipios ME ON ME.CODIGO_IBGE = C.COD_CIDADE_IBGE WHERE C.CODIGO = :c`, { c: int(nf.CODIGO_CLI_FOR) }, t)
 			: await b.consultar(`SELECT F.CNPJ AS documento, F.RAZAO_SOCIAL AS nome, F.INSCRICAO AS inscricao, F.CONTRIB AS contribuinte, F.ENDERECO AS endereco, F.NUMERO AS numero,
 					F.COMPLEMENTO AS complemento, F.BAIRRO AS bairro, F.COD_CIDADE_IBGE AS municipio_ibge, ME.NOME AS municipio, F.ESTADO AS uf, F.CEP AS cep, F.PAIS AS pais,
-					F.TELEFONE AS telefone, F.email AS email
+					F.TELEFONE AS telefone, F.email AS email, F.PARA_CONSUMO AS consumidor_final
 				FROM ${PUB()}.cad_forn F LEFT JOIN ${PUB()}.municipios ME ON ME.CODIGO_IBGE = F.COD_CIDADE_IBGE WHERE F.CODIGO = :c`, { c: int(nf.CODIGO_CLI_FOR) }, t);
 		const valido = d && (payload.cpfValido(d.documento) || payload.cnpjValido(d.documento));
 		if (DOC.modelo === '65') {
@@ -183,7 +184,7 @@ function criar(modeloDoc) {
 				TR.VALOR_SUBST AS T_VALOR_SUBST, TR.VALOR_SUBTR AS T_VALOR_SUBTR, TR.BASE_IPI AS T_BASE_IPI, TR.VALOR_IPI AS T_VALOR_IPI, TR.BASE_PIS AS T_BASE_PIS,
 				TR.BASE_COFINS AS T_BASE_COFINS, TR.BASE_PIS_COFINS AS T_BASE_PIS_COFINS, TR.VALOR_PIS AS T_VALOR_PIS, TR.VALOR_COFINS AS T_VALOR_COFINS,
 				TR.BASE_FCP AS T_BASE_FCP, TR.VALOR_FCP AS T_VALOR_FCP, TR.ALIQ_CREDICMS AS T_ALIQ_CREDICMS, TR.VALOR_CREDICMS AS T_VALOR_CREDICMS,
-				P.DESCRICAO, P.DESCR_REDUZ, P.APLICACAO, P.NUM_FABRICANTE, P.NUM_ORIGINAL, P.OUTRO_COD, P.PRODUTO_SEM_GTIN, P.CEST, P.CBENEF_PROD, CF.NCM, CF.EX
+				P.DESCRICAO, P.DESCR_REDUZ, P.APLICACAO, P.NUM_FABRICANTE, P.NUM_ORIGINAL, P.OUTRO_COD, P.PRODUTO_SEM_GTIN, P.CEST, P.CBENEF_PROD, P.ORIGEM, CF.NCM, CF.EX
 				${DOC.modelo === '55' ? colunasIbsCbs() : ''}
 			FROM ${PRI()}.mvto_produtos MP
 			LEFT JOIN ${PRI()}.mvto_tributos TR ON TR.CHAVE_MVTO = MP.CHAVE_MVTO AND TR.ITEM = MP.ITEM AND TR.PROD_SERV = 'P'
@@ -191,6 +192,10 @@ function criar(modeloDoc) {
 			LEFT JOIN ${PUB()}.cad_prod P ON P.CODIGO = MP.PRODUTO
 			LEFT JOIN ${PUB()}.class_fiscal CF ON CF.CODIGO = P.CLASS_FISCAL
 			WHERE MP.TIPO = 'F' AND MP.CHAVE_MVTO = :f ORDER BY MP.ITEM`, { f }, t);
+
+		// Valor aproximado dos tributos: linhas da Tabela IBPT (0 e 1 = produtos) dos NCMs da nota de venda
+		const ncms = ibptNota.ehVenda(nf) ? ibptNota.codigos(itens) : [];
+		const ibpt = ncms.length ? await b.consultar(`SELECT CODIGO, EX, ALIQNAC, ALIQIMP FROM ${PUB()}.ibpt WHERE TABELA IN (0, 1) AND CODIGO IN (:ncms)`, { ncms }, t) : [];
 
 		const titulos = texto(nf.CLI_FOR) === 'C'
 			? await b.consultar(`SELECT CR.PARCELA, CR.DOCUMENTO, CR.VENCIMENTO, CR.VALOR, CR.AGRUP_ORIGEM, TP.TIPO_RECEBIMENTO, TP.NOME
@@ -214,7 +219,7 @@ function criar(modeloDoc) {
 
 		return {
 			modelo: DOC.modelo, nf, empresa, param, crt: payload.crtDaEmpresa(empresa), serieNumero: so(nf.SERIE_NUM), municipioEmpresa: mun && mun.NOME,
-			destinatario, itens, pagamentos: titulos, duplicatas: titulos.filter((x) => int(x.AGRUP_ORIGEM) === 0), referencias, transportadora,
+			destinatario, itens, ibpt, pagamentos: titulos, duplicatas: titulos.filter((x) => int(x.AGRUP_ORIGEM) === 0), referencias, transportadora,
 			ambiente: ambienteApi(param.AMBIENTE),
 			// Notas de débito/crédito e pagamentos antecipados (gPagAntecipado): ver notaDebitoDoFaturamento
 			notaDebito: antecipacao.notaDebito, notaCredito: antecipacao.notaCredito, pagamentosAntecipados: antecipacao.pagamentosAntecipados,

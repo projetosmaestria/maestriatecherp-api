@@ -290,14 +290,14 @@ const EMAIL_DOCUMENTOS_EMPRESA = {
 };
 
 /*
- * Valor aproximado dos tributos (IBPT) na NF-e e na NFC-e do SAX desktop (VENDAS/NFe.pas, PDV/NFe.pas). O SAX Web ainda não
- * usa a tabela na NF-e; na NFS-e ele usa a Tabela IBPT, mas o desktop não lê estes parâmetros nela.
+ * Valor aproximado dos tributos (IBPT) na NF-e e na NFC-e: SAX desktop (VENDAS/NFe.pas, PDV/NFe.pas) e SAX Web
+ * (services/fiscal/sysnf/ibpt_nota.js). O texto por item sai só no desktop: o SysNF não recebe a informação adicional do produto.
+ * A NFS-e do SAX Web usa a Tabela IBPT, mas não lê estes parâmetros, como no desktop.
  */
-const NF_IBPT_DESKTOP = ' (Só no SAX desktop: a NF-e emitida pelo SAX Web ainda não usa este parâmetro.)';
 const IBPT_EMPRESA = {
-	IMPRIMIR_IBPT_PESSOA: { tipo: 'lista', opcoes: { A: 'Físicas e jurídicas', F: 'Só pessoas físicas', J: 'Só pessoas jurídicas' }, rotulo: 'Mostrar os tributos em cada item para', ajuda: `Nas notas de venda, escreve "Valor aproximado tributos" abaixo de cada produto quando o cliente é do tipo escolhido. Não vale para clientes do exterior.${NF_IBPT_DESKTOP}` },
-	IMPRIMIR_IBPT_CONSUMIDOR_FINAL: { ...SN, rotulo: 'Mostrar os tributos só para consumidor final', ajuda: `Com "Sim", o valor aproximado dos tributos (o de cada item e o total nas observações da nota) só aparece para o cliente marcado como consumidor final no cadastro. O de cada item só segue esta regra quando o parâmetro acima é só pessoas físicas ou só jurídicas.${NF_IBPT_DESKTOP}` },
-	IMPRIMIR_IBPT_ZERADO: { ...SN, rotulo: 'Mostrar o total dos tributos zerado', ajuda: `Com "Sim", a nota não mostra os tributos abaixo de cada produto e as observações saem com "Valor aproximado total dos tributos R$ 0,00". Este parâmetro prevalece sobre os dois acima.${NF_IBPT_DESKTOP}` },
+	IMPRIMIR_IBPT_PESSOA: { tipo: 'lista', opcoes: { A: 'Físicas e jurídicas', F: 'Só pessoas físicas', J: 'Só pessoas jurídicas' }, rotulo: 'Mostrar os tributos em cada item para', ajuda: 'Nas notas de venda, escreve "Valor aproximado tributos" abaixo de cada produto quando o cliente é do tipo escolhido. Não vale para clientes do exterior. (Só no SAX desktop: a NF-e emitida pelo SAX Web mostra o total dos tributos nas observações, mas não o texto em cada produto.)' },
+	IMPRIMIR_IBPT_CONSUMIDOR_FINAL: { ...SN, rotulo: 'Mostrar os tributos só para consumidor final', ajuda: 'Com "Sim", o valor aproximado total dos tributos nas observações da NF-e só aparece para o cliente marcado como consumidor final no cadastro. Vale no SAX desktop e no SAX Web. No SAX desktop, o valor de cada item também segue esta regra quando o parâmetro acima é só pessoas físicas ou só jurídicas.' },
+	IMPRIMIR_IBPT_ZERADO: { ...SN, rotulo: 'Mostrar o total dos tributos zerado', ajuda: 'Com "Sim", as observações da NF-e saem com "Valor aproximado total dos tributos R$ 0,00" e, no SAX desktop, a nota não mostra os tributos abaixo de cada produto. Este parâmetro prevalece sobre os dois acima. Vale no SAX desktop e no SAX Web.' },
 };
 const FATURAMENTOS_EMPRESA = {
 	cte_cfop_entrada: { tipo: 'texto', max: 5, formato: 'cfop_entrada', padrao: '', tabela: 'param_cte', coluna: 'CFOP_CTE_PADRAO_ENTRADA', rotulo: 'CFOP padrão na entrada de CT-e', ajuda: 'CFOP usado ao lançar o CT-e recebido como nota de frete quando a transação não tem a relação de CFOP (ex.: 1.353). O primeiro dígito acompanha o do CT-e: 1 dentro do estado, 2 de outro estado, 3 do exterior. Em branco, vale o CFOP do próprio CT-e. É o "CFOP padrão" da janela de faturar CT-e do SAX desktop; vale nos dois.' },
