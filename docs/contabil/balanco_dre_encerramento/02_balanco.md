@@ -21,7 +21,7 @@ Data: 24/12/2026. Decisões 8 a 10, 13 e 15 de `01_levantamento.md` (que entra c
 ## Banco e permissão
 
 - Nenhuma tabela nova. `scripts_banco/script_balanco_patrimonial_permissao.sql` inclui a 167.04.
-- Pendente: a 167.04 no `PERMISSOES.xml` do desktop, depois de "Configurar o resumo" (167.03), e a gravação na `versao_script_sax`. Sem o XML, o desktop apaga a função do catálogo quando regera as permissões.
+- A 167.04 está no `PERMISSOES.xml` do desktop, depois de "Configurar o resumo" (167.03), no ramo `tarefa/balanco-patrimonial-permissao` do newsax, e foi gravada na `versao_script_sax` como 4.5.1.9 (id 3547, 24/12/2026). Sem o XML, o desktop apaga a função do catálogo quando regera as permissões.
 
 ## Testes
 
