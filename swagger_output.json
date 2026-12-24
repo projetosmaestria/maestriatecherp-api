@@ -14568,7 +14568,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Exige 357.01.",
+        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Só as regras de todas as empresas e as das empresas liberadas ao usuário. Exige 357.01.",
         "responses": {
           "default": {
             "description": ""
@@ -14579,7 +14579,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra. Exige 357.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra e (422) empresa ou transação de empresa não liberada ao usuário. Exige 357.02.",
         "responses": {
           "default": {
             "description": ""
@@ -14592,7 +14592,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Catálogo do filtro avançado, filtros prontos e as opções da tela (CSTs, regimes, livros, enquadramentos, selos, origens, empresas).",
+        "description": "Catálogo do filtro avançado, filtros prontos e as opções da tela (CSTs, regimes, livros, enquadramentos, selos, origens, empresas liberadas ao usuário).",
         "responses": {
           "default": {
             "description": ""
@@ -14605,7 +14605,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos, O origens, L cidades, T transações com ?filial=): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
+        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos, O origens, L cidades, T transações das empresas liberadas, com ?filial=): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
         "parameters": [
           {
             "name": "lista",
@@ -14626,7 +14626,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regra completa: operação, emitente, destinatário (UFs), cidades, transações, produtos, IPI e II. Exige 357.01.",
+        "description": "Regra completa: operação, emitente, destinatário (UFs), cidades, transações, produtos, IPI e II. Regra de empresa não liberada ao usuário responde 404; transações de empresa não liberada vêm só como quantidade em transacoes.ocultas. Exige 357.01.",
         "parameters": [
           {
             "name": "id",
@@ -14645,7 +14645,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 357.03.",
+        "description": "Altera a regra (mesmo corpo do POST). Regra de empresa não liberada responde 404; as transações ocultas continuam na regra. Exige 357.03.",
         "parameters": [
           {
             "name": "id",
