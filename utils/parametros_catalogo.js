@@ -1028,6 +1028,20 @@ const CONTABIL_INADIMPLENCIA_EMPRESA = {
 		ajuda: 'Códigos reduzidos das contas do plano contábil que formam o faturamento da empresa na Taxa de inadimplência (Contábil e Escrita > Contabilidade), separados por vírgula (ex.: 13 ou 13, 45). O faturamento de cada mês é a soma dos lançamentos contábeis a débito nessas contas na competência do lote, sem os lotes de apuração e de encerramento; conta sintética soma as analíticas abaixo dela. Em branco, a empresa aparece na taxa com o faturamento zerado e um aviso. Só vale no SAX Web: no SAX desktop o relatório usa sempre a conta 13 e as empresas 1 e 2.',
 	},
 };
+// Contábil e Escrita > Exportação > Cordilheira (services/contabil/cordilheira). No desktop o nome é digitado a cada
+// arquivo; só do SAX Web, em empresa_parametros (script_exportacao_cordilheira.sql).
+const CONTABIL_CORDILHEIRA_EMPRESA = {
+	cordilheira_sigla: {
+		tipo: 'texto', formato: 'sigla', max: 10, padrao: '', tabela: 'empresa_parametros',
+		rotulo: 'Sigla da empresa no nome do arquivo (Cordilheira)',
+		ajuda: 'Letras e números acrescentados ao nome do arquivo da exportação contábil para o Cordilheira, para reconhecer a empresa (ex.: com MGA, o arquivo sai LOTD03560_CNPJ_MGA.TXT). Em branco, o nome sai como no SAX desktop: LOTD, o número do lote e o CNPJ. Só vale no SAX Web: no SAX desktop o nome é digitado na hora de gerar.',
+	},
+	cordilheira_dia_no_nome: {
+		...SN, padrao: 'N', tabela: 'empresa_parametros',
+		rotulo: 'Dia e mês no nome do arquivo (Cordilheira)',
+		ajuda: 'Com "Sim", o nome do arquivo da exportação contábil para o Cordilheira termina com o dia e o mês dos lançamentos (ex.: 1012 para 10/12). Só entra nos arquivos de um dia. Só vale no SAX Web: no SAX desktop o nome é digitado na hora de gerar.',
+	},
+};
 // Contábil e Escrita > Escrita fiscal > SPED Fiscal (desktop CONTABIL/GerarSpedFiscal.pas; motor na API, docs/sped_fiscal/motor.md).
 // Os códigos de receita e o perfil já existiam em empresas (desktop: Empresa > Parâmetros > SPED); vencimento, código da
 // obrigação do E116 e conta do inventário são só do SAX Web (empresa_parametros, scripts_banco/script_sped_obrigacoes.sql).
@@ -1209,6 +1223,7 @@ const ASSUNTOS = {
 	contabil_lancamentos: { rotulo: 'Contábil: lotes, razão e diário', icone: 'fa-book', sistema: CONTABIL_LANCAMENTOS_SISTEMA },
 	inventarios: { rotulo: 'Contábil: inventários', icone: 'fa-clipboard-list', sistema: INVENTARIOS_SISTEMA, empresa: INVENTARIOS_EMPRESA },
 	contabil_inadimplencia: { rotulo: 'Contábil: taxa de inadimplência', icone: 'fa-percent', empresa: CONTABIL_INADIMPLENCIA_EMPRESA },
+	contabil_cordilheira: { rotulo: 'Contábil: exportação para o Cordilheira', icone: 'fa-file-export', empresa: CONTABIL_CORDILHEIRA_EMPRESA },
 	sped_fiscal: { rotulo: 'Contábil: SPED Fiscal', icone: 'fa-file-code', empresa: SPED_FISCAL_EMPRESA },
 	auxiliares: {
 		rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs',

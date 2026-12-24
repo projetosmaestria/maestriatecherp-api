@@ -44,7 +44,15 @@ function responder(regras) {
 		return [];
 	});
 }
-const gravacoes = () => mockEstado.executados.filter((e) => /^(INSERT|UPDATE|DELETE)/.test(e.sql));
+// Envio guardado antes de o lançamento exportado voltar para a fila (services/contabil/cordilheira/envios.js)
+const ehEnvio = (e) => /^INSERT IGNORE INTO contabil_lote_exportacao_envio/.test(e.sql);
+function esperarEnvioAntes(comando) {
+	const sql = mockEstado.executados.map((e) => e.sql);
+	const envio = sql.findIndex((s) => ehEnvio({ sql: s }));
+	expect(envio).toBeGreaterThanOrEqual(0);
+	expect(envio).toBeLessThan(sql.findIndex((s) => s.startsWith(comando)));
+}
+const gravacoes = () => mockEstado.executados.filter((e) => /^(INSERT|UPDATE|DELETE)/.test(e.sql) && !ehEnvio(e));
 
 // Lançamento como o SELECT_BASE da consulta devolve
 const linhaBanco = (dados = {}) => ({
@@ -218,6 +226,7 @@ describe('alteração do lançamento', () => {
 		expect(doLote).toMatchObject({ tabela: 'contabil_lote', registroId: 50, acao: 'A' });
 		expect(doLote.antes.lancamentos[0]).toBe('Lançamento 501: D 3.01.001 / C 1.1.01.002: R$ 100,00 - Salários');
 		expect(doLote.descricao).toContain('lançamento 501 alterado em Lançamentos contábeis');
+		esperarEnvioAntes('UPDATE contabil_lote_mvto');
 	});
 
 	test('lote com um só lançamento: as contas do lote acompanham', async () => {
