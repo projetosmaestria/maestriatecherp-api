@@ -368,6 +368,7 @@ module.exports = function (app) {
     app.use('/contabil_razao', require('./routes/contabil/razao'));
     app.use('/contabil_balancete', require('./routes/contabil/balancete'));
     app.use('/contabil_balanco', require('./routes/contabil/balanco'));
+    app.use('/contabil_dre', require('./routes/contabil/dre'));
     app.use('/contabil_resumo_balancete', require('./routes/contabil/resumo_balancete'));
     app.use('/contabil_demonstrativo_anual', require('./routes/contabil/demonstrativo_anual'));
     app.use('/contabil_taxa_inadimplencia', require('./routes/contabil/taxa_inadimplencia'));
