@@ -15,11 +15,15 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * (quantidade × fator da unidade do item), como as telas de Requisições e de Transferências; o desktop multiplicava a
  * quantidade na unidade do item pelo custo da unidade base.
  *
+ * Ordem de produção (PRODUCAO_ID) e pedido (PEDIDO_ID): filtro e colunas do relatório "Transferência de Produção" que o
+ * desktop tinha como modelo próprio (relatorioTransferenciaProducao.fr3). Com uma OP ou um pedido, o período é opcional.
+ *
  * Só leitura. A visibilidade (empresas liberadas) vem pronta do controller em `f.condicaoVisivel`.
  */
 
 const PRINCIPAL = () => bancoEmpresa.banco('principal');
 const PUBLICO = () => bancoEmpresa.banco('publico');
+const PRODUCAO = () => bancoEmpresa.banco('producao');
 const consultar = (sql, replacements = {}) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 const numero = (v) => Number(v) || 0;
 const texto = (v) => String(v ?? '').trim();
@@ -53,12 +57,17 @@ const ORDEM = 'r.SITUACAO, r.DATA_MOV, r.DATA_EFETUACAO, r.CODIGO';
 
 /** WHERE e valores dos filtros já validados pelo controller. */
 function montarFiltro(f) {
-	const where = ['r.CODIGO <> 0', 'r.TIPO_MOV IN (:tipos)', 'r.DATA_MOV BETWEEN :data_inicial AND :data_final'];
-	const repl = { tipos: f.tipos, data_inicial: f.data_inicial, data_final: f.data_final };
+	const where = ['r.CODIGO <> 0', 'r.TIPO_MOV IN (:tipos)'];
+	const repl = { tipos: f.tipos };
+	if (f.data_inicial) { where.push('r.DATA_MOV >= :data_inicial'); repl.data_inicial = f.data_inicial; }
+	if (f.data_final) { where.push('r.DATA_MOV <= :data_final'); repl.data_final = f.data_final; }
 	if (f.situacoes && f.situacoes.length) { where.push('r.SITUACAO IN (:situacoes)'); repl.situacoes = f.situacoes; }
 	for (const campo of ['requerente', 'origem', 'destino', 'centro_custo']) {
 		if (f[campo]) { where.push(`r.${campo.toUpperCase()} = :${campo}`); repl[campo] = f[campo]; }
 	}
+	if (f.producao) { where.push('r.PRODUCAO_ID = :producao'); repl.producao = f.producao; }
+	else if (f.com_producao) where.push('r.PRODUCAO_ID > 0');
+	if (f.pedido) { where.push('r.PEDIDO_ID = :pedido'); repl.pedido = f.pedido; }
 	return { where: `WHERE ${where.join(' AND ')}${f.condicaoVisivel || ''}`, repl };
 }
 
@@ -100,6 +109,9 @@ function linha(r) {
 		historico: texto(r.historico),
 		pedido: numero(r.pedido),
 		producao: numero(r.producao),
+		producao_codigo: '',
+		producao_produto: 0,
+		producao_descricao: '',
 	};
 }
 
@@ -118,12 +130,33 @@ async function totalizar(f, valor = { modo: VALORES.nenhum }) {
 	};
 }
 
+/**
+ * Produto fabricado e código da produção de cada OP das linhas. À parte da consulta principal: a OP excluída continua
+ * na movimentação só com o número, e a empresa sem o banco de produção não perde o relatório.
+ */
+async function comOrdemDeProducao(linhas) {
+	const ops = [...new Set(linhas.map((l) => l.producao).filter((c) => c > 0))];
+	if (!ops.length) return linhas;
+	const mapa = new Map();
+	try {
+		const achadas = await consultar(`SELECT p.CODIGO codigo, TRIM(IFNULL(p.COD_PRODUCAO, '')) cod_producao, p.PRODUTO produto, TRIM(IFNULL(c.DESCRICAO, '')) descricao
+			FROM ${PRODUCAO()}.producoes p LEFT JOIN ${PUBLICO()}.cad_prod c ON c.CODIGO = p.PRODUTO WHERE p.CODIGO IN (:ops)`, { ops });
+		achadas.forEach((o) => mapa.set(numero(o.codigo), o));
+	} catch (erro) {
+		console.error('Relatório de transferências: ordens de produção não consultadas:', erro.message);
+	}
+	return linhas.map((l) => {
+		const op = mapa.get(l.producao);
+		return op ? { ...l, producao_codigo: texto(op.cod_producao), producao_produto: numero(op.produto), producao_descricao: texto(op.descricao) } : l;
+	});
+}
+
 /** Movimentações do filtro na ordem do desktop; limit <= 0 traz todas. */
 async function listar(f, { offset = 0, limit = -1 } = {}) {
 	const { where, repl } = montarFiltro(f);
 	const pagina = limit > 0 ? ` LIMIT ${Number(limit)} OFFSET ${Number(offset) || 0}` : '';
 	const linhas = await consultar(`SELECT ${CAMPOS} ${DE()} ${where} ORDER BY ${ORDEM}${pagina}`, repl);
-	return linhas.map(linha);
+	return comOrdemDeProducao(linhas.map(linha));
 }
 
 /**
