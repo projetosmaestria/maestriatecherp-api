@@ -13,6 +13,7 @@ jest.mock('../../databases/sq_principal', () => ({
 	query: jest.fn(async (sql, opcoes = {}) => {
 		mockBanco.sql.push({ sql, r: opcoes.replacements || {} });
 		if (/information_schema\.TABLES/.test(sql)) return mockBanco.tabelas.map((t) => ({ s: `teste_${t.split('.')[0]}`, t: t.split('.')[1] }));
+		if (/SELECT ID AS id, TIPO_IMPOSTO AS imposto/.test(sql)) return mockBanco.guias || [];
 		if (/WHERE NF_DEVOLVIDA = :origem/.test(sql)) return mockBanco.outraDevolucao ? [{ CODIGO: 3 }] : [];
 		if (/FROM teste_financeiro\.cred_forn/.test(sql)) return mockBanco.credForn;
 		if (/FROM teste_financeiro\.cred_clie WHERE NOTA_ID/.test(sql)) return mockBanco.credClie.map((c) => ({ CODIGO: c }));
@@ -168,4 +169,21 @@ test('ordem de recebimentos: título recebido só é desligado e a baixa não im
 	const semOrdem = await isolada.condicaoTituloRecebimento('r');
 	expect(semOrdem).not.toMatch(/ordens_fatur/);
 	expect(semOrdem).toMatch(/itens_ped_fatur ipf ON ipf\.PEDIDO = pt\.ORCAMENTO[\s\S]*r\.CHAVE_MVTO/);
+});
+
+test('guia GNRE: só a transmitida impede; a não transmitida sai antes da conta a pagar e é auditada', async () => {
+	mockBanco.tabelas = ['principal.gnre'];
+	let servico; // módulo novo: a lista de tabelas fica guardada no primeiro uso
+	jest.isolateModules(() => { servico = require('../../services/financeiro/faturamento_exclusao'); });
+	mockBanco.guias = [{ id: 9, imposto: 'ICMS', conta: 501 }];
+	expect(await servico.guiasGnre(555)).toEqual(mockBanco.guias);
+	await servico.motivosDaNota(nota({ situacao_nfe: 'N' }), []);
+	const vinculo = mockBanco.sql.find((x) => /gnre/.test(x.sql) && /RECIBO_RETORNO/.test(x.sql));
+	expect(vinculo.sql).toContain(servico.GNRE_TRANSMITIDA);
+	mockBanco.sql = [];
+	await servico.excluir([nota({ cli_for: 'C' })], { req: {} });
+	const ordem = (re) => mockBanco.sql.findIndex((x) => re.test(x.sql));
+	expect(ordem(/DELETE FROM teste_principal\.gnre WHERE NOTA_FISCAL_ID/)).toBeGreaterThan(-1);
+	expect(ordem(/DELETE FROM teste_principal\.gnre/)).toBeLessThan(ordem(/DELETE FROM teste_financeiro\.ct_pagar/));
+	mockBanco.guias = [];
 });
