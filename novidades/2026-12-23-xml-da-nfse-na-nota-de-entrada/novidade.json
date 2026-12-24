@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de entrada: importar o XML da NFS-e",
+  "descricao": "A nota de entrada agora importa o XML da nota de serviço (NFS-e) do prestador, no padrão nacional ou ABRASF.\nAntes de preencher a nota, uma janela mostra o fornecedor, o serviço, os impostos retidos e o valor a pagar. O SAX sugere o serviço usado na última nota do fornecedor, e dá para trocar.\nSe a nota atende um pedido de compra, escolha o pedido na mesma janela: ele recebe a baixa quando a nota é salva.\nNFS-e já lançada na empresa é recusada, e nota emitida para outra empresa pede confirmação.\nOnde fica: Compra e Estoque > Faturamentos > Nova nota de entrada, botão Importar NFS-e no quadro Serviços.\nPermissão: 032.01.",
+  "modulo": 2,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png"]
+}

@@ -1,5 +1,6 @@
 const db_principal = require('../../../databases/sq_principal');
 const b = require('../../financeiro/baixa/banco');
+const vencimentos = require('../../../utils/vencimento');
 const Faturamento = require('../../../models/financeiro/faturamentos');
 const Produto = require('../../../models/compra/produto');
 const Transacoes = require('../../../models/geral/transacoes');
@@ -417,6 +418,9 @@ async function gravarTitulos(t, { ds, c, nf, numero, total, extras, hoje }) {
 	} else {
 		r = regras.parcelasDaNota(ds[0].parcelas, { totalNota: total, cobrancaFrete: emp.COBRANCA_FRETE, extras, deslocarDias: deslocamento(p, c, emp, hoje) });
 	}
+	// O vencimento vem do pedido, que pode ter sido gravado no desktop: título novo só com o ano certo (chamado 52527)
+	const invalidos = r.parcelas.map((x) => [x.parcela, vencimentos.erro(x.vencimento)]).filter(([, e]) => e).map(([n, e]) => `Parcela ${n}: ${e}`);
+	if (invalidos.length) throw new ErroFaturar(422, `${invalidos.join(' ')} Corrija o vencimento no pedido para faturar.`, invalidos);
 	const gravados = await nucleoSaida.gravarTitulosReceber(t, {
 		filial: c.filial, cliente: num(p.CLIENTE), responsavel: num(p.CLIENTE_FINANC), nota: nf, numero, serie: c.serie, plano: c.plano,
 		depart: num(p.DEPART) || num(c.tr.DEPART), vendedor: num(p.VENDEDOR), historico: `(Contr./Ped.: ${ds.map((d) => num(d.pedido.CODIGO)).join(', ')})`,
@@ -728,4 +732,4 @@ async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos =
 	return r;
 }
 
-module.exports = { faturar, conferir, conferirVarios, conferirCredito, conferirPrevisao, conferirFretePagar, conferirSituacao, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas };
+module.exports = { faturar, conferir, gravarTitulos, conferirVarios, conferirCredito, conferirPrevisao, conferirFretePagar, conferirSituacao, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas };

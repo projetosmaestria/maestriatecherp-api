@@ -28,6 +28,9 @@ const arred = (v, casas) => {
 	return Math.round((numero(v) + Number.EPSILON) * f) / f;
 };
 
+// Lote aberto tem DATA_FECHAMENTO '0000-00-00'
+const semZeros = (data) => (data && !String(data).startsWith('0000') ? data : '');
+
 // rdgPeriodo do desktop (padrão: Data de finalização)
 const PERIODOS = { finalizacao: 'Data de finalização', abertura: 'Data de abertura' };
 // cmbSituacaoLote
@@ -111,7 +114,7 @@ function montarLinha(l) {
 	const calculo = calcularComissao(l);
 	return {
 		id: numero(l.id), lote: numero(l.lote), item: numero(l.item),
-		data_abertura: l.data_abertura || '', data_fechamento: l.data_fechamento || '', situacao: l.situacao === 'F' ? 'F' : 'A',
+		data_abertura: l.data_abertura || '', data_fechamento: semZeros(l.data_fechamento), situacao: l.situacao === 'F' ? 'F' : 'A',
 		setor: numero(l.setor), setor_nome: l.setor_nome || '', filial: numero(l.filial),
 		produto: numero(l.produto), descricao: l.descricao || '', unidade: l.unidade || '', grupo: numero(l.grupo), subgrupo: numero(l.subgrupo),
 		responsavel: numero(l.responsavel), responsavel_nome: l.responsavel_nome || l.apelido || `Colaborador ${numero(l.responsavel)}`, apelido: l.apelido || '',
@@ -179,7 +182,7 @@ async function responsaveisDosLotes(lotes) {
 async function dadosDoLote(codigo) {
 	const [l] = await consultar(`SELECT CODIGO codigo, DATE_FORMAT(DATA_ABERTURA, '%Y-%m-%d') data_abertura, DATE_FORMAT(DATA_FECHAMENTO, '%Y-%m-%d') data_fechamento,
 		SITUACAO situacao FROM ${PRINCIPAL()}.cad_lote WHERE CODIGO = :codigo`, { codigo });
-	return l ? { codigo: numero(l.codigo), data_abertura: l.data_abertura || '', data_fechamento: l.data_fechamento || '', situacao: l.situacao === 'F' ? 'F' : 'A' } : null;
+	return l ? { codigo: numero(l.codigo), data_abertura: l.data_abertura || '', data_fechamento: semZeros(l.data_fechamento), situacao: l.situacao === 'F' ? 'F' : 'A' } : null;
 }
 
 module.exports = {

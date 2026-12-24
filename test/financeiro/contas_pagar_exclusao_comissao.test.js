@@ -173,4 +173,12 @@ describe('validação dos códigos de vínculo (revisão do banco)', () => {
 		expect(consultas.some((sql) => /cad_vend/.test(sql))).toBe(false);
 		db.query.mockImplementation(async () => []);
 	});
+
+	test('vencimento: título antigo com a mesma data grava; alterado para fora de 2020 a 2099, não', async () => {
+		const { validar } = controller._cadastro;
+		const invalido = [expect.stringMatching(/10\/05\/2018 é inválido/)];
+		expect(await validar({ vencimento: '2018-05-10' }, false, null, { vencimento: '2018-05-10' })).toEqual([]);
+		expect(await validar({ vencimento: '2018-05-10' }, false, null, { vencimento: '2027-05-10' })).toEqual(invalido);
+		expect(await validar({ vencimento: '2027-05-10' }, false, null, { vencimento: '2018-05-10' })).toEqual([]);
+	});
 });

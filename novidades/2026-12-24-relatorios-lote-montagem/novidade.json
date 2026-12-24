@@ -1,0 +1,9 @@
+{
+  "titulo": "Lotes de montagem: relação, ficha com opções e finalização em conjunto",
+  "descricao": "Em Exportar > Relação de lotes, gere uma lista com um produto por linha, agrupada por lote, produto, cliente ou pedido, com subtotais. Se quiser, ela traz também os componentes somados e o estoque atual de cada um. Sai em PDF, Excel ou CSV.\nA ficha do lote agora tem opções: componentes de cada produto, somados ou sem componentes, estoque atual e custos. O sistema lembra as últimas opções que você usou.\nMarque até 50 lotes e clique em Finalizar para finalizar todos de uma vez. O lote que precisa de alguma informação continua aberto, e o motivo aparece no fim.\nO relatório Comissão sobre montagem ganhou as opções de mostrar os insumos e de ocultar os valores.\nOnde fica: Compra e Estoque > Montagem > Lotes de montagem.\nPermissões: 063.05 (Relatórios), 063.07 (Finalizar lote) e 063.09 (Visualizar custos nos relatórios).",
+  "modulo": 2,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-lote-de-montagem/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

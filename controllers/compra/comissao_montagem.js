@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const servico = require('../../services/estoque/comissao_montagem');
+const { componentesDosLotes } = require('../../services/estoque/relatorios_lote_montagem');
 
 /*
  * Compras e Estoque > Montagem > Comissão sobre montagem (desktop u_relatorioComissaoMontagem.pas +
@@ -12,7 +13,8 @@ const servico = require('../../services/estoque/comissao_montagem');
  *
  *   GET /comissao_montagem          periodo (finalizacao | abertura; padrão finalizacao, como o desktop), data_inicial,
  *                                   data_final (obrigatórias, AAAA-MM-DD), situacao (todos | A | F), produto, setor,
- *                                   responsavel, lote, agrupar (lote | produto | responsavel), offset, limit (-1 = todos)
+ *                                   responsavel, lote, agrupar (lote | produto | responsavel), offset, limit (-1 = todos),
+ *                                   insumos=1 (componentes de cada produto do lote: quantidade e montada)
  *   GET /comissao_montagem/opcoes   setores das empresas liberadas, períodos, situações, agrupamentos e a regra do lote grande
  *
  * Só leitura. Permissão 063.05 (Lotes de montagem > Relatórios; o desktop não pedia nenhuma). Visibilidade como a tela
@@ -89,6 +91,17 @@ async function setoresDoUsuario(req) {
 	return linhas.map((s) => ({ codigo: numero(s.codigo), nome: s.nome || `Setor ${s.codigo}`, filial: numero(s.filial), empresa: s.empresa || '', ativo: s.ativo === 'S' }));
 }
 
+/** `insumos` de cada linha: os componentes do produto no lote (iguais nas linhas dos responsáveis do mesmo lote). */
+async function incluirInsumos(linhas) {
+	const porItem = new Map();
+	for (const { lote, item, seq, ...c } of await componentesDosLotes(linhas.map((l) => l.lote))) {
+		const chave = `${lote}/${item}`;
+		if (!porItem.has(chave)) porItem.set(chave, []);
+		porItem.get(chave).push(c);
+	}
+	linhas.forEach((l) => { l.insumos = porItem.get(`${l.lote}/${l.item}`) || []; });
+}
+
 /** GET /comissao_montagem */
 async function index(req, res) {
 	try {
@@ -112,6 +125,7 @@ async function index(req, res) {
 		const pagina = limit > 0 ? linhas.slice(offset, offset + limit) : linhas;
 		const nomes = await servico.responsaveisDosLotes(pagina.map((l) => l.lote));
 		const data = pagina.map((l) => ({ ...l, grupo_chave: servico.grupoDaLinha(l, f.agrupar).chave, responsaveis: nomes.get(l.lote) || '' }));
+		if (req.query.insumos === '1') await incluirInsumos(data);
 		const chavesDaPagina = new Set(data.map((l) => l.grupo_chave));
 		res.json({
 			total: linhas.length,

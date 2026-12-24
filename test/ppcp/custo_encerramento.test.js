@@ -243,6 +243,33 @@ describe('encerrar: custo pela quantidade que entra', () => {
 	});
 });
 
+describe('custo previsto na prévia (janela Encerrar ordem)', () => {
+	const prever = () => encerramento.prever(REQ, 50);
+	// A conta da tela (SAX Web, production_orders/utils/custo_previsto.js) com o que o usuário digita
+	const contaDaTela = (previa, valores) => valores.reduce((s, v, i) => s + previa.componentes[i].custo * (v.utilizado + v.perdido), 0) / previa.custo_previsto.quantidade;
+
+	test('devolve o custo de cada componente e o custo que o encerramento grava', async () => {
+		cenario({ produzido: 4.8 });
+		const previa = await prever();
+		expect(previa.componentes.map((c) => c.custo)).toEqual([30, 20, 25]);
+		expect(previa.custo_previsto).toEqual({ consumido: 134.5, quantidade: 4.8, unitario: 28.02083 });
+		expect((await encerrar()).custoAcabado).toEqual(previa.custo_previsto);
+	});
+	test('a conta da tela com utilizado e perdido alterados é a que o encerramento grava', async () => {
+		cenario({ produzido: 5.2, parcial: 2, saldo: 4 });
+		const previa = await prever();
+		const valores = [{ utilizado: 4.5, perdido: 0.5 }, { utilizado: 0.6, perdido: 0 }, { utilizado: 0.1, perdido: 0 }];
+		const tela = contaDaTela(previa, valores); // (5 × 30 + 0,6 × 20 + 0,1 × 25) ÷ 5,2
+		valores.forEach((v, i) => Object.assign(mockEstado.componentes[i], v));
+		expect(tela).toBeCloseTo((await encerrar()).custoAcabado.unitario, 5);
+		expect(tela).toBeCloseTo(31.63462, 5);
+	});
+	test('utilizado ainda não informado vale o previsto', async () => {
+		mockEstado.componentes.forEach((c) => { c.utilizado = 0; });
+		expect((await prever()).custo_previsto.consumido).toBe(134.5);
+	});
+});
+
 describe('custo médio com encerramento parcial (correção de 23/12/2026)', () => {
 	const { mediaComParciais } = encerramento;
 	const conta = (extra) => mediaComParciais({ estoqueAntes: 7, diferenca: 3, entrada: 3, parcial: 7, atual: 100, unitario: 28, ...extra });

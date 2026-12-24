@@ -84,6 +84,10 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
     await u.sql(`UPDATE ${T('principal', 'comp_lote')} SET QTDE_MONTADA = QUANTIDADE * 2 / 5 WHERE LOTE = ?`, [codigos.parcial.codigo]);
   }
 
+  // Dois abertos pequenos, com saldo dos componentes, para o "Finalizar selecionados"
+  codigos.juntos1 = await criar({ setor: 2, responsaveis: [5], produtos: [{ produto: 147, quantidade: 1, observacao: `${MARCA}quadro para finalizar em conjunto` }] });
+  codigos.juntos2 = await criar({ setor: 2, responsaveis: [6], produtos: [{ produto: 147, quantidade: 1, observacao: `${MARCA}quadro para finalizar em conjunto` }] });
+
   // Lote automático do faturamento (parâmetro "Montagem no faturamento" do desktop): finalizado, sem setor
   const codigoAuto = await u.inserir('principal', 'cad_lote', [{ DATA_ABERTURA: u.dia(-6), HORA_ABERTURA: '15:20:00', DATA_FECHAMENTO: u.dia(-6), HORA_FECHAMENTO: '15:20:00', USUARIO: 1, SITUACAO: 'F', ORIGEM: 0 }]);
   await u.inserir('principal', 'pro_lote', [{ LOTE: codigoAuto, ITEM: 1, PEDIDO: pedido ? pedido.CODIGO : 0, PRODUTO: 148, QTDE: 1, PRODUZIDO: 1, OBSERVACAO: `${MARCA}montado no faturamento` }]);

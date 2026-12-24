@@ -35217,7 +35217,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria uma nova nota de faturamento (tabela faturamentos). Data de cadastro, hora de saída/entrada e situacao_nfe ('N') são preenchidas automaticamente.<br><br>  Se cli_for = 'F' e codigo_cli_for for informado, os dados de endereço são copiados automaticamente do cadastro do fornecedor.<br><br>  Se serie for informado, o próximo número de nota (ult_nf + 1) é calculado e gravado automaticamente em numero_nf, e o campo ult_nf da série é incrementado; se o corpo trouxer contas_pagar (array de parcelas), essas parcelas são criadas/atualizadas em contas a pagar vinculadas a esta nota, e parcelas antigas além da maior parcela enviada são removidas; se vendedor_id for informado, é gravado um vínculo em vend_nf.<br><br>  Transação de compra de entrada atualiza, na mesma gravação, o custo médio, o último custo, a última compra, o fornecedor do produto e os preços por tabela, pelas regras da transação; os produtos recalculados voltam em <code>custos_atualizados</code> e o que pede conferência em <code>avisos</code>.<br><br>  Item com <code>pedido</code> (<code>{ codigo, item }</code>) recebe um item de pedido de compra do fornecedor, em parte ou inteiro: o pedido recebe a baixa na mesma gravação e volta em <code>pedidos_compra</code>. Quantidade acima do saldo, ou do conferido no recebimento quando a transação confere a separação: 422. Preço diferente do pedido só avisa.<br><br>  Transação de cliente (devolução de venda e retornos): envie <code>cli_for: 'C'</code> e, em <code>nota_devolvida</code>, a nota de saída que está voltando (obrigatória quando a transação exige a nota de origem). A quantidade não pode passar do saldo a devolver, os impostos são os da nota de origem e, conforme a transação, a nota gera crédito ou débito (<code>credito_cliente</code>) ou contas a receber (<code>contas_receber</code>).<br><br>  Transação de entrada que aceita serviços: envie <code>servicos</code>, com produtos ou sozinhos. O serviço também pode receber um serviço de pedido de compra (<code>pedido</code>), com as mesmas regras do item. Os impostos saem da regra ou do que for digitado em <code>tributos</code> (exige 033.19). O imposto retido só sai do total e das parcelas quando marcado em <code>retencoes</code>. A resposta traz <code>servicos_gravados</code>.<br><br>  Chave da NF-e já lançada na mesma empresa: 409 com <code>campo: chave_nfe</code>.",
+        "description": "Cria uma nova nota de faturamento (tabela faturamentos). Data de cadastro, hora de saída/entrada e situacao_nfe ('N') são preenchidas automaticamente.<br><br>  Se cli_for = 'F' e codigo_cli_for for informado, os dados de endereço são copiados automaticamente do cadastro do fornecedor.<br><br>  Se serie for informado, o próximo número de nota (ult_nf + 1) é calculado e gravado automaticamente em numero_nf, e o campo ult_nf da série é incrementado; se o corpo trouxer contas_pagar (array de parcelas), essas parcelas são criadas/atualizadas em contas a pagar vinculadas a esta nota, e parcelas antigas além da maior parcela enviada são removidas; se vendedor_id for informado, é gravado um vínculo em vend_nf.<br><br>  Transação de compra de entrada atualiza, na mesma gravação, o custo médio, o último custo, a última compra, o fornecedor do produto e os preços por tabela, pelas regras da transação; os produtos recalculados voltam em <code>custos_atualizados</code> e o que pede conferência em <code>avisos</code>.<br><br>  Item com <code>pedido</code> (<code>{ codigo, item }</code>) recebe um item de pedido de compra do fornecedor, em parte ou inteiro: o pedido recebe a baixa na mesma gravação e volta em <code>pedidos_compra</code>. Quantidade acima do saldo, ou do conferido no recebimento quando a transação confere a separação: 422. Preço diferente do pedido só avisa.<br><br>  Transação de cliente (devolução de venda e retornos): envie <code>cli_for: 'C'</code> e, em <code>nota_devolvida</code>, a nota de saída que está voltando (obrigatória quando a transação exige a nota de origem). A quantidade não pode passar do saldo a devolver, os impostos são os da nota de origem e, conforme a transação, a nota gera crédito ou débito (<code>credito_cliente</code>) ou contas a receber (<code>contas_receber</code>).<br><br>  Transação de entrada que aceita serviços: envie <code>servicos</code>, com produtos ou sozinhos. O serviço também pode receber um serviço de pedido de compra (<code>pedido</code>), com as mesmas regras do item. Os impostos saem da regra ou do que for digitado em <code>tributos</code> (exige 033.19). O imposto retido só sai do total e das parcelas quando marcado em <code>retencoes</code>. A resposta traz <code>servicos_gravados</code>.<br><br>  NFS-e importada: envie <code>importacao_nfse</code> com o XML e marque com <code>tributos_xml</code> o serviço que leva os impostos dele (dispensa 033.19). NFS-e já lançada na mesma empresa: 409.<br><br>  Chave da NF-e já lançada na mesma empresa: 409 com <code>campo: chave_nfe</code>.",
         "parameters": [
           {
             "name": "servicos",
@@ -35230,7 +35230,7 @@
                 }
               }
             },
-            "description": "Serviços da nota de entrada de fornecedor (opcional). quantidade, valor_unitario e desconto com até 2 casas; cfop com 4 dígitos começando com 1, 2 ou 3; complemento com até 255 caracteres; natureza_credito (03, 05, 06, 07, 13, 14 ou 15) só vale quando a transação pede a natureza da base de crédito. tributos (opcional): iss (aliquota, reter, percentual_base) e pis_cofins (cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll, reter) e ibscbs (o mesmo formato do ibscbs dos itens).",
+            "description": "Serviços da nota de entrada de fornecedor (opcional). quantidade, valor_unitario e desconto com até 2 casas; cfop com 4 dígitos começando com 1, 2 ou 3; complemento com até 255 caracteres; natureza_credito (03, 05, 06, 07, 13, 14 ou 15) só vale quando a transação pede a natureza da base de crédito. tributos (opcional): iss (aliquota, reter, percentual_base) e pis_cofins (cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll, reter) e ibscbs (o mesmo formato do ibscbs dos itens). tributos_xml (opcional): true usa os impostos da NFS-e enviada em importacao_nfse.",
             "example": [
               {
                 "servico": 8,
@@ -35246,6 +35246,19 @@
                 }
               }
             ]
+          },
+          {
+            "name": "importacao_nfse",
+            "in": "body",
+            "description": "NFS-e do prestador importada na nota (opcional). xml é o arquivo conferido em POST /faturamentos/entrada/xml; confirmar_destinatario = true aceita a nota emitida para outro tomador.",
+            "example": {
+              "xml": "<NFSe>...</NFSe>",
+              "confirmar_destinatario": false
+            },
+            "schema": {
+              "type": "object",
+              "properties": {}
+            }
           },
           {
             "name": "retencoes",
@@ -35441,7 +35454,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Confere o XML da NF-e do fornecedor antes de preencher a nota de entrada (não grava nada; exige 032.01). Devolve <code>fornecedor</code> (ou <code>fornecedor_xml</code>, com os dados para o cadastro), <code>cabecalho</code>, <code>parcelas</code> e <code>itens</code> com o produto, a unidade, o CFOP, os impostos do XML, os lotes e as <code>linhas</code> ligadas aos pedidos de compra. <code>itens[].falta</code> diz o que resolver (<code>produto</code>, <code>unidade</code> ou <code>impedimento</code>) e <code>pendentes</code> conta quantos faltam; chame de novo com as escolhas em <code>itens</code> (pelo número do item no XML). <code>confirmacoes</code> traz o destinatário diferente da empresa. Chave já lançada na empresa responde 409; XML inválido, 422. Para gravar, envie a nota em POST /faturamentos com <code>importacao_xml</code> e <code>itens[].xml_item</code>.",
+        "description": "Confere o XML da NF-e ou da NFS-e do fornecedor antes de preencher a nota de entrada (não grava nada; exige 032.01). Devolve <code>fornecedor</code> (ou <code>fornecedor_xml</code>, com os dados para o cadastro), <code>cabecalho</code>, <code>parcelas</code> e <code>itens</code> com o produto, a unidade, o CFOP, os impostos do XML, os lotes e as <code>linhas</code> ligadas aos pedidos de compra. <code>itens[].falta</code> diz o que resolver (<code>produto</code>, <code>unidade</code> ou <code>impedimento</code>) e <code>pendentes</code> conta quantos faltam; chame de novo com as escolhas em <code>itens</code> (pelo número do item no XML). <code>confirmacoes</code> traz o destinatário diferente da empresa. Chave já lançada na empresa responde 409; XML inválido, 422. Para gravar, envie a nota em POST /faturamentos com <code>importacao_xml</code> e <code>itens[].xml_item</code>.<br><br>A NFS-e (padrão nacional ou ABRASF) é reconhecida pelo próprio XML e devolve tipo: 'nfse', com nota, servico (com a origem da sugestão), servicos prontos para a nota, retencoes e falta. Nela valem servico, pedidos e pedido_item no lugar de itens; para gravar, use importacao_nfse e servicos[].tributos_xml.",
         "parameters": [
           {
             "name": "body",
@@ -35502,6 +35515,10 @@
                     }
                   }
                 },
+                "servico": {
+                  "type": "number",
+                  "example": 8
+                },
                 "pedidos": {
                   "type": "array",
                   "example": [
@@ -35510,6 +35527,19 @@
                   "items": {
                     "type": "number"
                   }
+                },
+                "pedido_item": {
+                  "type": "object",
+                  "properties": {
+                    "codigo": {
+                      "type": "number",
+                      "example": 1201
+                    },
+                    "item": {
+                      "type": "number",
+                      "example": 1
+                    }
+                  }
                 }
               }
             }
@@ -35517,7 +35547,7 @@
         ],
         "responses": {
           "409": {
-            "description": "A chave da NF-e já foi lançada nesta empresa."
+            "description": "A NF-e ou a NFS-e já foi lançada nesta empresa."
           },
           "422": {
             "description": "XML inválido, cancelado, de outro modelo ou transação que não é de entrada."
@@ -54686,7 +54716,7 @@
         "tags": [
           "Lotes de montagem"
         ],
-        "description": "Ficha do lote: codigos=1,2 (até 20), custos=1 (com 063.09). Permissão 063.05.",
+        "description": "Ficha do lote: codigos=1,2 (até 20), custos=1 (com 063.09), estoque=1 (estoque atual dos componentes). Traz o cliente do pedido, os lotes/séries separados e os componentes somados. Permissão 063.05.",
         "parameters": [
           {
             "name": "id",
@@ -54701,6 +54731,11 @@
           },
           {
             "name": "custos",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "estoque",
             "in": "query",
             "type": "string"
           }
@@ -54811,17 +54846,13 @@
           {
             "name": "body",
             "in": "body",
+            "description": "lotes: lotes/séries informados. em_lote=true: finalização de vários lotes da listagem, que recusa (422) o lote de Criar Montagem por fazer.",
             "schema": {
               "type": "object",
               "properties": {
-                "composicao": {
-                  "example": "any"
-                },
-                "itens_composicao": {
-                  "example": "any"
-                },
-                "lotes": {
-                  "example": "any"
+                "em_lote": {
+                  "type": "boolean",
+                  "example": false
                 }
               }
             }
@@ -54977,7 +55008,14 @@
         "tags": [
           "Compras"
         ],
-        "description": "Comissão de cada responsável pelos produtos dos lotes de montagem, como o relatório do desktop: uma linha por responsável × produto do lote, valor unitário de prod_comis_montagem (empresa + setor + produto) e a regra do lote grande (grupo 1, subgrupo 2, 250 ou mais: quantidade dividida entre os responsáveis e 1,82 por unidade com mais de um). Subtotais por grupo e total geral. Filtros: <code>periodo</code> (finalizacao | abertura), <code>data_inicial</code> e <code>data_final</code> (obrigatórias), <code>situacao</code> (todos | A | F), <code>produto</code>, <code>setor</code>, <code>responsavel</code>, <code>lote</code>, <code>agrupar</code> (lote | produto | responsavel), <code>offset</code>, <code>limit</code> (-1 = todos). Até 20.000 linhas por filtro. Exige 063.05.",
+        "description": "Comissão de cada responsável pelos produtos dos lotes de montagem, como o relatório do desktop: uma linha por responsável × produto do lote, valor unitário de prod_comis_montagem (empresa + setor + produto) e a regra do lote grande (grupo 1, subgrupo 2, 250 ou mais: quantidade dividida entre os responsáveis e 1,82 por unidade com mais de um). Subtotais por grupo e total geral. Filtros: <code>periodo</code> (finalizacao | abertura), <code>data_inicial</code> e <code>data_final</code> (obrigatórias), <code>situacao</code> (todos | A | F), <code>produto</code>, <code>setor</code>, <code>responsavel</code>, <code>lote</code>, <code>agrupar</code> (lote | produto | responsavel), <code>offset</code>, <code>limit</code> (-1 = todos), <code>insumos</code> (1 = componentes de cada produto do lote, com a quantidade e a montada). Até 20.000 linhas por filtro. Exige 063.05.",
+        "parameters": [
+          {
+            "name": "insumos",
+            "in": "query",
+            "type": "string"
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -96603,100 +96641,6 @@
         }
       }
     },
-    "/faturamentos/{id}/gnre/{guia}/transmitir": {
-      "post": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Transmite a guia GNRE ao Portal GNRE com o certificado A1 da empresa e grava o recibo. O resultado vem na consulta, a partir de 30 segundos. <code>aceita</code> falso = o portal recusou na chegada. Exige 033.37. 409 guia autorizada, em processamento ou UF sem o serviço; 409 com <code>confirmar_reenvio</code> quando o envio anterior ficou sem resposta; 422 pendências; 502 portal sem resposta.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "guia",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "confirmar_reenvio": {
-                  "type": "boolean",
-                  "example": false
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/faturamentos/{id}/gnre/{guia}/consultar": {
-      "post": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Consulta no Portal GNRE o resultado da guia transmitida e grava a situação (autorizada, em processamento ou rejeitada, com o motivo). Exige 033.39. 409 guia sem recibo ou já autorizada.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "guia",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/faturamentos/{id}/gnre/{guia}/pdf": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "PDF da guia GNRE autorizada, como o Portal GNRE devolve. Exige 033.38. 409 guia não autorizada; 502 o portal não devolveu o PDF.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "guia",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
     "/gnre/parametros/{filial}": {
       "get": {
         "tags": [
@@ -119356,7 +119300,7 @@
         "tags": [
           "PPCP"
         ],
-        "description": "Prévia do encerramento da ordem de produção: entrada do produto acabado, custo previsto, componentes e as perdas do ajuste de empenho com produto destino (perdas_destino), que entram no estoque do destino, no setor do produto acabado e sem valor. perdas_problemas lista o que impede encerrar (destino sem cadastro, ou que controla lote e está sem lote). Permissão 424.06.",
+        "description": "Prévia do encerramento da ordem de produção: entrada do produto acabado, custo previsto, componentes (com o custo de cada um no empenho) e as perdas do ajuste de empenho com produto destino (perdas_destino), que entram no estoque do destino, no setor do produto acabado e sem valor. perdas_problemas lista o que impede encerrar (destino sem cadastro, ou que controla lote e está sem lote). Permissão 424.06.",
         "parameters": [
           {
             "name": "id",
@@ -122280,15 +122224,18 @@
     },
     "/celula_trabalho/impressora/imprimir": {
       "post": {
-        "description": "",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        },
         "tags": [
           "PPCP"
-        ]
+        ],
+        "description": "Imprime a etiqueta da ordem de produção na impressora da célula de trabalho do usuário: envia na hora (impressora IP) ou põe na fila do serviço de impressão (API). modo: op (padrão), albuns, album, arquivos_album ou arquivos_todos; nos modos de álbum, producao_id é obrigatório. copias de 1 a 500, por etiqueta. Exige 400.08.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
       }
     },
     "/impressao/etiquetas/pendentes": {
@@ -122864,13 +122811,22 @@
     },
     "/apontamento/barras/{codBarras}": {
       "get": {
-        "description": "",
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Operação da ordem de produção pelo código de barras. Com o parâmetro \"Entrada automática na operação\" ligado, a primeira leitura lança a entrada da operação com a quantidade da ordem; com somente_localizar=1 a consulta não grava nada.",
         "parameters": [
           {
             "name": "codBarras",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "somente_localizar",
+            "in": "query",
+            "type": "string",
+            "description": "1 = só localiza a operação, sem lançar a entrada automática"
           }
         ],
         "responses": {
@@ -122880,10 +122836,7 @@
           "400": {
             "description": "Bad Request"
           }
-        },
-        "tags": [
-          "PPCP"
-        ]
+        }
       }
     },
     "/apontamento/rfid/{hex}": {
@@ -129389,6 +129342,297 @@
         "tags": [
           "Geral"
         ]
+      }
+    },
+    "/necessidade_montagem/criar_montagem": {
+      "get": {
+        "tags": [
+          "Lotes de montagem"
+        ],
+        "description": "Confere os itens de pedido marcados para \"Criar Montagem\" e devolve o pedido, os itens e o último produto montado usado. Exige 335.01 e 063.02. Itens de pedidos diferentes, já faturados, em outro lote aberto ou com lote/série separado: 422 com a lista em problemas. Pedido que não está aprovado: 409.",
+        "parameters": [
+          {
+            "name": "itens",
+            "in": "query",
+            "description": "Itens no formato pedido:sequencia, separados por vírgula",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Lotes de montagem"
+        ],
+        "description": "Abre um lote de montagem em que os itens marcados de um pedido são os componentes de um produto montado. O pedido só muda na finalização do lote: os itens saem e o produto montado entra no lugar, com o mesmo valor. Sem setor, usa o do pedido. Exige 335.01 e 063.02. Mesmas recusas da conferência (GET).",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "itens": {
+                  "type": "array",
+                  "example": [
+                    "1520:1",
+                    "1520:2"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "produto": {
+                  "type": "number",
+                  "example": 716
+                },
+                "quantidade": {
+                  "type": "number",
+                  "example": 1
+                },
+                "setor": {
+                  "type": "number",
+                  "example": 2
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/gnre/{guia}/transmitir": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Transmite a guia GNRE ao Portal GNRE com o certificado A1 da empresa e grava o recibo. O resultado vem na consulta, a partir de 30 segundos. <code>aceita</code> falso = o portal recusou na chegada. Exige 033.37. 409 guia autorizada, em processamento ou UF sem o serviço; 409 com <code>confirmar_reenvio</code> quando o envio anterior ficou sem resposta; 422 pendências; 502 portal sem resposta.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "confirmar_reenvio": {
+                  "type": "boolean",
+                  "example": false
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/gnre/{guia}/consultar": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Consulta no Portal GNRE o resultado da guia transmitida e grava a situação (autorizada, em processamento ou rejeitada, com o motivo). Exige 033.39. 409 guia sem recibo ou já autorizada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/gnre/{guia}/pdf": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "PDF da guia GNRE autorizada, como o Portal GNRE devolve. Exige 033.38. 409 guia não autorizada; 502 o portal não devolveu o PDF.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "guia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/apontamento/paradas/{id}": {
+      "delete": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Exclui uma pausa da operação. Se ela estava em andamento e não há outra aberta, a operação volta para em andamento. Operação finalizada ou ordem encerrada: 409. Exige 400.09.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_condominio_publicidade/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Empresas liberadas ao usuário, as que a tela Condomínio e publicidade a receber escolhe no início e o mês atual. Exige 169.02 (403).",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_condominio_publicidade/titulos": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Títulos a receber que formam um dos valores da posição do mês. Até 2.000, do vencimento mais antigo; <code>ocultos</code> conta os que as permissões de Recebimentos não deixam ver. Exige 169.02 e 102.01 (403); 422 com os problemas dos filtros.<br><br><b>Exemplo</b>: <code>GET /contabil_condominio_publicidade/titulos?filiais=1,2&mes=2026-11&tipo=vencido</code>",
+        "parameters": [
+          {
+            "name": "filiais",
+            "in": "query",
+            "type": "string",
+            "description": "Empresas separadas por vírgula (só as liberadas).",
+            "example": "1,2"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string",
+            "description": "Mês (AAAA-MM; padrão: o atual).",
+            "example": "2026-11"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "total, vencido, a_vencer, antecipado ou vencido_12m.",
+            "example": "vencido"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_condominio_publicidade/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Posição dos títulos a receber no fim do mês (hoje, no mês corrente), por empresa e no total, só leitura: total em aberto, vencido, a vencer, recebido antecipado (vence depois da posição e já estava pago) e vencido com competência nos 12 meses que terminam no mês. O vencido segue a regra de <code>GET /contabil_taxa_inadimplencia</code>. Exige 169.02 (403); 422 com a lista dos problemas dos filtros.<br><br><b>Exemplo</b>: <code>GET /contabil_condominio_publicidade?filiais=1,2&mes=2026-11</code>",
+        "parameters": [
+          {
+            "name": "filiais",
+            "in": "query",
+            "type": "string",
+            "description": "Empresas separadas por vírgula (só as liberadas).",
+            "example": "1,2"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string",
+            "description": "Mês (AAAA-MM; padrão: o atual).",
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/lote_montagem/relacao": {
+      "get": {
+        "tags": [
+          "Lotes de montagem"
+        ],
+        "description": "Relação dos produtos dos lotes, com os filtros da listagem. agrupar (lote | produto | cliente | pedido), composicao=1 (soma dos componentes com o estoque atual). Com produto, só as linhas dele. Até 20.000 linhas (422). Permissão 063.05.",
+        "parameters": [
+          {
+            "name": "agrupar",
+            "in": "query"
+          },
+          {
+            "name": "produto",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "composicao",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     }
   },

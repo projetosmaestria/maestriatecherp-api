@@ -5,9 +5,11 @@ const bancoEmpresa = require("../../utils/banco_empresa");
 const filiais = require("../../utils/filiais_usuario");
 const auditoria = require("../../utils/auditoria");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
+const relatorios = require("../../services/estoque/relatorios_lote_montagem");
 const colunasGrid = require("../../utils/colunas_grid");
 const estoque = require("../../services/estoque/movimento");
 const montagem = require("../../services/estoque/montagem");
+const criarMontagem = require("../../services/vendas/criar_montagem");
 const filtros = require("./lote_montagem_filtros");
 
 /*
@@ -25,7 +27,8 @@ const filtros = require("./lote_montagem_filtros");
  *                                         composição da engenharia e a personalizada dos itens de pedido (comp_orca), por unidade
  *   GET    /lote_montagem/:id             lote completo (063.01): produtos, composição, responsáveis, movimentos e pedidos;
  *                                         /:id/resumo igual (prévia da listagem)
- *   GET    /lote_montagem/:id/relatorio?codigos=1,2   ficha do lote (063.05; custos com 063.09)
+ *   GET    /lote_montagem/:id/relatorio?codigos=1,2   ficha do lote (063.05; custos com 063.09; estoque=1)
+ *   GET    /lote_montagem/relacao         relação dos produtos dos lotes do filtro, agrupada (063.05)
  *   POST   /lote_montagem                 novo (063.02) numa única transação: { data_abertura, hora_abertura, setor,
  *                                         responsaveis: [cod], produtos: [{ produto, quantidade, pedido, sequencia,
  *                                         observacao, composicao: [{ subproduto, quantidade }] }] }
@@ -92,7 +95,7 @@ async function exigir(req, res, codigo, acao) {
 }
 
 function responderErro(res, e, contexto) {
-  if (e instanceof ErroLote || e instanceof montagem.ErroMontagem) return res.status(e.status).json({ message: e.message, ...e.extra });
+  if (e instanceof ErroLote || e instanceof montagem.ErroMontagem || e instanceof criarMontagem.ErroTroca) return res.status(e.status).json({ message: e.message, ...e.extra });
   if (e instanceof ErroFiltro) return res.status(422).json({ message: e.message, erros: [e.message] });
   if (estoque.responderErro(res, e)) return;
   console.error(`[lote_montagem] ${contexto}:`, e);
@@ -295,7 +298,8 @@ async function lerLote(req, codigo, transaction) {
   const c = numero(cab.codigo);
   cab.automatico = await montagem.marcaAutomatico(c, transaction);
   const [produtos, composicao, responsaveis, separados] = await Promise.all([
-    consultar(`SELECT pl.ITEM item, pl.PRODUTO produto, pl.QTDE qtde, pl.PRODUZIDO produzido, pl.PEDIDO pedido, pl.SEQUENCIA sequencia, TRIM(IFNULL(pl.OBSERVACAO, '')) observacao
+    consultar(`SELECT pl.ITEM item, pl.PRODUTO produto, pl.QTDE qtde, pl.PRODUZIDO produzido, pl.PEDIDO pedido, pl.SEQUENCIA sequencia, TRIM(IFNULL(pl.OBSERVACAO, '')) observacao,
+        IF(pl.CRIAR_MONTAGEM = 'S', 'S', 'N') criar_montagem
       FROM ${PRI()}.pro_lote pl WHERE pl.LOTE = :c ORDER BY pl.ITEM`, { c }, transaction),
     consultar(`SELECT cl.ITEM item, cl.SEQ seq, cl.SUBPRODUTO subproduto, cl.QUANTIDADE quantidade, cl.QTDE_SEPARADA separada, IFNULL(cl.QTDE_MONTADA, 0) montada
       FROM ${PRI()}.comp_lote cl WHERE cl.LOTE = :c ORDER BY cl.ITEM, cl.SEQ`, { c }, transaction),
@@ -314,11 +318,12 @@ async function lerLote(req, codigo, transaction) {
         quantidade: n7(x.quantidade), separada: n7(x.separada), montada: n7(x.montada), custo_medio: cp.custo_medio };
     });
     const pp = prod(p.produto);
-    const travado = numero(p.produzido) > 0 || comp.some((x) => x.montada > 0) || (comLotes.get(item) || 0) > 0;
+    const produzido = numero(p.produzido) > 0 || comp.some((x) => x.montada > 0) || (comLotes.get(item) || 0) > 0;
     return {
       item, produto: numero(p.produto), descricao: pp.descricao, referencia: pp.referencia || "", unidade: pp.unidade, controla_lote: pp.controla_lote, ativo: pp.ativo,
       fracionavel: pp.fracionavel, custo_medio: pp.custo_medio, quantidade: n7(p.qtde), produzido: n7(p.produzido), pedido: numero(p.pedido), sequencia: numero(p.sequencia),
-      observacao: p.observacao, travado, composicao: comp,
+      // Criar Montagem: os componentes são as linhas do pedido, então o item não muda (para mudar, exclui o lote e cria de novo)
+      observacao: p.observacao, criar_montagem: p.criar_montagem === "S", produzindo: produzido, travado: produzido || p.criar_montagem === "S", composicao: comp,
     };
   });
   return { ...formatarLinha(cab), produtos: itens, responsaveis: responsaveis.map((r) => ({ codigo: numero(r.codigo), nome: r.nome })) };
@@ -348,17 +353,11 @@ const msgAutomatico = (lote) => `O lote de montagem ${lote.codigo} foi gerado au
 const recusarAutomatico = (lote) => { if (lote && lote.automatico) throw new ErroLote(409, msgAutomatico(lote), { automatico: lote.automatico, origem: lote.automatico_origem }); };
 
 /**
- * "Criar Montagem" do desktop (NecProducao.pas; pro_lote.CRIAR_MONTAGEM = 'S'): ao finalizar, os itens do pedido são
- * trocados pelo produto montado (CadLote.pas). O SAX Web ainda não faz essa troca, então recusa a finalização em vez de
- * movimentar o estoque e deixar o pedido com os itens antigos.
+ * Itens de "Criar Montagem" (pro_lote.CRIAR_MONTAGEM = 'S') que ainda faltam produzir: ao finalizar, os componentes saem do
+ * pedido de venda e o produto montado entra no lugar (services/vendas/criar_montagem.js). Já produzido, a troca já foi feita;
+ * sem pedido, só monta (como o desktop).
  */
-function recusarCriarMontagem(codigo, produtos) {
-  const itens = produtos.filter((p) => p.CRIAR_MONTAGEM === "S" && numero(p.PRODUZIDO) < numero(p.QTDE));
-  if (!itens.length) return;
-  const pedidos = [...new Set(itens.map((p) => numero(p.PEDIDO)).filter(Boolean))];
-  const doPedido = pedidos.length ? ` ${pedidos.length === 1 ? "do pedido" : "dos pedidos"} ${pedidos.join(", ")}` : " do pedido";
-  throw new ErroLote(422, `O lote de montagem ${codigo} foi aberto no SAX desktop com "Criar Montagem": ao finalizar, os itens${doPedido} são trocados pelo produto montado, e essa troca ainda não é feita pelo SAX Web. Finalize este lote no SAX desktop. Nada foi gravado.`, { criar_montagem: true, pedidos });
-}
+const itensCriarMontagem = (produtos) => produtos.filter((p) => p.CRIAR_MONTAGEM === "S" && numero(p.PEDIDO) > 0 && numero(p.PRODUZIDO) < numero(p.QTDE));
 
 const naoEncontrado = (codigo) => new ErroLote(404, `Lote de montagem ${codigo} não encontrado ou de um setor de empresa não liberada para você.`);
 
@@ -381,7 +380,10 @@ module.exports.detalhe = async function (req, res) {
   }
 };
 
-/** GET /lote_montagem/0/relatorio?codigos=1,2 — dados da ficha do lote (063.05; custos com 063.09). */
+/**
+ * GET /lote_montagem/0/relatorio?codigos=1,2 — dados da ficha do lote (063.05; custos com 063.09), com o cliente do pedido,
+ * os lotes/séries separados, os componentes somados no lote e, com estoque=1, o estoque atual de cada componente.
+ */
 module.exports.relatorio = async function (req, res) {
   try {
     if (!(await exigir(req, res, P.RELATORIOS, "emitir relatórios de lotes de montagem"))) return;
@@ -399,9 +401,30 @@ module.exports.relatorio = async function (req, res) {
       });
       lista.push(lote);
     }
-    res.json({ data: lista, custos: verCusto });
+    const estoqueAtual = req.query.estoque === "1";
+    await relatorios.completarFicha(req, lista, { estoque: estoqueAtual });
+    res.json({ data: lista, custos: verCusto, estoque: estoqueAtual });
   } catch (e) {
     responderErro(res, e, "gerar a ficha do lote de montagem");
+  }
+};
+
+/**
+ * GET /lote_montagem/relacao — produtos dos lotes com os filtros da listagem, agrupados por lote, produto, cliente ou pedido
+ * (agrupar), com subtotais e total geral (063.05). Com o filtro produto, só as linhas dele. composicao=1 acrescenta a soma
+ * dos componentes com o estoque atual.
+ */
+module.exports.relacao = async function (req, res) {
+  try {
+    if (!(await exigir(req, res, P.RELATORIOS, "emitir relatórios de lotes de montagem"))) return;
+    const q = req.query;
+    const cond = await condicoes(req, q, await filtros.permitido(req), await montagem.temColunaAutomatico());
+    const por = relatorios.AGRUPAMENTOS[q.agrupar] ? q.agrupar : "lote";
+    const r = await relatorios.relacao(req, { from: FROM(), ...cond }, { por, produto: numero(q.produto), composicao: q.composicao === "1" });
+    if (r.limite) throw new ErroLote(422, `O filtro tem ${r.limite.toLocaleString("pt-BR")} produtos (o limite é ${relatorios.LIMITE_LINHAS.toLocaleString("pt-BR")}). Escolha um período menor ou mais filtros.`);
+    res.json({ total: r.totais.registros, agrupar: por, ...r });
+  } catch (e) {
+    responderErro(res, e, "gerar a relação de lotes de montagem");
   }
 };
 
@@ -428,8 +451,9 @@ function retrato(lote) {
 /**
  * Confere o corpo da gravação. Devolve { setor, filial, data, hora, produtos: [...], responsaveis: [...], avisos }.
  * `atual` (alterar) traz o lote gravado: itens travados não mudam. Problemas de preenchimento: 422 com a lista.
+ * `criandoMontagem` (só pela rota de Criar Montagem): o produto não é o do item do pedido, e sim o que o substitui.
  */
-async function prepararGravacao(req, b, atual = null) {
+async function prepararGravacao(req, b, atual = null, { criandoMontagem = false } = {}) {
   const problemas = [];
   const avisos = [];
 
@@ -448,7 +472,7 @@ async function prepararGravacao(req, b, atual = null) {
       filial = numero(s.filial);
     }
   }
-  if (atual && setor && atual.origem !== setor && atual.produtos.some((p) => p.travado)) {
+  if (atual && setor && atual.origem !== setor && atual.produtos.some((p) => p.produzindo)) {
     problemas.push("O setor de origem não pode mudar: o lote já tem produção, componente montado ou lote/série separado.");
   }
 
@@ -507,7 +531,9 @@ async function prepararGravacao(req, b, atual = null) {
     if (anterior && anterior.travado) {
       // Item com produção, componente montado ou lote/série separado: só a observação muda
       if (anterior.produto !== id || Math.abs(anterior.quantidade - quantidade) > 1e-7 || (Array.isArray(p.composicao) && textoComp(p.composicao) !== textoComp(anterior.composicao))) {
-        problemas.push(`${nome}: o item ${item} já tem produção, componente montado ou lote/série separado; o produto, a quantidade e a composição não podem mudar.`);
+        problemas.push(anterior.produzindo
+          ? `${nome}: o item ${item} já tem produção, componente montado ou lote/série separado; o produto, a quantidade e a composição não podem mudar.`
+          : `${nome}: o item ${item} é de "Criar Montagem", e os componentes são os itens do pedido ${anterior.pedido}; para mudar, exclua o lote e crie a montagem de novo.`);
       }
       produtos.push({ item, manter: true, observacao, anterior });
       return;
@@ -517,7 +543,7 @@ async function prepararGravacao(req, b, atual = null) {
     const itemPedido = chavePedido ? doPedido.get(chavePedido) : null;
     const mudouPedido = !anterior || anterior.pedido !== numero(p.pedido) || anterior.sequencia !== numero(p.sequencia);
     if (chavePedido && !itemPedido && mudouPedido) problemas.push(`${nome}: o pedido ${numero(p.pedido)} não tem o item ${numero(p.sequencia)}.`);
-    else if (itemPedido && itemPedido.produto !== id && mudouPedido) problemas.push(`${nome}: o item ${numero(p.sequencia)} do pedido ${numero(p.pedido)} é de outro produto (${itemPedido.produto}).`);
+    else if (itemPedido && itemPedido.produto !== id && mudouPedido && !criandoMontagem) problemas.push(`${nome}: o item ${numero(p.sequencia)} do pedido ${numero(p.pedido)} é de outro produto (${itemPedido.produto}).`);
     if (!(quantidade > 0)) problemas.push(`${nome}: a quantidade deve ser maior que zero.`);
     else if (prod.fracionavel === "N" && casasDe(quantidade) > 0) problemas.push(`${nome}: a unidade ${prod.unidade} não é fracionável; use número inteiro.`);
     else if (casasDe(quantidade) > casas) problemas.push(`${nome}: a quantidade aceita no máximo ${casas} casas decimais.`);
@@ -546,13 +572,13 @@ async function prepararGravacao(req, b, atual = null) {
       c.separada = separarAuto && cp && cp.controla_lote !== "S" ? c.quantidade : 0;
     });
     produtos.push({
-      item: anterior ? item : 0, produto: id, quantidade, pedido: numero(p.pedido), sequencia: numero(p.pedido) ? numero(p.sequencia) : 0, observacao, composicao, anterior,
+      item: anterior ? item : 0, produto: id, quantidade, pedido: numero(p.pedido), sequencia: numero(p.pedido) ? numero(p.sequencia) : 0, observacao, composicao, anterior, criarMontagem: criandoMontagem,
     });
   });
 
   // Itens removidos: os travados não saem
   const removidos = (atual ? atual.produtos : []).filter((p) => !usados.has(p.item));
-  removidos.filter((p) => p.travado).forEach((p) => problemas.push(`O item ${p.item} (${p.descricao}) já tem produção, componente montado ou lote/série separado e não pode sair do lote.`));
+  removidos.filter((p) => p.produzindo).forEach((p) => problemas.push(`O item ${p.item} (${p.descricao}) já tem produção, componente montado ou lote/série separado e não pode sair do lote.`));
 
   // Pedidos de venda informados
   const pedidosVenda = [...new Set(produtos.filter((p) => !p.manter && p.pedido).map((p) => p.pedido))];
@@ -597,7 +623,7 @@ async function gravarFilhos(codigo, dados, transaction) {
       await exec(`DELETE FROM ${PRI()}.comp_lote WHERE LOTE = :codigo AND ITEM = :item`, { codigo, item });
     } else {
       // Item novo: produto e composição pelo serviço de montagem
-      await montagem.incluirItem(codigo, { item: ++proximo, produto: p.produto, quantidade: p.quantidade, pedido: p.pedido, sequencia: p.sequencia, observacao: p.observacao, composicao: p.composicao }, { transaction });
+      await montagem.incluirItem(codigo, { item: ++proximo, produto: p.produto, quantidade: p.quantidade, pedido: p.pedido, sequencia: p.sequencia, observacao: p.observacao, composicao: p.composicao, criarMontagem: p.criarMontagem }, { transaction });
       continue;
     }
     let seq = 0;
@@ -727,7 +753,7 @@ module.exports.reabrir = async function (req, res) {
       antes: { situacao: "Finalizado", data_fechamento: dataBr(atual.data_fechamento) }, depois: { situacao: "Aberto", data_fechamento: "" },
       descricao: `reabertura do lote ${codigo}`,
     });
-    res.json({ success: true, message: `Lote de montagem ${codigo} reaberto. O estoque movimentado na finalização não foi estornado: ao finalizar de novo, só o que faltar produzir é movimentado.` });
+    res.json({ success: true, message: `Lote de montagem ${codigo} reaberto. O estoque movimentado na finalização não foi estornado: ao finalizar de novo, só o que faltar produzir é movimentado.${atual.produtos.some((p) => p.criar_montagem) ? " O pedido continua com o produto montado no lugar dos itens trocados." : ""}` });
   } catch (e) {
     responderErro(res, e, "reabrir o lote de montagem");
   }
@@ -735,7 +761,9 @@ module.exports.reabrir = async function (req, res) {
 
 /* ------------------------------------------------------------------------------------------------------------------
  * POST /lote_montagem/:id/efetivar { composicao?: [{ item | produto, subproduto, quantidade }], itens_composicao?: [item],
- *   lotes?: [{ tipo: 'P', item, lotes } | { tipo: 'PU', item, seq, lotes }] }  (063.07)
+ *   lotes?: [{ tipo: 'P', item, lotes } | { tipo: 'PU', item, seq, lotes }], em_lote?: true }  (063.07)
+ * em_lote: "Finalizar selecionados" da listagem (um pedido por lote): lote com "Criar Montagem" por fazer é recusado (422),
+ * porque a troca no pedido de venda é conferida lote a lote.
  *
  * Efetiva (finaliza) o lote de montagem numa única transação, pela rotina única de estoque
  * (services/estoque/movimento.js) chamada pelo serviço de montagem (services/estoque/montagem.js, montarItens + fecharLote
@@ -759,6 +787,12 @@ module.exports.reabrir = async function (req, res) {
  * quando a empresa não permite estoque negativo. Lote já finalizado: 409. Nada é gravado em caso de erro.
  * ------------------------------------------------------------------------------------------------------------------ */
 
+/** Finalizar selecionados: a troca de itens do pedido ("Criar Montagem") só na finalização de um lote por vez. */
+async function recusarTrocaEmLote(codigo) {
+  const [r] = await consultar(`SELECT COUNT(*) n FROM ${PRI()}.pro_lote WHERE LOTE = :codigo AND CRIAR_MONTAGEM = 'S' AND PRODUZIDO < QTDE`, { codigo });
+  if (numero(r && r.n)) throw new ErroLote(422, `O lote de montagem ${codigo} é de "Criar Montagem", que troca itens do pedido de venda: finalize este lote sozinho.`);
+}
+
 module.exports.efetivar = async function (req, res) {
   try {
     if (!(await exigir(req, res, P.FINALIZAR, "finalizar lotes de montagem"))) return;
@@ -766,6 +800,7 @@ module.exports.efetivar = async function (req, res) {
     const atual = await lerLote(req, codigo);
     if (!atual) throw naoEncontrado(codigo);
     recusarAutomatico(atual);
+    if (req.body && req.body.em_lote) await recusarTrocaEmLote(codigo);
     const composicao = Array.isArray(req.body && req.body.composicao) ? req.body.composicao : [];
     const PRI_ = PRI();
     const { dia, hora } = agora();
@@ -780,7 +815,7 @@ module.exports.efetivar = async function (req, res) {
 
       const produtos = await q(`SELECT ITEM, PRODUTO, QTDE, PRODUZIDO, PEDIDO, CRIAR_MONTAGEM FROM ${PRI_}.pro_lote WHERE LOTE = :codigo ORDER BY ITEM`, { codigo });
       if (!produtos.length) throw new ErroLote(422, "O lote de montagem não tem produtos.");
-      recusarCriarMontagem(codigo, produtos);
+      const aTrocar = itensCriarMontagem(produtos);
 
       // Composição informada na finalização: substitui a do item (só item sem produção)
       const porItem = new Map();
@@ -788,6 +823,7 @@ module.exports.efetivar = async function (req, res) {
         const alvo = produtos.find((p) => Number(p.ITEM) === Number(item));
         if (!alvo) throw new ErroLote(422, `O item ${item} não está no lote.`);
         if (Number(alvo.PRODUZIDO) > 0) throw new ErroLote(422, `O item ${item} já tem produção: a composição dele não pode mudar.`);
+        if (alvo.CRIAR_MONTAGEM === "S") throw new ErroLote(422, `O item ${item} é de "Criar Montagem": os componentes são os itens do pedido ${alvo.PEDIDO} e não podem mudar.`);
         return alvo;
       };
       for (const item of (Array.isArray(req.body && req.body.itens_composicao) ? req.body.itens_composicao : [])) porItem.set(alvoDe(item).ITEM, []);
@@ -807,10 +843,15 @@ module.exports.efetivar = async function (req, res) {
         }
       }
 
+      // Criar Montagem: troca os itens do pedido pelo produto montado antes de mexer no estoque, na mesma transação
+      const trocas = aTrocar.length ? await criarMontagem.trocar(req, {
+        lote: codigo, itens: aTrocar.map((p) => ({ item: p.ITEM, produto: p.PRODUTO, quantidade: p.QTDE, pedido: p.PEDIDO })), confirmacoes: req.body && req.body.confirmacoes,
+      }, { transaction }) : [];
+
       // Montagem do lote inteiro pelo serviço, com as opções padrão: tudo ou nada, lotes informados ou separados, sem custo
       const r = await montagem.montarItens(lote, null, { transaction, req, lotes: req.body && req.body.lotes, dia, hora });
       await montagem.fecharLote(lote, { conferirPendentes: false, dia, hora }, { transaction, req });
-      return r;
+      return { ...r, trocas };
     });
 
     const entradas = resultado.movimentos.filter((m) => m.tipo === "P").length;
@@ -824,9 +865,10 @@ module.exports.efetivar = async function (req, res) {
     const message = resultado.movimentos.length
       ? `Lote de montagem ${codigo} finalizado: ${entradas} produto(s) montado(s) e ${saidas} componente(s) baixado(s) no estoque.`
       : `Lote de montagem ${codigo} finalizado. Tudo já estava produzido: nenhum movimento de estoque foi gerado.`;
-    res.json({ success: true, message, entradas, saidas, avisos: resultado.avisos });
+    const avisosTroca = resultado.trocas.length ? await criarMontagem.concluir(req, codigo, resultado.trocas) : [];
+    res.json({ success: true, message, entradas, saidas, avisos: [...avisosTroca, ...resultado.avisos], pedidos_trocados: resultado.trocas.map((t) => t.pedido) });
   } catch (erro) {
-    if (erro instanceof ErroLote || erro instanceof montagem.ErroMontagem) return res.status(erro.status).json({ success: false, message: erro.message, ...erro.extra });
+    if (erro instanceof ErroLote || erro instanceof montagem.ErroMontagem || erro instanceof criarMontagem.ErroTroca) return res.status(erro.status).json({ success: false, message: erro.message, ...erro.extra });
     if (estoque.responderErro(res, erro)) return;
     console.error("Erro ao finalizar o lote de montagem:", erro);
     res.status(500).json({ success: false, message: "Não foi possível finalizar o lote de montagem agora. Nada foi gravado." });
@@ -836,4 +878,7 @@ module.exports.efetivar = async function (req, res) {
 module.exports.PERMISSOES = P;
 module.exports._teste = { prepararGravacao, bloqueioExclusao, condicaoVisivel, retrato, ErroLote, lerLote, composicaoDoPedido };
 // Usados pela Necessidade de montagem (controllers/compra/necessidade_montagem.js)
-module.exports.interno = { lerProdutos, engenharia, composicaoDoPedido, parametrosEmpresa, P, caminho, CAMINHO_PERMISSAO, NOMES_PERMISSAO };
+module.exports.interno = {
+  lerProdutos, engenharia, composicaoDoPedido, parametrosEmpresa, P, caminho, CAMINHO_PERMISSAO, NOMES_PERMISSAO,
+  prepararGravacao, gravarFilhos, lerLote, retrato, responderErro, exigir, ErroLote, ROTULOS, agora,
+};

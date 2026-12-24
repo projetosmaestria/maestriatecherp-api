@@ -1,4 +1,5 @@
 const { ErroBaixa, r2 } = require('../../financeiro/baixa/banco');
+const vencimentos = require('../../../utils/vencimento');
 const { COLUNAS, TAMANHOS, LIMITE_LINHAS, NFSE_LIBERA, PEDIDO } = require('./tabelas');
 
 /*
@@ -83,6 +84,7 @@ function normalizarCabecalho(body = {}) {
 	if (!cliente) erros.push('Informe o cliente para quem irá emitir a NFS-e.');
 	if (!tipoRecebimento) erros.push('Informe o tipo de recebimento da parcela.');
 	if (!vencimento) erros.push('Informe o vencimento da parcela.');
+	else if (vencimentos.erro(vencimento)) erros.push(vencimentos.erro(vencimento));
 	if (erros.length) throw new ErroBaixa(422, erros.join(' '));
 	return {
 		empresa, cliente, tipoRecebimento, vencimento,

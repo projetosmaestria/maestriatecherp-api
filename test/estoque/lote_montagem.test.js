@@ -19,6 +19,10 @@ jest.mock('../../services/estoque/movimento', () => ({
 	apagarLotesMontagem: jest.fn(async () => {}),
 	responderErro: jest.fn(() => false),
 }));
+jest.mock('../../services/vendas/criar_montagem', () => {
+	class ErroTroca extends Error { constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; } }
+	return { ErroTroca, trocar: jest.fn(async () => []), concluir: jest.fn(async () => []) };
+});
 jest.mock('../../databases/sq_principal', () => ({ query: jest.fn(), transaction: jest.fn(), escape: (v) => `'${v}'` }));
 jest.mock('../../utils/helper.util', () => ({
 	verificarPermissao: jest.fn(async () => true), verificarDecodificarPk: (v) => v, ehSupervisor: (v) => v === 'S',
@@ -29,6 +33,7 @@ jest.mock('../../utils/filiais_usuario', () => ({
 }));
 
 const estoque = require('../../services/estoque/movimento');
+const criarMontagem = require('../../services/vendas/criar_montagem');
 const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const filiais = require('../../utils/filiais_usuario');
@@ -308,22 +313,37 @@ describe('finalizar (efetivar)', () => {
 		expect(movs[0]).toMatchObject({ chave: 5, setor: 1, colunas: { LOTE_MONTAGEM_ID: 5 } });
 	});
 
-	test('lote do desktop com "Criar Montagem": 422 com a orientação, sem gravar nem mexer no estoque; já produzido, segue', async () => {
+	test('"Criar Montagem": troca os itens do pedido antes do estoque, na mesma transação; recusada, nada se move; já produzido, segue', async () => {
 		const produtos = [{ item: 1, produto: 147, qtde: 5, produzido: 0, pedido: 900, sequencia: 1, observacao: '', criar_montagem: 'S' }];
-		const st = banco({ lotes: { 5: loteAberto({ produtos, comp: [{ item: 1, seq: 1, subproduto: 15, quantidade: 10, separada: 0, montada: 0 }] }) } });
-		const res = resposta();
+		const lote = { produtos, comp: [{ item: 1, seq: 1, subproduto: 15, quantidade: 10, separada: 0, montada: 0 }] };
+		banco({ lotes: { 5: loteAberto(lote) } });
+		criarMontagem.trocar.mockRejectedValueOnce(new criarMontagem.ErroTroca(422, 'Confirme', { codigo: 'confirmar_montagem', confirmacoes: [{ chave: '900:10.00' }] }));
+		let res = resposta();
 		await controller.efetivar(req({ params: { id: 5 } }), res);
 		expect(res.statusCode).toBe(422);
-		expect(res.corpo).toMatchObject({ success: false, criar_montagem: true, pedidos: [900] });
-		expect(res.corpo.message).toMatch(/Criar Montagem.*pedido 900.*Finalize este lote no SAX desktop/);
+		expect(res.corpo).toMatchObject({ success: false, codigo: 'confirmar_montagem' });
 		expect(estoque.movimentarVarios).not.toHaveBeenCalled();
-		expect(st.exec).toHaveLength(0);
 		expect(auditoria.registrar).not.toHaveBeenCalled();
+
+		criarMontagem.trocar.mockResolvedValueOnce([{ pedido: 900 }]);
+		criarMontagem.concluir.mockResolvedValueOnce(['Pedido 900: 1 item trocado']);
+		res = resposta();
+		await controller.efetivar(req({ params: { id: 5 }, body: { confirmacoes: ['900:10.00'] } }), res);
+		expect(res.statusCode).toBe(200);
+		expect(criarMontagem.trocar).toHaveBeenLastCalledWith(expect.anything(), { lote: 5, itens: [{ item: 1, produto: 147, quantidade: 5, pedido: 900 }], confirmacoes: ['900:10.00'] }, { transaction: { id: 'tx' } });
+		expect(res.corpo).toMatchObject({ pedidos_trocados: [900], avisos: ['Pedido 900: 1 item trocado'] });
+
+		// A composição são os itens do pedido: não muda na finalização
+		res = resposta();
+		await controller.efetivar(req({ params: { id: 5 }, body: { composicao: [{ item: 1, subproduto: 15, quantidade: 3 }] } }), res);
+		expect(res.statusCode).toBe(422);
+		criarMontagem.trocar.mockClear();
 
 		banco({ lotes: { 5: loteAberto({ produtos: [{ ...produtos[0], produzido: 5 }], comp: [{ item: 1, seq: 1, subproduto: 15, quantidade: 10, separada: 0, montada: 10 }] }) } });
 		const feito = resposta();
 		await controller.efetivar(req({ params: { id: 5 } }), feito);
 		expect(feito.statusCode).toBe(200);
+		expect(criarMontagem.trocar).not.toHaveBeenCalled();
 	});
 
 	test('tudo já produzido (lote reaberto): fecha sem movimento', async () => {

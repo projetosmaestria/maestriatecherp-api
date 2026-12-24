@@ -158,6 +158,8 @@ function gruposPelaRegra(grupos) {
  *   iss: { aliquota, reter (S|N), percentual_base (% do serviço que forma a base; vazio = o do cadastro do cliente) }
  *   pis_cofins: { cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll, reter (S|N), totaliza_em_csll (S|N) }
  *   ibscbs: ver ibscbs_digitado.js (o CST e a classificação são conferidos nas tabelas pelo cálculo)
+ * `valor` (iss) e `valor_pis`, `valor_cofins`, `valor_csll` (pis_cofins) trazem o imposto em R$ da nota do prestador: valem
+ * quando diferem do calculado só pelo arredondamento da alíquota (calculo/servico.js) e dispensam o valor mínimo de retenção.
  * @returns {{ digitados: { iss: object|null, cofins: object|null, ibscbs?: object }|null, erros: string[] }}
  */
 function servicoDigitado(t, rotulo = 'Serviço') {
@@ -186,13 +188,16 @@ function servicoDigitado(t, rotulo = 'Serviço') {
 	const sim = (v) => v === true || letra(v) === 'S';
 	const i = grupo('iss', 'ISS');
 	const p = grupo('pis_cofins', 'PIS/COFINS');
-	const iss = i && { aliquota: perc(i.aliquota, 'alíquota do ISS'), reter: sim(i.reter), percentualBase: perc(i.percentual_base, 'base do ISS') };
+	const reais = (v) => (texto(v) !== '' && num(v) >= 0 ? num(v) : undefined);
+	const iss = i && { aliquota: perc(i.aliquota, 'alíquota do ISS'), reter: sim(i.reter), percentualBase: perc(i.percentual_base, 'base do ISS'), ...(reais(i.valor) !== undefined ? { valorInformado: reais(i.valor) } : {}) };
 	if (iss && iss.reter && !(iss.aliquota > 0) && !erros.length) erros.push(`${rotulo}: para reter o ISS, informe a alíquota`);
 	const cofins = p && {
 		cstPis: cst(p.cst_pis, 'do PIS'), aliquotaPis: perc(p.aliquota_pis, 'alíquota do PIS'),
 		cstCofins: cst(p.cst_cofins, 'da COFINS'), aliquotaCofins: perc(p.aliquota_cofins, 'alíquota da COFINS'),
 		aliquotaCsll: perc(p.aliquota_csll, 'alíquota da CSLL'), reterValor: sim(p.reter), totalizaEmCsll: sim(p.totaliza_em_csll),
 	};
+	const contribuicoes = p && { pis: reais(p.valor_pis), cofins: reais(p.valor_cofins), csll: reais(p.valor_csll) };
+	if (contribuicoes && Object.values(contribuicoes).some((v) => v !== undefined)) Object.assign(cofins, { valoresInformados: contribuicoes, valorMinimoRetencao: 0 });
 	const ibscbs = ibscbsDigitado.ler(t.ibscbs, rotulo);
 	erros.push(...ibscbs.erros);
 	if (erros.length || (!iss && !cofins && !ibscbs.digitado)) return { digitados: null, erros };
@@ -206,7 +211,7 @@ function servicoDigitado(t, rotulo = 'Serviço') {
 function regrasDoServico(regras, digitado) {
 	if (!digitado) return regras;
 	const r = { ...regras };
-	if (digitado.iss) r.issqn = { ...(regras.issqn || {}), regraId: 0, aliquota: digitado.iss.aliquota, reter: digitado.iss.reter };
+	if (digitado.iss) r.issqn = { ...(regras.issqn || {}), regraId: 0, aliquota: digitado.iss.aliquota, reter: digitado.iss.reter, valorInformado: digitado.iss.valorInformado };
 	if (digitado.cofins) r.cofins = { ...(regras.cofins || {}), regraId: 0, ...digitado.cofins };
 	return r;
 }
