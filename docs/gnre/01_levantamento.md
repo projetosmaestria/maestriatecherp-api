@@ -74,18 +74,29 @@ Diferenças do desktop: só vai a inscrição estadual do destinatário (com a d
 
 Servidor: `GNRE_LIBERADO=S` libera as chamadas (separada da `DFE_LIBERADO`), com `DFE_CHAVE_CRIPTOGRAFIA` e `DFE_CA_ARQUIVO`. A empresa precisa do certificado A1 enviado na configuração dos documentos recebidos e do CNPJ habilitado no Portal GNRE. As chamadas ficam em `xlog.log_dfe`, sem o XML. **Ainda não testado com o portal real, nem em homologação.**
 
+## Lote e oferta ao faturar (etapa 3)
+
+- **Notas do lote**: as marcadas na grid (até 200, inclusive as sem guia, com o motivo) ou, sem marcar, as dos filtros que têm guia por autorizar (as 200 mais recentes).
+- **Conferência** sem gravar nada: cada guia sai como pronta, em processamento (só consulta) ou com os motivos que a impedem.
+- **Padrão da UF**: receita, documento e produto vazios são gravados ao transmitir, com registro no histórico. Diferença do desktop: só quando o padrão é do mesmo imposto da guia, para a receita do ICMS-ST não ir numa guia de DIFAL.
+- **Envio** de uma guia por vez, pelo serviço da transmissão individual, só das válidas (o desktop percorria todas). O lote para sem permissão, sem conexão, quando o portal não responde ou no terceiro erro igual seguido. A consulta é feita 30 segundos depois do último envio.
+- **Enviada sem resposta** não é reenviada pelo lote: a confirmação é feita na guia da nota.
+- **Relação de divergências** em PDF (710.02): guias que não podem ir, rejeitadas e notas sem guia.
+- **Oferta ao faturar**: depois do pedido, do recebimento, da nota de saída manual e da ordem de faturamento, quando a transação calcula a guia, há valor e a guia ainda não existe. Sem a 033.34, nada é perguntado. A ordem deixada em segundo plano não pergunta: o lote mostra as notas sem guia.
+- **Permissão 710**: no catálogo do desktop, as funções são "Transmissão de GNRe em Lote", mas o item do menu de permissões com esse código é "Lote de Lançamentos", do Contábil. Os avisos usam o caminho que o supervisor encontra. Quem recebe a 710.01 pelo Contábil também passa a transmitir a GNRE em lote.
+
 ## Etapas
 
 | Etapa | Conteúdo | Situação |
 |---|---|---|
 | 1 | Banco, parâmetros da empresa, gerar, alterar dados, exclusão e cancelamento da nota | Feita em 24/12/2026 |
 | 2 | Transmitir, consultar a situação e imprimir | Feita em 24/12/2026 |
-| 3 | Lote e oferta da guia ao faturar | Pendente |
+| 3 | Lote e oferta da guia ao faturar | Feita em 24/12/2026 |
 
 ## Onde está no código
 
-- Regras e gravação: `services/fiscal/gnre/{regras,guia,parametros}.js`; portal: `services/fiscal/gnre/{mensagens,portal,transmissao}.js`; permissões e auditoria: `controllers/fiscal/gnre.js`.
-- Rotas (`routes/fiscal/gnre_faturamento.js` e `gnre.js`): `GET/POST /faturamentos/:id/gnre`, `PUT /faturamentos/:id/gnre/:guia`, `POST .../transmitir`, `POST .../consultar`, `GET .../pdf` e `GET/PUT /gnre/parametros/:filial`.
+- Regras e gravação: `services/fiscal/gnre/{regras,guia,parametros}.js`; portal: `services/fiscal/gnre/{mensagens,portal,transmissao}.js`; lote e oferta: `services/fiscal/gnre/lote.js`; permissões e auditoria: `controllers/fiscal/gnre.js`.
+- Rotas (`routes/fiscal/gnre_faturamento.js` e `gnre.js`): `GET/POST /faturamentos/:id/gnre`, `PUT /faturamentos/:id/gnre/:guia`, `POST .../transmitir`, `POST .../consultar`, `GET .../pdf`, `GET /gnre/lote`, `GET /gnre/lote/divergencias`, `POST /gnre/lote/:id/:guia/{transmitir,consultar}`, `GET /gnre/oferta` e `GET/PUT /gnre/parametros/:filial`.
 - Exclusão e cancelamento: `services/financeiro/faturamento_exclusao.js` e `faturamento_cancelamento.js`.
-- SAX Web: `public/dist/js/financial/billings/utils/gnre.js` e `public/dist/js/param/companies/gnre.js`.
-- Testes: `test/fiscal/gnre_{regras,controller,rotas,transmissao}.test.js`; demo: `demo/dados/gnre.js` (notas 88101 a 88106) e o portal simulado `demo/gnre_simulado.js`.
+- SAX Web: `public/dist/js/financial/billings/utils/gnre.js`, `gnre_lote.js` e `public/dist/js/param/companies/gnre.js`.
+- Testes: `test/fiscal/gnre_{regras,controller,rotas,transmissao,lote}.test.js`; demo: `demo/dados/gnre.js` (notas 88101 a 88109) e o portal simulado `demo/gnre_simulado.js`.
