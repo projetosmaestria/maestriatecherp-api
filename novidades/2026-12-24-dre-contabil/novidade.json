@@ -1,0 +1,9 @@
+{
+  "titulo": "DRE contábil",
+  "descricao": "A demonstração do resultado agora sai dos lançamentos contábeis, direto no SAX Web.\nEscolha o mês, o acumulado no ano ou o ano inteiro, ao lado do mesmo período do ano anterior.\nAs linhas são suas: comece pelo modelo pronto, da receita bruta ao lucro líquido, e ligue as contas do seu plano a cada linha.\nO clique numa linha mostra as contas que formam o valor dela.\nSe uma conta de resultado com valor estiver fora das linhas, a tela avisa e mostra a diferença.\nExporta em PDF, Excel e CSV.\nEste DRE é o contábil. O DRE do Financeiro continua como está.\nOnde fica: Contábil e Escrita > Razão, diário e balancete > DRE contábil e Linhas do DRE contábil.\nPermissões: 167 - Relatório Balancete > DRE contábil e Configurar o DRE contábil.",
+  "modulo": 4,
+  "data_inicio": "2026-12-28",
+  "data_fim": "2027-01-27",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-dre-contabil/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
