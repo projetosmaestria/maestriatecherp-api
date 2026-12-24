@@ -1028,6 +1028,35 @@ const CONTABIL_INADIMPLENCIA_EMPRESA = {
 		ajuda: 'Códigos reduzidos das contas do plano contábil que formam o faturamento da empresa na Taxa de inadimplência (Contábil e Escrita > Contabilidade), separados por vírgula (ex.: 13 ou 13, 45). O faturamento de cada mês é a soma dos lançamentos contábeis a débito nessas contas na competência do lote, sem os lotes de apuração e de encerramento; conta sintética soma as analíticas abaixo dela. Em branco, a empresa aparece na taxa com o faturamento zerado e um aviso. Só vale no SAX Web: no SAX desktop o relatório usa sempre a conta 13 e as empresas 1 e 2.',
 	},
 };
+// Contábil > Competências > Encerrar (desktop CONTABIL/forms_cadastro/u_ApuracaoResultados.pas; na tela da empresa do
+// desktop, aba Contabilidade/SPED, bloco "Apuração de resultados"). docs/contabil/balanco_dre_encerramento/01_levantamento.md
+const CONTABIL_ENCERRAMENTO_EMPRESA = {
+	contabil_tipo_competencia: {
+		tipo: 'lista', opcoes: { M: 'Mensal', A: 'Anual' }, padrao: 'M', tabela: 'contabil_estrutura', coluna: 'TIPO_COMPETENCIA',
+		rotulo: 'Encerramento contábil: mensal ou anual',
+		ajuda: 'De quanto em quanto tempo as contas de resultado são zeradas em Contábil > Competências > Encerrar. Mensal: cada mês é encerrado, com o lançamento no último dia dele. Anual: o ano inteiro é encerrado de uma vez, com o lançamento em 31/12. O balancete segue a mesma opção para saber de onde parte o saldo das contas de resultado. Confirme com o contador antes de mudar no meio do ano. O SAX desktop usa uma opção só para todas as empresas (a da primeira que foi cadastrada); no SAX Web vale a da empresa.',
+	},
+	contabil_conta_apuracao: {
+		tipo: 'cadastro', cadastro: 'conta_contabil', min: 0, max: 999999999, padrao: null, tabela: 'contabil_parametros', coluna: 'ID_CONTA_RESULTADO_EXERCICIO',
+		rotulo: 'Conta de apuração do resultado',
+		ajuda: 'Conta analítica que recebe o saldo de todas as receitas e despesas no encerramento e fica zerada logo depois, quando o resultado vai para a conta de lucro ou prejuízo. Sem ela, a competência não pode ser encerrada. Vale no SAX desktop e no SAX Web.',
+	},
+	contabil_conta_resultado: {
+		tipo: 'cadastro', cadastro: 'conta_contabil', patrimonial: true, min: 0, max: 999999999, padrao: null, tabela: 'contabil_parametros', coluna: 'ID_CONTA_LUCRO_PREJUIZO_EXERCICIO',
+		rotulo: 'Conta de lucro ou prejuízo do exercício',
+		ajuda: 'Conta analítica do patrimônio líquido que recebe o resultado do encerramento: o lucro entra a crédito e o prejuízo, a débito, na mesma conta. Não pode ser uma conta de resultado nem a conta de apuração. Sem ela, a competência não pode ser encerrada. Vale no SAX desktop e no SAX Web.',
+	},
+	contabil_historico_apuracao: {
+		tipo: 'cadastro', cadastro: 'historico_contabil', min: 0, max: 999999999, padrao: null, tabela: 'contabil_parametros', coluna: 'ID_HISTO_RESULTADO_EXERCICIO',
+		rotulo: 'Histórico do zeramento das contas de resultado',
+		ajuda: 'Histórico contábil ligado aos lançamentos que zeram as receitas e as despesas no encerramento. O texto do lançamento é sempre "Zeramento das contas de resultado" com o mês ou o ano; em branco, ele fica sem o código do histórico. Vale no SAX desktop e no SAX Web.',
+	},
+	contabil_historico_resultado: {
+		tipo: 'cadastro', cadastro: 'historico_contabil', min: 0, max: 999999999, padrao: null, tabela: 'contabil_parametros', coluna: 'ID_HISTO_LUCRO_PREJUIZO_EXERCICIO',
+		rotulo: 'Histórico do lucro ou prejuízo do exercício',
+		ajuda: 'Histórico contábil ligado ao lançamento que leva o resultado para a conta de lucro ou prejuízo. O texto do lançamento é sempre "Resultado do período" com o mês ou o ano; em branco, ele fica sem o código do histórico. Vale no SAX desktop e no SAX Web.',
+	},
+};
 // Contábil e Escrita > Exportação > Cordilheira (services/contabil/cordilheira). No desktop o nome é digitado a cada
 // arquivo; só do SAX Web, em empresa_parametros (script_exportacao_cordilheira.sql).
 const CONTABIL_CORDILHEIRA_EMPRESA = {
@@ -1222,6 +1251,7 @@ const ASSUNTOS = {
 	contabil: { rotulo: 'Contábil: plano contábil', icone: 'fa-sitemap', sistema: CONTABIL_SISTEMA },
 	contabil_lancamentos: { rotulo: 'Contábil: lotes, razão e diário', icone: 'fa-book', sistema: CONTABIL_LANCAMENTOS_SISTEMA },
 	inventarios: { rotulo: 'Contábil: inventários', icone: 'fa-clipboard-list', sistema: INVENTARIOS_SISTEMA, empresa: INVENTARIOS_EMPRESA },
+	contabil_encerramento: { rotulo: 'Contábil: encerramento', icone: 'fa-lock', empresa: CONTABIL_ENCERRAMENTO_EMPRESA },
 	contabil_inadimplencia: { rotulo: 'Contábil: taxa de inadimplência', icone: 'fa-percent', empresa: CONTABIL_INADIMPLENCIA_EMPRESA },
 	contabil_cordilheira: { rotulo: 'Contábil: exportação para o Cordilheira', icone: 'fa-file-export', empresa: CONTABIL_CORDILHEIRA_EMPRESA },
 	sped_fiscal: { rotulo: 'Contábil: SPED Fiscal', icone: 'fa-file-code', empresa: SPED_FISCAL_EMPRESA },

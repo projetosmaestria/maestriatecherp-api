@@ -42,7 +42,7 @@ const TIPOS_CONTA = {
 const MESES = competenciaFiltros.MESES;
 const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
-const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
+const consultar = (sql, replacements, transaction) => principal.query(sql, { replacements, type: QueryTypes.SELECT, ...(transaction ? { transaction } : {}) });
 const inteiro = (valor) => (/^\s*\d+\s*$/.test(String(valor ?? '')) ? parseInt(valor, 10) : NaN);
 const centavos = (v) => Math.round((Number(v) || 0) * 100);
 const reais = (c) => Math.round(c) / 100;
@@ -159,14 +159,14 @@ async function movimentoDosMeses(filial, exercicio, mesInicial, mesFinal) {
  * centavos), base } com a base em aaaamm (0 sem competência encerrada). As contas de resultado são zeradas em montar(),
  * a não ser com "acumular resultado".
  */
-async function saldosAnteriores(filial, periodo) {
+async function saldosAnteriores(filial, periodo, transaction) {
 	const [b] = await consultar(`SELECT MAX(EXERCICIO * 100 + COMPETENCIA) base FROM contabil_competencia
-		WHERE STATUS = 'E' AND FILIAL = :filial AND (EXERCICIO * 100 + COMPETENCIA) < :periodo`, { filial, periodo });
+		WHERE STATUS = 'E' AND FILIAL = :filial AND (EXERCICIO * 100 + COMPETENCIA) < :periodo`, { filial, periodo }, transaction);
 	const base = Number(b && b.base) || 0;
 	const saldos = new Map();
 	if (base > 0) {
 		const gravados = await consultar(`SELECT LIG_ID_CONTA conta, IF(DEBCRE = 'C', SALDO, -SALDO) saldo FROM contabil_saldos
-			WHERE FILIAL = :filial AND EXERCICIO = :ano AND COMPETENCIA = :mes`, { filial, ano: Math.floor(base / 100), mes: base % 100 });
+			WHERE FILIAL = :filial AND EXERCICIO = :ano AND COMPETENCIA = :mes`, { filial, ano: Math.floor(base / 100), mes: base % 100 }, transaction);
 		for (const g of gravados) saldos.set(Number(g.conta), centavos(g.saldo));
 	}
 	const comp = '(lo.EXERCICIO * 100 + lo.COMPETENCIA)';
@@ -176,7 +176,7 @@ async function saldosAnteriores(filial, periodo) {
 		${parte('m.LIG_ID_DEBITO', '-')}
 		UNION ALL
 		${parte('m.LIG_ID_CREDITO', '')}
-	) x GROUP BY x.conta`, { filial, base, periodo });
+	) x GROUP BY x.conta`, { filial, base, periodo }, transaction);
 	for (const m of movimento) {
 		const conta = Number(m.conta);
 		saldos.set(conta, (saldos.get(conta) || 0) + centavos(m.saldo));
@@ -408,7 +408,7 @@ async function opcoes(req) {
 
 module.exports = {
 	MODOS, NIVEIS, TIPOS_CONTA, MESES_CURTOS, comNatureza, natureza, profundidade, abaixoDe, lerFiltros, montar, ultimoMesDoAnual,
-	consultarBalancete, opcoes,
+	consultarBalancete, opcoes, tipoCompetencia,
 	// Usados pelo resumo do balancete (services/contabil/resumo_balancete.js)
 	planoDoBalancete, movimentoDosMeses, saldosAnteriores, situacoesDoExercicio, comparar, textoSituacao, empresaDoFiltro, hoje, mesAno,
 };

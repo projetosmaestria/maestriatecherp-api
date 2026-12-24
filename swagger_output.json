@@ -35378,6 +35378,91 @@
         ]
       }
     },
+    "/faturamentos/entrada/parametros": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Parâmetros do sistema que valem na nota de entrada (só leitura; exige 032.01): <code>agrupar_repetido</code> (somar a quantidade ao lançar de novo um produto que já está na nota), <code>setor_da_empresa</code> (a busca de setor mostra só os setores da empresa da nota) e <code>codigo_produto</code> (código mostrado nos itens: 0 código, 1 nº do fabricante, 2 nº original, 3 outro código).",
+        "responses": {
+          "200": {
+            "description": "Parâmetros.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "agrupar_repetido": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "setor_da_empresa": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "codigo_produto": {
+                  "type": "number",
+                  "example": 1
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/entrada/codigos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Código dos produtos conforme o parâmetro \"Código do produto nas consultas de compras\", para os itens da nota de entrada (só leitura; exige 032.01). Vêm só os produtos com o código preenchido; com o parâmetro em \"Código do produto\", a lista vem vazia.",
+        "parameters": [
+          {
+            "name": "produtos",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Códigos dos produtos, separados por vírgula (até 1.000).",
+            "example": "50,51"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Código exibido de cada produto.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "object",
+                  "properties": {
+                    "50": {
+                      "type": "string",
+                      "example": "7890000000017"
+                    }
+                  }
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/faturamentos/entrada/pedidos": {
       "get": {
         "tags": [
@@ -35590,6 +35675,53 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/saida/composicao/{produto(\\\\d+)}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Composição que a nota de saída manual grava sozinha para o item (só leitura; exige 031.01): os componentes do primeiro nível da estrutura do produto com a quantidade para o item. Resposta: <code>{ componentes: [{ seq, subproduto, descricao, quantidade, unidade }] }</code>; vazia = produto sem estrutura. Na nota gravada, GET /faturamentos/:id devolve em <code>itens[].composicao</code>. Quantidade zero ou negativa: 422.",
+        "parameters": [
+          {
+            "name": "produto(\\\\d+)",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "quantidade",
+            "in": "query",
+            "type": "number",
+            "description": "Quantidade do item, na unidade dele (padrão 1).",
+            "example": 2
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "Sigla da unidade do item; sem ela, a padrão de saída.",
+            "example": "CX"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
           },
           "500": {
             "description": "Internal Server Error"
@@ -83313,7 +83445,49 @@
         "tags": [
           "Contábil"
         ],
-        "description": "Exclui uma ou várias competências (códigos separados por vírgula), tudo ou nada: 409 com as encerradas ou com movimento (lotes contábeis ou saldos). Exige 163.01.<br><br>  <b>Exemplo</b>: <code>DELETE /competencia/3,4</code>",
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/competencia/{id}/encerramento": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Prévia do encerramento da competência (mensal ou anual, pela estrutura contábil da empresa), sem gravar: meses, contas de resultado a zerar com débitos, créditos e saldo, resultado (lucro ou prejuízo), contas usadas, <code>problemas</code> que impedem o encerramento, <code>avisos</code> e a <code>conferencia</code> a devolver em <code>POST /competencia/:id/encerrar</code>. Exige 176.01 (403); 409 se já está encerrada ou se há período posterior encerrado.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/competencia/{id}/encerrar": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Encerra a competência (ou o ano, no encerramento anual), tudo numa transação: zera as contas de resultado num lote de encerramento, leva o resultado para a conta de lucro ou prejuízo, grava os saldos do período, encerra lotes, lançamentos e competências e abre a seguinte. Corpo: <code>{ conferencia }</code> da prévia. Exige 176.01 (403); 409 se algo mudou depois da prévia; 422 com <code>erros</code> (ordem dos meses, contas do encerramento, lançamento sem conta ou em conta sintética).",
         "parameters": [
           {
             "name": "id",
@@ -83334,7 +83508,7 @@
         "tags": [
           "Contábil"
         ],
-        "description": "Estorna o encerramento da competência, como o desktop: exclui os lotes de encerramento do período e os lançamentos deles, reabre lançamentos, lotes, saldos e a competência, tudo numa transação. Exige 176.01 (403); 422 se a competência não está encerrada.",
+        "description": "Estorna o encerramento da competência, como o desktop: exclui os lotes de encerramento do período e os lançamentos deles, reabre lançamentos, lotes, saldos e a competência, tudo numa transação. Começa pela última encerrada da empresa (409 se houver posterior) e, no encerramento anual, reabre todos os meses do ano encerrados juntos (<code>meses</code>). Exige 176.01 (403); 422 se a competência não está encerrada.",
         "parameters": [
           {
             "name": "id",
@@ -129540,138 +129714,6 @@
         },
         "tags": [
           "Geral"
-        ]
-      }
-    },
-    "/faturamentos/entrada/parametros": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Parâmetros do sistema que valem na nota de entrada (só leitura; exige 032.01): <code>agrupar_repetido</code> (somar a quantidade ao lançar de novo um produto que já está na nota), <code>setor_da_empresa</code> (a busca de setor mostra só os setores da empresa da nota) e <code>codigo_produto</code> (código mostrado nos itens: 0 código, 1 nº do fabricante, 2 nº original, 3 outro código).",
-        "responses": {
-          "200": {
-            "description": "Parâmetros.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "agrupar_repetido": {
-                  "type": "boolean",
-                  "example": false
-                },
-                "setor_da_empresa": {
-                  "type": "boolean",
-                  "example": false
-                },
-                "codigo_produto": {
-                  "type": "number",
-                  "example": 1
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
-    "/faturamentos/entrada/codigos": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Código dos produtos conforme o parâmetro \"Código do produto nas consultas de compras\", para os itens da nota de entrada (só leitura; exige 032.01). Vêm só os produtos com o código preenchido; com o parâmetro em \"Código do produto\", a lista vem vazia.",
-        "parameters": [
-          {
-            "name": "produtos",
-            "in": "query",
-            "type": "string",
-            "required": true,
-            "description": "Códigos dos produtos, separados por vírgula (até 1.000).",
-            "example": "50,51"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Código exibido de cada produto.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "codigos": {
-                  "type": "object",
-                  "properties": {
-                    "50": {
-                      "type": "string",
-                      "example": "7890000000017"
-                    }
-                  }
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
-    "/faturamentos/saida/composicao/{produto(\\\\d+)}": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Composição que a nota de saída manual grava sozinha para o item (só leitura; exige 031.01): os componentes do primeiro nível da estrutura do produto com a quantidade para o item. Resposta: <code>{ componentes: [{ seq, subproduto, descricao, quantidade, unidade }] }</code>; vazia = produto sem estrutura. Na nota gravada, GET /faturamentos/:id devolve em <code>itens[].composicao</code>. Quantidade zero ou negativa: 422.",
-        "parameters": [
-          {
-            "name": "produto(\\\\d+)",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "quantidade",
-            "in": "query",
-            "type": "number",
-            "description": "Quantidade do item, na unidade dele (padrão 1).",
-            "example": 2
-          },
-          {
-            "name": "unidade",
-            "in": "query",
-            "type": "string",
-            "description": "Sigla da unidade do item; sem ela, a padrão de saída.",
-            "example": "CX"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
         ]
       }
     }
