@@ -6,6 +6,7 @@ const servico = require('../../services/parametro/empresas_grupos');
 
 /*
  * Parâmetros e Configurações > Grupos de produtos por empresa:
+ *   GET /empresas_grupos/opcoes    { filial_inicial }: a empresa que a tela já traz escolhida (0 = nenhuma)
  *   GET /empresas_grupos/:filial   grupos da empresa (também lido pelo Relatório de Estoque e Entrega Futura)
  *   PUT /empresas_grupos/:filial   { grupos: [códigos] } troca a lista (076.01 - Parâmetros do sistema)
  * Só as empresas liberadas ao usuário. Toda gravação entra no Log de usuário.
@@ -21,6 +22,17 @@ async function lerFilial(req, res) {
 	res.status(404).json({ message: NAO_LIBERADA });
 	return null;
 }
+
+/** GET /empresas_grupos/opcoes */
+module.exports.opcoes = async function (req, res) {
+	try {
+		const inicial = await servico.empresaInicial();
+		res.json({ filial_inicial: inicial && (await EmpresaService.liberada(req, inicial)) ? inicial : 0 });
+	} catch (erro) {
+		console.error('Grupos de produtos por empresa (opções):', erro);
+		res.status(500).json({ message: 'Não foi possível carregar as opções da tela agora.' });
+	}
+};
 
 /** GET /empresas_grupos/:filial */
 module.exports.read = async function (req, res) {

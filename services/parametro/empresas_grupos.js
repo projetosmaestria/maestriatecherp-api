@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const parametrosCliente = require('../../utils/parametros_cliente');
 
 /*
  * Grupos de produtos por empresa (SAX desktop: Configurações > Supervisor, u_cadastroParametrosGruposProdutos.pas), na
@@ -23,6 +24,17 @@ const semTabela = (erro) => (erro && (erro.original || erro).errno) === 1146;
 
 // A empresas_grupos não tem chave estrangeira: sem conferir, daria para gravar grupos de uma empresa que não existe
 const empresaExiste = async (filial) => (await consultar('SELECT FILIAL FROM empresas WHERE FILIAL = :filial', { filial })).length > 0;
+
+/**
+ * Empresa que a tela já traz escolhida: a do login quando o parâmetro do sistema "Exigir a empresa nos cadastros"
+ * (EXIGIR_EMPRESA) está em Sim, como o FormShow do desktop; senão, 0 (o usuário escolhe).
+ */
+async function empresaInicial() {
+	const [p] = await consultar('SELECT EXIGIR_EMPRESA exigir FROM parametros LIMIT 1');
+	if (!p || p.exigir !== 'S') return 0;
+	const login = await parametrosCliente.empresaDoLogin();
+	return login ? Number(login.filial) || 0 : 0;
+}
 
 /** Grupos gravados da empresa, com o nome (grupo excluído do cadastro volta com `inexistente`). */
 async function daEmpresa(filial, transaction) {
@@ -71,4 +83,4 @@ async function gravar(filial, grupos) {
 	}
 }
 
-module.exports = { ErroGrupos, empresaExiste, daEmpresa, gravar };
+module.exports = { ErroGrupos, empresaExiste, empresaInicial, daEmpresa, gravar };

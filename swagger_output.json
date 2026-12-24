@@ -54134,6 +54134,22 @@
         }
       }
     },
+    "/empresas_grupos/opcoes": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Empresa que a tela já traz escolhida: a do login com \"Exigir a empresa nos cadastros\" em Sim, se estiver liberada ao usuário; senão 0.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/empresas_grupos/{filial}": {
       "get": {
         "tags": [
