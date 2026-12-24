@@ -709,6 +709,7 @@ Atualize a coluna ao aplicar em um cliente.
 | 4.5.0.9 | serie_inutilizar_permissao, em `versao_sax/script_serie_inutilizar_permissao.sql` (permissão 037.07 Inutilizar numeração; Rodney; 23/12/2026, id 3537) |
 | 4.5.1.1 | exportacao_cordilheira, em `versao_sax/script_exportacao_cordilheira.sql` (lotes, envios e arquivos da exportação contábil Cordilheira, parâmetros do nome do arquivo e permissão 1070; Rodney; 24/12/2026, id 3539) |
 | 4.5.1.2 | gnre, em `versao_sax/script_gnre.sql` (guia GNRE do faturamento: vínculos que aceitam nulo, referência da apuração, data do despacho e imposto `ICMS_FCP` nos padrões por UF; Rodney; 24/12/2026, id 3540) |
+| 4.5.1.3 | remover_dispositivos, em `versao_sax/script_remover_dispositivos.sql` (apaga `device` e `dispositivo_modelo`, dos cadastros retirados do SAX Web; Rodney; 24/12/2026, id 3541) |
 | 4.5.1.0 | integracao_wapstore, em `versao_sax/script_integracao_wapstore.sql` (configuração, pedidos, fotos enviadas e log da Wapstore; Rodney; 24/12/2026, id 3538) |
 
 Já estavam na tabela (versões de 4.2.4.6 a 4.2.8.0): separacao_caixa_parametros, log_alteracao, vinculos_fornecedor,
