@@ -32,6 +32,8 @@ const FONTES = {
 	pedidos: () => require('./pedidos'),
 	pedidos_itens: () => require('./pedidos_itens'),
 	faturamento_itens: () => require('./faturamento_itens'),
+	pedidos_compra: () => require('./pedidos_compra'),
+	pedidos_compra_itens: () => require('./pedidos_compra_itens'),
 	estoque: () => require('./estoque'),
 };
 
