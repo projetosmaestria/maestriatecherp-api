@@ -3,6 +3,7 @@ const Sequelize = require("sequelize");
 const ContasReceber = require("../../models/financeiro/contas_receber");
 const helper = require("../../utils/helper.util");
 const filiais = require("../../utils/filiais_usuario");
+const vencimentos = require("../../utils/vencimento");
 const auditoria = require("../../utils/auditoria");
 const bancoEmpresa = require("../../utils/banco_empresa");
 const db_financeiro = require("../../databases/sq_financeiro");
@@ -642,7 +643,7 @@ const iguais = (a, b) => String(a ?? "").trim() === String(b ?? "").trim()
   || (vazio(a) && !vazio(b) && Number(b) === 0) || (vazio(b) && !vazio(a) && Number(a) === 0);
 
 /** Validação do título (lista completa para o 422). `atual` = título gravado (alteração) com os dados já mesclados em `t`. */
-async function validar(req, t) {
+async function validar(req, t, antes = null) {
   const erros = [];
   const filial = n(t.filial);
   if (!filial) erros.push("Informe a empresa.");
@@ -659,6 +660,7 @@ async function validar(req, t) {
   else if (!(await consultar(`SELECT CODIGO FROM ${PUB()}.cad_vend WHERE CODIGO = :v`, { v: n(t.vendedor) })).length) erros.push(`Vendedor ${t.vendedor} não encontrado.`);
   if (!(n(t.valor) > 0)) erros.push("Informe o valor (maior que zero).");
   if (!dataOuVazio(t.vencimento)) erros.push("Informe o vencimento.");
+  else if (vencimentos.erro(t.vencimento, antes && antes.vencimento)) erros.push(vencimentos.erro(t.vencimento));
   if (!dataOuVazio(t.data_lancamento)) erros.push("Informe a data de lançamento.");
   if (!competenciaDesktop(t.competencia)) erros.push("Informe a competência no formato MM/AAAA.");
   if (!n(t.tipo_recebimento)) erros.push("Informe o tipo de recebimento.");
@@ -786,6 +788,7 @@ module.exports.createParcelado = async function (req, res) {
       else if (p.documento.length > TAMANHO_DOCUMENTO) erros.push(`${nome}: o documento tem mais de ${TAMANHO_DOCUMENTO} caracteres.`);
       if (!(p.valor > 0)) erros.push(`${nome}: informe o valor (maior que zero).`);
       if (!p.vencimento) erros.push(`${nome}: informe o vencimento.`);
+      else if (p.parcela > 1 && vencimentos.erro(p.vencimento)) erros.push(`${nome}: ${vencimentos.erro(p.vencimento)}`);
       if (!competenciaDesktop(p.competencia)) erros.push(`${nome}: competência inválida (use MM/AAAA).`);
       if (p.centro_custo > 0 && !existentes.has(p.centro_custo)) erros.push(`${nome}: centro de custo ${p.centro_custo} não encontrado.`);
       else if (!p.centro_custo && exigeCentro && p.parcela > 1) erros.push(`${nome}: informe o centro de custo (obrigatório nesta empresa).`);
@@ -861,7 +864,7 @@ module.exports.update = async function (req, res) {
     }
     if (!Object.keys(mudou).length) return res.json({ codigo: helper.verificarCodificarPk(t.codigo), message: "Nenhuma alteração." });
 
-    const erros = await validar(req, { ...antes, ...mudou, codigo: t.codigo });
+    const erros = await validar(req, { ...antes, ...mudou, codigo: t.codigo }, antes);
     if (erros.length) return respostaValidacao(res, erros);
 
     // Troca do tipo de um título com boleto registrado no banco (chamado 52384)

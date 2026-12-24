@@ -3,6 +3,7 @@ const db_principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const b = require('./baixa/banco');
 const juros = require('./baixa/juros');
+const vencimentos = require('../../utils/vencimento');
 
 /*
  * Agrupamento/desmembramento de títulos a receber e a pagar (TForm_AgrupaDuplicata do SAX desktop, com DadosAgrup.pas e
@@ -333,6 +334,7 @@ function problemasDoPedido(tipo, pedido, originais) {
 		else if (doc.length > T.documento) erros.push(`${rot}: o documento pode ter até ${T.documento} caracteres.`);
 		if (!(r2(p.valor) > 0)) erros.push(`${rot}: informe um valor maior que zero.`);
 		if (!b.dataValida(p.vencimento)) erros.push(`${rot}: informe o vencimento.`);
+		else if (vencimentos.erro(p.vencimento)) erros.push(`${rot}: ${vencimentos.erro(p.vencimento)}`);
 		if (!competenciaValida(p.competencia)) erros.push(`${rot}: competência inválida (use MM/AAAA).`);
 	});
 	if (docs.length) erros.push(`Informe o número do documento das parcelas ${docs.join(', ')}.`);

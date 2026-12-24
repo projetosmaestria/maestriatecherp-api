@@ -1,0 +1,9 @@
+{
+  "titulo": "Faturamento detalhado",
+  "descricao": "Confira pelo SAX Web as notas de entrada e de saída do período, com os valores e os impostos de cada uma.\nNo fim da lista ficam os totais de entradas, de saídas e o geral. As notas canceladas aparecem e não entram na soma.\nQuando o imposto dos itens é diferente do gravado na nota, um aviso leva direto a essas notas.\nEscolha as colunas, use o filtro avançado e exporte em Excel, CSV ou PDF.\nOnde fica: Contábil e Escrita > Apurações > Faturamento detalhado.\nPermissão: 021 - Relatório Detalhado de Faturamentos.",
+  "modulo": 4,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-faturamento-detalhado/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

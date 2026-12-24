@@ -9,6 +9,7 @@ const titulos = require('../../services/vendas/contrato_titulos');
 const vigencia = require('../../services/vendas/contrato_vigencia');
 const reajuste = require('../../services/vendas/contrato_reajuste');
 const vendedoresPedido = require('../../services/vendas/comissao_motor/pedido_vendedores');
+const vencimentos = require('../../utils/vencimento');
 const {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, agora, paraLatin1, dataBr, numero, arred,
 	registroParaAcao, podeVer, gravarObservacao, permissaoConsulta, contratoFinalizado,
@@ -473,6 +474,7 @@ module.exports.cancelar = async function (req, res) {
 		} : null;
 		if (m) {
 			if (!m.vencimento) erros.push('Informe o vencimento da multa.');
+			else if (vencimentos.erro(m.vencimento)) erros.push(`Multa: ${vencimentos.erro(m.vencimento)}`);
 			if (!m.tipo_receb) erros.push('Escolha o tipo de recebimento da multa.');
 			else {
 				const [x] = await consultar(`SELECT 1 ok FROM ${FIN()}.tip_rece WHERE CODIGO = :t`, { t: m.tipo_receb });

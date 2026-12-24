@@ -1,6 +1,6 @@
 # Texto do post da wiki
 
-Publicado; revisado em 23/12/2026 com as colunas, o filtro avançado e os avisos (reaplicar no post depois do merge).
+Publicado. Revisão de 24/12/2026 com o "Criar Montagem" (aplicar no post depois do envio).
 
 - Título: **SAX Web: Necessidades de montagem**
 - Slug: `saxweb-necessidades-de-montagem` (o mesmo de `botao_ajuda()` na tela)
@@ -103,6 +103,24 @@ No formulário do lote (novo ou alterar), escolha o setor e clique em **Trazer n
 só com os pedidos do setor do lote; os itens com necessidade já vêm marcados. Ajuste o Montar e clique em **Trazer
 marcados**.
 
+### Criar Montagem
+
+Use quando o cliente comprou os componentes, mas a nota sai com um produto montado (um sistema ou um kit).
+
+1. Marque os itens do pedido que formam o produto. Para ver componentes que não são produtos acabados, desligue
+   **Só produtos acabados**.
+2. Abra o menu ▾ ao lado de **Gerar lote** e escolha **Criar Montagem com os itens marcados**.
+3. Confira o produto montado (vem sugerido o último usado), a quantidade e o setor, e clique em **Abrir o lote**. Os itens
+   passam a mostrar o selo **Criar Montagem** com o número do lote.
+4. Quando a montagem terminar, finalize o lote. Os itens saem do pedido, o produto montado entra no lugar com o mesmo
+   valor, e o estoque dos dois é movimentado.
+
+Se o total do pedido mudar por causa dos impostos, ou se faltar alguma regra fiscal, a tela mostra a diferença e só grava
+depois que você confirma. As parcelas do pedido não são alteradas.
+
+Os itens precisam ser do mesmo pedido, aprovado, ainda sem faturamento e fora de outro lote aberto. Entra sempre a
+quantidade inteira de cada item.
+
 ### Pontos de atenção
 
 - **O lote é de um setor só**: para gerar ou acrescentar, escolha o setor de origem no filtro. Itens de pedidos de outro
@@ -112,8 +130,11 @@ marcados**.
   necessidade daquele item cai na próxima consulta (a tela refaz a conta ao abrir).
 - **Produto sem composição**: ao finalizar o lote, o produto montado entra no estoque e nenhum componente sai. Informe a
   composição no cadastro do produto ou no formulário do lote.
-- **Lote aberto no SAX desktop com "Criar Montagem"**: finalize no próprio desktop. Nesse caso os itens do pedido são
-  trocados pelo produto montado, o que o SAX Web ainda não faz; ele avisa e não grava nada.
+- **Criar Montagem e o pedido**: o pedido só muda quando o lote é finalizado. Se o pedido for alterado antes disso, a
+  finalização é recusada e explica o que não bate. Acerte o pedido, ou exclua o lote e crie a montagem de novo.
+- **Reabrir um lote de Criar Montagem** não devolve os itens ao pedido nem estorna o estoque. Se precisar voltar atrás,
+  altere o pedido.
+- **Lote aberto no SAX desktop com "Criar Montagem"**: pode ser finalizado no SAX Web, com a mesma troca no pedido.
 - **Montar** aceita só número inteiro quando a unidade do produto não é fracionável, e no máximo as casas decimais da
   quantidade configuradas na empresa (Empresas > Parâmetros da empresa).
 - **Separação automática**: se a empresa do setor separa automaticamente a composição dos lotes, os componentes sem
@@ -125,7 +146,8 @@ marcados**.
 - **Permissões** (Cadastros > Colaboradores > busque o colaborador > Permissões de Acesso > aba Venda e Faturamento >
   Montagem):
   - consultar a tela: **335 - Necessidades de montagem > Acessar (335.01)**;
-  - gerar lote: **063 - Lotes de montagem > Novo (063.02)**;
+  - gerar lote e criar montagem: **063 - Lotes de montagem > Novo (063.02)**;
+  - finalizar o lote: **063 - Lotes de montagem > Finalizar lote (063.07)**;
   - acrescentar a um lote aberto: **063 - Lotes de montagem > Alterar (063.03)**;
   - exportar e relatório em PDF: **063 - Lotes de montagem > Relatórios (063.05)**.
   Sem a permissão, o botão continua aparecendo e o clique mostra o caminho para liberar.
@@ -153,4 +175,4 @@ colunas (necessidade e Montar) e toque na linha para abrir a prévia em tela che
   orçamentos) e `montagem`, quando a fórmula as tem: cada pedido e cada lote entram item a item.
 - Diferenças do desktop: estoque por setor do pedido (o desktop somava todos os setores do usuário); estoque consumido
   uma vez por produto pela previsão (o desktop repetia a mesma necessidade em todos os itens do produto); sem a opção de
-  estoque, o mínimo não é somado; "Criar Montagem" não foi portado; filtro de data sem padrão (o desktop abria em hoje).
+  estoque, o mínimo não é somado; filtro de data sem padrão (o desktop abria em hoje).

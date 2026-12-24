@@ -48,7 +48,7 @@ Decisões 6 a 16 do [levantamento](01_levantamento.md). Sem mudança de estrutur
 - Item não encontrado impede a nota; no desktop ficava fora, só com um aviso.
 - Produto novo é gravado junto com a nota; se a nota não grava, ele também não fica.
 - ICMS-ST já retido antes (CST 60, CSOSN 500) não soma na nota.
-- `GERA_REFERENCIA_CODIGO_BARRAS`, produto com grade, NFS-e e NF3e continuam só no desktop.
+- `GERA_REFERENCIA_CODIGO_BARRAS`, produto com grade e NF3e continuam só no desktop. A NFS-e entrou na [entrega 8](08_xml_nfse.md).
 
 ## A confirmar
 

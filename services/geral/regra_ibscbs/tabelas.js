@@ -55,8 +55,6 @@ const TRIBUTOS = [
 	{ chave: 'ibs_municipal', rotulo: 'IBS municipal', doTributo: 'do IBS municipal', sufixo: 'IBS_MUNICIPAL' },
 	{ chave: 'cbs', rotulo: 'CBS', doTributo: 'da CBS', sufixo: 'CBS' },
 ];
-// Alíquotas da regra nova (TRegraIBSCBS.Create: as de teste de 2026)
-const ALIQUOTAS_PADRAO = { ibs_estadual: 0.1, ibs_municipal: 0, cbs: 0.9 };
 // Exigência de redução, diferimento e devolução de cada CST (situacao_tributaria_ibscbs)
 const EXIGENCIAS = { OBRIGATORIO: 'Obrigatório', OPCIONAL: 'Opcional', NAO_PERMITIDO: 'Não permitido' };
 // Tributação regular: o XML (NFe.pas) só manda o grupo gTribRegular quando a classificação a exige
@@ -68,5 +66,5 @@ const casos = (coluna, mapa, senao = "''") => `(CASE ${coluna} ${Object.entries(
 module.exports = {
 	DOCUMENTOS, TRANSACOES, ATIVIDADES, SIM_NAO, UFS, REGIMES_EMITENTE, REGIMES_DESTINATARIO, APLICACOES_PRODUTO, LISTAS_PRODUTO,
 	APLICACOES_SERVICO, TIPOS_SERVICO, APLICACOES_LOCAL, APLICACOES_TRANSACAO, APLICACOES_ATIVIDADE, TIPOS_PRODUTO, ORIGENS, TRIBUTOS,
-	ALIQUOTAS_PADRAO, EXIGENCIAS, TRIBUTACAO_REGULAR_EXIGIDA, casos,
+	EXIGENCIAS, TRIBUTACAO_REGULAR_EXIGIDA, casos,
 };

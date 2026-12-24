@@ -1,4 +1,5 @@
 const b = require('./banco');
+const vencimentos = require('../../../utils/vencimento');
 // ProJuris: título com vínculo ganha a pendência da baixa/estorno na mesma transação (services/financeiro/projuris/fila.js)
 const projuris = () => require('../projuris/fila');
 
@@ -248,6 +249,8 @@ async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado
 		const [comis] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.PRI()}.comis_pgto WHERE COD_REC = :c`, { c: tit.codigo }, t);
 		if (Number(comis && comis.qtd) > 0) throw new b.ErroBaixa(409, `${ident} tem comissão lançada: a baixa parcial dele é feita no MaestriaTech desktop (que divide a comissão). Use desconto ou baixe no desktop.`);
 	}
+	const erroVencimento = vencimentos.erro(b.dataValida(vencimentoRestante), tit.vencimento);
+	if (erroVencimento) throw new b.ErroBaixa(422, `Título com o restante da baixa: ${erroVencimento}`);
 	const venc = b.dataValida(vencimentoRestante) || b.dataValida(tit.vencimento) || b.agora().data;
 	const cols = (await colunas(t, tipo)).filter((c) => c !== 'CODIGO');
 	const emMoeda = cols.includes('VALOR_MOEDA_CONVERTIDO') && Number(tit.valor) > 0;

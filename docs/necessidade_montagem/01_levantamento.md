@@ -30,8 +30,8 @@ Nenhuma alteração de estrutura. Os índices atendem: com 6,5 mil itens a conta
 | 5 | A tela continua abrindo com todos os pedidos, com atalhos de 90 dias e 1 ano |
 | 6 | Produto sem composição: selo na linha e aviso ao gerar o lote, sem impedir |
 | 7 | Pronta entrega: selo na linha |
-| 8 | "Criar Montagem" fica para uma entrega própria |
-| 9 | Até lá, a web recusa finalizar o lote aberto no desktop com "Criar Montagem" e orienta a finalizar no desktop |
+| 8 | "Criar Montagem" fica para uma entrega própria (feita em 24/12/2026: `02_criar_montagem.md`) |
+| 9 | Até lá, a web recusa finalizar o lote aberto no desktop com "Criar Montagem" e orienta a finalizar no desktop (valeu só até 24/12/2026) |
 | 10 | Nenhuma permissão nova e nenhum script de banco |
 | 11 | Necessidade de compra: nomes certos no filtro "Tipo do produto" (commit separado) |
 
@@ -39,7 +39,5 @@ Nenhuma alteração de estrutura. Os índices atendem: com 6,5 mil itens a conta
 
 - Campos, colunas, ordens e filtros prontos: `controllers/compra/necessidade_montagem_filtros.js`.
 - Linhas e filtro em memória: `controllers/compra/necessidade_montagem.js` (`universo`, `composicoes`, `listaFinal`).
-- Recusa do lote: `recusarCriarMontagem` em `controllers/compra/lote_montagem.js`. Só vale para item com quantidade a
-  produzir; lote já produzido e reaberto fecha normalmente.
 - Testes: `test/compra/necessidade_montagem.test.js` e `test/estoque/lote_montagem.test.js`.
-- Demo: `demo/dados/necessidade_montagem.js` (NMO-04 sem composição, em pedido de pronta entrega, e o lote com "Criar Montagem").
+- Demo: `demo/dados/necessidade_montagem.js` (NMO-04 sem composição, em pedido de pronta entrega, e os pedidos do "Criar Montagem").

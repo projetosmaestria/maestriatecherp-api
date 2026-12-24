@@ -13,6 +13,7 @@ const Sequelize = require("sequelize");
 const alcada = require("../../services/financeiro/alcada/motor");
 const aprovacaoPagar = require("../../utils/aprovacao_pagar");
 const filiais = require("../../utils/filiais_usuario");
+const vencimentos = require("../../utils/vencimento");
 const fornecedorColaborador = require("../../utils/fornecedor_colaborador");
 const db_financeiro = require("../../databases/sq_financeiro");
 const auditoria = require("../../utils/auditoria");
@@ -142,6 +143,7 @@ async function validar(dados, inclusao, req = null, atual = null) {
   }
   if (veio("valor") && !(parseFloat(dados.valor) > 0)) erros.push("Informe o valor (maior que zero).");
   if (veio("vencimento") && !dataOuVazio(dados.vencimento)) erros.push("Informe o vencimento.");
+  else if (veio("vencimento") && vencimentos.erro(dados.vencimento, atual && atual.vencimento)) erros.push(vencimentos.erro(dados.vencimento));
   erros.push(...(await codigosInexistentes(dados, veio)));
   // Retrabalho vinculado: vazio ou 0 = sem retrabalho (null); fora do corpo, fica o gravado
   if (dados.retrabalho_id !== undefined) {
@@ -732,6 +734,7 @@ module.exports.createParcelado = async function (req, res) {
       else if (p.documento.length > TAMANHO_DOCUMENTO) erros.push(`${nome}: o documento tem mais de ${TAMANHO_DOCUMENTO} caracteres.`);
       if (!(p.valor > 0)) erros.push(`${nome}: informe o valor (maior que zero).`);
       if (!p.vencimento) erros.push(`${nome}: informe o vencimento.`);
+      else if (p.parcela > 1 && vencimentos.erro(p.vencimento)) erros.push(`${nome}: ${vencimentos.erro(p.vencimento)}`);
       if (!/^(0[1-9]|1[0-2])\/\d{4}$/.test(p.competencia)) erros.push(`${nome}: competência inválida (use MM/AAAA).`);
       if (p.depart > 0 && !existentes.has(p.depart)) erros.push(`${nome}: centro de custo ${p.depart} não encontrado.`);
       else if (!p.depart && exigeCentro && p.parcela > 1) erros.push(`${nome}: informe o centro de custo (obrigatório nesta empresa).`);

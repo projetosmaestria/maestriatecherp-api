@@ -13,6 +13,7 @@ const regras = require('./orcamento_compra_regras');
 const rateioCompra = require('../../services/compras/orcamento_compra_rateio');
 const notificacao = require('../../utils/notificacao');
 const seloAvaliacao = require('../../services/compras/avaliacao_fornecedor/selo');
+const vencimentos = require('../../utils/vencimento');
 
 /*
  * Aprovação de orçamentos de compra (aplicativo). Tabelas do SAX desktop: cad_comp (cabeçalho), pro_comp
@@ -904,7 +905,7 @@ async function nomesPorCodigo(sql, codigos) {
  * produtos = Σ quantidade × unitário; desconto = Σ desconto dos itens; total = produtos − desconto + frete +
  * outras despesas. O frete é rateado nos itens pelo valor. As parcelas precisam somar o total.
  */
-async function montarOrcamento(corpo, { unitarioZero = false, req = null, retrabalhoAtual = 0 } = {}) {
+async function montarOrcamento(corpo, { unitarioZero = false, req = null, retrabalhoAtual = 0, vencimentosGravados = [] } = {}) {
 	const erros = [];
 	const b = corpo || {};
 	const inteiro = (v) => parseInt(v, 10) || 0;
@@ -1053,6 +1054,7 @@ async function montarOrcamento(corpo, { unitarioZero = false, req = null, retrab
 		const vencimento = dataValida(p && p.vencimento);
 		const v = Number(p && p.valor);
 		if (!vencimento) erros.push(`Parcela ${n + 1}: informe o vencimento.`);
+		else if (vencimentos.erro(vencimento, vencimentosGravados)) erros.push(`Parcela ${n + 1}: ${vencimentos.erro(vencimento)}`);
 		if (!Number.isFinite(v) || v <= 0) erros.push(`Parcela ${n + 1}: o valor deve ser maior que zero.`);
 		return { parcela: n + 1, vencimento, valor: arred(v) };
 	});
@@ -1280,7 +1282,10 @@ module.exports.alterar = async function (req, res) {
 		const corpo = { ...(req.body || {}), _servicos_atuais: servicosAtuais.map((x) => x.servico) };
 		if (!Array.isArray(corpo.servicos)) corpo.servicos = servicosAtuais.map(({ servico, quantidade, unitario, desconto, aprovado }) => ({ servico, quantidade, unitario, desconto, aprovado }));
 		const [gravado] = codigo ? await consultar(`SELECT RETRABALHO_ID AS retrabalho FROM ${P()}_principal.cad_comp WHERE CODIGO = :codigo`, { codigo }) : [];
-		const { erros, dados, log } = await montarOrcamento(corpo, { req, retrabalhoAtual: gravado && gravado.retrabalho });
+		// Parcela que já estava no orçamento com vencimento antigo continua aceita; a consulta só roda quando há uma fora da faixa
+		const vencimentosGravados = codigo && Array.isArray(corpo.parcelas) && corpo.parcelas.some((p) => vencimentos.erro(p && p.vencimento))
+			? (await consultar(`SELECT DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') AS vencimento FROM ${P()}_principal.par_comp WHERE ORDEM = :codigo`, { codigo })).map((g) => g.vencimento) : [];
+		const { erros, dados, log } = await montarOrcamento(corpo, { req, retrabalhoAtual: gravado && gravado.retrabalho, vencimentosGravados });
 		erros.push(...(await conferirAcesso(req, dados)));
 		if (erros.length) return responderErros(res, erros);
 

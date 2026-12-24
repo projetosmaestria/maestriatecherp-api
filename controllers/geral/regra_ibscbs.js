@@ -4,6 +4,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
 const servico = require('../../services/geral/regra_ibscbs');
+const { aliquotasDaData } = require('../../services/fiscal/datas_reforma');
 
 /*
  * Venda e Faturamento > Tributações > Regras de IBS e CBS (TFrmConsultaRegraIBSCBS / TFrmCadastroRegraIBSCBS do
@@ -117,7 +118,7 @@ module.exports.filtros = async function (req, res) {
 				regimes_emitente: t.REGIMES_EMITENTE, regimes_destinatario: t.REGIMES_DESTINATARIO, origens: t.ORIGENS, tipos_produto: t.TIPOS_PRODUTO,
 				aplicacoes_produto: t.APLICACOES_PRODUTO, listas_produto: t.LISTAS_PRODUTO, aplicacoes_servico: t.APLICACOES_SERVICO, tipos_servico: t.TIPOS_SERVICO,
 				aplicacoes_local: t.APLICACOES_LOCAL, aplicacoes_transacao: t.APLICACOES_TRANSACAO, aplicacoes_atividade: t.APLICACOES_ATIVIDADE,
-				tributos: t.TRIBUTOS, aliquotas_padrao: t.ALIQUOTAS_PADRAO, tributacao_regular_exigida: t.TRIBUTACAO_REGULAR_EXIGIDA,
+				tributos: t.TRIBUTOS, aliquotas_padrao: aliquotasDaData(), tributacao_regular_exigida: t.TRIBUTACAO_REGULAR_EXIGIDA,
 				situacoes: ctx.listaSituacoes, classificacoes: ctx.listaClassificacoes, tipos_item: ctx.tiposItem, documentos: ctx.documentos, servico: ctx.servico,
 			},
 		});

@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
+const vencimentos = require('../../utils/vencimento');
 
 /*
  * PPCP > Retrabalhos > Despesas (docs/retrabalhos/despesas.md; scripts_banco/script_retrabalho_despesas.sql).
@@ -217,6 +218,7 @@ async function validar(corpo = {}, { atual = null, transaction } = {}) {
 	const vencRaw = v('vencimento', null);
 	const vencimento = vencRaw ? dataValida(vencRaw) : null;
 	if (vencRaw && !vencimento) erros.push('Vencimento inválido.');
+	else if (vencimentos.erro(vencimento, atual && atual.vencimento)) erros.push(vencimentos.erro(vencimento));
 
 	const fornecedor = inteiro(v('fornecedor', 0));
 	if (fornecedor && fornecedor !== (atual ? atual.fornecedor : 0)) {
@@ -304,6 +306,7 @@ function montarTitulo(d, comuns = {}) {
 	if (d.situacao !== 'P') erros.push(`${rotulo}: está ${SITUACOES[d.situacao] ? SITUACOES[d.situacao].toLowerCase() : d.situacao}.`);
 	if (!fornecedor) erros.push(`${rotulo}: informe o fornecedor.`);
 	if (!vencimento) erros.push(`${rotulo}: informe o vencimento.`);
+	else if (vencimentos.erro(vencimento)) erros.push(`${rotulo}: ${vencimentos.erro(vencimento)}`);
 	if (!plano) erros.push(`${rotulo}: informe o plano financeiro.`);
 	if (!centro) erros.push(`${rotulo}: informe o centro de custo.`);
 	const competencia = `${(vencimento || d.data).slice(5, 7)}/${(vencimento || d.data).slice(0, 4)}`;

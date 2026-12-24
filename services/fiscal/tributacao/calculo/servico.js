@@ -106,6 +106,16 @@ function linhaRetemIss(regraIssqn, responsavel) {
 }
 
 /**
+ * Imposto da nota do prestador (XML) no lugar do calculado, quando a diferença é só a do arredondamento da alíquota, que
+ * tem 2 casas no banco. Serviço dividido ou com o valor mudado na tela volta sozinho para o cálculo. Pura.
+ */
+function comValorInformado(base, aliquota, informado) {
+	const calculado = imposto(base, aliquota);
+	if (informado === undefined || informado === null || !(num(aliquota) > 0)) return calculado;
+	return Math.abs(num(informado) - calculado) <= num(base) * 0.00005 + 0.0101 ? arred(informado) : calculado;
+}
+
+/**
  * Uma linha de serviço.
  * @param {object} entrada
  * @param {number} entrada.quantidade @param {number} entrada.valorUnitario
@@ -131,18 +141,19 @@ function calcularServicoItem(entrada, regras = {}, opcoes = {}) {
 	const rCofins = (tributa && regras.cofins) || {};
 	const rContrib = (tributa && regras.contribuicao) || {};
 	const base = tributa ? naoNegativo(liquido) : 0;
+	const doXml = rCofins.valoresInformados || {};
 
 	// PIS/COFINS/CSLL (TotalizaServ 19168-19176; UTributos 1556-1562)
-	const pis = { cst: rCofins.cstPis || '99', base: arred(base), aliquota: num(rCofins.aliquotaPis), valor: imposto(base, rCofins.aliquotaPis) };
-	const cofins = { cst: rCofins.cstCofins || '99', base: arred(base), aliquota: num(rCofins.aliquotaCofins), valor: imposto(base, rCofins.aliquotaCofins) };
-	const csll = { base: arred(base), aliquota: num(rCofins.aliquotaCsll), valor: imposto(base, rCofins.aliquotaCsll) };
+	const pis = { cst: rCofins.cstPis || '99', base: arred(base), aliquota: num(rCofins.aliquotaPis), valor: comValorInformado(base, rCofins.aliquotaPis, doXml.pis) };
+	const cofins = { cst: rCofins.cstCofins || '99', base: arred(base), aliquota: num(rCofins.aliquotaCofins), valor: comValorInformado(base, rCofins.aliquotaCofins, doXml.cofins) };
+	const csll = { base: arred(base), aliquota: num(rCofins.aliquotaCsll), valor: comValorInformado(base, rCofins.aliquotaCsll, doXml.csll) };
 
 	// ISS
 	const percentualServico = tributa ? num(entrada.percentualServico) : 0;
 	const aliquotaIss = num(rIss.aliquota);
 	const deducao = tributa && aliquotaIss > 0 ? arred(entrada.deducaoIss) : 0;
 	const baseIss = tributa ? arred(naoNegativo(baseIssAntesDeducao(base, percentualServico) - deducao)) : 0;
-	const valorIss = imposto(baseIss, aliquotaIss);
+	const valorIss = comValorInformado(baseIss, aliquotaIss, rIss.valorInformado);
 	const reter = tributa && linhaRetemIss(rIss, opcoes.responsavelRetencaoIss);
 	const responsavel = texto(opcoes.responsavelRetencaoIss).charAt(0) || (rIss.responsavelRetencao || 'P');
 
@@ -287,5 +298,5 @@ function calcularTotaisServicos(itens, opcoes = {}) {
 }
 
 module.exports = {
-	calcularServicoItem, calcularTotaisServicos, linhaConsiderada, percentualDaLinha, baseIssAntesDeducao, ratearDeducao, linhaRetemIss,
+	calcularServicoItem, calcularTotaisServicos, comValorInformado, linhaConsiderada, percentualDaLinha, baseIssAntesDeducao, ratearDeducao, linhaRetemIss,
 };
