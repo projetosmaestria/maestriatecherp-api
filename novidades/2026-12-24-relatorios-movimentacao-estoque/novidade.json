@@ -1,0 +1,12 @@
+{
+  "titulo": "Meus relatórios: movimentação de estoque",
+  "descricao": "Meus relatórios tem um assunto novo: Movimentação de estoque. Dá para saber o que entrou e o que saiu por mês, quais produtos mais saem, quanto cada setor consumiu em requisições e quem fez cada acerto.\nComece por um dos quatro modelos prontos: Entradas e saídas do estoque por mês, Produtos com mais saída, Consumo por setor requisitante e Acertos de estoque por colaborador. Ajuste o que quiser e salve como seu.\nÉ preciso a permissão 1071 - Meus relatórios e a de consultar a movimentação de estoque (051.01). Os valores pelo custo pedem também a 009.11.\nOnde fica: Compra e Estoque > Extratos e relatórios > Meus relatórios > Novo relatório.",
+  "modulo": 2,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-meus-relatorios/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

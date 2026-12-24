@@ -127,7 +127,7 @@ No banco `${DB_PREFIX}_principal`, InnoDB, utf8mb4. O desktop não lê nenhuma d
 linhas, origem (`TELA`, `EXPORTACAO`, `AGENDAMENTO`) e situação (`CONCLUIDA`, `CANCELADA_POR_TEMPO`, `ERRO`). Serve para
 achar relatório pesado. Registros com mais de 90 dias são apagados.
 
-O agendamento terá tabela própria na etapa 3. A definição guarda chaves do catálogo, nunca SQL: campo desconhecido ou
+O agendamento tem tabelas próprias (seção 14). A definição guarda chaves do catálogo, nunca SQL: campo desconhecido ou
 sem permissão é recusado ao salvar e ao rodar.
 
 ## 6. Proteção do banco
@@ -159,7 +159,8 @@ altera e exclui. O código entra também no `PERMISSOES.xml` e nos `.TRV` do des
 
 1. Motor, seis fontes, tabelas, permissão, telas, testes, wiki e novidade.
 2. Gráficos, modelos prontos e atalho nos módulos.
-3. Envio agendado por e-mail e novas fontes.
+3. Envio agendado por e-mail (seção 14).
+4. Novas fontes: ainda a definir com o usuário.
 
 Dentro da etapa 1, a primeira entrega é o motor com Contas a receber, que tem as regras de acesso mais completas. As
 outras cinco fontes seguem o mesmo molde.
@@ -186,24 +187,74 @@ supervisor e para um usuário restrito.
 - Conferido no demo: quantidade e soma iguais às da tela Contas a receber, com e sem títulos agrupados, para supervisor,
   colaborador que só vê os próprios títulos e colaborador que vê os de todos.
 
-### As seis fontes
+### As fontes e as permissões
 
 | Fonte | Permissão | Regra de acesso (a mesma função da tela) |
 |---|---|---|
 | Contas a receber | 102.01 | seção 3 |
 | Contas a pagar | 115.01 | `condicoesVisibilidade` de `contas_pagar.js`: fornecedores do colaborador, origem do título e aprovação |
+| Orçamentos de venda | 017.03 | `filtrosDaTela('orcamentos')` de `pedido_venda.js`: outros vendedores (017.13), empresas e setor; sem OS nem contratos |
+| Itens de orçamentos | 026.01 e a dos orçamentos | a dos orçamentos, mais restrita que a tela 026; custo e margem pedem 009.11 e 017.42 |
+| Conversão de orçamentos | 017.03 e 019.03 | a tela de Orçamentos mais a de Pedidos (origem orçamento), cada fase com a própria regra de outros vendedores (017.13 e 019.09) |
 | Pedidos de venda | 019.03 / 019.04 | `filtrosDaTela('pedidos')` de `pedido_venda.js`: origem, outros vendedores (019.09), empresas e setor |
 | Itens de pedidos | 026.01 e a dos pedidos | a dos pedidos, mais restrita que a tela 026 |
 | Faturamento por item | 321.01 | `condicao` de `faturamento_acoes.js` (033.17 e 033.36), mais restrita que a tela 321; o relatório avisa o limite |
+| Pedidos de compra | 028.01 | `visibilidade` e `TIPOS.pedido` de `orcamento_compra_regras.js`: empresas liberadas, fornecedores do colaborador e só pedidos (orçamentos ficam de fora) |
+| Itens de pedidos de compra | 028.01 | a dos pedidos de compra |
 | Estoque atual | 051.01 | empresas dos setores e `setoresDoUsuario` de `movimentacao_estoque.js` |
+| Movimentação de estoque | 051.01 | a do estoque atual (`condicaoSetores`); a empresa é a do setor, não a da nota |
 
 - Custo, lucro e margem (faturamento e estoque), e os filtros que os revelam, exigem a 009.11.
+- Compras (24/12/2026, sem mudança no banco): **saldo a receber** = (`QUANTIDADE` − `QTDE_MOV`) × `FATOR_QTDE`, só em pedidos
+  aprovados ou faturados em parte; baixado e finalizado não esperam mais nada. As quantidades somadas ficam na unidade do
+  estoque. O preço de compra segue a tela (028.01); custo médio e último custo exigem a 009.11. Serviços do pedido entram no
+  total do pedido, mas não são itens. Plano financeiro e projeto ficaram de fora por quase não serem preenchidos.
+  Conferido no demo e na engepad local: quantidades e somas iguais às da tela Pedidos de compra.
 - Estoque não tem período (`datas: {}`): é a posição gravada agora, na unidade base.
+- Movimentação de estoque (24/12/2026, sem mudança no banco): só entrada ou saída que mexeu no estoque, como a tela. Ficam de fora
+  as linhas de quantidade zero (mais da metade de `mvto_produtos` na engepad: balanço e corretor de estoque) e as sem setor válido.
+  A transferência conta nas entradas e nas saídas, como na tela; os modelos em que ela distorce já a excluem. Só o custo médio: o
+  último custo não é gravado nas transferências. Sem saldo anterior nem acumulado (Extrato de produtos e Evolução do estoque).
+  Entradas e saídas iguais às do painel da tela no demo e na engepad local (tudo, transferências, um setor). Prévia de 2 anos na
+  engepad (75 mil movimentos): de 4 a 11 s, conforme o grupo.
 - Percentual e preço médio usam `razao`: calculados sobre as somas de cada nível, nunca pela soma ou média das linhas.
+- Orçamentos (24/12/2026, sem mudança no banco): orçamento e pedido são o mesmo registro de `cad_orca`, por isso a conversão é uma
+  fonte à parte, pela data de cadastro, com o valor atual. O banco não guarda se houve negociação: sem a opção "Incluir vendas
+  diretas", ficam de fora os pedidos com `DATA_PEDIDO` até a `DATA_CADASTRO` (ou vazia). O pedido cancelado depois entra no total
+  de orçamentos, mas não como convertido. O motivo da reprovação só é reconhecido quando gravado pela web, com o prefixo "Motivo da
+  reprovação"; o desktop grava só o texto digitado. Conferido no demo e na engepad local: quantidades e somas iguais às das
+  telas de Orçamentos e de Pedidos.
 - Impostos do faturamento só juntam `mvto_tributos` quando algum deles é usado (`precisa`).
 - Conferido no demo (ano de 2026, supervisor e dois colaboradores): quantidades e somas iguais às das telas, e menores só
   onde a decisão A restringe mais. Diferença conhecida: o **valor do estoque** é calculado setor a setor, e a tela de
   movimentação abate o saldo negativo de um setor no de outro (demo: 3.739.612,08 no relatório, 3.728.455,54 na tela).
+
+### Fontes do PPCP (24/12/2026)
+
+Sem mudança no banco. As peças comuns ficam em `services/relatorios/fontes/producao.js`.
+
+| Fonte | Permissão | Uma linha por |
+|---|---|---|
+| Ordens de produção | 424.01 | ordem (`producoes`) |
+| Etapas da produção | 400.01 | operação da ordem (`operacao_producao`) |
+| Apontamentos de produção | 400.01 | lançamento com produzido ou perdido (`apontamento_detalhe`) |
+
+- **Acesso:** `condicao` de `utils/visibilidade_producao.js`, com `proprias`: empresas liberadas e, sem a 400.12, só as ordens do
+  próprio usuário. O relatório avisa esse limite.
+- **Banco:** as telas do PPCP citam as tabelas sem o banco, e o gerador roda no `_principal`; `comBanco()` põe o banco de produção
+  nas expressões reaproveitadas. O teste recusa qualquer tabela sem banco.
+- **Quantidade concluída:** a de `quantidadeEntrada()` do encerramento: o apontado na última etapa ou, sem apontamento, a
+  quantidade da ordem encerrada. Na engepad, só 46 das 1.070 encerradas têm apontamento na última etapa.
+- **Custo dos componentes:** custo × (utilizado + perdido), e sem o utilizado vale o previsto. Por unidade, divide pela quantidade
+  que entra no estoque. Conferido com a prévia do encerramento nas ordens abertas. Exige a 009.11.
+- **Tempos:** a diferença e o percentual usam só as etapas com tempo previsto e realizado.
+- **Produzido por etapa:** a mesma peça conta em cada etapa por que passa. Para o que ficou pronto, use "Última etapa da ordem".
+- **Última etapa:** vem da maior `PRIORIDADE` do apontamento, e não da `SEQUENCIA` da operação (diferem em 144 ordens da engepad).
+  É resolvida de uma vez para todas as ordens; procurada ordem a ordem, como na tela, o relatório levava até 40 s.
+- **Lançamento sem a ordem:** o desktop nem sempre grava `PRODUCAO` no lançamento; a ordem vem do código de barras da etapa.
+- Ordem encerrada sem data de término fica fora do período pelo término. Vários pedidos na mesma ordem aparecem juntos.
+- Fora desta etapa: consumo por componente, pausas e retrabalhos.
+- Conferido no demo e na engepad local: quantidades e somas iguais às das telas Ordens de produção e Operações/Apontamentos.
 
 ### Ordem das linhas
 
@@ -219,13 +270,12 @@ banco devolvia as linhas em ordem diferente a cada consulta e a planilha não ba
 - Exportação do relatório inteiro em XLSX (abas Linhas e Totais), CSV e PDF (até 5.000 linhas). Acima de 1.000 linhas,
   roda em segundo plano e o sino avisa.
 - A permissão 1071 fica nas abas Venda e Faturamento, Contábil e Escrita e Financeiro (os módulos com a 065).
-- Etapa seguinte: envio agendado (3, função 1071.07).
 
 ## 13. Modelos prontos e gráficos (etapa 2)
 
 Sem mudança no banco: os modelos ficam no código e o gráfico, na definição do relatório.
 
-- **Modelos** (`services/relatorios/modelos.js`, `GET /relatorios_personalizados/modelos`): 13 montagens que o usuário abre
+- **Modelos** (`services/relatorios/modelos.js`, `GET /relatorios_personalizados/modelos`): 31 montagens que o usuário abre
   em "Novo relatório", ajusta e salva como dele. Valem as permissões de qualquer relatório; o modelo sem permissão aparece
   com cadeado e o caminho. Modelo novo: acrescente na lista; `test/relatorios/modelos.test.js` confere no catálogo da fonte.
 - **Gráfico** (`definicao.grafico: { tipo, campo, funcao }`, `services/relatorios/grafico.js`): colunas, barras, linha ou
@@ -235,3 +285,32 @@ Sem mudança no banco: os modelos ficam no código e o gráfico, na definição 
   maiores, com aviso. Em soma e quantidade, dia ou mês sem registro entra com zero.
 - Pizza só com soma ou quantidade, e sem valores negativos (a tela avisa).
 - No PDF o gráfico sai sempre em barras (o Dompdf não desenha os outros). XLSX e CSV levam só os números.
+
+## 14. Envio agendado por e-mail (etapa 3)
+
+Aprovado em 24/12/2026. Um relatório salvo pode ter vários envios: todos os dias, em dias da semana ou uma vez por mês,
+num horário, em XLSX, CSV ou PDF.
+
+- **Banco:** `scripts_banco/script_relatorio_agendamento.sql`, com três tabelas: o envio, os destinatários e a fila, que
+  também é o histórico (90 dias). A chave única da fila (envio, horário e pessoa) impede o envio em dobro.
+- **Rotas:** em `/relatorios_personalizados` (`controllers/geral/relatorio_agendamento.js`), com a permissão 1071.07.
+  Inclusão, alteração e exclusão ficam no histórico do relatório.
+- **Rotina:** `services/relatorios/agendamento/cron.js`, a cada minuto. Só roda com `RELATORIOS_AGENDADO=S`, nas empresas
+  de `ROTINAS_EMPRESAS`. Ligue em um servidor só por empresa. "Enviar agora" funciona mesmo com a rotina desligada.
+
+Regras aprovadas:
+
+1. Destinatários: até 10 colaboradores ativos com e-mail no cadastro. E-mail de fora não é aceito.
+2. O relatório é gerado de novo para cada destinatário, com as permissões e as empresas dele. Quem não tem acesso não
+   recebe, e quem agendou é avisado pelo sino.
+3. Se quem agendou fica inativo ou perde a 1071.07, o envio é suspenso.
+4. Sai pela conta de e-mail de orçamentos da empresa escolhida ou, sem ela, pela de notas. A resposta vai para quem agendou.
+5. As respostas das perguntas ficam gravadas. O período relativo ("mês atual") é recalculado a cada envio; com datas
+   fixas a tela avisa.
+6. Limites: 50.000 linhas em XLSX e CSV, 5.000 em PDF e 10 MB de anexo.
+7. Relatório sem registros não é enviado, a menos que se marque "Enviar mesmo sem registros".
+8. Falha: 3 tentativas, com 15 minutos entre elas, e aviso no sino. Cinco envios seguidos com falha suspendem o
+   agendamento. Se a API estava parada no horário, o envio sai quando ela volta, no mesmo dia.
+
+O arquivo do e-mail é montado na API (`agendamento/arquivo.js` e `pdf.js`, com pdfkit), sem passar pelo SAX Web. Mudança
+no conteúdo do PDF ou da planilha da tela precisa ser feita também neles.
