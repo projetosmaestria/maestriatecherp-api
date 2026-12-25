@@ -3,6 +3,7 @@
  * rede: banco em memória, HTTP simulado, títulos e boletos simulados.
  * Rodar: npx jest test/fiscal/sysnf_cte_eventos
  */
+jest.mock('../../services/contabil/fechamento_fiscal/trava_documentos', () => require('../utils/mock_trava_fiscal'));
 jest.mock('../../utils/banco_empresa', () => ({
 	...jest.requireActual('../../utils/banco_empresa'),
 	banco: (n) => `teste_${n}`, prefixo: () => 'teste', config: (n) => process.env[n],
@@ -38,6 +39,8 @@ jest.mock('../../services/vendas/consulta_cte/consulta', () => ({
 jest.mock('../../services/financeiro/baixa/titulo', () => ({ excluirReceberGerado: jest.fn(async () => 1) }));
 jest.mock('../../services/financeiro/cobranca_bancaria/exclusao', () => ({ registrados: jest.fn(async (codigos) => codigos.filter((c) => mockDb.boletos.includes(c)).map((codigo) => ({ codigo }))) }));
 
+const travaFiscal = require('../utils/mock_trava_fiscal');
+afterEach(() => { travaFiscal.estado.fechado = false; });
 const { cteEventos } = require('../../services/fiscal/sysnf');
 const campos = require('../../services/fiscal/sysnf/cte_campos');
 const cancelado = require('../../services/fiscal/sysnf/cte_cancelado');
@@ -95,6 +98,7 @@ describe('cancelamento', () => {
 		['de substituição', () => { mockDb.cte.TIPO_CTE = '3'; }, /substituição/],
 		['com título recebido', () => { mockDb.parcelas = [parcela(77, { baixado: true })]; }, /título recebido \(77\)/],
 		['com boleto registrado', () => { mockDb.parcelas = [parcela(77)]; mockDb.boletos = [77]; }, /boleto registrado no banco \(77\)/],
+		['de mês fiscal fechado', () => { travaFiscal.estado.fechado = true; }, /mês fiscal 11\/2026 fechado/],
 		['empresa sem CT-e no SysNF', () => { mockDb.empresa.SYSNF_TIPOS = 'nfe'; }, /não está habilitada/],
 	])('%s: 409 sem chamar o SysNF', async (nome, preparar, mensagem) => {
 		preparar();

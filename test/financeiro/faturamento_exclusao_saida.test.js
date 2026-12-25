@@ -9,6 +9,11 @@ process.env.MULTI_EMPRESA = 'N';
 process.env.DB_PREFIX = 'teste';
 
 const mockBanco = { outraDevolucao: false, credForn: [], credClie: [], tabelas: [], sql: [] };
+// Conta corrente do vendedor: testada em test/vendas/conta_corrente_vendedor_faturamento.test.js
+jest.mock('../../services/contabil/fechamento_fiscal/trava_documentos', () => require('../utils/mock_trava_fiscal'));
+jest.mock('../../services/vendas/conta_corrente_vendedor/faturamento', () => ({
+	lancar: jest.fn(async () => ({ lancamentos: [], avisos: [] })), estornar: jest.fn(async () => ({ lancamentos: [], excluidos: [] })), registrarLogs: jest.fn(async () => {}),
+}));
 jest.mock('../../databases/sq_principal', () => ({
 	query: jest.fn(async (sql, opcoes = {}) => {
 		mockBanco.sql.push({ sql, r: opcoes.replacements || {} });
@@ -29,7 +34,10 @@ jest.mock('../../services/vendas/faturar_pedido/estorno', () => ({ devolverPedid
 jest.mock('../../services/financeiro/baixa/credito', () => ({ excluirDaNota: jest.fn(async () => []), usos: jest.fn(async () => new Map()) }));
 jest.mock('../../services/financeiro/baixa/credito_fornecedor', () => ({ lancar: jest.fn(async () => 1) }));
 
+const travaFiscal = require('../utils/mock_trava_fiscal');
+afterEach(() => { travaFiscal.estado.fechado = false; });
 const exclusao = require('../../services/financeiro/faturamento_exclusao');
+const contaCorrenteVendedor = require('../../services/vendas/conta_corrente_vendedor/faturamento');
 const credito = require('../../services/financeiro/baixa/credito');
 const creditoFornecedor = require('../../services/financeiro/baixa/credito_fornecedor');
 
@@ -75,6 +83,8 @@ test('excluir: crédito do cliente pelo serviço, rateio, tabelas novas e a orig
 	expect(executou(/DELETE FROM teste_principal\.dados_exportacao WHERE FATUR = :codigo/)).toBe(true);
 	expect(executou(/DELETE FROM teste_principal\.mvto_produtos_rastreabilidade WHERE NOTA_FISCAL_ID = :codigo/)).toBe(true);
 	expect(executou(/SET DEVOLVIDA = 'N'/)).toBe(true);
+	// a conta corrente do vendedor é estornada, e a nota sai mesmo com lançamentos nela
+	expect(contaCorrenteVendedor.estornar).toHaveBeenCalledWith(expect.anything(), { nota: 555, usuario: 0 });
 	// o rateio sai antes dos títulos, e a origem é desmarcada depois de apagar a nota
 	const ordem = (re) => mockBanco.sql.findIndex((x) => re.test(x.sql));
 	expect(ordem(/ct_rateio/)).toBeLessThan(ordem(/DELETE FROM teste_financeiro\.ct_receb/));
@@ -89,6 +99,12 @@ test('composição dos produtos (comp_nf): não impede a exclusão e sai junto c
 	expect(executou(/FROM teste_principal\.comp_nf/)).toBe(false);
 	await isolada.excluir([nota({ cli_for: 'C', nf_devolvida: 0 })], { req: {} });
 	expect(executou(/DELETE FROM teste_principal\.comp_nf WHERE CHAVE_MVTO = :codigo/)).toBe(true);
+});
+
+test('mês fiscal fechado depois da análise: nada é excluído', async () => {
+	travaFiscal.estado.fechado = true;
+	await expect(exclusao.excluir([nota({ cli_for: 'C' })], { req: {} })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Para excluir a nota/) });
+	expect(executou(/DELETE FROM/)).toBe(false);
 });
 
 test('crédito do cliente usado numa baixa: a exclusão não acontece (o erro do serviço sobe)', async () => {

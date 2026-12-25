@@ -27,7 +27,7 @@ router.post('/impostos_xml', verificarjwt, (req, res) => {
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
 	/* #swagger.description = `Atualiza os impostos das notas pelos XML de NF-e autorizada (sem falar com a SEFAZ), como o "Atualizar impostos via XML" do SAX desktop: a nota é localizada pela chave e recebe os totais de ICMS, ICMS ST, desonerado, monofásico, II, IPI, PIS, COFINS, FCP, FCP ST e DIFAL; os itens recebem CST, alíquotas e bases.<br>
 	   Corpo: { arquivos: [{ nome, conteudo }] } (texto do XML, até 50 arquivos de 5 MB). ?simular=1 só localiza as notas.<br>
-	   Todas as notas são gravadas numa única transação, com log de alteração. Resposta: { atualizadas, encontradas, resumo: [{ arquivo, situacao (atualizada, encontrada, nao_encontrada, chave_invalida, invalido, repetido), mensagem, nota, avisos }] }.<br>
+	   Todas as notas são gravadas numa única transação, com log de alteração. Resposta: { atualizadas, encontradas, resumo: [{ arquivo, situacao (atualizada, encontrada, nao_encontrada, mes_fechado, chave_invalida, invalido, repetido), mensagem, nota, avisos }] }.<br>
 	   Exige 033.44 (403 com o caminho). Nota de empresa não liberada conta como não encontrada.` */
 	documentos.impostosXml(req, res);
 });
@@ -73,7 +73,7 @@ router.get('/:id/tributos', verificarjwt, (req, res) => {
 router.get('/:id/tributos/edicao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = 'A nota para a tela Alterar tributos: editavel (pode, motivo, campos liberados, recalcular), catalogo dos campos por imposto, totais, itens com os valores e o IBS/CBS, e versao (enviada de volta ao gravar). NF-e autorizada, denegada ou cancelada: só PIS e COFINS. NF-e transmitida ou pendente na SEFAZ: nada. Exige 033.19.' */
+	/* #swagger.description = 'A nota para a tela Alterar tributos: editavel (pode, motivo, campos liberados, recalcular), catalogo dos campos por imposto, totais, itens com os valores e o IBS/CBS, e versao (enviada de volta ao gravar). NF-e autorizada, denegada ou cancelada: só PIS e COFINS. NF-e transmitida ou pendente na SEFAZ, ou nota de mês fiscal fechado: nada, com o motivo. Exige 033.19.' */
 	tributos.edicao(req, res);
 });
 router.post('/:id/tributos/calcular', verificarjwt, (req, res) => {
@@ -85,13 +85,13 @@ router.post('/:id/tributos/calcular', verificarjwt, (req, res) => {
 router.post('/:id/tributos/recalcular', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = 'Recalcula a nota inteira pelas regras fiscais (inclusive os itens digitados). Corpo: { versao, gravar }. Sem gravar, devolve só o antes e depois (diferencas, parcelas, impedimento). 409 se as parcelas a receber não podem ser refeitas ou se a nota mudou. Exige 033.19.' */
+	/* #swagger.description = 'Recalcula a nota inteira pelas regras fiscais (inclusive os itens digitados). Corpo: { versao, gravar }. Sem gravar, devolve só o antes e depois (diferencas, parcelas, impedimento). 409 se as parcelas a receber não podem ser refeitas, se a nota mudou ou se o mês fiscal dela está fechado (mes_fechado). Exige 033.19.' */
 	tributos.recalcular(req, res);
 });
 router.put('/:id/tributos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = 'Grava os tributos digitados. Corpo: { versao, itens: [{ item, <campo>: valor, ibscbs }] } ou, na nota de complemento, { versao, totais }; com simular: true, devolve o antes e depois sem gravar. Refaz os totais e o total da nota e, se ele mudar, as parcelas a receber sem recebimento, boleto ou remessa (senão 409 e nada é gravado). Contas a pagar não mudam (aviso). Exige 033.19.' */
+	/* #swagger.description = 'Grava os tributos digitados. Corpo: { versao, itens: [{ item, <campo>: valor, ibscbs }] } ou, na nota de complemento, { versao, totais }; com simular: true, devolve o antes e depois sem gravar. Refaz os totais e o total da nota e, se ele mudar, as parcelas a receber sem recebimento, boleto ou remessa (senão 409 e nada é gravado). Contas a pagar não mudam (aviso). Nota de mês fiscal fechado: 409 (mes_fechado). Exige 033.19.' */
 	tributos.alterar(req, res);
 });
 
@@ -106,7 +106,7 @@ router.get('/:id/espelho/tributos', verificarjwt, (req, res) => {
 router.get('/:id/espelho/tributos/edicao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = 'A cópia da nota no espelho fiscal para a tela Alterar tributos do espelho: editavel, catalogo, totais, itens, versao e avisos (SPED Fiscal do mês já gerado). NF-e própria autorizada ou denegada: só PIS, COFINS e, nas entradas, os créditos. Nota cancelada: nada. Sem IBS/CBS. Nota fora do espelho ou de empresa não liberada: 404. Exige 033.35.' */
+	/* #swagger.description = 'A cópia da nota no espelho fiscal para a tela Alterar tributos do espelho: editavel, catalogo, totais, itens, versao e avisos (SPED Fiscal do mês já gerado). NF-e própria autorizada ou denegada: só PIS, COFINS e, nas entradas, os créditos. Nota cancelada ou de mês fiscal fechado: nada, com o motivo. Sem IBS/CBS. Nota fora do espelho ou de empresa não liberada: 404. Exige 033.35.' */
 	tributos.espelho.edicao(req, res);
 });
 router.post('/:id/espelho/tributos/calcular', verificarjwt, (req, res) => {
@@ -118,13 +118,13 @@ router.post('/:id/espelho/tributos/calcular', verificarjwt, (req, res) => {
 router.post('/:id/espelho/tributos/recalcular', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = 'Recalcula a nota do espelho pelas regras fiscais (inclusive os itens digitados). Corpo: { versao, gravar, confirmar_sped }. Sem gravar, devolve só o antes e depois. Gravar exige também a 382.04 e, com o SPED Fiscal do mês já gerado, responde 409 (sped_gerado) até vir confirmar_sped. Exige 033.35.' */
+	/* #swagger.description = 'Recalcula a nota do espelho pelas regras fiscais (inclusive os itens digitados). Corpo: { versao, gravar, confirmar_sped }. Sem gravar, devolve só o antes e depois. Gravar exige também a 382.04 e, com o SPED Fiscal do mês já gerado, responde 409 (sped_gerado) até vir confirmar_sped. Mês fiscal fechado: 409 (mes_fechado). Exige 033.35.' */
 	tributos.espelho.recalcular(req, res);
 });
 router.put('/:id/espelho/tributos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = 'Grava os tributos digitados na cópia da nota no espelho fiscal; o faturamento e as parcelas não mudam. Corpo: { versao, itens: [{ item, <campo>: valor }] } ou, na nota de complemento, { versao, totais }; com simular: true, só o antes e depois. 409 se a nota mudou ou, até vir confirmar_sped, se o SPED Fiscal do mês já foi gerado (sped_gerado). Exige 033.35.' */
+	/* #swagger.description = 'Grava os tributos digitados na cópia da nota no espelho fiscal; o faturamento e as parcelas não mudam. Corpo: { versao, itens: [{ item, <campo>: valor }] } ou, na nota de complemento, { versao, totais }; com simular: true, só o antes e depois. 409 se a nota mudou ou, até vir confirmar_sped, se o SPED Fiscal do mês já foi gerado (sped_gerado). Mês fiscal fechado: 409 (mes_fechado). Exige 033.35.' */
 	tributos.espelho.alterar(req, res);
 });
 

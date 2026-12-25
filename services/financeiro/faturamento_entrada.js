@@ -29,6 +29,7 @@ const parametrosDaNota = require('./nota_entrada_parametros');
 const rateio = require('./rateio');
 const servicosNaNota = require('./nota_entrada_servicos');
 const nucleoSaida = require('../vendas/nota_saida_nucleo');
+const contaCorrenteVendedor = require('../vendas/conta_corrente_vendedor/faturamento');
 const ibscbsDigitado = require('../fiscal/tributacao/ibscbs_digitado');
 const textosDoItem = require('./nota_entrada_textos');
 const { chaveValida, dadosDaChave } = require('../../utils/leitura_comprovante');
@@ -98,6 +99,7 @@ const P = () => bancoEmpresa.prefixo();
 const pad2 = (n) => String(n).padStart(2, '0');
 const { hojeLocal, numero, inteiro, dataIso, arred, gravarItem, numeroDaSerie, ErroNumeracao } = require('./nota_nucleo');
 const vencimentos = require('../../utils/vencimento');
+const travaFiscal = require('../contabil/fechamento_fiscal/trava_documentos');
 
 /**
  * Data de emissão e chave da NF-e do fornecedor. Pura: { dataEmissao, chave, erros, avisos }.
@@ -557,6 +559,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     if (dados.cliente && dados.cliente.dest) Object.assign(cabecalho, clienteNaNota.enderecoDoCliente(dados.cliente.dest));
 
     const gravada = await db_principal.transaction(async (transaction) => {
+        await travaFiscal.exigirNovos({ filial: dados.filial, serie: dados.serie, data: cabecalho.dt_saida_entrada }, 'incluir a nota', (m) => new ErroValidacao([m]), transaction);
         // Nota de origem travada e conferida de novo: outra devolução pode ter levado o saldo
         let { cliente } = dados;
         if (cliente) {
@@ -736,6 +739,10 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             }
         }
 
+        // Conta corrente do vendedor: a devolução de venda desfaz o que a nota de origem lançou
+        const contaCorrente = await contaCorrenteVendedor.lancar(transaction, { nota: nf.codigo });
+        avisos.push(...contaCorrente.avisos);
+
         // Rateio de cada parcela, na ordem em que os títulos foram gravados
         const rateios = [];
         const titulos = cliente ? receber : parcelas;
@@ -748,9 +755,10 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
                 throw new ErroValidacao([`Rateio da parcela ${i + 1}: ${e.message}`]);
             }
         }
-        return { nfse: Boolean(nfse), receber, creditoCliente, comissoes, rateios, cliente, nf, parcelas, itensGravados: dados.itens.length, servicosGravados: dados.servicos.servicos.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave, pedidos: baixa.pedidos, importacao };
+        return { nfse: Boolean(nfse), receber, creditoCliente, comissoes, contaCorrente, rateios, cliente, nf, parcelas, itensGravados: dados.itens.length, servicosGravados: dados.servicos.servicos.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave, pedidos: baixa.pedidos, importacao };
     });
     await nucleoSaida.registrarLogsComissoes(req, gravada.comissoes);
+    await contaCorrenteVendedor.registrarLogs(req, gravada.contaCorrente);
     return gravada;
 }
 

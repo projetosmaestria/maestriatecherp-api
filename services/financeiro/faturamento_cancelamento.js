@@ -7,6 +7,8 @@ const estornoPedido = require('../vendas/faturar_pedido/estorno');
 const credito = require('./baixa/credito');
 const exclusao = require('./faturamento_exclusao');
 const wms = require('../estoque/wms_nota');
+const travaFiscal = require('../contabil/fechamento_fiscal/trava_documentos');
+const contaCorrenteVendedor = require('../vendas/conta_corrente_vendedor/faturamento');
 
 /*
  * Cancelamento do faturamento de saída — serviço único (decisão C1 de 20/12/2026,
@@ -26,10 +28,11 @@ const wms = require('../estoque/wms_nota');
  *      faturamento, os serviços ficam CANCELADA = 'S' e a nota recebe CANCELADA = 'S', a data, a justificativa e quem
  *      cancelou. Com o WMS ligado (ATIVAR_RECURSOS_WMS), o endereçamento da nota no armazém é desfeito na mesma transação
  *      (services/estoque/wms_nota.js, como OrdensFatur.pas l. 518-545 e UNotaFiscalUtils.pas l. 164-190).
+ *      A conta corrente do vendedor recebe os lançamentos contrários (24/12/2026, como o estornarFaturamento do desktop).
  *      Auditoria campo a campo e o log do desktop ("CANCELAMENTO DO FATURAMENTO - ...", e os do WMS).
  * Fica de fora (motivo na prévia): nota de entrada, nota não transmitida (use Excluir/Estornar), aguardando a Receita,
  * denegada, título pago/com baixa ou boleto, título do responsável financeiro baixado, comissão paga, crédito do cliente
- * já usado, balanço encerrado depois da nota, conta corrente do vendedor, devolução lançada, cheques.
+ * já usado, balanço encerrado depois da nota, devolução lançada, cheques.
  * O passo 2 roda numa transação; se falhar depois do cancelamento no órgão, a mensagem diz que a nota já está cancelada
  * no órgão e repetir o cancelamento só refaz o passo 2.
  */
@@ -62,7 +65,6 @@ function justificativaValida(v) {
 const VINCULOS_CANCELAMENTO = [
 	['principal', 'comis_pgto', 'COD_NF', 'comissão já paga', "(IFNULL(comis_paga, 0) > 0 OR DATA_PGTO >= '1900-01-01')"],
 	['principal', 'cad_nf', 'NF_DEVOLVIDA', 'devolução lançada para esta nota', "CANCELADA <> 'S'"],
-	['principal', 'lancamento_conta_corrente', 'FATURAMENTO_ID', 'lançamento na conta corrente do vendedor (cancele no SAX desktop)'],
 	['financeiro', 'caixa_mvto_credito_cliente_nf', 'NOTA_FISCAL_ID', 'crédito do cliente usado no caixa'],
 	['financeiro', 'cheques', 'CHAVE_MVTO', 'cheques recebidos'],
 	['financeiro', 'che_emit', 'CHAVE_MVTO', 'cheques emitidos'],
@@ -108,6 +110,8 @@ async function motivosDaNota(nota, doc) {
 	if (texto(nota.ent_sai).toUpperCase() === 'E') motivos.push('nota de entrada: cancele no SAX desktop');
 	const orgao = caminhoNoOrgao(doc);
 	if (orgao.motivo) motivos.push(orgao.motivo);
+	// Já cancelada no órgão: o cancelamento é fato, e concluir no SAX continua liberado com o mês fechado
+	if (orgao.acao !== 'ja_cancelada') motivos.push(...(await travaFiscal.motivosNotas(nota.codigo)).values());
 
 	for (const [banco, tabela, coluna, descricao, extra] of VINCULOS_CANCELAMENTO) {
 		if (!(await existe(banco, tabela))) continue;
@@ -188,10 +192,12 @@ async function colunasDaNota() {
 }
 
 /** Passo 2: desfaz no SAX o que a nota fez, numa transação (FuncoesVendas.pas l. 11380-12450). */
-async function desfazer(nota, { justificativa, req }) {
+async function desfazer(nota, { justificativa, req, noOrgao }) {
 	const codigo = num(nota.codigo);
 	const colunas = await colunasDaNota();
 	return db_principal.transaction(async (transaction) => {
+		// Sem passar pelo órgão, o mês fiscal é conferido de novo (pode ter sido fechado depois da análise)
+		if (!noOrgao) await travaFiscal.exigirNotas(codigo, 'cancelar a nota', (m) => new ErroCancelamento(409, m), transaction);
 		// Estoque de volta pela rotina única; o item fica na nota, cancelado
 		const itens = await consultar(`SELECT CODIGO FROM ${P()}_principal.mvto_produtos WHERE CHAVE_MVTO = :codigo AND TIPO = 'F' AND IFNULL(CANCELADA, 'N') <> 'S'`, { codigo }, transaction);
 		await estoque.estornarVarios(itens.map((i) => i.CODIGO), {
@@ -209,6 +215,7 @@ async function desfazer(nota, { justificativa, req }) {
 		}
 		if (await existe('financeiro', 'cred_forn')) await exclusao.estornarCreditoFornecedor(nota, transaction);
 		if (await existe('principal', 'gnre')) await executar(`DELETE FROM ${P()}_principal.gnre WHERE NOTA_FISCAL_ID = :codigo`, { codigo }, transaction);
+		nota.contaCorrente = await contaCorrenteVendedor.estornar(transaction, { nota: codigo, usuario: num(req && req.userId) });
 		// Títulos: os que existiam antes da nota só perdem a ligação; os gerados por ela (em aberto) saem
 		await executar(`UPDATE ${P()}_financeiro.ct_receb SET CHAVE_MVTO = 0 WHERE CHAVE_MVTO = :codigo AND ${await exclusao.condicaoTituloPreservado()}`, { codigo }, transaction);
 		if (await existe('financeiro', 'ct_rateio')) {
@@ -288,7 +295,7 @@ async function cancelar(codigo, opcoes = {}) {
 	const noOrgao = await cancelarNoOrgao(a.nota, a.orgao, justificativa, opcoes);
 	let armazem;
 	try {
-		armazem = await desfazer(a.nota, { justificativa, req: opcoes.req });
+		armazem = await desfazer(a.nota, { justificativa, req: opcoes.req, noOrgao: noOrgao || a.orgao.acao === 'ja_cancelada' });
 	} catch (e) {
 		if (noOrgao || a.orgao.acao === 'ja_cancelada') {
 			const msg = texto(e && e.message);
@@ -299,6 +306,7 @@ async function cancelar(codigo, opcoes = {}) {
 		throw e;
 	}
 	await auditar(opcoes.req, a.nota, { justificativa, orgao: a.orgao });
+	await contaCorrenteVendedor.registrarLogs(opcoes.req, a.nota.contaCorrente, 'cancelamento do faturamento');
 	await wms.registrarLogs(opcoes.req, (armazem && armazem.logs) || []);
 	return {
 		codigo: a.resumo.codigo, documento: a.resumo.documento, situacao: 'cancelada',

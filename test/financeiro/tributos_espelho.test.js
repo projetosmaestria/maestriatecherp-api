@@ -3,6 +3,7 @@
  *   - 403 sem a 033.35; recalcular gravando exige também a 382.04; nota fora do espelho ou da empresa: 404;
  *   - só as tabelas _espelho são gravadas: nem faturamento, nem parcelas, nem estoque;
  *   - SPED do mês já gerado: aviso na comparação e 409 (sped_gerado) ao gravar até confirmar_sped;
+ *   - mês fiscal fechado (pela data da cópia): abre só para consulta e a gravação responde 409;
  *   - cancelada não muda; autorizada muda PIS, COFINS e créditos; sem IBS/CBS.
  * Rodar: npx jest test/financeiro/tributos_espelho
  */
@@ -19,6 +20,9 @@ jest.mock('../../services/fiscal/tributacao/ibscbs_digitado', () => ({ ler: jest
 jest.mock('../../services/vendas/pedido_impostos', () => ({ linhaIbsCbs: jest.fn(() => ({})) }));
 jest.mock('../../services/estoque/movimento', () => ({ atualizarFiscalItemFaturamento: jest.fn() }));
 jest.mock('../../services/financeiro/tributos_nota/parcelas', () => ({ planejar: jest.fn(), gravar: jest.fn(), moeda: (v) => Number(v || 0).toFixed(2).replace('.', ',') }));
+jest.mock('../../services/contabil/fechamento_fiscal/trava', () => ({
+	exigirAberto: jest.fn(async (periodos, acao, criarErro) => { if (mockEstado.fechado) throw criarErro(`Mês fiscal fechado: 11/2026 (empresa 1). Para ${acao}, reabra o mês.`); }),
+}));
 jest.mock('../../services/contabil/espelho_fiscal', () => {
 	const real = jest.requireActual('../../services/contabil/espelho_fiscal');
 	return { ErroEspelho: real.ErroEspelho, exigirConfirmacaoSped: real.exigirConfirmacaoSped, descrever: real.descrever, spedGerado: jest.fn(async () => mockEstado.sped), lerNota: jest.fn() };
@@ -37,18 +41,19 @@ const { gravarTributos } = require('../../services/fiscal/tributacao/nota');
 const estoque = require('../../services/estoque/movimento');
 const parcelas = require('../../services/financeiro/tributos_nota/parcelas');
 const espelhoFiscal = require('../../services/contabil/espelho_fiscal');
+const trava = require('../../services/contabil/fechamento_fiscal/trava');
 const auditoria = require('../../utils/auditoria');
 const C = require('../../services/financeiro/tributos_nota/campos');
 const servico = require('../../services/financeiro/tributos_nota');
 const { espelho: controller } = require('../../controllers/financeiro/faturamento_tributos');
 
-const NOTA = { CODIGO: 10, NUMERO_NF: 154, FILIAL: 1, SERIE: 1, ORIGEM_SERIE: 'P', TIPO_TRANSACAO: 'V', ENT_SAI: 'S', TRIBUT: 'S', SITUACAO_NFE: 'N', CANCELADA: 'N', TOTAL_NF: 100, QTD_SERVICOS: 0 };
+const NOTA = { CODIGO: 10, NUMERO_NF: 154, FILIAL: 1, DATA_SAIDA_ENTRADA: '2026-11-10', SERIE: 1, ORIGEM_SERIE: 'P', TIPO_TRANSACAO: 'V', ENT_SAI: 'S', TRIBUT: 'S', SITUACAO_NFE: 'N', CANCELADA: 'N', TOTAL_NF: 100, QTD_SERVICOS: 0 };
 const ITEM = { CODIGO: 501, ITEM: 1, PRODUTO: 146, DESCRICAO: 'Portão', CFOP: '5.102', TOTAL: 100, ENT_SAI: 'S', REGRA_ICMS: 3, TRIBUTO: 77, CST: '000', ALIQ_ICMS: 12, BASE_ICMS: 100, VALOR_ICMS: 12, VALOR_IPI: 0 };
 const SQL = () => principal.query.mock.calls.map(([sql]) => sql);
 
 beforeEach(() => {
 	jest.clearAllMocks();
-	Object.assign(mockEstado, { negadas: [], sped: [], nota: { ...NOTA }, itens: [{ ...ITEM }], somas: [0, 5], commit: false, desfeita: false });
+	Object.assign(mockEstado, { negadas: [], sped: [], fechado: false, nota: { ...NOTA }, itens: [{ ...ITEM }], somas: [0, 5], commit: false, desfeita: false });
 	espelhoFiscal.lerNota.mockResolvedValue({ codigo: 10, numero: 154, filial: 1, data_saida_entrada: '2026-11-10' });
 	principal.query.mockImplementation(async (sql, o) => {
 		if (sql.startsWith('UPDATE pri.cad_nf_espelho SET')) { const { codigo, ...cols } = o.replacements; Object.assign(mockEstado.nota, cols); }
@@ -135,5 +140,27 @@ describe('gravar', () => {
 		expect(r.statusCode).toBe(403);
 		expect(r.body.message).toContain('382.04');
 		expect(gravarTributos).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('mês fiscal fechado', () => {
+	test('abre só para consulta, com o motivo', async () => {
+		mockEstado.fechado = true;
+		const r = await chamar('edicao');
+		expect(r.statusCode).toBe(200);
+		expect(r.body.editavel).toMatchObject({ pode: false, campos: [], recalcular: false });
+		expect(r.body.editavel.motivo).toContain('Mês fiscal fechado');
+	});
+	test.each([['alterar', {}], ['alterar', { simular: true }], ['recalcular', { gravar: true }]])('%s %j: 409 e nada é gravado', async (acao, extra) => {
+		const corpo = await ipi(extra);
+		mockEstado.fechado = true;
+		const r = await chamar(acao, corpo);
+		expect(r.statusCode).toBe(409);
+		expect(r.body.mes_fechado).toBe(true);
+		expect(trava.exigirAberto).toHaveBeenLastCalledWith([{ filial: 1, data: '2026-11-10' }], 'alterar os tributos da nota', expect.any(Function), expect.objectContaining({ id: 'tx' }));
+		expect(mockEstado).toMatchObject({ commit: false, desfeita: true });
+		expect(principal.query).not.toHaveBeenCalled();
+		expect(gravarTributos).not.toHaveBeenCalled();
+		expect(auditoria.registrar).not.toHaveBeenCalled();
 	});
 });

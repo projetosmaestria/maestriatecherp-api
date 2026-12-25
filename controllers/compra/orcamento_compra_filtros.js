@@ -171,27 +171,32 @@ async function permitido() {
 
 const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, texto }));
 
+/** Opções das listas do filtro (também do gerador de relatórios). */
+async function opcoes(tipo = '') {
+	const pub = `${P()}_publico`;
+	const [status, empresas, colaboradores, formas, grupos] = await Promise.all([
+		consultar(`SELECT CODIGO valor, IF(SITUACAO = 'False', CONCAT(TRIM(DESCRICAO), ' (inativo)'), TRIM(DESCRICAO)) texto FROM ${pub}.cad_status ORDER BY DESCRICAO`).catch(() => []),
+		consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${P()}_principal.empresas ORDER BY FILIAL`).catch(() => []),
+		consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(COALESCE(NULLIF(TRIM(NOME), ''), APELIDO), ' (inativo)'), COALESCE(NULLIF(TRIM(NOME), ''), APELIDO)) texto
+			FROM ${pub}.cad_vend WHERE COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) <> '' ORDER BY ATIVO = 'N', 2`).catch(() => []),
+		consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativa)'), TRIM(DESCRICAO)) texto FROM ${pub}.cad_fpgt ORDER BY ATIVO = 'N', DESCRICAO`).catch(() => []),
+		consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${pub}.cad_pgru ORDER BY NOME`).catch(() => []),
+	]);
+	// tipo = orcamento | pedido: só as situações e os status da tela (como o desktop)
+	const situacoes = { orcamento: ['EA', 'RE', 'CA'], pedido: ['AI', 'AP', 'FP', 'FI', 'BM', 'CA'] }[tipo] || Object.keys(SITUACOES);
+	return {
+		situacao: situacoes.map((valor) => ({ valor, texto: SITUACOES[valor] })), conferencia: [{ valor: 'N', texto: 'Não conferido' }, { valor: 'P', texto: 'Conferido em parte' }, { valor: 'I', texto: 'Conferido' }], status, filial: empresas, comprador: colaboradores, solicitante: colaboradores, aprovador: colaboradores,
+		forma_pagamento: formas, grupo_produto: grupos, frete: doMapa(FRETES), fornecedor_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
+	};
+}
+
 /** GET /orcamentos_compra/filtros — campos, operadores, opções das listas e filtros prontos. */
 async function catalogo(req, res) {
 	try {
-		const pub = `${P()}_publico`;
-		const [status, empresas, colaboradores, formas, grupos] = await Promise.all([
-			consultar(`SELECT CODIGO valor, IF(SITUACAO = 'False', CONCAT(TRIM(DESCRICAO), ' (inativo)'), TRIM(DESCRICAO)) texto FROM ${pub}.cad_status ORDER BY DESCRICAO`).catch(() => []),
-			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${P()}_principal.empresas ORDER BY FILIAL`).catch(() => []),
-			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(COALESCE(NULLIF(TRIM(NOME), ''), APELIDO), ' (inativo)'), COALESCE(NULLIF(TRIM(NOME), ''), APELIDO)) texto
-				FROM ${pub}.cad_vend WHERE COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) <> '' ORDER BY ATIVO = 'N', 2`).catch(() => []),
-			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativa)'), TRIM(DESCRICAO)) texto FROM ${pub}.cad_fpgt ORDER BY ATIVO = 'N', DESCRICAO`).catch(() => []),
-			consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${pub}.cad_pgru ORDER BY NOME`).catch(() => []),
-		]);
-		// ?tipo=orcamento|pedido: só as situações e os status da tela (como o desktop)
 		const tipo = ['orcamento', 'pedido'].includes(req.query.tipo) ? req.query.tipo : '';
-		const situacoes = { orcamento: ['EA', 'RE', 'CA'], pedido: ['AI', 'AP', 'FP', 'FI', 'BM', 'CA'] }[tipo] || Object.keys(SITUACOES);
-		const opcoes = {
-			situacao: situacoes.map((valor) => ({ valor, texto: SITUACOES[valor] })), conferencia: [{ valor: 'N', texto: 'Não conferido' }, { valor: 'P', texto: 'Conferido em parte' }, { valor: 'I', texto: 'Conferido' }], status, filial: empresas, comprador: colaboradores, solicitante: colaboradores, aprovador: colaboradores,
-			forma_pagamento: formas, grupo_produto: grupos, frete: doMapa(FRETES), fornecedor_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
-		};
+		const listas = await opcoes(tipo);
 		const lista = catalogoPublico(campos(), await permitido(req))
-			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
+			.map((c) => (listas[c.campo] ? { ...c, opcoes: listas[c.campo] } : c))
 			.filter((c) => c.tipo !== 'lista' || c.busca || (c.opcoes && c.opcoes.length));
 		res.json({ campos: lista, atalhos: tipo === 'pedido' ? ATALHOS_PEDIDO : ATALHOS });
 	} catch (erro) {
@@ -200,4 +205,4 @@ async function catalogo(req, res) {
 	}
 }
 
-module.exports = { campos, colunas, permitido, catalogo };
+module.exports = { campos, colunas, permitido, opcoes, catalogo, SITUACOES, FRETES };

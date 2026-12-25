@@ -3,6 +3,7 @@
  * outras tabelas do CT-e, só quando a tabela existe, e nada é apagado quando a exclusão é barrada.
  * Rodar: npx jest test/vendas/consulta_cte_exclusao
  */
+jest.mock('../../services/contabil/fechamento_fiscal/trava_documentos', () => require('../utils/mock_trava_fiscal'));
 jest.mock('../../services/financeiro/baixa/banco', () => ({
 	ErroBaixa: class extends Error { constructor(status, m) { super(m); this.status = status; } },
 	PRI: () => 'x', emTransacao: jest.fn(async (t, f) => f('tr')), consultar: jest.fn(), executar: jest.fn(async () => 1),
@@ -10,6 +11,8 @@ jest.mock('../../services/financeiro/baixa/banco', () => ({
 jest.mock('../../services/financeiro/baixa/titulo', () => ({ excluirReceberGerado: jest.fn(async () => {}) }));
 jest.mock('../../services/vendas/consulta_cte/consulta', () => ({ tabelas: jest.fn(), lerCte: jest.fn(), lerParcelas: jest.fn(async () => []) }));
 
+const travaFiscal = require('../utils/mock_trava_fiscal');
+afterEach(() => { travaFiscal.estado.fechado = false; });
 const b = require('../../services/financeiro/baixa/banco');
 const consulta = require('../../services/vendas/consulta_cte/consulta');
 const { excluir } = require('../../services/vendas/consulta_cte/gravacao');
@@ -36,6 +39,12 @@ test('banco sem cte_ibscbs: exclui sem tentar apagar dela', async () => {
 	await excluir(321, {});
 	expect(apagadas()).not.toContain('cte_ibscbs');
 	expect(apagadas()).toContain('cad_cte');
+});
+
+test('CT-e de mês fiscal fechado: 409 e nada é apagado', async () => {
+	travaFiscal.estado.fechado = true;
+	await expect(excluir(321, {})).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/mês fiscal 11\/2026 fechado/) });
+	expect(b.executar).not.toHaveBeenCalled();
 });
 
 test('CT-e autorizado: 409 e nada é apagado', async () => {

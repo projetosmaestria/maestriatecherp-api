@@ -4,6 +4,7 @@ const db_financeiro = require('../../../databases/sq_financeiro');
 const t = require('./tabelas');
 const regras = require('./regras');
 const cat = require('./catalogo');
+const rf = require('../regras_filiais');
 
 /*
  * Leituras das regras de PIS/COFINS do CT-e: listagem com o resumo de cada parte, a regra completa (com as UFs),
@@ -20,8 +21,13 @@ const escaparLike = (p) => `%${p.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 const num = (v) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /* Busca como a do desktop (descrição e código), mais a UF de fim ("SC" acha as regras que valem para SC). */
-function condicoes(q) {
+/** A regra (bruta) aparece para o usuário? (`filiais`: empresas liberadas, null = todas; ver ../regras_filiais.js) */
+const visivel = (g, filiais) => !!g && rf.liberada(g.colunas.EMPRESA_EMITENTE_ID, filiais);
+
+function condicoes(q, filiais = null) {
 	const where = ['1 = 1'];
+	const porEmpresa = rf.condicaoRegras(filiais, 'r.EMPRESA_EMITENTE_ID');
+	if (porEmpresa) where.push(porEmpresa);
 	const repl = {};
 	String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 10).forEach((p, i) => {
 		repl[`t${i}`] = escaparLike(p);
@@ -121,8 +127,8 @@ async function usos(ids, tr = null) {
 }
 
 /** Listagem: { total, data }. */
-async function listar(q, { extras = [] } = {}) {
-	const cond = condicoes(q);
+async function listar(q, { extras = [], filiais = null } = {}) {
+	const cond = condicoes(q, filiais);
 	const catalogo = cat.colunas();
 	const [contagem] = await b.consultar(`SELECT COUNT(*) AS total FROM ${PRI()}.regra_pis_cofins_cte r WHERE ${cond.where}`, cond.repl);
 	const total = Number(contagem.total);
@@ -148,9 +154,10 @@ async function listar(q, { extras = [] } = {}) {
 	return { total, data };
 }
 
-/** Empresas ativas para a tela e o filtro avançado: [{ valor, texto }]. */
-async function opcoesEmpresas() {
-	const linhas = await b.consultar(`SELECT FILIAL AS codigo, ${NOME_EMPRESA('x')} AS nome FROM ${PRI()}.empresas x WHERE x.SITUACAO = 'A' ORDER BY FILIAL`);
+/** Empresas ativas (só as liberadas ao usuário) para a tela e o filtro avançado: [{ valor, texto }]. */
+async function opcoesEmpresas(filiais = null) {
+	const so = rf.condicaoCadastro(filiais, 'x.FILIAL');
+	const linhas = await b.consultar(`SELECT FILIAL AS codigo, ${NOME_EMPRESA('x')} AS nome FROM ${PRI()}.empresas x WHERE x.SITUACAO = 'A'${so && ` AND ${so}`} ORDER BY FILIAL`);
 	return linhas.map((l) => ({ valor: String(l.codigo), texto: `${l.codigo} - ${l.nome || ''}` }));
 }
 
@@ -162,9 +169,9 @@ async function bruta(id, tr = null, { travar = false } = {}) {
 }
 
 /** Regra completa no formato da tela (o mesmo que o POST/PUT recebe), com o uso nos conhecimentos. */
-async function ler(id, tr = null) {
+async function ler(id, tr = null, { filiais = null } = {}) {
 	const g = await bruta(id, tr);
-	if (!g) return null;
+	if (!visivel(g, filiais)) return null;
 	const c = g.colunas;
 	const [emp] = Number(c.EMPRESA_EMITENTE_ID) ? await b.consultar(`SELECT ${NOME_EMPRESA('x')} AS nome FROM ${PRI()}.empresas x WHERE x.FILIAL = :f`, { f: c.EMPRESA_EMITENTE_ID }, tr) : [];
 	const uso = (await usos([Number(c.ID)], tr)).get(Number(c.ID)) || { conhecimentos: 0, textos: [] };
@@ -202,4 +209,4 @@ async function proximoCodigo(tr) {
 	return maior + 1;
 }
 
-module.exports = { LIMITE_LISTA, condicoes, listar, textos, resumoUfs, opcoesEmpresas, bruta, ler, usos, candidatas, proximoCodigo };
+module.exports = { LIMITE_LISTA, condicoes, visivel, listar, textos, resumoUfs, opcoesEmpresas, bruta, ler, usos, candidatas, proximoCodigo };

@@ -114,8 +114,9 @@ const propria = (nf) => texto(nf.ORIGEM_SERIE).toUpperCase() !== 'T';
  * muda, a transmitida não é barrada, a autorizada também muda os créditos, e não há IBS/CBS (o espelho não o guarda).
  * @returns {{ pode, motivo, campos: string[], totais: string[], ibscbs, recalcular, motivo_recalcular, so_pis_cofins }}
  */
-function editavel(nf, { produtos = 0, servicos = 0, espelho = false } = {}) {
+function editavel(nf, { produtos = 0, servicos = 0, espelho = false, mesFechado = '' } = {}) {
 	const nada = (motivo) => ({ pode: false, motivo, campos: [], totais: [], ibscbs: false, recalcular: false, motivo_recalcular: motivo, so_pis_cofins: false });
+	if (mesFechado) return nada(mesFechado);
 	if (texto(nf.ERRO_GRAV) === 'S') return nada('Ocorreu um erro durante a gravação deste faturamento: ele deve ser excluído e refeito.');
 	const cancelada = texto(nf.CANCELADA) === 'S' || (espelho && sit(nf) === 'C');
 	if (cancelada && espelho) return nada('Nota cancelada: os tributos não são alterados no espelho.');

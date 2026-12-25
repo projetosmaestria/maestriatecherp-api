@@ -22,7 +22,7 @@ const DIAS_AVISOS = 30;
 const HORAS_ARQUIVO = 48;
 // Tarefa em segundo plano que não terminou nesse prazo foi interrompida (servidor reiniciado, erro fatal)
 const HORAS_PROCESSAMENTO = 3;
-const ARQUIVO = /^[a-f0-9]{32}\.(pdf|xlsx|csv)$/;
+const ARQUIVO = /^[a-f0-9]{32}\.(pdf|xlsx|csv|zip)$/;
 
 // As colunas do SAX Web (TIPO, SITUACAO...) são criadas na primeira vez que a empresa é aberta (utils/notificacao.js)
 const consultar = async (sql, replacements) => {

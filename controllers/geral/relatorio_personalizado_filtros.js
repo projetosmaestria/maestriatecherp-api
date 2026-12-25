@@ -14,6 +14,7 @@ const EXEC = () => `${P()}_principal.relatorio_personalizado_execucao`;
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 const nomeDono = () => `(SELECT COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) FROM ${P()}_publico.cad_vend v WHERE v.CODIGO = r.USUARIO_ID)`;
 const ultima = () => `(SELECT MAX(x.INICIO) FROM ${EXEC()} x WHERE x.RELATORIO_ID = r.ID)`;
+const agendado = () => `IF(EXISTS(SELECT 1 FROM ${P()}_principal.relatorio_personalizado_agendamento g WHERE g.RELATORIO_ID = r.ID AND g.ATIVO = 'S'), 'S', 'N')`;
 const vezes = () => `(SELECT COUNT(*) FROM ${EXEC()} x WHERE x.RELATORIO_ID = r.ID)`;
 
 function campos() {
@@ -25,6 +26,7 @@ function campos() {
 		dono: { rotulo: 'Criado por', grupo: 'Relatório', tipo: 'lista', sql: 'r.USUARIO_ID' },
 		compartilhado: { rotulo: 'Compartilhado com todos', grupo: 'Situação', tipo: 'sn', sql: 'r.COMPARTILHADO' },
 		ativo: { rotulo: 'Ativo', grupo: 'Situação', tipo: 'sn', sql: 'r.ATIVO' },
+		agendado: { rotulo: 'Com envio agendado', grupo: 'Situação', tipo: 'sn', sql: agendado() },
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Uso', tipo: 'data', sql: 'DATE(r.DATA_CADASTRO)' },
 		data_alteracao: { rotulo: 'Última alteração', grupo: 'Uso', tipo: 'data', sql: 'DATE(r.DATA_ALTERACAO)' },
 		ultima_execucao: { rotulo: 'Último uso', grupo: 'Uso', tipo: 'data', sql: `DATE(${ultima()})`, ajuda: 'Nos últimos 90 dias.' },
@@ -42,6 +44,7 @@ function colunas() {
 		compartilhado: { rotulo: 'Para todos', grupo: 'Situação', tipo: 'sn', padrao: true, dado: 'compartilhado', ordem: 'compartilhado' },
 		data_alteracao: { rotulo: 'Alterado em', grupo: 'Uso', tipo: 'data', padrao: true, dado: 'data_alteracao', ordem: 'data_alteracao' },
 		ativo: { rotulo: 'Situação', grupo: 'Situação', tipo: 'situacao', padrao: true, dado: 'ativo', ordem: 'ativo' },
+		agendado: { rotulo: 'Envio agendado', grupo: 'Situação', tipo: 'sn', sql: agendado() },
 		codigo: { rotulo: 'Cód.', grupo: 'Relatório', tipo: 'codigo', dado: 'id', ordem: 'id' },
 		data_cadastro: { rotulo: 'Cadastrado em', grupo: 'Uso', tipo: 'data', sql: data('r.DATA_CADASTRO') },
 		ultima_execucao: { rotulo: 'Último uso', grupo: 'Uso', tipo: 'data', sql: data(ultima()) },

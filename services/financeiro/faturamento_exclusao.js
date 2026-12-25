@@ -8,9 +8,11 @@ const estornoPedido = require('../vendas/faturar_pedido/estorno');
 const credito = require('./baixa/credito');
 const creditoFornecedor = require('./baixa/credito_fornecedor');
 const wms = require('../estoque/wms_nota');
+const contaCorrenteVendedor = require('../vendas/conta_corrente_vendedor/faturamento');
 const precos = require('../precos');
 const pedidoNaNota = require('../compra/pedido_na_nota');
 const documentoRecebido = require('../compra/documento_recebido/vinculo');
+const travaFiscal = require('../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -44,6 +46,8 @@ const documentoRecebido = require('../compra/documento_recebido/vinculo');
  * Custos (22/12/2026, docs/nota_entrada/01_levantamento.md): a nota de entrada que atualizou o custo dos produtos volta o
  * custo de antes, se ele não mudou depois dela (services/precos/nota_entrada.js); se mudou, a nota não é excluída.
  * GNRE (24/12/2026, docs/gnre/01_levantamento.md): a guia não transmitida sai com a nota e a conta a pagar em aberto dela.
+ * Conta corrente do vendedor (24/12/2026, docs/conta_corrente_vendedor): a nota recebe os lançamentos contrários antes de
+ * sair, como o desktop; o par fica no extrato, sem a nota.
  * Documentos recebidos (22/12/2026, docs/nota_entrada/04_documentos_recebidos.md): a nota de frete (CT-e de terceiros em
  * transação de entrada) sai com as linhas de mvto_cte, e o documento recebido volta a ficar sem lançamento.
  */
@@ -87,7 +91,6 @@ const VINCULOS_NOTA = [
     ['principal', 'faturamento_ordem_nota_fiscal', 'FATURAMENTO_ID', 'ordem vinculada'],
     ['principal', 'faturamento_pedido_compra_api', 'NOTA_FISCAL_ID', 'pedido de compra integrado'],
     ['principal', 'faturamento_pedido_venda_api', 'NOTA_FISCAL_ID', 'pedido de venda integrado'],
-    ['principal', 'lancamento_conta_corrente', 'FATURAMENTO_ID', 'lançamento em conta corrente'],
     ['principal', 'lancamento_sucata', 'FATURAMENTO_ID', 'lançamento de sucata'],
     ['principal', 'cad_pesagem', 'NOTA_ID', 'pesagem'],
     ['principal', 'movimento_pro_orca', 'NOTA_ID', 'movimento do orçamento'],
@@ -234,6 +237,7 @@ async function motivosDaNota(nota, titulos) {
     if (!SITUACOES_EXCLUIVEIS.includes(situacao)) {
         motivos.push(`NF-e ${SITUACOES[situacao] || situacao}`);
     }
+    motivos.push(...(await travaFiscal.motivosNotas(nota.codigo)).values());
 
     const vistos = new Set();
     for (const [banco, tabela, coluna, descricao, condicao] of VINCULOS_NOTA) {
@@ -423,6 +427,7 @@ async function excluir(notas, { req } = {}) {
     const armazem = { linhas: 0, logs: [], avisos: [] };
 
     await db_principal.transaction(async (transaction) => {
+        await travaFiscal.exigirNotas(codigos, 'excluir a nota', undefined, transaction);
         // Custos: da nota mais nova para a mais antiga, para cada uma voltar ao custo que encontrou
         if (tabelas.has(TABELA_HISTORICO_CUSTO())) {
             for (const nota of [...notas].sort((a, b) => Number(b.codigo) - Number(a.codigo))) {
@@ -441,6 +446,7 @@ async function excluir(notas, { req } = {}) {
             if (tabelas.has(nomeTabela('principal', 'produtos_locados').toLowerCase())) {
                 await locacaoSerie.desfazerNota(nota.codigo, { transaction });
             }
+            nota.contaCorrente = await contaCorrenteVendedor.estornar(transaction, { nota: Number(nota.codigo), usuario: Number(req && req.userId) || 0 });
             // Pedido faturado nesta nota: volta as quantidades, os lotes, as parcelas e a situação (antes de apagar os vínculos)
             await estornoPedido.devolverPedidos(nota.codigo, transaction);
             // Pedido de compra recebido nesta nota: volta o saldo, a conferência, os lotes e a situação
@@ -518,6 +524,7 @@ async function auditar(req, notas, { logNf = LOG_NF_EXCLUSAO, descricaoNota = de
             },
             descricao: descricaoNota(nota),
         });
+        await contaCorrenteVendedor.registrarLogs(req, nota.contaCorrente, 'exclusão do faturamento');
         // Custos dos produtos que voltaram ao valor de antes da nota
         for (const p of nota.custos || []) {
             await auditoria.registrar(req, {
