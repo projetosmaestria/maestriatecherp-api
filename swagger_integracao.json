@@ -112,9 +112,55 @@
     "/grupo/": {
       "get": {
         "description": "Permissão do usuário de integração: <b>011.01</b>.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query"
+          },
+          {
+            "name": "data_final",
+            "in": "query"
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "colunas)",
+            "in": "query"
+          }
+        ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -155,8 +201,8 @@
       "get": {
         "description": "Permissão do usuário de integração: <b>011.01</b>.",
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         },
         "tags": [
@@ -182,6 +228,156 @@
           "Grupos de produtos"
         ],
         "summary": "Consultar - Grupos de produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/grupo/{id}/fotos": {
+      "get": {
+        "tags": [
+          "Grupos de produtos"
+        ],
+        "description": "Fotos do grupo de produtos, sem o conteúdo: { itens: [{ codigo, seq, descricao, tamanho, arquivo }], situacao } (situacao diz onde as fotos ficam gravadas). Exige 011.01.<br><br>Permissão do usuário de integração: <b>011.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Grupos de produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Grupos de produtos"
+        ],
+        "description": "Inclui uma foto no grupo (campos foto e descricao): JPG, PNG ou WEBP até 5 MB, gravada em JPG. 409 com a foto repetida, 422 com o arquivo inválido. Exige 011.03.<br><br>Permissão do usuário de integração: <b>011.02</b>.",
+        "consumes": [
+          "multipart/form-data"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Grupos de produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/grupo/{id}/fotos/{foto}": {
+      "get": {
+        "tags": [
+          "Grupos de produtos"
+        ],
+        "description": "Imagem de uma foto do grupo (JPG). <code>?largura=</code> devolve a miniatura. Exige 011.01.<br><br>Permissão do usuário de integração: <b>011.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Grupos de produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Grupos de produtos"
+        ],
+        "description": "Altera a descrição de uma foto do grupo ({ descricao }, até 50 caracteres). Exige 011.03.<br><br>Permissão do usuário de integração: <b>011.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Grupos de produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Grupos de produtos"
+        ],
+        "description": "Remove uma foto do grupo e renumera as demais. Exige 011.03.<br><br>Permissão do usuário de integração: <b>011.04</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Excluir - Grupos de produtos",
         "security": [
           {
             "apiKeyAuth": []
