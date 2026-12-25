@@ -389,6 +389,7 @@ module.exports = function (app) {
     app.use('/contabil_sped_fiscal', require('./routes/contabil/sped_fiscal'));
     app.use('/contabil_sped_contribuicoes', require('./routes/contabil/sped_contribuicoes'));
     app.use('/contador_guia', require('./routes/contabil/contador_guia'));
+    app.use('/contador_pendencia', require('./routes/contabil/contador_pendencia'));
     app.use('/contabil_sped_estoque_abertura', require('./routes/contabil/sped_estoque_abertura'));
     app.use('/contabil_sped_creditos', require('./routes/contabil/sped_creditos'));
     app.use('/contabil_sped_beneficio', require('./routes/contabil/sped_beneficio'));

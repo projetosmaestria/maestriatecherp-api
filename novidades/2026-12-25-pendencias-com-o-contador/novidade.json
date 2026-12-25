@@ -1,0 +1,12 @@
+{
+  "titulo": "Pendências com o contador",
+  "descricao": "Nova tela para a empresa e o contador pedirem documentos e tirarem dúvidas dentro do SAX, sem depender de e-mail.\nQualquer um dos dois abre a pendência com título, prazo e descrição. A resposta fica na mesma conversa, com até 5 arquivos por mensagem.\nA lista mostra com quem está cada pendência. Escolha \"Esperando você\" para ver só as que dependem da sua resposta.\nSó o lado que pediu conclui. Se ainda falta algo, ele reabre e explica o que falta.\nO sino avisa a cada mensagem e também na véspera do prazo, se ninguém respondeu.\nPara responder, o colaborador precisa da permissão 1077 - Pendências e documentos.\nOnde fica: Contábil e Escrita > SPED e arquivos > Contador > Pendências com o contador.",
+  "modulo": 4,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pendencias-com-o-contador/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

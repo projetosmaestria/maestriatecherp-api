@@ -407,6 +407,10 @@ const TELAS = {
 		const f = require('../contabil/contador_guia_filtros');
 		return { nome: 'Guias e impostos', campos: f.campos(), permitido: f.permitido };
 	},
+	contador_pendencia: () => {
+		const f = require('../contabil/contador_pendencia_filtros');
+		return { nome: 'Pendências com o contador', campos: f.campos(), permitido: f.permitido };
+	},
 	contabil_sped_estoque_abertura: () => {
 		const f = require('../contabil/sped_estoque_abertura_filtros');
 		return { nome: 'Estoque de abertura da CBS', campos: f.campos(), permitido: f.permitido };
