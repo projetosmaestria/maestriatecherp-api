@@ -64,7 +64,7 @@ router.get('/nfse/:id/danfse', verificarjwt, (req, res) => {
 
 router.get('/nfce/:id/previa', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
-	   #swagger.description = 'Confere o faturamento para a NFC-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.' */
+	   #swagger.description = 'Confere o faturamento para a NFC-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, avisos (itens que vão sem a rastreabilidade), ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.' */
 	notas.nfce.previa(req, res);
 });
 router.post('/nfce/:id/emitir', verificarjwt, (req, res) => {
@@ -98,7 +98,7 @@ router.get('/nfce/:id/xml', verificarjwt, (req, res) => {
 
 router.get('/nfe/:id/previa', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
-	   #swagger.description = 'Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.' */
+	   #swagger.description = 'Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, avisos (itens que vão sem a rastreabilidade), ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.' */
 	notas.nfe.previa(req, res);
 });
 router.post('/nfe/:id/emitir', verificarjwt, (req, res) => {

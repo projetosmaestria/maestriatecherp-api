@@ -16904,7 +16904,7 @@
         "tags": [
           "Notas fiscais"
         ],
-        "description": "Confere o faturamento para a NFC-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "description": "Confere o faturamento para a NFC-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, avisos (itens que vão sem a rastreabilidade), ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
         "parameters": [
           {
             "name": "id",
@@ -16985,7 +16985,7 @@
         "tags": [
           "Notas fiscais"
         ],
-        "description": "Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "description": "Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, avisos (itens que vão sem a rastreabilidade), ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
         "parameters": [
           {
             "name": "id",

@@ -99302,7 +99302,7 @@
         "tags": [
           "Fiscal - Integração SysNF"
         ],
-        "description": "Confere o faturamento para a NFC-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.",
+        "description": "Confere o faturamento para a NFC-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, avisos (itens que vão sem a rastreabilidade), ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.",
         "parameters": [
           {
             "name": "id",
@@ -99428,7 +99428,7 @@
         "tags": [
           "Fiscal - Integração SysNF"
         ],
-        "description": "Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.",
+        "description": "Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, avisos (itens que vão sem a rastreabilidade), ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.",
         "parameters": [
           {
             "name": "id",
