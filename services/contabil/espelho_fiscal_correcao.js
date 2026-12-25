@@ -241,6 +241,7 @@ async function corrigir(req, codigo, corpo) {
 		// Mês (o atual e o novo, se a data de entrada mudou) com SPED Fiscal já gerado: só com a confirmação
 		const datas = [dataIso(cab.DATA_SAIDA_ENTRADA), cabMudancas.DATA_SAIDA_ENTRADA].filter(Boolean).sort();
 		if (datas.length) {
+			await espelho.exigirMesAberto(datas.map((data) => ({ filial: cab.FILIAL, data })), 'corrigir a nota', transaction);
 			const gerados = await espelho.spedGerado([cab.FILIAL], datas[0], datas[datas.length - 1]);
 			espelho.exigirConfirmacaoSped(gerados, corpo.confirmar_sped === true || corpo.confirmar_sped === 'S', 'corrigir a nota');
 		}
@@ -346,6 +347,7 @@ async function recalcular(req, corpo) {
 	for (const codigo of codigos) cabecalhos.push((await lerCabecalho(req, codigo)).cab);
 	if (gravar) {
 		const recalculaveis = cabecalhos.filter((c) => !motivoSemRecalculo(c));
+		await espelho.exigirMesAberto(recalculaveis.map((c) => ({ filial: c.FILIAL, data: c.DATA_SAIDA_ENTRADA })), 'recalcular as notas');
 		const porFilial = new Map();
 		recalculaveis.forEach((c) => porFilial.set(c.FILIAL, [...(porFilial.get(c.FILIAL) || []), c.DATA_SAIDA_ENTRADA].sort()));
 		const gerados = (await Promise.all([...porFilial].map(([f, d]) => espelho.spedGerado([f], d[0], d[d.length - 1])))).flat();

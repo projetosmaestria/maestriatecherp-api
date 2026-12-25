@@ -5,6 +5,7 @@ const filiais = require('../../utils/filiais_usuario');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtros = require('../../controllers/contabil/espelho_fiscal_filtros');
+const trava = require('./fechamento_fiscal/trava');
 
 /*
  * Contábil e Escrita > Escrita fiscal > Espelho fiscal (etapa 1 da migração do Gerar SPED Fiscal; decisões de
@@ -43,7 +44,7 @@ const LOTE = 500;
 class ErroEspelho extends Error {
 	constructor(tipo, message, detalhes) {
 		super(message);
-		this.tipo = tipo; // invalido (422), nao_encontrado (404), sped_gerado (409), vazio (422)
+		this.tipo = tipo; // invalido (422), nao_encontrado (404), sped_gerado e mes_fechado (409), vazio (422)
 		this.detalhes = detalhes;
 	}
 }
@@ -246,9 +247,11 @@ async function sincronizar(req, body, { recuperacaoSt = false } = {}) {
 	if (escolhidas.length > MAX_NOTAS) throw new ErroEspelho('invalido', `Escolha no máximo ${MAX_NOTAS} notas por vez.`);
 	const repl = { filiais: f.filiais, inicio: f.inicio, fim: f.fim, escolhidas };
 	return principal.transaction(async (transaction) => {
-		const notas = (await consultar(`SELECT N.CODIGO codigo ${PENDENTES_NF()}${escolhidas.length ? ' AND N.CODIGO IN (:escolhidas)' : ''}
-			ORDER BY N.CODIGO FOR UPDATE`, repl, transaction)).map((l) => n(l.codigo));
-		const ctes = escolhidas.length ? [] : (await consultar(`SELECT N.ID_CTE codigo ${PENDENTES_CTE()} ORDER BY N.ID_CTE`, repl, transaction)).map((l) => n(l.codigo));
+		const linhasNf = await consultar(`SELECT N.CODIGO codigo, N.FILIAL filial, ${dataSql('N.DATA_SAIDA_ENTRADA')} data ${PENDENTES_NF()}${escolhidas.length ? ' AND N.CODIGO IN (:escolhidas)' : ''}
+			ORDER BY N.CODIGO FOR UPDATE`, repl, transaction);
+		const linhasCte = escolhidas.length ? [] : await consultar(`SELECT N.ID_CTE codigo, N.LIG_ID_FILIAL filial, ${dataSql('N.DATA_SAIDA_ENTRADA')} data ${PENDENTES_CTE()} ORDER BY N.ID_CTE`, repl, transaction);
+		await exigirMesAberto([...linhasNf, ...linhasCte], 'incluir as notas no espelho', transaction);
+		const [notas, ctes] = [linhasNf, linhasCte].map((l) => l.map((x) => n(x.codigo)));
 		const copiadas = notas.length ? await copiar(TABELAS_NOTA, notas, transaction) : {};
 		const copiadosCte = ctes.length ? await copiar(TABELAS_CTE, ctes, transaction) : {};
 
@@ -370,6 +373,9 @@ async function spedGerado(lista, inicio, fim, transaction) {
 	return linhas.map((l) => ({ filial: n(l.filial), ano: n(l.ano), mes: n(l.mes), data: l.data || null }));
 }
 
+/** Mês fiscal fechado não aceita mudança no espelho (409 mes_fechado). periodos: [{ filial, data | inicio, fim }]. */
+const exigirMesAberto = (periodos, acao, transaction) => trava.exigirAberto(periodos, acao, (m) => new ErroEspelho('mes_fechado', m), transaction);
+
 function exigirConfirmacaoSped(gerados, confirmado, acao) {
 	if (!gerados.length || confirmado) return;
 	const meses = gerados.map((g) => `${String(g.mes).padStart(2, '0')}/${g.ano} (empresa ${g.filial}${g.data ? `, gerado em ${dataBr(g.data)}` : ''})`);
@@ -410,6 +416,7 @@ async function atualizar(req, body) {
 	return principal.transaction(async (transaction) => {
 		const notas = await notasEscolhidas(req, body && body.codigos, transaction);
 		const p = periodoDas(notas);
+		await exigirMesAberto(notas, 'atualizar o espelho', transaction);
 		exigirConfirmacaoSped(await spedGerado([...new Set(notas.map((x) => x.filial))], p.inicio, p.fim, transaction), body && body.confirmar_sped, 'atualizar o espelho');
 		const codigos = notas.map((x) => x.codigo);
 		const antes = new Map((await linhasComparacao('E.CODIGO IN (:codigos)', { codigos }, transaction)).map((l) => [n(l.codigo), formatarDiferenca(l)]));
@@ -442,6 +449,7 @@ async function excluir(req, body) {
 	return principal.transaction(async (transaction) => {
 		const notas = await notasEscolhidas(req, body && body.codigos, transaction);
 		const p = periodoDas(notas);
+		await exigirMesAberto(notas, 'excluir as notas do espelho', transaction);
 		exigirConfirmacaoSped(await spedGerado([...new Set(notas.map((x) => x.filial))], p.inicio, p.fim, transaction), body && body.confirmar_sped, 'excluir as notas do espelho');
 		const resultado = await excluirNotas(notas.map((x) => x.codigo), transaction);
 		return { notas, ...resultado };
@@ -452,6 +460,7 @@ async function excluir(req, body) {
 async function excluirPeriodo(req, body) {
 	const f = await lerFiltrosAcao(req, body || {});
 	return principal.transaction(async (transaction) => {
+		await exigirMesAberto(f.filiais.map((filial) => ({ filial, inicio: f.inicio, fim: f.fim })), 'excluir o período do espelho', transaction);
 		exigirConfirmacaoSped(await spedGerado(f.filiais, f.inicio, f.fim, transaction), body && body.confirmar_sped, 'excluir o período do espelho');
 		const repl = { filiais: f.filiais, inicio: f.inicio, fim: f.fim };
 		const codigos = (await consultar(`SELECT CODIGO codigo FROM ${PRI}.cad_nf_espelho WHERE FILIAL IN (:filiais) AND DATA_SAIDA_ENTRADA BETWEEN :inicio AND :fim FOR UPDATE`, repl, transaction)).map((l) => n(l.codigo));
@@ -666,5 +675,5 @@ const descrever = (nota) => `Nota ${nota.numero || nota.codigo}${nota.filial ? `
 
 module.exports = {
 	ErroEspelho, lerPeriodo, lerFiltrosAcao, pendentes, sincronizar, diferencas, atualizar, excluir, excluirPeriodo, situacao,
-	listar, condicaoListagem, formatar, lerNota, descrever, compararNota, spedGerado, exigirConfirmacaoSped, MAX_NOTAS, TABELAS_NOTA, TABELAS_CTE,
+	listar, condicaoListagem, formatar, lerNota, descrever, compararNota, spedGerado, exigirConfirmacaoSped, exigirMesAberto, MAX_NOTAS, TABELAS_NOTA, TABELAS_CTE,
 };

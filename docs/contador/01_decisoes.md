@@ -227,8 +227,8 @@ Aplicar `script_regra_imposto_alteracao.sql` antes da API. Sem a tabela, gravar 
 ### Entregas
 
 1. **Conferência do mês e arquivo do recibo do SPED** (implementada em 25/12/2026; `script_sped_recibo_arquivo.sql`).
-2. Fechamento, reabertura e trava no espelho, nas apurações e no SPED (a fazer). Tabelas `fiscal_fechamento`,
-   `fiscal_fechamento_evento` e `fiscal_fechamento_documento`.
+2. **Fechamento, reabertura e trava no espelho, no CIAP, nas apurações e nos SPEDs** (implementada em 25/12/2026;
+   `script_fechamento_fiscal.sql`, permissão 1074).
 3. Trava nas notas e no CT-e, por uma verificação única (a fazer).
 
 ### Conferência do mês (entrega 1)
@@ -253,3 +253,30 @@ Aplicar `script_regra_imposto_alteracao.sql` antes da API. Sem a tabela, gravar 
 ### Ao publicar a entrega 1
 
 Aplicar `script_sped_recibo_arquivo.sql` antes da API. Sem a tabela, só anexar o recibo é recusado, com aviso.
+
+### Fechamento do mês (entrega 2)
+
+- `GET /contabil_fechamento_fiscal`, `GET /contabil_fechamento_fiscal/alteracoes`, `POST /contabil_fechamento_fiscal/fechar` e
+  `/reabrir`. Fica na tela Conferência do mês. Permissão 1074: 01 Consultar, 02 Fechar, 03 Reabrir.
+- Ao fechar, a API refaz a conferência. Item GRAVE responde 422; item AVISO responde 409 até vir confirmado com a mesma
+  quantidade, e fica gravado no evento.
+- A trava é uma só: `exigirAberto()` de `services/contabil/fechamento_fiscal/trava.js`, chamada dentro da transação de cada
+  gravação do espelho, do CIAP, do ICMS RS, do bloco K, do ressarcimento de ST e dos dois SPEDs. Rotina nova que grave dado
+  fiscal de um mês precisa chamá-la.
+- CIAP: a operação é desfeita quando muda parcela ou baixa de um mês fechado.
+- `fiscal_fechamento_documento` guarda os totais e um resumo dos itens de cada nota e CT-e. `alteracoes` compara com o que está
+  no banco e devolve o que mudou, entrou ou saiu.
+- A reabertura exige motivo, avisa no sino quem fechou e, com SPED transmitido, avisa que será preciso retificar.
+
+### Limites conhecidos da entrega 2
+
+- Notas e CT-e ainda não são travados: a alteração passa e aparece na lista do que mudou. A trava é a entrega 3. No desktop,
+  continua assim também depois dela.
+- O SPED PIS/COFINS é por CNPJ raiz: uma empresa com o mês fechado trava os lançamentos e a geração de todas as do CNPJ.
+- Quem não tem todas as empresas do CNPJ liberadas não confere o SPED PIS/COFINS.
+- Estoque de abertura da CBS e inventário ficam fora da trava. O arquivo da ADRC-ST e o protocolo continuam liberados.
+
+### Ao publicar a entrega 2
+
+Aplicar `script_fechamento_fiscal.sql` antes da API. Sem as tabelas, nenhum mês fica fechado e o resto funciona como antes.
+Quem já é contador só recebe Consultar e Fechar quando o grupo é aplicado de novo em Colaboradores > Permissões de acesso.

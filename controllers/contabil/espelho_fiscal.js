@@ -35,7 +35,7 @@ const PERMISSAO = {
 		acao: 'corrigir notas do espelho fiscal',
 	},
 };
-const STATUS_DO_ERRO = { invalido: 422, vazio: 422, nao_encontrado: 404, sped_gerado: 409 };
+const STATUS_DO_ERRO = { invalido: 422, vazio: 422, nao_encontrado: 404, sped_gerado: 409, mes_fechado: 409 };
 
 // Auditoria (xlog.log_alteracao): uma linha por nota, com os nomes da tela
 const LOG = {

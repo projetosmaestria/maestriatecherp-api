@@ -1,0 +1,12 @@
+{
+  "titulo": "Fechamento do mês fiscal",
+  "descricao": "Na tela \"Conferência do mês\", agora você fecha o mês fiscal de cada empresa depois de conferir e gerar os SPEDs.\nCom o mês fechado, o espelho fiscal, o CIAP, as apurações, os ajustes e a geração dos SPEDs daquele mês ficam travados. Consultas, XML, financeiro e marcar o SPED como transmitido continuam liberados.\nPendência grave impede o fechamento. As outras pedem confirmação e ficam registradas.\nSe uma nota ou um CT-e do mês mudar depois do fechamento, a tela mostra o que mudou, entrou ou saiu.\nPara reabrir, é preciso ter a permissão e informar o motivo. Quem fechou recebe o aviso no sino.\nOnde fica: Contábil e Escrita > Gerar e conferir SPED > Conferência do mês.",
+  "modulo": 4,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conferencia-do-mes/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}
