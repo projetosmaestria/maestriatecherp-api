@@ -20,6 +20,7 @@ const nucleoSaida = require('../nota_saida_nucleo');
 const contaCorrenteVendedor = require('../conta_corrente_vendedor/faturamento');
 const { conferir, ErroNotaSaida, pode } = require('./conferencia');
 const regras = require('./regras');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Gravação da nota de saída manual (POST /faturamentos/saida), etapa 2 do faturamento de saída (decisões de 05/12/2026,
@@ -289,6 +290,7 @@ async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar =
 		const r = await conferir(n, { req, transaction: t, hoje, notaDebito: !!notaDebito, perfil });
 		exigirConferencia(r);
 		const { c } = r;
+		await travaFiscal.exigirNovos({ filial: n.filial, serie: c.serie.CODIGO, data: c.dataEmissao }, 'incluir a nota', (m) => new ErroNotaSaida(409, m, [m]), t);
 		const avisos = [...r.avisos];
 		const cred = c.notaDebito ? null : await conferirCredito(c, { req, transaction: t });
 		avisos.push(...nucleoSaida.avisosCredito(cred));

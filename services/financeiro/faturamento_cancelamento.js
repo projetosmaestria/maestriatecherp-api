@@ -7,6 +7,7 @@ const estornoPedido = require('../vendas/faturar_pedido/estorno');
 const credito = require('./baixa/credito');
 const exclusao = require('./faturamento_exclusao');
 const wms = require('../estoque/wms_nota');
+const travaFiscal = require('../contabil/fechamento_fiscal/trava_documentos');
 const contaCorrenteVendedor = require('../vendas/conta_corrente_vendedor/faturamento');
 
 /*
@@ -109,6 +110,8 @@ async function motivosDaNota(nota, doc) {
 	if (texto(nota.ent_sai).toUpperCase() === 'E') motivos.push('nota de entrada: cancele no SAX desktop');
 	const orgao = caminhoNoOrgao(doc);
 	if (orgao.motivo) motivos.push(orgao.motivo);
+	// Já cancelada no órgão: o cancelamento é fato, e concluir no SAX continua liberado com o mês fechado
+	if (orgao.acao !== 'ja_cancelada') motivos.push(...(await travaFiscal.motivosNotas(nota.codigo)).values());
 
 	for (const [banco, tabela, coluna, descricao, extra] of VINCULOS_CANCELAMENTO) {
 		if (!(await existe(banco, tabela))) continue;
@@ -189,10 +192,12 @@ async function colunasDaNota() {
 }
 
 /** Passo 2: desfaz no SAX o que a nota fez, numa transação (FuncoesVendas.pas l. 11380-12450). */
-async function desfazer(nota, { justificativa, req }) {
+async function desfazer(nota, { justificativa, req, noOrgao }) {
 	const codigo = num(nota.codigo);
 	const colunas = await colunasDaNota();
 	return db_principal.transaction(async (transaction) => {
+		// Sem passar pelo órgão, o mês fiscal é conferido de novo (pode ter sido fechado depois da análise)
+		if (!noOrgao) await travaFiscal.exigirNotas(codigo, 'cancelar a nota', (m) => new ErroCancelamento(409, m), transaction);
 		// Estoque de volta pela rotina única; o item fica na nota, cancelado
 		const itens = await consultar(`SELECT CODIGO FROM ${P()}_principal.mvto_produtos WHERE CHAVE_MVTO = :codigo AND TIPO = 'F' AND IFNULL(CANCELADA, 'N') <> 'S'`, { codigo }, transaction);
 		await estoque.estornarVarios(itens.map((i) => i.CODIGO), {
@@ -290,7 +295,7 @@ async function cancelar(codigo, opcoes = {}) {
 	const noOrgao = await cancelarNoOrgao(a.nota, a.orgao, justificativa, opcoes);
 	let armazem;
 	try {
-		armazem = await desfazer(a.nota, { justificativa, req: opcoes.req });
+		armazem = await desfazer(a.nota, { justificativa, req: opcoes.req, noOrgao: noOrgao || a.orgao.acao === 'ja_cancelada' });
 	} catch (e) {
 		if (noOrgao || a.orgao.acao === 'ja_cancelada') {
 			const msg = texto(e && e.message);

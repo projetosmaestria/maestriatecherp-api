@@ -926,6 +926,8 @@ module.exports.delete = async function (req, res) {
     if (EstoqueMovimento.responderErro(res, erro)) return;
     // Custo dos produtos mudou entre a conferência e a exclusão (services/precos/nota_entrada.desfazer)
     if (erro instanceof precos.notaEntrada.ErroCustoNaoDesfeito) return res.status(409).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: [erro.message] });
+    // Mês fiscal fechado entre a conferência e a exclusão (services/contabil/fechamento_fiscal/trava_documentos.js)
+    if (erro && erro.constructor && erro.constructor.name === "ErroMesFechado") return res.status(409).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: [erro.message] });
     // Crédito do cliente gerado pela nota já usado numa baixa (services/financeiro/baixa/credito.excluirDaNota)
     if (erro && erro.status && erro.constructor && erro.constructor.name === "ErroBaixa") {
       return res.status(erro.status).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: Array.isArray(erro.detalhes) ? erro.detalhes : [] });

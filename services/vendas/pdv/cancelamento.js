@@ -11,6 +11,7 @@ const autorizacao = require('./autorizacao');
 const fiscal = require('./fiscal');
 const consulta = require('./consulta');
 const nextop = require('./nextop');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Cancelamento do cupom no SAX PDV (020.14, etapa 4, decisões de 19/12/2026). Só as vendas do caixa aberto do
@@ -140,6 +141,8 @@ async function cancelar(req, chave, corpo = {}) {
 
 	const nota = Number(l.FATURAMENTO_ID);
 	const conf = await conferir(nota, Number(l.CAIXA_SESSAO_ID), (c.dataSql(l.RECEBIDA_EM) || '').slice(0, 10));
+	// CANCELANDO: a SEFAZ já cancelou, falta só concluir no SAX
+	if (situacaoVenda !== 'CANCELANDO') conf.erros.push(...[...(await travaFiscal.motivosNotas(nota)).values()].map((m) => `Cupom de ${m}.`));
 	if (conf.erros.length) throw new regras.ErroPdv(409, 'cancelamento_bloqueado', `O cupom não pode ser cancelado: ${conf.erros.join(' ')}`, { erros: conf.erros });
 
 	// SEFAZ (só NFC-e autorizada; pendente é consultada antes)
