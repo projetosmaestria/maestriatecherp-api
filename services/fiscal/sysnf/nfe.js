@@ -6,6 +6,7 @@ const { requisitar, chamadaPermitida } = require('./cliente');
 const payload = require('./nfe_payload');
 const { semAcentos, somenteAscii } = require('./nfse_dps');
 const { ErroDocumento, traduzir } = require('./erros');
+const carta = require('./carta_correcao');
 const { tipoDaNota } = require('../../../utils/notas_debito_credito');
 
 /*
@@ -686,27 +687,24 @@ function criar(modeloDoc) {
 	/** Carta de correção (só NF-e): evento 110110, de 15 a 1000 caracteres, sequência controlada pelo SysNF. */
 	async function corrigir(fatur, { correcao } = {}, { http, env, agora = new Date() } = {}) {
 		if (DOC.modelo !== '55') throw new ErroDocumento(422, 'Carta de correção só existe para a NF-e.');
-		const texto1 = justificativaLimpa(correcao, 1000);
-		if (texto1.length < 15) throw new ErroDocumento(422, 'O texto da correção deve ter de 15 a 1000 caracteres.');
+		const texto1 = carta.textoDaCorrecao(correcao);
 		const cab = await lerCabecalho(fatur);
 		if (cab.SITUACAO_NFE !== 'A') throw new ErroDocumento(409, `Só NF-e autorizada pode receber carta de correção (situação atual: ${SITUACOES[cab.SITUACAO_NFE] || 'não emitida'}).`, { situacao: cab.SITUACAO_NFE || 'N' });
 		const config = await parametros.ler(cab.FILIAL);
 		exigirConfiguracao(config, env);
-		let d;
-		try { d = (await requisitar(config, { metodo: 'POST', caminho: `/api/v1/nfe/${cab.CHAVE_NFE}/cce`, corpo: { correcao: texto1 }, http, env: env || process.env })).dados; } catch (e) { throw traduzir(e); }
-		const sequencia = int(d.sequencia) || 1;
+		const d = await carta.enviarAoSysnf(config, cab.CHAVE_NFE, texto1, { http, env });
+		const { sequencia } = d;
 		const agoraBr = new Date(agora.getTime() - 3 * 3600000).toISOString();
 		await b.emTransacao(null, async (t) => {
 			await colunas.atualizar(t, PRI, 'cad_nf', {
 				PROTOCOLO_CCE_NFE: Number(so(d.protocolo)) || 0, DATA_CCE_NFE: agoraBr.slice(0, 10), HORA_CCE_NFE: agoraBr.slice(11, 19), SEQ_CCE_NFE: sequencia, MOTIVO_CCE_NFE: cortar(texto1),
 			}, { CODIGO: int(cab.CODIGO) });
-			const xml = d.xml_evento || d.xml;
-			if (texto(xml)) {
-				await gravarXml(t, cab.CODIGO, 'XML_CARTA', xmlAscii(xml));
+			if (d.xml) {
+				await gravarXml(t, cab.CODIGO, 'XML_CARTA', xmlAscii(d.xml));
 				await b.executar(`UPDATE ${PRI()}.xml_fatur SET SEQ_CARTA = :s WHERE FATUR = :f`, { s: sequencia, f: int(cab.CODIGO) }, t);
 			}
 		});
-		return { mensagem: 'Carta de correção registrada.', sequencia, protocolo: protocoloDe(d) || null, chave_acesso: cab.CHAVE_NFE };
+		return { mensagem: 'Carta de correção registrada.', sequencia, protocolo: d.protocolo || null, chave_acesso: cab.CHAVE_NFE };
 	}
 
 	// ------------------------------------------------------------------ DANFE e XML

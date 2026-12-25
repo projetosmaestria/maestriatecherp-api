@@ -30,6 +30,7 @@ os dois forem o mesmo (409 `ambiente_divergente`). **Com 1, a emissão é em pro
 | `POST /sysnf/:tipo/:id/consultar` | consulta a SEFAZ e atualiza o faturamento; `{ chave_acesso }` opcional (ver abaixo) |
 | `POST /sysnf/:tipo/:id/cancelar` | `{ justificativa: 15 a 255 caracteres }`; só nota autorizada |
 | `POST /sysnf/nfe/:id/cce` | `{ correcao: 15 a 1000 caracteres }`; 201 com a sequência e o protocolo |
+| `GET /sysnf/nfe/:id/cce` · `.../cce/pdf` | cartas já enviadas e o PDF; carta pela chave, para nota fora do SAX: ver `carta_correcao.md` |
 | `GET /sysnf/:tipo/:id/pdf` | DANFE (`?formato=retrato\|paisagem&canhoto=0\|1`) ou DANFCE |
 | `GET /sysnf/:tipo/:id/xml` | XML autorizado (usa o de `xml_fatur.XML_NFE`; só vai ao SysNF se não houver) |
 
