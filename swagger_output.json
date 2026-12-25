@@ -11875,106 +11875,93 @@
         ]
       }
     },
-    "/tagliari_planilha/planilha/{filename}": {
-      "get": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "filename",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Geral"
-        ]
-      }
-    },
-    "/tagliari_planilha/planilha/{filename}/{subregiao_id?}": {
-      "get": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "filename",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "subregiao_id?",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Geral"
-        ]
-      }
-    },
-    "/tagliari_planilha/planilha": {
-      "post": {
-        "description": "",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "tags": [
-          "Geral"
-        ]
-      }
-    },
-    "/tagliari_planilha/meses": {
-      "get": {
-        "description": "",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Geral"
-        ]
-      }
-    },
     "/tagliari_planilha/": {
       "get": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "supervisor",
-            "in": "query",
-            "type": "string"
-          }
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
         ],
+        "description": "Veículos emplacados (1075.01). Quem não é supervisor vê só os das sub-regiões em que é o vendedor. Filtros: texto (chassi, placa, \t produto, modelo, proprietário, documento, cidade), mes_de e mes_ate (AAAA-MM), situacao (0 pendente, 1 vendido, 2 perdido), subregiao, \t estado, chassis (separados por vírgula), avancado, colunas, ordem, offset, limit, somente_total=1. Devolve { total, situacoes, data }.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/tagliari_planilha/filtros": {
+      "get": {
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Catálogo do filtro avançado e filtros prontos (1075.01).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/tagliari_planilha/opcoes": {
+      "get": {
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Listas da tela: meses importados, estados, sub-regiões, situações e motivos (1075.01).",
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
           }
-        },
+        }
+      }
+    },
+    "/tagliari_planilha/importacao/previa": {
+      "post": {
         "tags": [
-          "Geral"
-        ]
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Confere a planilha sem gravar , até 20.000 linhas. \t Devolve { colunas, totais, meses, produtos_sem_subgrupo, linhas: [{ linha, chassi, resultado (novo, existe, erro), problemas, avisos }] }.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/tagliari_planilha/importacao": {
+      "post": {
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Grava os emplacamentos novos da planilha (1075.02; mesmo corpo da prévia e { arquivo }). O chassi já gravado não é alterado.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/tagliari_planilha/lote": {
+      "put": {
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Altera o acompanhamento de vários emplacamentos, tudo ou nada , até 1.000. Só muda o que vier no corpo.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/tagliari_planilha/{id}": {
       "get": {
-        "description": "",
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Emplacamento completo pelo chassi (1075.01).",
         "parameters": [
           {
             "name": "id",
@@ -11984,16 +11971,16 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
-        },
-        "tags": [
-          "Geral"
-        ]
+        }
       },
       "put": {
-        "description": "",
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Altera o acompanhamento do emplacamento .",
         "parameters": [
           {
             "name": "id",
@@ -12003,16 +11990,10 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
-        },
-        "tags": [
-          "Geral"
-        ]
+        }
       }
     },
     "/veiculos/": {
@@ -131909,6 +131890,9 @@
     },
     {
       "name": "Shopping"
+    },
+    {
+      "name": "Tagliari - Planilhas de emplacamento"
     },
     {
       "name": "Textos dos documentos da empresa"
