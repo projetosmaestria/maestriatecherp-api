@@ -123,19 +123,25 @@ function cfopsMudados(antes, depois) {
 	return [...trocas.values()];
 }
 
-/** Compara o cálculo de uma nota com a regra atual e com a nova: { mudou, so_dados, cfops, diferencas: { pis: 1.5 } }. */
-function compararNota(antes, depois) {
-	const a = valoresDaNota(antes.resultado);
-	const d = valoresDaNota(depois.resultado);
+/** Valores arredondados de todos os impostos (os não informados ficam zerados). */
+const valores = (v) => Object.fromEntries(Object.keys(IMPOSTOS).map((k) => [k, r2(v[k])]));
+
+/** Compara os valores (e os dados fiscais) de um documento: { mudou, so_dados, antes, depois, diferencas: { pis: 1.5 } }. */
+function comparar(a, d, dadosAntes, dadosDepois) {
 	const diferencas = {};
 	for (const k of Object.keys(IMPOSTOS)) {
 		const dif = r2(d[k] - a[k]);
 		if (dif) diferencas[k] = dif;
 	}
-	const valores = Object.keys(diferencas).length > 0;
+	const temDiferenca = Object.keys(diferencas).length > 0;
+	const mudou = temDiferenca || resumo(dadosAntes) !== resumo(dadosDepois);
+	return { mudou, so_dados: mudou && !temDiferenca, antes: a, depois: d, diferencas };
+}
+
+/** Compara o cálculo de uma nota com a regra atual e com a nova: o de `comparar` e as trocas de CFOP. */
+function compararNota(antes, depois) {
 	const cfops = cfopsMudados(antes, depois);
-	const dados = valores || cfops.length > 0 || resumo(dadosDosItens(antes)) !== resumo(dadosDosItens(depois));
-	return { mudou: dados, so_dados: dados && !valores, cfops, antes: a, depois: d, diferencas };
+	return { ...comparar(valoresDaNota(antes.resultado), valoresDaNota(depois.resultado), [dadosDosItens(antes), []], [dadosDosItens(depois), cfops]), cfops };
 }
 
 /** Soma por imposto das notas comparadas; só os que têm valor antes ou depois. */
@@ -149,5 +155,5 @@ function totalizar(notas) {
 
 module.exports = {
 	SITUACOES, PENDENTES, IMPOSTOS, hoje, dataBr, dataValida, vigencia, resumo, comprovante, comprovanteValido, perfil, exigeAprovacao, deveAvisar,
-	mesmaRegra, valoresDaNota, compararNota, totalizar,
+	mesmaRegra, valores, valoresDaNota, comparar, compararNota, totalizar,
 };

@@ -133,8 +133,8 @@ plano e avisado no sino (2 dias para baixar). API: `GET /pacote_xml?filial=` e `
 ## Etapa 4: regras de imposto com simulação, vigência, aviso e aprovação (24/12/2026)
 
 Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins, PIS/Pasep e CSLL** (355), **CFOP** (036),
-**FCP** (391), **ISS** (1020), **contribuição previdenciária** (378), **ICMS** (034), **IPI e II** (357), **IBS e CBS** (716) e, sem simulação,
-**ICMS do CT-e** (712) e **PIS/COFINS do CT-e** (713). Falta a simulação do CT-e.
+**FCP** (391), **ISS** (1020), **contribuição previdenciária** (378), **ICMS** (034), **IPI e II** (357), **IBS e CBS** (716),
+**ICMS do CT-e** (712) e **PIS/COFINS do CT-e** (713), todas com simulação.
 
 ### Decisões aprovadas
 
@@ -173,9 +173,11 @@ Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins,
   início" é outra coisa: quando a alteração entra no sistema.
 
 - **ICMS, IPI e II e IBS/CBS**: a regra pode ser de uma empresa; nesse caso a simulação recalcula só as notas dela (se a alteração
-  troca a empresa, recalcula as de todas). A regra de IBS/CBS do CT-e não recalcula notas, e a tela diz isso.
-- **CT-e**: sem simulação (`simula: false`), porque o cálculo do conhecimento não passa por `tributacao/nota.js`. O contador
-  grava sem simular; vigência, aviso e aprovação valem igual.
+  troca a empresa, recalcula as de todas).
+- **CT-e** (ICMS, PIS/COFINS e a regra de IBS/CBS com documento CT-e): recalcula os 50 conhecimentos mais recentes, com o
+  cálculo do cadastro de CT-e (`cte_cadastro/impostos.js`), em `regra_alteracao/conhecimentos.js`. Entram só os que têm os
+  impostos calculados pelas regras (`TRIBUTOS = 'S'`); os digitados não mudam. Se nenhuma regra servir mais, o CT-e aparece
+  como "fica sem regra" com o imposto zerado: usar o valor gravado nele diria que nada mudou. O contador precisa simular.
 
 ### Regras com empresa (ICMS, IPI e II, IBS/CBS e CT-e)
 
