@@ -34782,7 +34782,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Tributos do faturamento, só para leitura: totais da nota (bases e valores de ICMS, ICMS ST, IPI, PIS, COFINS, CSLL, FCP, FCP ST, DIFAL, monofásico, desonerado, II, ISS e justificativas) e de cada item (CFOP, CST, alíquotas, bases e valores). A alteração continua no SAX desktop. Exige 033.19.",
+        "description": "Tributos do faturamento, só para leitura: totais da nota (bases e valores de ICMS, ICMS ST, IPI, PIS, COFINS, CSLL, FCP, FCP ST, DIFAL, monofásico, desonerado, II, ISS e justificativas) e de cada item (CFOP, CST, alíquotas, bases e valores). A alteração é em /faturamentos/:id/tributos/edicao. Exige 033.19.",
         "parameters": [
           {
             "name": "id",
@@ -34860,6 +34860,112 @@
           },
           "500": {
             "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Grava os tributos digitados. Corpo: { versao, itens: [{ item, <campo>: valor, ibscbs }] } ou, na nota de complemento, { versao, totais }; com simular: true, devolve o antes e depois sem gravar. Refaz os totais e o total da nota e, se ele mudar, as parcelas a receber sem recebimento, boleto ou remessa (senão 409 e nada é gravado). Contas a pagar não mudam (aviso). Nota de mês fiscal fechado: 409 (mes_fechado). Exige 033.19.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/{id}/tributos/edicao": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "A nota para a tela Alterar tributos: editavel (pode, motivo, campos liberados, recalcular), catalogo dos campos por imposto, totais, itens com os valores e o IBS/CBS, e versao (enviada de volta ao gravar). NF-e autorizada, denegada ou cancelada: só PIS e COFINS. NF-e transmitida ou pendente na SEFAZ, ou nota de mês fiscal fechado: nada, com o motivo. Exige 033.19.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/{id}/tributos/calcular": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Bases e valores dos itens com o CST e as alíquotas digitados, pelo serviço de tributação, sem gravar. Corpo: { itens: [{ item, cst, aliq_icms, ... , ibscbs }] }. Devolve só os impostos que dependem do que mudou. Exige 033.19.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/{id}/tributos/recalcular": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Recalcula a nota inteira pelas regras fiscais (inclusive os itens digitados). Corpo: { versao, gravar }. Sem gravar, devolve só o antes e depois (diferencas, parcelas, impedimento). 409 se as parcelas a receber não podem ser refeitas, se a nota mudou ou se o mês fiscal dela está fechado (mes_fechado). Exige 033.19.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
           }
         },
         "security": [
