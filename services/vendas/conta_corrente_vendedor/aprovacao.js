@@ -2,7 +2,8 @@ const b = require('../../financeiro/baixa/banco');
 const custoItem = require('../custo_item_venda');
 const calculo = require('./aprovacao_calculo');
 const { r2 } = require('./faturamento_calculo');
-const { opcional, empresaDaNota, usaContaCorrente, tabelasDaEmpresa, sim } = require('./empresa');
+const { opcional, sim } = require('./empresa');
+const { contexto, movimento, lerItens, entra } = require('./saldo');
 
 /*
  * Aprovação do pedido pela conta corrente do vendedor (464.11): o crédito que a empresa assume da diferença abaixo da
@@ -18,14 +19,6 @@ const { opcional, empresaDaNota, usaContaCorrente, tabelasDaEmpresa, sim } = req
 
 const num = (v) => Number(v) || 0;
 const texto = (v) => (Buffer.isBuffer(v) ? v.toString('latin1') : String(v ?? '')).replace(/\0/g, '').trim();
-
-const lerItens = (codigo, t) => b.consultar(`SELECT i.CODIGO id, i.SEQUENCIA sequencia, i.PRODUTO produto, TRIM(p.DESCRICAO) descricao, TRIM(p.NUM_ORIGINAL) identificacao,
-		TRIM(i.UNIDADE) unidade, i.ITEM_UNID item_unid, i.QUANTIDADE quantidade, i.UNITARIO unitario, i.DESCONTO desconto, i.PRECO_TABELA preco_tabela, i.TABELA tabela_preco,
-		TRIM(tp.DESCRICAO) tabela_nome, i.FATOR_VAL fator_val, i.FATOR_QTDE fator_qtde, i.QTDE_FATURADA faturada
-	FROM ${b.PRI()}.pro_orca i
-	LEFT JOIN ${b.PUB()}.cad_prod p ON p.CODIGO = i.PRODUTO
-	LEFT JOIN ${b.PUB()}.tab_precos tp ON tp.CODIGO = i.TABELA
-	WHERE i.ORCAMENTO = :codigo ORDER BY i.SEQUENCIA, i.CODIGO`, { codigo }, t);
 
 /** Aprovação gravada: { id, usuario, usuario_nome, observacao, itens: Map(item do pedido → valor), total } ou null. */
 async function gravada(codigo, t) {
@@ -48,13 +41,12 @@ async function valorAprovado(codigo, t) {
 /** Tudo o que a janela mostra e a gravação confere. */
 async function ler(codigo, t) {
 	const [c] = await b.consultar(`SELECT o.CODIGO codigo, o.FILIAL filial, o.VENDEDOR vendedor, o.FORMA_PAGAMENTO forma, o.TOTAL_PRODUTOS produtos, o.TOTAL_GERAL total,
-			o.VALOR_FRETE frete, o.VALOR_SEGURO seguro, COALESCE(NULLIF(TRIM(cl.APELIDO), ''), TRIM(cl.NOME)) cliente, COALESCE(NULLIF(TRIM(v.NOME), ''), TRIM(v.APELIDO)) vendedor_nome,
-			v.SALDO_CONTA_CORRENTE saldo, v.LIMITE_CONTA_CORRENTE_NEGATIVO limite, v.CALCULO_CONTA_CORRENTE_ATIVA ativa
-		FROM ${b.PRI()}.cad_orca o LEFT JOIN ${b.PUB()}.cad_clie cl ON cl.CODIGO = o.CLIENTE LEFT JOIN ${b.PUB()}.cad_vend v ON v.CODIGO = o.VENDEDOR
+			o.VALOR_FRETE frete, o.TRANSACAO transacao, COALESCE(NULLIF(TRIM(cl.APELIDO), ''), TRIM(cl.NOME)) cliente
+		FROM ${b.PRI()}.cad_orca o LEFT JOIN ${b.PUB()}.cad_clie cl ON cl.CODIGO = o.CLIENTE
 		WHERE o.CODIGO = :codigo`, { codigo }, t);
-	const e = await empresaDaNota(num(c.filial), t);
-	const tabelas = await tabelasDaEmpresa(e, num(c.filial), t);
-	const linhas = (await lerItens(codigo, t)).filter((i) => num(i.produto) > 0);
+	const ctx = await contexto(c, t);
+	const { empresa: e, tabelas, vendedor } = ctx;
+	const linhas = (await lerItens(codigo, t)).filter(entra);
 	const aprovacao = await gravada(codigo, t);
 	const opcoes = { percentualDesconto: num(e.CCV_PERCENTUAL_DESCONTO), brutoItem: sim(e.CCV_CALCULAR_VALOR_BRUTO_ITEM), tabelas };
 	const itens = linhas.map((i) => ({
@@ -63,20 +55,16 @@ async function ler(codigo, t) {
 	}));
 	const custos = await custoItem.carregar({ produtos: linhas.map((i) => i.produto) }, t);
 	const custo = r2(linhas.reduce((s, i) => s + custoItem.custoDoItem(custos.produtos.get(num(i.produto)), { indice: custos.indice, fatorQtde: num(i.fator_qtde) }).custo_medio * num(i.quantidade), 0));
-	const [d] = await opcional(`SELECT PERCENTUAL_DESCONTO p FROM ${b.PRI()}.descont_conta_corrente_vendedor WHERE EMPRESA_ID = :filial AND FORMA_PAGAMENTO_ID = :forma ORDER BY ID LIMIT 1`,
-		{ filial: num(c.filial), forma: num(c.forma) }, t);
-	const comFrete = sim(e.CCV_FRETE) && sim(e.CCV_EXIBIR_FRETE_PEDIDO);
-	const frete = comFrete ? r2(num(c.frete) + num(c.seguro)) : 0;
-	const saldo = calculo.saldoDoPedido(itens, frete);
-	const descontoForma = r2(num(c.produtos) * (num(d && d.p) / 100));
+	const m = movimento(ctx, { itens: linhas, frete: c.frete, produtos: c.produtos });
 	const avisos = [];
-	if (!usaContaCorrente(e)) avisos.push('A conta corrente do vendedor está desligada na empresa deste registro: o crédito só entra se ela for ligada antes de faturar.');
-	else if (!sim(c.ativa)) avisos.push('O vendedor está sem o cálculo da conta corrente no cadastro: o crédito só entra se ele for ativado antes de faturar.');
+	if (!ctx.usa) avisos.push('A conta corrente do vendedor está desligada na empresa deste registro: o crédito só entra se ela for ligada antes de faturar.');
+	else if (!ctx.ativa) avisos.push('O vendedor está sem o cálculo da conta corrente no cadastro: o crédito só entra se ele for ativado antes de faturar.');
+	else if (!ctx.lanca) avisos.push('A transação deste registro não entra na conta corrente do vendedor: ao faturar, nada é lançado.');
 	return {
 		registro: { codigo, filial: num(c.filial), cliente: texto(c.cliente), total: r2(c.total) },
-		vendedor: { codigo: num(c.vendedor), nome: texto(c.vendedor_nome), saldo: r2(c.saldo), limite: r2(c.limite) },
+		vendedor: { codigo: vendedor.codigo, nome: vendedor.nome, saldo: vendedor.saldo, limite: vendedor.limite },
 		itens, aprovacao, custo, avisos, faturado: linhas.some((i) => num(i.faturada) > 0),
-		saldo: { pedido: saldo, frete, desconto_forma: descontoForma, final: r2(num(c.saldo) + saldo + descontoForma) },
+		saldo: { pedido: m.pedido, frete: m.frete, desconto_forma: m.desconto_forma, final: r2(vendedor.saldo + m.pedido + m.desconto_forma) },
 		limite: r2(itens.reduce((s, i) => s + i.limite, 0)), margem_minima: r2(e.CCV_PERCENTUAL_MARGEM_MINIMA),
 	};
 }
