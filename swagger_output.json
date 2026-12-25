@@ -111907,6 +111907,134 @@
         }
       }
     },
+    "/integracao/magento2/lojas": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Lojas (sites) do Magento 2, compartilhadas pelas empresas: { total, data: [{ id, codigo_loja (id do site na loja), descricao, ativo, usos: [textos] }] }. 490.01, 1014.01 ou 315.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Cadastra a loja: { codigo_loja, descricao, ativo (S/N) }. 422 com a lista dos campos (código obrigatório e sem repetição). 490.02, 1014.03 ou 315.03.",
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/integracao/magento2/lojas/{id}": {
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Altera a loja: { codigo_loja, descricao, ativo }. Inativa, deixa de ser oferecida a novos produtos; os que já a usam não mudam. 490.03, 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Exclui a loja sem uso. 409 com o que a usa (produtos, grades, serviços padronizados, empresas): o caminho é inativar. 490.04, 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/magento2/empresa/{id}/vendedores": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Vendedor de cada loja da empresa: { data: [{ id, loja (nome ou código da loja do pedido), vendedor_id, vendedor_nome, vendedor_ativo }], lojas_dos_pedidos: [{ loja, codigo }] }. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava a lista inteira: { vendedores: [{ loja, vendedor_id }] }. O que ficou fora da lista é removido. 422 com a lista dos problemas. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "vendedores": {
+                  "example": "any"
+                },
+                "map((v": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/integracao/magento2/pedidos": {
       "get": {
         "tags": [
