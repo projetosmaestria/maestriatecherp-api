@@ -74,7 +74,8 @@ async function config(nf) {
 		bairro: texto(c.BAIRRO_REMETENTE), cidade: texto(c.CIDADE_REMETENTE), uf: texto(c.ESTADO_REMETENTE), cep: texto(c.CEP_REMETENTE),
 	} : Object.fromEntries(['nome', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'cep'].map((k) => [k, texto(emp[k])]));
 	return {
-		ativa: n(emp.ativo) === 1, contrato, usuario, senha, cartao, token: texto(acesso.token), validade: texto(acesso.validade), tem_acesso: !!(usuario && senha && cartao),
+		// Ligada só com o acesso da empresa preenchido: muitas bases têm a opção marcada sem usar (mesma regra do catálogo de integrações)
+		ativa: n(emp.ativo) === 1 && !!(texto(emp.usuario) && texto(emp.senha) && texto(emp.cartao)), contrato, usuario, senha, cartao, token: texto(acesso.token), validade: texto(acesso.validade), tem_acesso: !!(usuario && senha && cartao),
 		servico: texto(servico.servico), servico_adicional: nf.adicional || texto(servico.adicional), declarar_valor: (nf.declarar || servico.declarar) === 'S',
 		remetente: { ...remetente, documento: texto(emp.cnpj), email: texto(emp.email).split(/[;,\s]/)[0] },
 		plp_automatica: emp.plp === 'S', logistica_reversa: emp.reversa === 'S', informar_diametro: emp.diametro === 'S', filial: nf.filial,

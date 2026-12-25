@@ -8,6 +8,7 @@ const fetchPadrao = require('node-fetch');
  *   GET  /prepostagem/v1/prepostagens/rotulo/download/assincrono/<id>   → { dados: PDF em base64 }; PPN-288 = ainda não ficou pronta
  *   GET  /prepostagem/v1/prepostagens/declaracaoconteudo/<id>           → HTML
  *   GET  /preco/v1/nacional/<serviço>?...                               → { pcFinal }
+ *   GET  /meucontrato/v1/empresas/<cnpj>/contratos/<contrato>/cartoes/<cartão>/servicos  → { itens: [{ codigo, descricao }] }
  *
  * CORREIOS_LIBERADO=S libera as chamadas aos Correios de verdade; sem ela só endereço local responde (o simulador do
  * demo, demo/correios_simulado.js). CORREIOS_URL troca o endereço. CORREIOS_TEMPO_LIMITE_MS: padrão 30000.
@@ -89,4 +90,18 @@ const baixarRotulo = (token, recibo, o) => chamar('GET', `${ROTULO}/download/ass
 const declaracao = (token, id, o) => chamar('GET', `/prepostagem/v1/prepostagens/declaracaoconteudo/${encodeURIComponent(id)}`, { ...com(token, o), html: true });
 const cotar = (token, servico, parametros, o) => chamar('GET', `/preco/v1/nacional/${encodeURIComponent(servico)}?${new URLSearchParams(parametros)}`, com(token, o));
 
-module.exports = { ErroCorreios, liberado, urlBase, autenticar, prePostar, pedirRotulo, baixarRotulo, declaracao, cotar };
+const POR_PAGINA = 50;
+/** Serviços do cartão de postagem no contrato, em ordem de descrição. */
+async function servicos(token, { cnpj, contrato, cartao }, o) {
+	const caminho = `/meucontrato/v1/empresas/${encodeURIComponent(cnpj)}/contratos/${encodeURIComponent(contrato)}/cartoes/${encodeURIComponent(cartao)}/servicos`;
+	const lista = new Map();
+	for (let pagina = 0; pagina < 10; pagina += 1) {
+		const r = await chamar('GET', `${caminho}?page=${pagina}&size=${POR_PAGINA}`, com(token, o));
+		const itens = Array.isArray(r.itens) ? r.itens : [];
+		for (const i of itens) if (i && i.codigo) lista.set(String(i.codigo).trim(), String(i.descricao || '').trim());
+		if (itens.length < POR_PAGINA) break;
+	}
+	return [...lista].map(([codigo, descricao]) => ({ codigo, descricao })).sort((a, b) => a.descricao.localeCompare(b.descricao, 'pt-BR'));
+}
+
+module.exports = { ErroCorreios, liberado, urlBase, autenticar, prePostar, pedirRotulo, baixarRotulo, declaracao, cotar, servicos };

@@ -1818,6 +1818,184 @@
         ]
       }
     },
+    "/cliente/{id}/correios": {
+      "get": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Contrato próprio do cliente com os Correios: acesso (a senha nunca é devolvida, vem só <code>acesso_configurado</code>), remetente e dados do título a receber do frete. Traz também o endereço do cadastro e as empresas liberadas. Exige 433.110.<br><br>Permissão do usuário de integração: <b>001.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Grava o contrato do cliente com os Correios (433.110). Senha vazia mantém a atual; campo que não vem também. Ativo, a etiqueta das notas do cliente sai por ele. <code>empresa</code> 0 = o título fica na empresa da nota. Responde 422 com a lista dos campos a revisar.<br><br>Permissão do usuário de integração: <b>001.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ativo": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "usuario": {
+                  "type": "string",
+                  "example": "usuario"
+                },
+                "senha": {
+                  "type": "string",
+                  "example": ""
+                },
+                "cartao": {
+                  "type": "string",
+                  "example": "0000000001"
+                },
+                "remetente": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "Nome"
+                    },
+                    "cep": {
+                      "type": "string",
+                      "example": "87013000"
+                    },
+                    "logradouro": {
+                      "type": "string",
+                      "example": "Rua"
+                    },
+                    "numero": {
+                      "type": "string",
+                      "example": "10"
+                    },
+                    "complemento": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "bairro": {
+                      "type": "string",
+                      "example": "Centro"
+                    },
+                    "cidade": {
+                      "type": "string",
+                      "example": "Cidade"
+                    },
+                    "uf": {
+                      "type": "string",
+                      "example": "PR"
+                    }
+                  }
+                },
+                "gerar": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "acrescimo": {
+                  "type": "number",
+                  "example": 10
+                },
+                "dias": {
+                  "type": "number",
+                  "example": 7
+                },
+                "tipo": {
+                  "type": "number",
+                  "example": 1
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 1
+                },
+                "centro": {
+                  "type": "number",
+                  "example": 1
+                },
+                "projeto": {
+                  "type": "number",
+                  "example": 0
+                },
+                "atividade": {
+                  "type": "number",
+                  "example": 0
+                },
+                "empresa": {
+                  "type": "number",
+                  "example": 0
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/correios/testar": {
+      "post": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Confere o acesso do contrato do cliente nos Correios, sem criar etiqueta nem gravar (433.110). Os campos do corpo (usuario, senha, cartao) substituem os gravados no teste. Responde { ok, validade } ou { ok: false, motivo }.<br><br>Permissão do usuário de integração: <b>001.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/cliente/{id}/promessas": {
       "get": {
         "tags": [
@@ -9300,6 +9478,243 @@
           "Empresas"
         ],
         "description": "Testa a Datafrete (1014.06 ou, na transição, 315.03) simulando o frete de uma caixa de 1 kg da empresa para o próprio CEP. Não grava nada. Campos do corpo (url, token, ordem) substituem os gravados no teste. Responde { ok, opcoes, transportadoras } ou { ok: false, motivo }.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_correios": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração dos Correios da empresa: acesso, remetente, transportadoras ligadas a serviços, embalagens e opções (1014.01 ou 315.01). A senha nunca é devolvida: vem só <code>acesso_configurado</code>. <code>avisos</code> traz o que ainda falta para a etiqueta sair.<br><br>Permissão do usuário de integração: <b>315.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com os Correios (1014.03 ou, na transição, 315.03). Senha vazia mantém a atual; campo que não vem também. <code>transportadoras</code> e <code>embalagens</code>, quando vêm, são a lista completa (o que não está nela é retirado).<br> \t Para ligar: usuário, senha e cartão de postagem. Só uma embalagem pode ser a padrão. Responde 422 com a lista dos campos a revisar.<br><br>Permissão do usuário de integração: <b>315.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ativo": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "usuario": {
+                  "type": "string",
+                  "example": "usuario"
+                },
+                "senha": {
+                  "type": "string",
+                  "example": ""
+                },
+                "cartao": {
+                  "type": "string",
+                  "example": "0000000001"
+                },
+                "contrato": {
+                  "type": "string",
+                  "example": "9900000001"
+                },
+                "remetente": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "Nome"
+                    },
+                    "cep": {
+                      "type": "string",
+                      "example": "87013000"
+                    },
+                    "logradouro": {
+                      "type": "string",
+                      "example": "Rua"
+                    },
+                    "numero": {
+                      "type": "string",
+                      "example": "10"
+                    },
+                    "complemento": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "bairro": {
+                      "type": "string",
+                      "example": "Centro"
+                    },
+                    "cidade": {
+                      "type": "string",
+                      "example": "Cidade"
+                    },
+                    "uf": {
+                      "type": "string",
+                      "example": "PR"
+                    }
+                  }
+                },
+                "plp_automatica": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "informar_diametro": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "transportadoras": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "transportadora": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "servico": {
+                        "type": "string",
+                        "example": "03298"
+                      },
+                      "adicional": {
+                        "type": "string",
+                        "example": "000"
+                      },
+                      "declarar": {
+                        "type": "string",
+                        "example": "N"
+                      }
+                    }
+                  }
+                },
+                "embalagens": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tipo": {
+                        "type": "string",
+                        "example": "002"
+                      },
+                      "altura": {
+                        "type": "number",
+                        "example": 16
+                      },
+                      "largura": {
+                        "type": "number",
+                        "example": 24
+                      },
+                      "comprimento": {
+                        "type": "number",
+                        "example": 32
+                      },
+                      "diametro": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "padrao": {
+                        "type": "string",
+                        "example": "S"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_correios/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa o acesso aos Correios (1014.06 ou, na transição, 315.03): só pede o token, sem criar etiqueta nem gravar. Os campos do corpo (usuario, senha, cartao) substituem os gravados no teste. Responde { ok, validade } ou { ok: false, motivo }.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_correios/servicos": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Serviços do cartão de postagem no contrato da empresa, lidos dos Correios (1014.06 ou, na transição, 315.03). Não grava nada. Os campos do corpo (usuario, senha, cartao, contrato) substituem os gravados. Responde { ok, servicos: [{ codigo, descricao }] } ou { ok: false, motivo }.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
         "parameters": [
           {
             "name": "id",

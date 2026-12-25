@@ -511,3 +511,5 @@ module.exports.excluirContatoEfetuado = async function (req, res) {
 		erroContato(res, erro, 'excluir o contato efetuado');
 	}
 };
+
+module.exports.clienteDaAcao = clienteDaAcao;

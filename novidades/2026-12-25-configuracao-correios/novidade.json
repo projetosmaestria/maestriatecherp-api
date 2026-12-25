@@ -1,0 +1,12 @@
+{
+  "titulo": "Integrações: configuração dos Correios",
+  "descricao": "A integração com os Correios agora é configurada pelo SAX Web, sem passar pelo SAX desktop.\nInforme o usuário, a senha e o cartão de postagem e clique em \"Testar conexão\": nenhuma etiqueta é criada no teste.\nNa mesma tela ficam o remetente, as transportadoras ligadas aos serviços (PAC, SEDEX e outros) e as embalagens mais usadas.\nCliente com contrato próprio nos Correios: em Clientes, use \"Contrato dos Correios\" no menu \"Mais ações\". O frete pode virar um título a receber.\nA etiqueta só aparece nas empresas com a integração ligada e o acesso preenchido.\nOnde fica: Parâmetros e Configurações > Integrações. Se os Correios não aparecerem no menu, ative-os na Loja de integrações.",
+  "modulo": 11,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}
