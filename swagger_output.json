@@ -83867,6 +83867,45 @@
         }
       }
     },
+    "/contabil_conferencia_mes/{bloco}": {
+      "get": {
+        "tags": [
+          "Contábil - Conferência do mês"
+        ],
+        "description": "Confere um bloco do mês de uma empresa liberada ao usuário, sem gravar nada: { data: { bloco, filial, mes, mes_atual, itens: [{ chave, titulo, situacao, situacao_nome, texto, quantidade, exemplos (até 30) }] } }. Situações: GRAVE (vai impedir o fechamento), AVISO, OK, NEUTRO (não se aplica) e BLOQUEADO (sem a permissão da tela de origem, em codigo). Blocos e permissões: documentos e numeracao (368.01), espelho (382.01), ciap (398.01), bloco_k (1067.01), sped_fiscal e sped_contribuicoes (383.01; montam o arquivo em memória e demoram mais). 404 para bloco inexistente ou empresa não liberada; 422 sem a empresa, com o mês inválido ou futuro.",
+        "parameters": [
+          {
+            "name": "bloco",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "documentos, numeracao, espelho, ciap, bloco_k, sped_fiscal ou sped_contribuicoes"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "required": true,
+            "type": "integer",
+            "description": "Código da empresa"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Mês (AAAA-MM)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/pacote_xml/": {
       "get": {
         "tags": [
@@ -89656,6 +89695,11 @@
         "description": "Opções da geração do SPED Fiscal: empresas liberadas, período sugerido (mês anterior), versão do leiaute pela data inicial do período, contador da empresa, parâmetros do SPED da empresa (códigos de receita, dias de vencimento, conta do inventário), inventários encerrados, finalidades possíveis (substituto só com original concluída; original bloqueada depois de transmitida), as gerações do período, o catálogo das opções da geração com os valores padrão (opcoes_geracao, padroes; as exportações e os valores por município voltam com o que foi informado no último arquivo do período), a sincronização do espelho fiscal no período (espelho), as notas de exportação (CFOP 7) dos últimos 12 meses para ligar à DU-E, com o país do cadastro no código do SISCOMEX (notas_exportacao), a UF da empresa (uf), os últimos 24 meses com a situação do arquivo (periodos) e se o usuário pode marcar como transmitida (pode_transmitir, 383.03). Permissão 383.01.",
         "parameters": [
           {
+            "name": "empresa",
+            "in": "query",
+            "type": "string"
+          },
+          {
             "name": "filial",
             "in": "query",
             "type": "integer",
@@ -89675,8 +89719,8 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -89837,8 +89881,8 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -89886,8 +89930,8 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "202": {
+            "description": "Accepted"
           }
         }
       }
@@ -89931,8 +89975,14 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "409": {
             "description": "Conflict"
+          },
+          "410": {
+            "description": "Gone"
           }
         }
       }
@@ -89971,6 +90021,82 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_sped_fiscal/{id}/recibo": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Anexa o arquivo do recibo de entrega do SPED Fiscal (PDF, .rec, TXT, JPG ou PNG, até 5 MB) ou troca o que existe. Só em arquivo já marcado como transmitido (409). Permissões 383.01 e 383.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "nome": {
+                  "type": "string",
+                  "example": "recibo.pdf"
+                },
+                "conteudo": {
+                  "type": "string",
+                  "example": "JVBERi0xLjQK (base64)"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Remove o arquivo do recibo de entrega do SPED Fiscal; o número do recibo continua gravado. Permissões 383.01 e 383.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
           }
         }
       }
@@ -90095,9 +90221,6 @@
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "202": {
-            "description": "Accepted"
           }
         }
       }
@@ -90111,9 +90234,6 @@
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "202": {
-            "description": "Accepted"
           }
         }
       }
@@ -90194,9 +90314,6 @@
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "202": {
-            "description": "Accepted"
           }
         }
       }
@@ -90798,6 +90915,82 @@
                 }
               }
             }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_contribuicoes/{id}/recibo": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Anexa o arquivo do recibo de entrega do SPED PIS/COFINS (PDF, .rec, TXT, JPG ou PNG, até 5 MB) ou troca o que existe. Só em arquivo já marcado como transmitido (409). Permissões 383.01 e 383.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "nome": {
+                  "type": "string",
+                  "example": "recibo.pdf"
+                },
+                "conteudo": {
+                  "type": "string",
+                  "example": "JVBERi0xLjQK (base64)"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Baixa o arquivo do recibo de entrega do SPED PIS/COFINS. 404 sem recibo anexado. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Remove o arquivo do recibo de entrega do SPED PIS/COFINS; o número do recibo continua gravado. Permissões 383.01 e 383.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
           }
         ],
         "responses": {
@@ -130757,6 +130950,9 @@
     },
     {
       "name": "Contábil - Área do contador"
+    },
+    {
+      "name": "Contábil - Conferência do mês"
     },
     {
       "name": "Contábil - Pacote de XML"

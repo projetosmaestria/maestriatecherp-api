@@ -72,8 +72,8 @@ function abrirZip() {
 const lotes = (lista) => Array.from({ length: Math.ceil(lista.length / leitura.LOTE) }, (_v, i) => lista.slice(i * leitura.LOTE, (i + 1) * leitura.LOTE));
 
 /**
- * Monta o pacote. pedido: { filial, mes, recebidas }; ctx: { visivelNotas, completa }; arquivo = false só confere (aviso no sino).
- * Devolve { empresa, mes, nome, caminho, tamanho, resumo, descartar } (caminho nulo sem o arquivo). Quem chama descarta.
+ * Monta o pacote. pedido: { filial, mes, recebidas }; ctx: { visivelNotas, completa }; arquivo = false só confere (aviso no sino e conferência do mês).
+ * Devolve { empresa, mes, nome, caminho, tamanho, resumo, descartar } (sem o arquivo: caminho nulo e `linhas`, documento a documento). Quem chama descarta.
  */
 async function montar({ filial, mes, recebidas = false }, ctx, { arquivo = true, hoje = hojeSP() } = {}) {
 	const periodo = { filial: Number(filial) || 0, ...regras.conferirMes(mes, hoje) };
@@ -104,7 +104,7 @@ async function montar({ filial, mes, recebidas = false }, ctx, { arquivo = true,
 		}
 		const inutilizacoes = await leitura.inutilizacoes(periodo);
 		const resumo = regras.resumir(linhas, inutilizacoes);
-		if (!zip) return { empresa, mes: periodo.mes, nome: '', caminho: null, tamanho: 0, resumo, descartar: () => {} };
+		if (!zip) return { empresa, mes: periodo.mes, nome: '', caminho: null, tamanho: 0, resumo, linhas, descartar: () => {} };
 
 		await zip.incluir(inutilizacoes.filter((i) => i.xml).map((i) => ({
 			pasta: `${regras.PASTAS[i.modelo] || i.tipo}/Inutilizacoes`, nome: `${`${i.serie_nome || 'serie'}-${i.inicio}-a-${i.fim}`.replace(/[^\w.-]+/g, '_')}-inutilizacao.xml`, conteudo: i.xml,
