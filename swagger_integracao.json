@@ -16788,7 +16788,7 @@
         "tags": [
           "Notas fiscais"
         ],
-        "description": "Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, token_aplicacao (configurado no .env do servidor ou não), token_emitente (cadastrado ou não), tipos, documentos }. Supervisor ou acesso restrito.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "description": "Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, possui_token_aplicacao (configurado no .env do servidor ou não), possui_token_emitente (cadastrado ou não), tipos, documentos, ambiente_dce (homologacao ou producao) }. Supervisor ou acesso restrito.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
         "parameters": [
           {
             "name": "filial",
@@ -16798,8 +16798,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "summary": "Consultar - Notas fiscais",
@@ -17059,6 +17059,117 @@
             "apiKeyAuth": []
           }
         ]
+      }
+    },
+    "/sysnf/dce/{id}/situacao": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "Situação da DC-e do faturamento, sem consultar a SEFAZ: { codigo, filial, numero_nf, habilitada, aviso, situacao (N não transmitida, P pendente, A autorizada, R rejeitada, C cancelada), situacao_texto, chave_acesso, protocolo, ambiente, autorizada_em, cancelada_em, protocolo_cancelamento, motivo, acoes: { transmitir, consultar, imprimir, xml, cancelar } }.\r \t Exige 033.20 (403); faturamento que o usuário não enxerga: 404.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
+    "/sysnf/dce/{id}/previa": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "Confere o faturamento para a DC-e SEM enviar nada: { pronto, pendencias, avisos, ambiente, numero, serie, destinatario, itens: [{ descricao, quantidade, total }], total }.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
+    "/sysnf/dce/{id}/pdf": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "DACE (documento auxiliar) em PDF da DC-e autorizada ou cancelada, inclusive a transmitida pelo SAX desktop.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
+    "/sysnf/dce/{id}/xml": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "XML (dceProc) da DC-e autorizada ou cancelada.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
       }
     },
     "/sysnf/sefaz/situacao": {

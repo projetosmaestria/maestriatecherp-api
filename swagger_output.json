@@ -99454,7 +99454,7 @@
         "tags": [
           "Fiscal - Integração SysNF"
         ],
-        "description": "Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, token_aplicacao (configurado no .env do servidor ou não), token_emitente (cadastrado ou não), tipos, documentos }. Supervisor ou acesso restrito.",
+        "description": "Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, possui_token_aplicacao (configurado no .env do servidor ou não), possui_token_emitente (cadastrado ou não), tipos, documentos, ambiente_dce (homologacao ou producao) }. Supervisor ou acesso restrito.",
         "parameters": [
           {
             "name": "filial",
@@ -99464,8 +99464,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         }
       },
@@ -99473,7 +99473,7 @@
         "tags": [
           "Fiscal - Integração SysNF"
         ],
-        "description": "{ url, token, token_emitente, tipos } (campo não enviado não muda; texto vazio apaga; tipos: lista ou texto &quot;nfse,nfce,nfe&quot;). A url precisa ser https. Os tokens nunca voltam. 422 com a mensagem. Supervisor ou acesso restrito.",
+        "description": "{ url, token_emitente, tipos, ambiente_dce } (campo não enviado não muda; texto vazio apaga; tipos: lista ou texto &quot;nfse,nfce,nfe,cte,mdfe,dce&quot;; ambiente_dce: homologacao ou producao). A url precisa ser https. Os tokens nunca voltam. 422 com a mensagem. Supervisor ou acesso restrito.",
         "parameters": [
           {
             "name": "filial",
@@ -99491,6 +99491,9 @@
                   "example": "any"
                 },
                 "token_aplireq": {
+                  "example": "any"
+                },
+                "ambiente_dreq": {
                   "example": "any"
                 },
                 "url": {
@@ -99978,6 +99981,198 @@
             "description": ""
           }
         }
+      }
+    },
+    "/sysnf/dce/{id}/situacao": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Situação da DC-e do faturamento, sem consultar a SEFAZ: { codigo, filial, numero_nf, habilitada, aviso, situacao (N não transmitida, P pendente, A autorizada, R rejeitada, C cancelada), situacao_texto, chave_acesso, protocolo, ambiente, autorizada_em, cancelada_em, protocolo_cancelamento, motivo, acoes: { transmitir, consultar, imprimir, xml, cancelar } }.\r \t Exige 033.20 (403); faturamento que o usuário não enxerga: 404.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/previa": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Confere o faturamento para a DC-e SEM enviar nada: { pronto, pendencias, avisos, ambiente, numero, serie, destinatario, itens: [{ descricao, quantidade, total }], total }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/emitir": {
+      "post": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Transmite a DC-e do faturamento como emissor próprio (201 com { situacao: 'A', chave_acesso, protocolo, ambiente, xml_gravado }). Só saída, de série própria e não cancelada; envio pelos Correios.   409: já autorizada, cancelada, pendente ou empresa sem DC-e; 422: cadastro incompleto ou rejeitada (situacao R); 504: sem resposta conclusiva (situacao P: use /consultar, nunca transmita de novo).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/consultar": {
+      "post": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Consulta a DC-e na SEFAZ e acerta a situação: { situacao, situacao_sefaz, atualizado, mensagem, chave_acesso, protocolo, cstat, motivo }. DC-e transmitida pelo SAX desktop: 404 (fora_do_sysnf).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/cancelar": {
+      "post": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Cancela a DC-e autorizada, até 24 horas depois da autorização: { justificativa: 15 a 255 caracteres }. Só o documento: o faturamento não muda. 504 = sem resposta conclusiva, repetir é seguro.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/pdf": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "DACE (documento auxiliar) em PDF da DC-e autorizada ou cancelada, inclusive a transmitida pelo SAX desktop.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/xml": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "XML (dceProc) da DC-e autorizada ou cancelada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/sysnf/sefaz/situacao": {
