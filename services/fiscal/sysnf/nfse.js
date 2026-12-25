@@ -6,6 +6,7 @@ const parametros = require('./parametros');
 const { requisitar, chamadaPermitida } = require('./cliente');
 const dps = require('./nfse_dps');
 const { ErroDocumento, traduzir } = require('./erros');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * NFS-e pelo SysNF: emitir, consultar a situação, cancelar e baixar o DANFSE de um faturamento de serviços (cad_nf).
@@ -383,6 +384,7 @@ async function cancelar(fatur, { motivo = 1, justificativa } = {}, { http, env }
 	const cab = await lerCabecalho(fatur);
 	if (cab.SITUACAO_NFSE === 'C') throw new ErroDocumento(409, 'Esta NFS-e já está cancelada.', { situacao: 'C' });
 	if (cab.SITUACAO_NFSE !== 'A') throw new ErroDocumento(409, `Só NFS-e autorizada pode ser cancelada (situação atual: ${SITUACOES[cab.SITUACAO_NFSE] || 'não emitida'}).`, { situacao: cab.SITUACAO_NFSE || 'N' });
+	await travaFiscal.exigirNotas(cab.CODIGO, 'cancelar a NFS-e', (m) => new ErroDocumento(409, m, { situacao: 'A' }));
 	const config = await parametros.ler(cab.FILIAL);
 	exigirConfiguracao(config, env);
 	const param = await lerParam(cab.FILIAL);
