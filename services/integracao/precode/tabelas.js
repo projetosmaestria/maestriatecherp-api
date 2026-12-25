@@ -31,6 +31,7 @@ const URLS = {
 	precoSku: '/produtoLoja/preco/sku/',
 	consultaSku: '/products/query/%s/sku', // v3
 	consultaAgrupador: '/products/query/%s/group', // v3
+	etiquetas: '/labels/generateLabels',
 };
 
 /** Tempo máximo de cada chamada à Precode. */
@@ -42,4 +43,7 @@ const LIMITE_EXPORTACAO = 50000;
 /** Fotos importadas da Precode por produto e tamanho máximo de cada uma. */
 const FOTOS = { maximo: 20, bytes: 8 * 1024 * 1024 };
 
-module.exports = { PERMISSOES, NOMES_PERMISSOES, MEIOS_PAGAMENTO, URLS, TEMPO_LIMITE_MS, LIMITE_EXPORTACAO, FOTOS };
+/** Notas por vez na impressão das etiquetas. */
+const MAX_ETIQUETAS = 50;
+
+module.exports = { MAX_ETIQUETAS, PERMISSOES, NOMES_PERMISSOES, MEIOS_PAGAMENTO, URLS, TEMPO_LIMITE_MS, LIMITE_EXPORTACAO, FOTOS };

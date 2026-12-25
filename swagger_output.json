@@ -19586,6 +19586,225 @@
         }
       }
     },
+    "/precode/etiquetas": {
+      "get": {
+        "tags": [
+          "Integração Precode"
+        ],
+        "description": "Etiqueta de expedição da Precode de cada faturamento (notas, separadas por vírgula, até 50): se já está guardada, o formato da transportadora (PADRAO ou TERMICA) e, em <code>pendencia</code>, o que impede de buscá-la. Exige 433.01.",
+        "parameters": [
+          {
+            "name": "notas",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Códigos dos faturamentos, separados por vírgula"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Integração Precode"
+        ],
+        "description": "Imprime as etiquetas de expedição da Precode: usa a guardada no pedido ou busca na Precode e guarda. <code>tipo</code> pdf devolve um PDF único em base64; zpl devolve o texto das etiquetas térmicas. As notas que ficaram de fora voltam em <code>falhas</code> com o motivo. Exige 433.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notas": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "tipo": {
+                  "type": "string",
+                  "example": "pdf"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/precode/vinculos/{tipo}/{id}": {
+      "get": {
+        "tags": [
+          "Integração Precode"
+        ],
+        "description": "Configuração Precode do produto ou da grade (<code>tipo</code>) em cada empresa com a integração ativa: integrar, ativo no painel, saldo calculado ou fixo, estoque enviado, prazo adicional, tipo de estoque, códigos na Precode, centros de distribuição e, na grade, o código agrupador. Exige 433.01.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integração Precode"
+        ],
+        "description": "Grava a configuração Precode nas empresas enviadas (campo ausente mantém o valor). Mudar o ativo no painel gera a pendência de situação para o SAX desktop enviar. Na grade, <code>aplicar_produtos</code> S leva a configuração aos produtos dela. Exige 433.01. 422 com a lista dos problemas.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "aplicar_produtos": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "empresas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "empresa": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "integrar": {
+                        "type": "string",
+                        "example": "S"
+                      },
+                      "ativo": {
+                        "type": "string",
+                        "example": "S"
+                      },
+                      "saldo": {
+                        "type": "string",
+                        "example": "CALCULADO"
+                      },
+                      "saldo_fixo": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "sincronizar": {
+                        "type": "string",
+                        "example": "ESTOQUE_ATUAL"
+                      },
+                      "prazo_adicional": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "tipo_estoque": {
+                        "type": "string",
+                        "example": "AUTOMATICO"
+                      },
+                      "agrupador": {
+                        "type": "string",
+                        "example": ""
+                      },
+                      "codigos": {
+                        "type": "array",
+                        "example": [
+                          "SKU-1"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "centros": {
+                        "type": "array",
+                        "example": [
+                          1
+                        ],
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/precode/vinculos/produto/{id}/estoque": {
+      "post": {
+        "tags": [
+          "Integração Precode"
+        ],
+        "description": "Gera as pendências de estoque do produto na empresa, uma por setor da Precode, para o SAX desktop enviar. Exige 433.01. 409 quando não há o que enviar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/mercos/produtos": {
       "get": {
         "tags": [
