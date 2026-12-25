@@ -379,11 +379,15 @@ const latin1 = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [
  * @param {object} [opcoes.valoresServicos] `{ inss, irrf }` retidos digitados na nota (R$); sem eles, a alíquota dos parâmetros
  * @param {boolean} [opcoes.somenteCalcular] não grava: devolve em `previsto` as colunas que seriam gravadas (itens,
  *   tributos e cabeçalho) para comparar com o que está na nota
+ * @param {boolean} [opcoes.ignorarDigitados] todos os itens pela regra fiscal, inclusive os digitados ("Recalcular pelas
+ *   regras" da alteração de tributos da nota)
+ * @param {Map} [opcoes.colunasProdutos] só com somenteCalcular: ITEM de mvto_produtos → colunas que substituem as gravadas
+ *   (o que o usuário está digitando na alteração de tributos, antes de gravar)
  * @param {Map} [opcoes.importados] nota de entrada pelo XML: ITEM → `{ calcular: string[], valores: object }`
  * @returns {Promise<{ total: number, totais: object, avisos: string[], resultado: object }>}
  * @throws {ErroCalculo} 422 com a lista dos problemas do cálculo
  */
-async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false, importados = new Map(), tributosServicos = null, tributosProdutos = null, ibscbsProdutos = null, valoresServicos = null } = {}) {
+async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false, importados = new Map(), tributosServicos = null, tributosProdutos = null, ibscbsProdutos = null, valoresServicos = null, ignorarDigitados = false, colunasProdutos = null } = {}) {
 	if (!somenteCalcular) conexao(transaction);
 	const sx = espelho ? '_espelho' : '';
 	const T = { nf: `cad_nf${sx}`, produtos: `mvto_produtos${sx}`, servicos: `mvto_servicos${sx}`, tributos: `mvto_tributos${sx}` };
@@ -396,7 +400,8 @@ async function gravarTributos(codigo, { transaction, espelho = false, somenteCal
 		WHERE mp.CHAVE_MVTO = :codigo AND mp.TIPO = 'F' ORDER BY mp.ITEM`, { codigo }, transaction);
 	const servicos = await banco.consultar(`SELECT * FROM ${banco.PRI()}.${T.servicos} WHERE CHAVE_MVTO = :codigo ORDER BY ITEM`, { codigo }, transaction);
 
-	const digitados = produtos.map(itemDigitado);
+	if (somenteCalcular && colunasProdutos) produtos.forEach((l) => Object.assign(l, colunasProdutos.get(num(l.ITEM)) || {}));
+	const digitados = produtos.map((l) => !ignorarDigitados && itemDigitado(l));
 	const regrasInformadas = new Map();
 	digitados.forEach((d, i) => { if (d) regrasInformadas.set(i, regrasDigitadas(produtos[i])); });
 	const importado = (i) => (digitados[i] ? importados.get(num(produtos[i].ITEM)) : null) || null;

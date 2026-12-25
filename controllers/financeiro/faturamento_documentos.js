@@ -27,7 +27,7 @@ const travaFiscal = require('../../services/contabil/fechamento_fiscal/trava_doc
  *   POST /faturamentos/:id/impresso          033.02  marca a nota como impressa (IMPRESSO = 'S') e grava o log
  *   GET  /faturamentos/:id/email_faturamento 033.20  destinatários e envio anterior do faturamento não fiscal
  *   POST /faturamentos/:id/email_faturamento 033.20  envia o PDF do faturamento (gerado pelo SAX Web) por e-mail
- *   GET  /faturamentos/:id/tributos          033.19  tributos da nota e dos itens (só leitura)
+ *   GET  /faturamentos/:id/tributos          033.19  tributos da nota e dos itens (só leitura; a alteração fica em faturamento_tributos.js)
  *   GET  /faturamentos/:id/espelho/tributos  033.35  tributos do faturamento espelho (cad_nf_espelho...), só leitura
  *   GET  /faturamentos/informacoes_fiscais   033.05  itens das notas dos filtros da listagem com NCM, CFOP, CST e impostos
  *   POST /faturamentos/impostos_xml          033.44  atualiza os impostos das notas pelos XML (services/financeiro/faturamento_impostos_xml.js)
@@ -567,7 +567,7 @@ async function tributos(req, res, espelho) {
 		res.json({
 			codigo: nota.codigo, numero: nota.numero, serie: nota.serie_nome || String(nota.serie), filial: nota.filial,
 			cancelada: nota.cancelada === 'S' || nota.situacao_nfe === 'C', espelho: !!espelho,
-			aviso: 'Consulta só para leitura: a alteração dos tributos continua no SAX desktop (Gerenciador de faturamentos > Alterar tributos).',
+			aviso: espelho ? 'Consulta só para leitura. Para mudar, use Mais ações > Alterar tributos do espelho.' : 'Consulta só para leitura. Para mudar, use Mais ações > Alterar tributos.',
 			...dados,
 		});
 	} catch (erro) {

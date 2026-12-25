@@ -948,10 +948,15 @@ async function alterarDataFaturamento({ faturamento, data, hora }, opcoes = {}) 
 const CAMPOS_FISCAIS_ITEM = new Set([
 	'ALIQ_ICMS', 'ALIQ_PIS', 'ALIQ_PIS_ST', 'ALIQ_COFINS', 'CST', 'CST_PIS', 'CST_COFINS', 'ALIQ_VAL_IPI', 'CST_IPI',
 	'ENQUADRAMENTO_LEGAL_IPI', 'ALIQ_FCP', 'INCIDENCIA_DIFAL', 'VALOR_DIFAL',
+	// Alteração dos tributos da nota (services/financeiro/tributos_nota)
+	'REGRA_ICMS', 'REGRA_FCP', 'REGRA_IPI', 'REGRA_COFINS', 'INCI_ICMS', 'DIFER', 'REC_ICMS', 'IND_ALIQ_ECF', 'JUST_ICMS',
+	'INCID_SUBST', 'MARG_SUBST', 'PAUTA_SUBST', 'APLIC_MVA', 'ALIQ_SUBST', 'JUST_SUBST', 'INCID_SUBTR', 'ALIQ_SUBTR',
+	'BASE_ICMS_MONOFASICO', 'ALIQUOTA_ICMS_MONOFASICO', 'VALOR_ICMS_MONOFASICO', 'TIPO_TRIBUT_IPI', 'FRETE_IPI', 'SUBTRAI_DESCONTO_BASE_IPI', 'JUST_IPI',
+	'CREDITAR_ICMS', 'CREDITAR_ICMSST', 'CREDITAR_IPI',
 ]);
 
 /**
- * Gerenciador de faturamentos > Atualizar impostos pelo XML: grava alíquotas e CST do item do faturamento (TIPO F).
+ * Gerenciador de faturamentos > Atualizar impostos pelo XML e Alterar tributos: grava alíquotas e CST do item do faturamento (TIPO F).
  * Recusa coluna fora de CAMPOS_FISCAIS_ITEM. Devolve o resultado do UPDATE (affectedRows).
  */
 async function atualizarFiscalItemFaturamento({ faturamento, item, campos = {} }, opcoes = {}) {
