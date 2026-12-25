@@ -1,6 +1,6 @@
 /*
- * Planilhas Tagliari: toda rota exige login, inclusive o download, que leva nome, documento e telefone dos
- * proprietários dos veículos (antes ele respondia sem login).
+ * Planilhas Tagliari: toda rota exige login, porque os dados levam nome, documento e telefone dos
+ * proprietários dos veículos.
  * Rodar: npx jest test/geral/tagliari_planilha_rotas.test.js
  */
 const express = require('express');
@@ -10,7 +10,7 @@ jest.mock('../../middlewares/verificarjwt', () => jest.fn((req, res, next) => (r
 	? next() : res.status(401).json({ auth: false }))));
 jest.mock('../../controllers/geral/tagliari_planilha', () => {
 	const responder = () => jest.fn((req, res) => res.json({ ok: true, params: req.params }));
-	return { index: responder(), read: responder(), update: responder(), upload: responder(), download: responder(), meses: responder() };
+	return { index: responder(), filtros: responder(), opcoes: responder(), read: responder(), update: responder(), updateLote: responder(), conferir: responder(), importar: responder() };
 });
 
 const controlador = require('../../controllers/geral/tagliari_planilha');
@@ -21,12 +21,13 @@ beforeEach(() => jest.clearAllMocks());
 
 describe('Planilhas Tagliari: rotas com login', () => {
 	test.each([
-		['get', '/planilha/2026-01-01.xlsx', 'download'],
-		['get', '/planilha/2026-01-01.xlsx/3', 'download'],
-		['post', '/planilha', 'upload'],
-		['get', '/meses', 'meses'],
 		['get', '/', 'index'],
+		['get', '/filtros', 'filtros'],
+		['get', '/opcoes', 'opcoes'],
 		['get', '/CHASSI1', 'read'],
+		['post', '/importacao/previa', 'conferir'],
+		['post', '/importacao', 'importar'],
+		['put', '/lote', 'updateLote'],
 		['put', '/CHASSI1', 'update'],
 	])('%s %s sem login: 401 e o controller não é chamado', async (metodo, rota, acao) => {
 		const r = await request(app)[metodo](`/tagliari_planilha${rota}`);
@@ -34,9 +35,10 @@ describe('Planilhas Tagliari: rotas com login', () => {
 		expect(controlador[acao]).not.toHaveBeenCalled();
 	});
 
-	test('download com login chega ao controller com o mês e a sub-região', async () => {
-		const r = await request(app).get('/tagliari_planilha/planilha/2026-01-01.xlsx/3').set('x-access-token', 'valido');
+	test('com login, /lote não cai na rota do chassi', async () => {
+		const r = await request(app).put('/tagliari_planilha/lote').set('x-access-token', 'valido');
 		expect(r.status).toBe(200);
-		expect(r.body.params).toEqual({ filename: '2026-01-01.xlsx', subregiao_id: '3' });
+		expect(controlador.updateLote).toHaveBeenCalled();
+		expect(controlador.update).not.toHaveBeenCalled();
 	});
 });

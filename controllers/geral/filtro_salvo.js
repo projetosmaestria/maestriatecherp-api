@@ -978,6 +978,10 @@ const TELAS = {
 		const c = require('../../services/vendas/expedicoes/catalogo');
 		return { nome: 'Expedições', campos: c.campos(), permitido: async () => () => true };
 	},
+	planilhas_emplacamento: () => {
+		const c = require('../../services/geral/tagliari_planilha/catalogo');
+		return { nome: 'Planilhas de emplacamento', campos: c.campos(), permitido: async () => () => true };
+	},
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
 		return { nome: 'Tipos de veículo', campos: c.campos(), permitido: async () => () => true };

@@ -1225,6 +1225,11 @@ const TELAS = {
 		const c = require('../../services/vendas/regra_comissao_marketplace/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Tagliari > Planilhas de emplacamento
+	planilhas_emplacamento: () => {
+		const c = require('../../services/geral/tagliari_planilha/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Venda e Faturamento > Cadastros > Tipos de veículo (sem o valor por km nos bancos que não têm a coluna)
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
