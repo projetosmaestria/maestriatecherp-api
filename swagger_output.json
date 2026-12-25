@@ -83867,6 +83867,32 @@
         }
       }
     },
+    "/pacote_xml/": {
+      "get": {
+        "tags": [
+          "Contábil - Pacote de XML"
+        ],
+        "description": "filial (obrigatória) → envio automático da empresa (NAO_ENVIAR, AVISO_SINO ou EMAIL), dia, destinatários e os últimos envios.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pacote_xml/gerar": {
+      "post": {
+        "tags": [
+          "Contábil - Pacote de XML"
+        ],
+        "description": "{ filial, mes: AAAA-MM, recebidas: S|N } → .zip (binário) com os XML do mês por tipo de documento, os eventos, as inutilizações e a planilha do que há e do que faltou. O cabeçalho X-Pacote-Resumo traz o resumo (JSON em percent-encoding). Não marca as notas como exportadas.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_lote/": {
       "get": {
         "tags": [
@@ -130731,6 +130757,9 @@
     },
     {
       "name": "Contábil - Área do contador"
+    },
+    {
+      "name": "Contábil - Pacote de XML"
     },
     {
       "name": "Contábil - SPED Fiscal"

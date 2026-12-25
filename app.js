@@ -73,6 +73,8 @@
         require('./services/geral/projeto_tarefa_prazo_cron').iniciarCron();
         // Acesso do contador: aviso aos supervisores antes de o prazo acabar
         require('./services/geral/acesso_contador_cron').iniciarCron();
+        // Pacote mensal de XML ao contador: só nas empresas que ligaram o envio (services/fiscal/pacote_xml/envio.js)
+        require('./services/fiscal/pacote_xml/cron').iniciarCron();
         // Meus relatórios: envio agendado por e-mail, só com RELATORIOS_AGENDADO=S (services/relatorios/agendamento/cron.js)
         require('./services/relatorios/agendamento/cron').iniciarCron();
         // Regras de imposto programadas: aplica as que chegaram na data de início (services/geral/regra_alteracao/cron.js)
