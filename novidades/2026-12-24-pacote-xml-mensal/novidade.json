@@ -1,0 +1,9 @@
+{
+  "titulo": "Pacote do mês: todos os XML para o contador",
+  "descricao": "O botão \"Pacote do mês\" junta num arquivo .zip todos os XML emitidos por uma empresa no mês. Os documentos vêm em pastas por tipo (NF-e, NFC-e, NFS-e, CT-e, MDF-e), com os cancelamentos, as cartas de correção e as inutilizações.\nUma planilha acompanha o pacote com a lista de tudo o que entrou e do que faltou, com o motivo. Se quiser, inclua também as notas recebidas de fornecedores.\nO arquivo é preparado enquanto você continua trabalhando. O sino avisa quando estiver pronto, e o download fica disponível por 2 dias.\nO SAX também pode enviar o pacote todo mês ao contador, por e-mail ou com um aviso no sino. O envio começa desligado. Para ligar: Parâmetros e Configurações > Empresas > Parâmetros da empresa > Contábil: pacote de XML do contador.\nOnde fica: Contábil e Escrita > Tela Inicial, e também em Exportação em Lote.",
+  "modulo": 4,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pacote-mensal-de-xml/",
+  "imagens": ["1.png", "2.png"]
+}

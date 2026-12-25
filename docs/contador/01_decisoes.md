@@ -103,11 +103,38 @@ SPED, contabilidade). API: `GET /contabil_area_contador?filial=&mes=` (`services
 **Correção da etapa 1**: o contador só via as notas em que era o vendedor (033.17) e das transações dele (033.36), então a
 Exportação em Lote dele saía vazia. `faturamento_acoes.condicao` agora aplica ao contador só o limite das empresas liberadas.
 
+## Etapa 3: pacote mensal de XML (24/12/2026, implementada; `script_pacote_xml.sql`)
+
+Botão "Pacote do mês" na tela inicial do Contábil e na Exportação em Lote: um .zip por empresa e mês, gerado em segundo
+plano e avisado no sino (2 dias para baixar). API: `GET /pacote_xml?filial=` e `POST /pacote_xml/gerar`
+(`services/fiscal/pacote_xml`); front: `Batch_export::pacoteAgendar/pacoteProcessar` e `helpers/pacote_xml.js`.
+
+| # | Decisão | Aprovado |
+|---|---|---|
+| 1 | Notas recebidas | Opção desmarcada, em pasta separada, só com o XML que o SAX já tem |
+| 2 | Marcar as notas como exportadas | Não |
+| 3 | Nota sem XML | Só listar; a recuperação continua em Faturamentos |
+| 4 | Permissão | 368.01, a mesma da Exportação em Lote |
+| 5 | Envio automático | Desligado por padrão; por empresa: não enviar, avisar no sino ou enviar por e-mail |
+| 6 | Dia e destinatário | Dia 2 (de 1 a 28) e o e-mail do contador no cadastro da empresa, ou os informados |
+| 7 | Pacote acima de 15 MB | O e-mail vai sem anexo e avisa para baixar no SAX |
+| 8 | Falta de XML no envio automático | Envia assim mesmo e avisa os supervisores no sino |
+
+- **Conteúdo**: documentos de série própria pela data de emissão (autorizados, cancelados e denegados); cancelamentos, cartas de
+  correção e inutilizações do mês (no ambiente da empresa); planilha com o resumo, todos os documentos e o que faltou.
+- **O que conta como falta**: só o documento que deveria ter XML. Sem autorização, cancelado antes de autorizar e modelos 21/22
+  vão para a planilha como aviso. O XML do cancelamento do CT-e não fica no SAX (fica no SysNF): também é aviso.
+- **Recebidas**: as lançadas com entrada no mês e as que chegaram da SEFAZ com emissão no mês. Não entram no envio automático.
+- **Quem não vê todas as notas** (033.17, 033.36) recebe o pacote só com as suas, com o aviso na planilha e no sino.
+- **Envio automático** (`cron.js`, 7h20): mês anterior, do dia escolhido até 5 dias depois, uma tentativa por dia. O registro único
+  em `pacote_xml_envio` impede o envio repetido, mesmo com duas instâncias da API. Se a API parar no meio, não dá para saber se o
+  e-mail saiu: o mês fica como interrompido, não reenvia e os supervisores são avisados.
+
 ## Etapa 4: regras de imposto com simulação, vigência, aviso e aprovação (24/12/2026)
 
 Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins, PIS/Pasep e CSLL** (355), **CFOP** (036),
-**FCP** (391), **ISS** (1020), **contribuição previdenciária** (378), **ICMS** (034), **IPI e II** (357), **IBS e CBS** (716) e, sem simulação,
-**ICMS do CT-e** (712) e **PIS/COFINS do CT-e** (713). Falta a simulação do CT-e.
+**FCP** (391), **ISS** (1020), **contribuição previdenciária** (378), **ICMS** (034), **IPI e II** (357), **IBS e CBS** (716),
+**ICMS do CT-e** (712) e **PIS/COFINS do CT-e** (713), todas com simulação.
 
 ### Decisões aprovadas
 
@@ -146,9 +173,11 @@ Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins,
   início" é outra coisa: quando a alteração entra no sistema.
 
 - **ICMS, IPI e II e IBS/CBS**: a regra pode ser de uma empresa; nesse caso a simulação recalcula só as notas dela (se a alteração
-  troca a empresa, recalcula as de todas). A regra de IBS/CBS do CT-e não recalcula notas, e a tela diz isso.
-- **CT-e**: sem simulação (`simula: false`), porque o cálculo do conhecimento não passa por `tributacao/nota.js`. O contador
-  grava sem simular; vigência, aviso e aprovação valem igual.
+  troca a empresa, recalcula as de todas).
+- **CT-e** (ICMS, PIS/COFINS e a regra de IBS/CBS com documento CT-e): recalcula os 50 conhecimentos mais recentes, com o
+  cálculo do cadastro de CT-e (`cte_cadastro/impostos.js`), em `regra_alteracao/conhecimentos.js`. Entram só os que têm os
+  impostos calculados pelas regras (`TRIBUTOS = 'S'`); os digitados não mudam. Se nenhuma regra servir mais, o CT-e aparece
+  como "fica sem regra" com o imposto zerado: usar o valor gravado nele diria que nada mudou. O contador precisa simular.
 
 ### Regras com empresa (ICMS, IPI e II, IBS/CBS e CT-e)
 

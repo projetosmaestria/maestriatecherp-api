@@ -14802,7 +14802,7 @@
         "tags": [
           "Tributações - Alterações das regras"
         ],
-        "description": "Recalcula até 50 notas recentes (só as que o usuário pode ver) com as regras atuais e com a regra enviada, sem gravar nada. Corpo: \t { codigo (vazio = regra nova), regra (mesmo corpo do POST/PUT da regra), filtros: { inicio, fim, transacao, filial } }. Devolve quantas notas mudam, os totais \t por imposto antes e depois, a lista das notas e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS, CFOP, FCP, ISS, CONTRIB_PREV, ICMS, IPI_II e IBS_CBS \t (CTE_ICMS e CTE_PIS_COFINS ainda não simulam: 422). Na regra de uma empresa, só as notas dela. 404 se a regra é de empresa não liberada ao usuário. Exige a permissão \t Nova (.02) ou Alterar (.03) da tela da regra.",
+        "description": "Recalcula até 50 notas recentes, ou CT-e recentes nas regras do CT-e (só os que o usuário pode ver), com as regras atuais e com a regra enviada, sem gravar nada. Corpo: \t { codigo (vazio = regra nova), regra (mesmo corpo do POST/PUT da regra), filtros: { inicio, fim, transacao, filial } }. Devolve o documento (NF ou CTE), quantos mudam, os totais \t por imposto antes e depois, a lista dos que mudam (sem_regra = impostos do CT-e que ficam sem regra) e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS, CFOP, FCP, ISS, CONTRIB_PREV, ICMS, IPI_II, IBS_CBS, \t CTE_ICMS e CTE_PIS_COFINS. Na regra de uma empresa, só os documentos dela. 404 se a regra é de empresa não liberada ao usuário. Exige a permissão \t Nova (.02) ou Alterar (.03) da tela da regra.",
         "parameters": [
           {
             "name": "imposto",
@@ -83867,6 +83867,32 @@
         }
       }
     },
+    "/pacote_xml/": {
+      "get": {
+        "tags": [
+          "Contábil - Pacote de XML"
+        ],
+        "description": "filial (obrigatória) → envio automático da empresa (NAO_ENVIAR, AVISO_SINO ou EMAIL), dia, destinatários e os últimos envios.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pacote_xml/gerar": {
+      "post": {
+        "tags": [
+          "Contábil - Pacote de XML"
+        ],
+        "description": "{ filial, mes: AAAA-MM, recebidas: S|N } → .zip (binário) com os XML do mês por tipo de documento, os eventos, as inutilizações e a planilha do que há e do que faltou. O cabeçalho X-Pacote-Resumo traz o resumo (JSON em percent-encoding). Não marca as notas como exportadas.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_lote/": {
       "get": {
         "tags": [
@@ -130820,6 +130846,9 @@
     },
     {
       "name": "Contábil - Área do contador"
+    },
+    {
+      "name": "Contábil - Pacote de XML"
     },
     {
       "name": "Contábil - SPED Fiscal"

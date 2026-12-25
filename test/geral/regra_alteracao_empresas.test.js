@@ -127,10 +127,18 @@ describe('Alterações programadas: só as das empresas liberadas', () => {
 });
 
 describe('simulação', () => {
-	test('CT-e não simula; o contador grava sem simular', async () => {
-		definir('CTE_ICMS', 0);
-		await expect(alteracoes.simular(supervisor, 'CTE_ICMS', 0, {}, {})).rejects.toMatchObject({ status: 422 });
-		expect(await alteracoes.gravar(usuario([1], { contador: true }), 'CTE_ICMS', 5, {})).toMatchObject({ situacao: 'APLICADA' });
+	test.each(['CTE_ICMS', 'CTE_PIS_COFINS'])('%s: o contador precisa simular; recalcula CT-e das empresas liberadas, e não notas', async (imposto) => {
+		definir(imposto, 0);
+		const contador = usuario([1, 3], { contador: true });
+		await expect(alteracoes.gravar(contador, imposto, 5, {})).rejects.toMatchObject({ status: 422, detalhes: { simulacao_necessaria: true } });
+		const r = await alteracoes.simular(contador, imposto, 5, {}, {});
+		expect(r).toMatchObject({ documento: 'CTE', notas: 0, comprovante: expect.any(String) });
+		const sqls = b.consultar.mock.calls.map((c) => c[0]);
+		expect(sqls.some((x) => /cad_nf/.test(x))).toBe(false);
+		const sql = sqls.find((x) => /cad_cte/.test(x));
+		expect(sql).toContain("c.TRIBUTOS = 'S'");
+		expect(sql).toMatch(/c\.LIG_ID_FILIAL[^\n]*1\s*,\s*3/);
+		expect(await alteracoes.gravar(contador, imposto, 5, { simulacao: r.comprovante })).toMatchObject({ situacao: 'APLICADA' });
 	});
 	test('ICMS: o contador precisa simular', async () => {
 		definir('ICMS', 0);
@@ -144,12 +152,13 @@ describe('simulação', () => {
 		expect(sql).toContain('mvto_produtos');
 		expect(sql).not.toContain('mvto_servicos');
 	});
-	test('IBS/CBS de CT-e: não recalcula notas, explica e devolve o comprovante', async () => {
+	test('IBS/CBS de CT-e: recalcula CT-e, e não notas', async () => {
 		const d = definir('IBS_CBS', 0);
 		d.normalizar.mockResolvedValue({ colunas: { EMPRESA_ID: 0, DOCUMENTO_FISCAL: 'CTE' } });
 		const r = await alteracoes.simular(supervisor, 'IBS_CBS', 0, {}, {});
-		expect(r).toMatchObject({ notas: 0, aviso: expect.stringContaining('CT-e'), comprovante: expect.any(String) });
+		expect(r).toMatchObject({ documento: 'CTE', notas: 0, aviso: expect.stringContaining('CT-e'), comprovante: expect.any(String) });
 		expect(b.consultar.mock.calls.some((c) => /cad_nf/.test(c[0]))).toBe(false);
+		expect(b.consultar.mock.calls.some((c) => /cad_cte/.test(c[0]))).toBe(true);
 	});
 	test.each([['regra da empresa 1', 1, 5, 1, 1], ['regra nova da empresa 1', 0, 0, 1, 1], ['passou de todas para a empresa 1', 0, 5, 1, 0], ['todas as empresas', 0, 5, 0, 0]])('notas recalculadas: %s', async (_, atual, codigo, nova, esperada) => {
 		definir('ICMS', atual);
