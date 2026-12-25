@@ -14802,7 +14802,7 @@
         "tags": [
           "Tributações - Alterações das regras"
         ],
-        "description": "Recalcula até 50 notas recentes (só as que o usuário pode ver) com as regras atuais e com a regra enviada, sem gravar nada. Corpo: \t { codigo (vazio = regra nova), regra (mesmo corpo do POST/PUT da regra), filtros: { inicio, fim, transacao, filial } }. Devolve quantas notas mudam, os totais \t por imposto antes e depois, a lista das notas e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS, CFOP, FCP, ISS, CONTRIB_PREV, ICMS, IPI_II e IBS_CBS \t (CTE_ICMS e CTE_PIS_COFINS ainda não simulam: 422). Na regra de uma empresa, só as notas dela. 404 se a regra é de empresa não liberada ao usuário. Exige a permissão \t Nova (.02) ou Alterar (.03) da tela da regra.",
+        "description": "Recalcula até 50 notas recentes, ou CT-e recentes nas regras do CT-e (só os que o usuário pode ver), com as regras atuais e com a regra enviada, sem gravar nada. Corpo: \t { codigo (vazio = regra nova), regra (mesmo corpo do POST/PUT da regra), filtros: { inicio, fim, transacao, filial } }. Devolve o documento (NF ou CTE), quantos mudam, os totais \t por imposto antes e depois, a lista dos que mudam (sem_regra = impostos do CT-e que ficam sem regra) e o comprovante (campo simulacao ao gravar, obrigatório para o contador). Impostos: PIS_COFINS, CFOP, FCP, ISS, CONTRIB_PREV, ICMS, IPI_II, IBS_CBS, \t CTE_ICMS e CTE_PIS_COFINS. Na regra de uma empresa, só os documentos dela. 404 se a regra é de empresa não liberada ao usuário. Exige a permissão \t Nova (.02) ou Alterar (.03) da tela da regra.",
         "parameters": [
           {
             "name": "imposto",
@@ -83867,6 +83867,32 @@
         }
       }
     },
+    "/pacote_xml/": {
+      "get": {
+        "tags": [
+          "Contábil - Pacote de XML"
+        ],
+        "description": "filial (obrigatória) → envio automático da empresa (NAO_ENVIAR, AVISO_SINO ou EMAIL), dia, destinatários e os últimos envios.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pacote_xml/gerar": {
+      "post": {
+        "tags": [
+          "Contábil - Pacote de XML"
+        ],
+        "description": "{ filial, mes: AAAA-MM, recebidas: S|N } → .zip (binário) com os XML do mês por tipo de documento, os eventos, as inutilizações e a planilha do que há e do que faltou. O cabeçalho X-Pacote-Resumo traz o resumo (JSON em percent-encoding). Não marca as notas como exportadas.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_lote/": {
       "get": {
         "tags": [
@@ -100051,6 +100077,95 @@
         }
       }
     },
+    "/pedidos_venda/{id}/conta_corrente": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Aprovação pela conta corrente do vendedor: itens com a diferença para a tabela, o limite e o crédito de cada um, saldo do vendedor (atual, do registro e final), aprovação gravada e se pode gravar ou retirar. Custo e margem só com a 464.13. Exige 464.11.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Aprova { itens: [{ id, valor }], observacao?, confirmar_margem? }: crédito de cada item até a diferença abaixo da tabela, lançado sem aceite ao faturar. Exige 464.11. 409 se o registro estiver cancelado, reprovado, baixado ou faturado, for contrato, não gerar débito ou já tiver sido faturado em parte com o crédito; 422 com os itens inválidos ou, com codigo margem_minima, quando a margem fica abaixo da mínima da empresa (repita com confirmar_margem: true).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "observacao": {
+                  "example": "any"
+                },
+                "itens": {
+                  "example": "any"
+                },
+                "confirmar_margem": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Retira a aprovação pela conta corrente do vendedor, antes de faturar. Exige 464.11; 409 sem aprovação ou com produtos já faturados.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/pedidos_venda/{id}/anexos": {
       "get": {
         "tags": [
@@ -100361,7 +100476,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Cota o frete na Datafrete com os volumes (corpo <code>volumes</code> ou os gravados) e o total dos produtos dividido entre eles; não grava nada. <code>empresa_escolhida</code> quando a API pediu (409 escolher_empresa). Mesma resposta de POST /datafrete/cotar. Exige 433.111 e 433.114.",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -100445,7 +100560,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null2",
+        "description": "Baixa manual do pedido (AI/AP/FP -> BM): separação volta a N, grava data/hora da baixa e libera os lotes/séries reservados. Exige 019.12.",
         "parameters": [
           {
             "name": "id",
@@ -100585,7 +100700,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Gera o link de pagamento do orçamento/pedido. <code>valor</code> é o total cobrado (vazio = total do registro). O título nasce já baixado quando o pagamento é confirmado. Só orçamentos e pedidos não cancelados; 409 se já houver link aguardando. Exige 1027.07.",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -100734,7 +100849,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null1",
+        "description": "Registra o envio do link online <code>{ canal: C (copiado) | W (WhatsApp Web), para }</code>. Exige 017.09/019.08.",
         "parameters": [
           {
             "name": "id",
@@ -101189,7 +101304,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Autoriza o pedido de faturamento do contrato em aberto (módulo Pedagógico): vira pedido (AI) e, com CRIAR_PARCELA_APROVAR_CONTRATO = S, gera um título por parcela sem título, com o plano e o centro de custo da condição da parcela; { plano } vale para as parcelas sem condição. Para desfazer, use <code>POST /pedidos_venda/{id}/estornar</code>. Exige 017.11.",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -101267,7 +101382,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Inclui um adendo (o que copiar). 409 para adendo de adendo. Exige 017.12.",
         "parameters": [
           {
             "name": "id",
@@ -101526,7 +101641,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada . Orçamentos e pedidos só mostram o item \"Assinatura eletrônica\" com ela ativa, como o desktop.",
+        "description": "null1",
         "responses": {
           "200": {
             "description": "OK"
@@ -101615,7 +101730,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "D4Sign: cofres da conta (GET /safes) e as pastas (GET /folders/{cofre}/find) do cofre pedido em ?cofre= ou, sem ele, do cofre padrão da empresa (Integrações > D4Sign) ou do primeiro. Resposta { cofres: [{ uuid, nome }], pastas: [{ uuid, nome }], cofre, pasta, cofre_padrao, pasta_padrao }. 409 sem a D4Sign ativa na empresa do registro. Exige 017.86.",
         "parameters": [
           {
             "name": "id",
@@ -101806,7 +101921,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Estorna um pedido aprovado (AI/AP -> EA) que não tenha nada faturado. <code>motivo</code> obrigatório (\"Motivo do estorno : ...\" em obs_orc, como o desktop). Contrato com o módulo Pedagógico ativo: exclui os títulos em aberto dele, e responde 409 se algum estiver pago, em remessa, com boleto registrado ou agrupado. Exige 019.06 e, se já houve separação, 019.31.",
+        "description": "null2",
         "parameters": [
           {
             "name": "id",
@@ -101833,7 +101948,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Cancela um pedido aprovado (AI/AP -> CA) sem nada faturado nem separado; grava a data do cancelamento. <code>motivo</code> obrigatório. Exige 019.25.",
         "parameters": [
           {
             "name": "id",
@@ -103792,6 +103907,178 @@
         "security": []
       }
     },
+    "/relatorios_personalizados/agendamentos/opcoes": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Opções do envio agendado: empresas com a conta de e-mail que envia, limite de destinatários e <code>rotina_ligada</code> (RELATORIOS_AGENDADO no servidor).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/agendamentos/{agendamento}/envios": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Histórico dos envios do agendamento nos últimos 90 dias, por destinatário (<code>offset</code>, <code>limit</code>). Só de quem agendou ou de supervisor.",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/agendamentos/{agendamento}/enviar": {
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Envia agora aos destinatários, sem mudar o próximo envio (1071.07). Responde 202 e o resultado aparece no histórico; 409 com um envio em andamento.",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/agendamentos/{agendamento}": {
+      "put": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Altera o agendamento (1071.07; só quem agendou ou um supervisor). Aceita só <code>{ ativo }</code> para pausar e reativar.",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "null1",
+        "parameters": [
+          {
+            "name": "agendamento",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorios_personalizados/{id}/agendamentos": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Envios agendados do relatório: os do usuário ou, para supervisor, todos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Agenda o envio do relatório por e-mail </code>. Cada destinatário recebe os dados que as próprias permissões liberam; <code>avisos</code> traz quem não vai receber e por quê.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": []
+      }
+    },
     "/relatorios_personalizados/{id}": {
       "get": {
         "tags": [
@@ -103847,7 +104134,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "null0",
+        "description": "Exclui um ou vários relatórios (códigos separados por vírgula; 1071.04). Só quem criou ou um supervisor; se algum não puder, nenhum é excluído.",
         "parameters": [
           {
             "name": "id",
@@ -130745,6 +131032,9 @@
     },
     {
       "name": "Contábil - Área do contador"
+    },
+    {
+      "name": "Contábil - Pacote de XML"
     },
     {
       "name": "Contábil - SPED Fiscal"

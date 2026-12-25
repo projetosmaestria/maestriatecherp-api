@@ -2,6 +2,7 @@ const b = require('../../financeiro/baixa/banco');
 const { ErroBaixa } = b;
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const regras = require('./regras');
+const conhecimentos = require('./conhecimentos');
 
 /*
  * Simulação de uma regra de imposto antes de salvar: recalcula as notas recentes com as regras atuais e com a nova.
@@ -9,7 +10,8 @@ const regras = require('./regras');
  * da gravação e o mesmo cálculo das notas (tributacao/nota.js, somenteCalcular). Nenhuma nota é alterada.
  *   - o "antes" é calculado fora da transação, para a regra ficar travada só durante o "depois";
  *   - compara cálculo com cálculo, e não com o que está gravado na nota (que pode ter sido feito com outra regra);
- *   - itens com impostos digitados e devoluções com a nota de origem não seguem a regra e por isso não mudam.
+ *   - itens com impostos digitados e devoluções com a nota de origem não seguem a regra e por isso não mudam;
+ *   - regra do CT-e recalcula conhecimentos, e não notas (conhecimentos.js).
  */
 
 const MAXIMO_NOTAS = 50;
@@ -76,9 +78,20 @@ async function notasRecentes(req, def, codigo, f) {
 		ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC LIMIT ${MAXIMO_NOTAS}`, { ...f, regra: codigo });
 }
 
-/** Calcula as notas (até `simultaneas` por vez); a que não calcula fica com null. Para no limite de tempo. */
-async function calcularNotas(notas, { transaction = null, simultaneas = 1, limite = LIMITE_MS } = {}) {
-	const { gravarTributos } = require('../../fiscal/tributacao/nota');
+/** O que a regra recalcula: notas (padrão) ou conhecimentos de transporte. */
+const DOCUMENTOS = {
+	NF: {
+		recentes: notasRecentes, comparar: regras.compararNota, soDaEmpresa: 'Foram recalculadas só as notas da empresa desta regra.', total: regras.IMPOSTOS.total,
+		calcular: (nota, transaction) => require('../../fiscal/tributacao/nota').gravarTributos(nota.codigo, { transaction, somenteCalcular: true }),
+	},
+	CTE: {
+		...conhecimentos, soDaEmpresa: 'Foram recalculados só os CT-e da empresa desta regra.', total: 'Total do CT-e',
+		aviso: 'Entram só os CT-e com os impostos calculados pelas regras; os que têm impostos digitados não mudam.',
+	},
+};
+
+/** Calcula as notas ou os CT-e (até `simultaneas` por vez); a que não calcula fica com null. Para no limite de tempo. */
+async function calcularNotas(notas, calcular, { transaction = null, simultaneas = 1, limite = LIMITE_MS } = {}) {
 	const calculos = new Map();
 	const fila = [...notas];
 	const fim = Date.now() + limite;
@@ -86,7 +99,7 @@ async function calcularNotas(notas, { transaction = null, simultaneas = 1, limit
 		while (fila.length && Date.now() < fim) {
 			const nota = fila.shift();
 			try {
-				calculos.set(nota.codigo, await gravarTributos(nota.codigo, { transaction, somenteCalcular: true }));
+				calculos.set(nota.codigo, await calcular(nota, transaction));
 			} catch (e) {
 				// Nota que o cálculo recusa (dados antigos incompletos) só fica de fora; falha do banco interrompe
 				if (/^Sequelize/.test(String(e.name))) throw e;
@@ -105,27 +118,32 @@ async function empresaDaRegra(def, codigo, normalizada) {
 	return !codigo || de(await def.bruta(codigo)) === de(normalizada) ? de(normalizada) : 0;
 }
 
+/** Documento que a regra recalcula: `documento` da definição ('CTE' ou função da regra); sem ele, notas. */
+const documentoDaRegra = (def, normalizada) => (typeof def.documento === 'function' ? def.documento(normalizada) : def.documento) || 'NF';
+
 /** Simula a regra (nova sem `codigo`). Devolve os totais, as notas que mudam e o comprovante para salvar. */
 async function simular(req, def, codigo, dados, opcoes = {}, filiais = null) {
 	if (!def.simula) throw new ErroBaixa(422, 'Esta regra ainda não tem simulação.');
 	const normalizada = await def.normalizar(dados, { codigo, filiais });
 	const f = filtros(opcoes);
 	const empresa = f.filial ? 0 : await empresaDaRegra(def, codigo, normalizada);
-	const lista = def.valeEmNotas && !def.valeEmNotas(normalizada) ? [] : await notasRecentes(req, def, codigo, { ...f, filial: f.filial || empresa });
-	const antes = await calcularNotas(lista, { simultaneas: SIMULTANEAS });
+	const documento = documentoDaRegra(def, normalizada);
+	const doc = DOCUMENTOS[documento];
+	const lista = await doc.recentes(req, def, codigo, { ...f, filial: f.filial || empresa }, MAXIMO_NOTAS);
+	const antes = await calcularNotas(lista, doc.calcular, { simultaneas: SIMULTANEAS });
 	const calculadas = lista.filter((x) => antes.get(x.codigo));
-	const { extra: depois } = await ensaiar(def, codigo, dados, { req, filiais, aoGravar: (_, tr) => calcularNotas(calculadas, { transaction: tr }) });
+	const { extra: depois } = await ensaiar(def, codigo, dados, { req, filiais, aoGravar: (_, tr) => calcularNotas(calculadas, doc.calcular, { transaction: tr }) });
 
-	const comparadas = calculadas.filter((x) => depois.get(x.codigo)).map((x) => ({ ...x, ...regras.compararNota(antes.get(x.codigo), depois.get(x.codigo)) }));
+	const comparadas = calculadas.filter((x) => depois.get(x.codigo)).map((x) => ({ ...x, ...doc.comparar(antes.get(x.codigo), depois.get(x.codigo), x) }));
 	const falharam = [...antes.values()].filter((v) => !v).length + [...depois.values()].filter((v) => !v).length;
 	return {
-		notas: comparadas.length, mudaram: comparadas.filter((x) => x.mudou).length, so_dados: comparadas.filter((x) => x.so_dados).length,
+		documento, notas: comparadas.length, mudaram: comparadas.filter((x) => x.mudou).length, so_dados: comparadas.filter((x) => x.so_dados).length,
 		nao_calculadas: falharam, parciais: Math.max(lista.length - comparadas.length - falharam, 0), limite: MAXIMO_NOTAS,
-		aviso: [def.avisoSimulacao && def.avisoSimulacao(codigo, normalizada), empresa && lista.length && 'Foram recalculadas só as notas da empresa desta regra.'].filter(Boolean).join(' '),
+		aviso: [def.avisoSimulacao && def.avisoSimulacao(codigo, normalizada), doc.aviso, empresa && lista.length && doc.soDaEmpresa].filter(Boolean).join(' '),
 		periodo: comparadas.length ? { inicio: comparadas[comparadas.length - 1].data, fim: comparadas[0].data } : null,
-		totais: regras.totalizar(comparadas),
-		lista: comparadas.filter((x) => x.mudou).map(({ codigo: c, numero, filial, data, transacao, nome, so_dados, cfops, antes: a, depois: d, diferencas }) => ({
-			codigo: c, numero, filial, data, transacao, nome, so_dados, cfops, total_antes: a.total, total_depois: d.total,
+		totais: regras.totalizar(comparadas).map((x) => (x.imposto === 'total' ? { ...x, rotulo: doc.total } : x)),
+		lista: comparadas.filter((x) => x.mudou).map(({ codigo: c, numero, filial, data, transacao, nome, so_dados, cfops, sem_regra: semRegra = [], antes: a, depois: d, diferencas }) => ({
+			codigo: c, numero, filial, data, transacao, nome, so_dados, cfops, sem_regra: semRegra, total_antes: a.total, total_depois: d.total,
 			diferencas: Object.entries(diferencas).map(([k, v]) => ({ imposto: k, rotulo: regras.IMPOSTOS[k], antes: a[k], depois: d[k], diferenca: v })),
 		})),
 		comprovante: regras.comprovante({ usuario: req.userId, banco: bancoEmpresa.prefixo(), imposto: def.chave, codigo, dados: normalizada }),

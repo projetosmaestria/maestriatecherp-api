@@ -1,15 +1,16 @@
 const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
-const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const colunasGrid = require('../../utils/colunas_grid');
-const { compilar, catalogoPublico, ErroFiltro } = require('../../utils/filtro_avancado');
+const { compilar, catalogoPublico } = require('../../utils/filtro_avancado');
 const fontes = require('../../services/relatorios/fontes');
 const definicoes = require('../../services/relatorios/definicao');
 const motor = require('../../services/relatorios/motor');
 const modelos = require('../../services/relatorios/modelos');
 const execucao = require('../../services/relatorios/execucao');
+const { anotar } = require('../../services/relatorios/registro');
+const { PERMISSOES, Negado, pode, exigir, rota, supervisor, usuarioDe, permitidoNaFonte, abrirFonte } = require('../../services/relatorios/acesso');
 const filtrosTela = require('./relatorio_personalizado_filtros');
 
 /*
@@ -29,55 +30,15 @@ const filtrosTela = require('./relatorio_personalizado_filtros');
 
 const P = () => bancoEmpresa.prefixo();
 const TABELA = () => `${P()}_principal.relatorio_personalizado`;
-const EXEC = () => `${P()}_principal.relatorio_personalizado_execucao`;
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 const executar = (sql, replacements) => db_principal.query(sql, { replacements });
 
-const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o colaborador &gt; Permissões de Acesso &gt; Aba Venda e Faturamento, Contábil e Escrita ou Financeiro &gt; Supervisor &gt; 1071 - Meus relatórios';
-const PERMISSOES = {
-	consultar: ['1071.01', 'Consultar'], novo: ['1071.02', 'Novo'], alterar: ['1071.03', 'Alterar'], excluir: ['1071.04', 'Excluir'],
-	exportar: ['1071.05', 'Exportar'], compartilhar: ['1071.06', 'Compartilhar com todos'],
-};
 const LOG = {
 	tabela: 'relatorio_personalizado', entidade: 'Relatório personalizado',
 	rotulos: { nome: 'Nome', descricao: 'Descrição', fonte: 'Assunto', compartilhado: 'Para todos', ativo: 'Ativo', definicao: 'Montagem' },
 };
-const DIAS_EXECUCAO = 90;
-const PREVIA_LENTA_MS = 5000;
-
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const agora = () => new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' });
-const usuarioDe = (req) => Number(req.userId) || 0;
-const supervisor = (req) => !!req.restrito || helper.ehSupervisor(req.supervisor);
-const pode = (req, acao) => helper.verificarPermissao(PERMISSOES[acao][0], req.userId);
-
-class Negado extends Error {
-	constructor(message, permissao = null) { super(message); this.permissao = permissao; }
-}
-
-async function exigir(req, acao, oque) {
-	if (await pode(req, acao)) return;
-	const [codigo, nome] = PERMISSOES[acao];
-	throw new Negado(`Você não tem permissão para ${oque}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${nome} (${codigo})</small>`, codigo);
-}
-
-/** Rota com as respostas de erro comuns: 403, 404, 422 (com a lista) e 500. */
-const rota = (oque, trabalho) => async (req, res) => {
-	try {
-		await exigir(req, 'consultar', 'abrir os relatórios');
-		await trabalho(req, res);
-	} catch (erro) {
-		if (res.headersSent || res.destroyed) return;
-		if (erro instanceof Negado) res.status(403).json({ message: erro.message, permissao: erro.permissao });
-		else if (erro instanceof definicoes.ErroRelatorio) res.status(erro.status).json({ message: erro.message, erros: erro.erros });
-		else if (erro instanceof ErroFiltro) res.status(422).json({ message: erro.message, erros: [erro.message] });
-		else {
-			console.error(`Meus relatórios: erro ao ${oque}:`, erro);
-			res.status(500).json({ message: `Erro ao ${oque}.` });
-		}
-	}
-};
-
 // As mensagens aparecem como HTML na tela
 const semHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -85,23 +46,6 @@ const naoEncontrado = () => new definicoes.ErroRelatorio('Relatório não encont
 
 function lerDefinicao(texto) {
 	try { return JSON.parse(texto); } catch (e) { return {}; }
-}
-
-/** Permissão para cada campo da fonte: os que têm código próprio (ex.: custos) só com ele. */
-async function permitidoNaFonte(req, fonte, acesso) {
-	const codigos = [...new Set([...Object.values(fonte.campos()), ...Object.values(fonte.filtros())].map((c) => c.permissao).filter(Boolean))];
-	const liberados = new Set();
-	for (const codigo of codigos) if (await helper.verificarPermissao(codigo, req.userId)) liberados.add(codigo);
-	return (chave, campo) => (!campo.permissao || liberados.has(campo.permissao)) && (!acesso.permitido || acesso.permitido(chave, campo));
-}
-
-/** Fonte com o acesso do colaborador conferido (403 com o caminho da permissão da tela de origem). */
-async function abrirFonte(req, chave) {
-	const fonte = fontes.obter(chave);
-	if (!fonte) throw new definicoes.ErroRelatorio('Assunto do relatório desconhecido.');
-	const acesso = await fonte.acesso(req);
-	if (acesso.negado) throw new Negado(acesso.negado, acesso.permissao);
-	return { fonte, acesso, permitido: await permitidoNaFonte(req, fonte, acesso) };
 }
 
 /** Relatório que o usuário pode abrir: o dele ou um compartilhado (404 nos demais). */
@@ -357,16 +301,6 @@ module.exports.delete = rota('excluir o relatório', async (req, res) => {
 	res.json({ message: registros.length === 1 ? `Relatório "${semHtml(registros[0].nome)}" excluído.` : `${registros.length} relatórios excluídos.` });
 });
 
-/** Registro da execução: uma falha aqui nunca derruba o relatório. A prévia só é anotada quando demora ou falha. */
-async function anotar(dados) {
-	if (dados.previa && dados.situacao === 'CONCLUIDA' && dados.duracao < PREVIA_LENTA_MS) return;
-	try {
-		await executar(`INSERT INTO ${EXEC()} (RELATORIO_ID, FONTE, USUARIO_ID, INICIO, DURACAO_MS, LINHAS, ORIGEM, SITUACAO)
-			VALUES (:relatorio, :fonte, :usuario, :inicio, :duracao, :linhas, :origem, :situacao)`, dados);
-		await executar(`DELETE FROM ${EXEC()} WHERE INICIO < DATE_SUB(NOW(), INTERVAL ${DIAS_EXECUCAO} DAY) LIMIT 500`);
-	} catch (erro) { console.error('Meus relatórios: falha ao registrar a execução:', erro.message); }
-}
-
 /**
  * POST /relatorios_personalizados/executar
  *   { id, respostas: { indice: valor }, periodo: { inicio, fim } }  abre um relatório salvo
@@ -405,4 +339,6 @@ module.exports.executar = rota('gerar o relatório', async (req, res) => {
 	}
 });
 
+// Usados pelos envios agendados (relatorio_agendamento.js)
+module.exports.interno = { lerRelatorio, perguntasDe, semHtml };
 module.exports.PERMISSOES = PERMISSOES;

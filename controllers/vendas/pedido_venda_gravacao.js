@@ -19,6 +19,7 @@ const anexosVenda = require('../../services/vendas/anexos_venda');
 const custoItem = require('../../services/vendas/custo_item_venda');
 const vendedoresPedido = require('../../services/vendas/comissao_motor/pedido_vendedores');
 const previsaoViagem = require('../../services/vendas/previsao_viagem');
+const creditoVendedor = require('../../services/vendas/conta_corrente_vendedor/aprovacao');
 const travas = require('./pedido_venda_travas');
 const entregaVenda = require('./pedido_venda_entrega');
 const vencimentos = require('../../utils/vencimento');
@@ -1187,17 +1188,20 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 			if (contrato && cab.CLIENTE && Number(cab.CLIENTE) !== Number(gravadas.cliente)) Object.assign(valores, await enderecoDoCliente(cab.CLIENTE));
 			if (finalizar) Object.assign(valores, { SITUACAO: 'AI', DATA_PEDIDO: quando.data, HORA_PEDIDO: quando.hora, DATA_APROV: quando.data, HORA_APROV: quando.hora });
 			await atualizar('cad_orca', valores, { CODIGO: codigo }, transaction);
+			// Crédito aprovado na conta corrente do vendedor (464.11): sai se produto, quantidade, preço ou desconto mudar
+			const creditoAntes = listas.produtos ? await creditoVendedor.foto(codigo, transaction) : null;
 			if (listas.produtos) await gravarProdutos(codigo, produtos, cab.TABELA_PRECO_ID ?? gravadas.tabela, transaction, erros);
 			if (listas.servicos) await gravarServicos(codigo, servicos, transaction, erros);
 			if (listas.parcelas || (parcelasNovas && parcelasNovas.mudou)) await gravarParcelas(codigo, parcelas, transaction, erros);
 			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
+			const creditoRetirado = await creditoVendedor.conferirEdicao(transaction, codigo, creditoAntes);
 			if (previsao && !previsao.reaplicada) await previsaoViagem.gravar(transaction, codigo, previsao);
 			await gravarImpostosItens(codigo, imp, transaction);
 			// Vendedores do pedido: a lista que falta é criada; com ela, só o 1º acompanha a troca do vendedor (decisão 4)
 			const [quem] = await consultar(`SELECT VENDEDOR v, CLIENTE c FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo }, transaction);
 			await vendedoresPedido.gravarVendedores(transaction, { codigo, vendedor: quem && quem.v, cliente: quem && quem.c, usuario });
 			if (atualizacao && atualizacao.depoisDeGravar) await atualizacao.depoisDeGravar(transaction);
-			return { status: 200, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, avisos_impostos: imp.avisos, paraBloqueio };
+			return { status: 200, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, avisos_impostos: imp.avisos, paraBloqueio, creditoRetirado };
 		}).catch((e) => {
 			if (!e.erros) throw e;
 			for (const x of e.erros) if (!erros.includes(x)) erros.push(x);
@@ -1211,13 +1215,15 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 		// Pedido aprovado edita só dados gerais: itens e parcelas não mudam, a comissão do pedido fica (decisão 8)
 		const avisoComissao = aprovado ? '' : await comissaoDoPedido(codigo, resultado.situacao === 'AI');
 		const avisoCliente = aprovado || contrato || atualizacao ? '' : await avisoDoCliente(conf, { finalizar, ...resultado.paraBloqueio });
-		const aviso = [avisoFrete, textosDesc.aviso, avisoComissao, avisoCliente].filter(Boolean).join(' ');
+		const avisoCredito = resultado.creditoRetirado > 0
+			? `Os itens mudaram: o crédito de R$ ${resultado.creditoRetirado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} aprovado na conta corrente do vendedor foi retirado e precisa de nova aprovação.` : '';
+		const aviso = [avisoFrete, textosDesc.aviso, avisoComissao, avisoCliente, avisoCredito].filter(Boolean).join(' ');
 
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: entidade({ ...r, situacao: resultado.situacao, data_pedido: finalizar ? quando.data : r.data_pedido }),
 			registroId: codigo, acao: 'A', antes, depois,
-			descricao: `nº ${codigo}${atualizacao ? `: ${atualizacao.descricao || 'custos e valores atualizados'}` : somenteFinalizar ? ' finalizado (convertido em pedido)' : finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}${travas.textoLog(conf)}`,
+			descricao: `nº ${codigo}${atualizacao ? `: ${atualizacao.descricao || 'custos e valores atualizados'}` : somenteFinalizar ? ' finalizado (convertido em pedido)' : finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}${travas.textoLog(conf)}${avisoCredito ? '; crédito na conta corrente do vendedor retirado' : ''}`,
 		});
 		// Pedido vindo da Mercos: a alteração vai para a fila (com "Enviar à Mercos as alterações do pedido"; etapa 5)
 		await require('../../services/integracao/mercos/enfileirar').aoAlterarPedido(codigo);
@@ -1229,6 +1235,7 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 		res.json({
 			message: `${mensagem}${aviso ? ` ${aviso}` : ''}`, codigo, situacao: resultado.situacao,
 			total_geral: resultado.total_geral, avisos_impostos: resultado.avisos_impostos || [], ...(aviso ? { aviso } : {}),
+			...(avisoCredito ? { credito_retirado: resultado.creditoRetirado } : {}),
 			// Versão nova: quem continua na tela pode salvar de novo sem recarregar
 			versao: (await pedidoVersao.calcular(codigo).catch(() => null) || {}).versao || null,
 		});

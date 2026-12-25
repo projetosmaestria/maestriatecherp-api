@@ -8,6 +8,7 @@
 const banco = { regras: [], gravacoes: [], consultas: [], id: 7000 };
 const quando = (padrao, resposta) => banco.regras.unshift([padrao, resposta]);
 const gravados = (padrao) => banco.gravacoes.filter((g) => padrao.test(g.sql));
+jest.mock('../../services/vendas/conta_corrente_vendedor/aprovacao', () => ({ valorAprovado: jest.fn(async () => 0), foto: jest.fn(async () => null), conferirEdicao: jest.fn(async () => 0) }));
 jest.mock('../../databases/sq_principal', () => ({
 	transaction: jest.fn(async (cb) => cb({ tx: true })),
 	query: jest.fn(async (sql, opcoes = {}) => {

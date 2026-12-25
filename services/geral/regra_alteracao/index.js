@@ -303,7 +303,7 @@ async function listar(req, imposto, { regra = 0, limite = 50 } = {}) {
 	const p = await lerParametros();
 	const quem = regras.perfil(req);
 	const base = {
-		disponivel: await disponivel(), simula: def.simula, simulacao_obrigatoria: quem === 'CONTADOR' && def.simula, alcance: def.alcance || '', emitidos: def.emitidos || '',
+		disponivel: await disponivel(), simula: def.simula, simulacao_obrigatoria: quem === 'CONTADOR' && def.simula, alcance: def.alcance || '', emitidos: def.emitidos || '', documento: def.documento === 'CTE' ? 'CTE' : 'NF',
 		exige_aprovacao: regras.exigeAprovacao(p.regra_imposto_aprovacao, quem), hoje: regras.hoje(), pendentes: 0, data: [],
 	};
 	if (!base.disponivel) return base;

@@ -98,5 +98,5 @@ module.exports = {
 	LEFT JOIN ${c.PUB()}.cad_prod p ON p.CODIGO = ps.PRODUTO
 	LEFT JOIN ${c.PUB()}.cad_pgru g ON g.CODIGO = p.GRUPO
 	LEFT JOIN ${c.PUB()}.cad_pmar m ON m.CODIGO = p.MARCA`,
-	campos, filtros, listas, acesso,
+	campos, filtros, listas, acesso, condicaoSetores,
 };
