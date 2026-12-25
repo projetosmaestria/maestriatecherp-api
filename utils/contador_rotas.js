@@ -88,6 +88,8 @@ const ROTAS = [
 	// Guias e impostos: enviar e consultar; a conta a pagar é só da empresa
 	['/contador_guia', tela('1076.01')],
 	['/contador_guia/:id/conta_pagar', BLOQUEADA],
+	// Pendências: os dois lados abrem e respondem; só quem pediu conclui, reabre, cancela ou exclui (no serviço)
+	['/contador_pendencia', tela('1077.01')],
 
 	// Contabilidade. Onde o desktop usa uma permissão só para consultar e gravar (163.01, 172.01), o contador grava com a
 	// 164.02 (Lançamentos, Novo)

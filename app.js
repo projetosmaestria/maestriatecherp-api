@@ -74,6 +74,7 @@
         // Acesso do contador: aviso aos supervisores antes de o prazo acabar
         require('./services/geral/acesso_contador_cron').iniciarCron();
         require('./services/contabil/contador_guia/cron').iniciarCron();
+        require('./services/contabil/contador_pendencia/cron').iniciarCron();
         // Pacote mensal de XML ao contador: só nas empresas que ligaram o envio (services/fiscal/pacote_xml/envio.js)
         require('./services/fiscal/pacote_xml/cron').iniciarCron();
         // Meus relatórios: envio agendado por e-mail, só com RELATORIOS_AGENDADO=S (services/relatorios/agendamento/cron.js)

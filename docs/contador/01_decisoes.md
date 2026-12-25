@@ -320,8 +320,8 @@ Quem já é contador só recebe Consultar e Fechar quando o grupo é aplicado de
 | 12 | Arquivos no banco, até 10 MB cada: PDF, imagem, Word, Excel, TXT, XML e ZIP (ZIP só para baixar). |
 | 13 | Guia com título e pendência respondida são canceladas, não excluídas. Tudo no histórico. |
 
-Entregas: 1) Guias e impostos (implementada); 2) Pendências; 3) Documentos. `contador_arquivo` recebe nas entregas 2 e 3 as
-colunas dos outros vínculos.
+Entregas: 1) Guias e impostos (implementada); 2) Pendências (implementada); 3) Documentos. `contador_arquivo` recebeu na
+entrega 2 a coluna das mensagens e recebe na 3 a dos documentos.
 
 ### Entrega 1: Guias e impostos (`script_contador_guias.sql`)
 
@@ -348,3 +348,31 @@ colunas dos outros vínculos.
 
 Aplicar `script_contador_guias.sql` antes da API. Quem já é contador só recebe Consultar e Enviar quando o grupo é aplicado de
 novo em Colaboradores > Permissões de acesso. Ninguém recebe Gerar conta a pagar até ser liberado.
+
+### Entrega 2: Pendências (`script_contador_pendencias.sql`)
+
+- API em `services/contabil/contador_pendencia/` (`/contador_pendencia`); tela `accounting/accountant_requests`.
+- O lado (EMPRESA ou CONTADOR) sai do login, nunca da tela. "Só quem pediu conclui" vale para o lado: qualquer pessoa da
+  empresa conclui o que a empresa pediu, e o contador o que o contador pediu. O mesmo vale para alterar o título e o prazo,
+  reabrir, cancelar e excluir.
+- ABERTA espera o outro lado, RESPONDIDA espera quem pediu. Mensagem de quem pediu devolve para ABERTA. A tela mostra isso em
+  Aguardando e no filtro Esperando você.
+- Mensagem não é alterada nem excluída. Só se exclui a pendência aberta que o outro lado não respondeu; exclusão em lote é
+  tudo ou nada.
+- Até 5 arquivos de 10 MB por mensagem, 20 MB no total. O tipo é conferido pelo conteúdo, não só pelo nome. PDF e imagem abrem
+  no navegador; os demais são só baixados.
+- Aviso no sino para quem já escreveu na conversa pelo outro lado. Na primeira vez, para todos os que têm a 1077.02 e a empresa
+  liberada (na empresa, sem ninguém, os supervisores). Se nenhum contador puder ser avisado, a tela diz.
+- Prazo: um aviso por pessoa, às 7h25 da véspera (ou do próprio dia, se a pendência foi aberta depois), para quem ainda
+  precisa responder.
+
+### Limites conhecidos da entrega 2
+
+- O aviso é só no sino, sem e-mail.
+- Pendência vencida só fica destacada na lista; não há novo aviso depois do prazo.
+- Os contadores da mesma empresa veem as pendências uns dos outros.
+
+### Ao publicar a entrega 2
+
+Aplicar `script_contador_guias.sql` e `script_contador_pendencias.sql` antes da API. Quem já é contador só recebe a 1077 quando
+o grupo é aplicado de novo em Colaboradores > Permissões de acesso. Na empresa, liberar a 1077 a quem vai responder.
