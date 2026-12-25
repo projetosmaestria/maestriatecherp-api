@@ -109,6 +109,12 @@ async function blocoK(req, ctx) {
 	return [regras.itemBlocoK(ctx.simples ? 'NAO_GERA' : p && p.leiaute, linhas[0])];
 }
 
+/** Aviso do SPED que ainda não tem arquivo: depois de fechar o mês, não é possível gerar. tipo: letra em cad_sped (desktop). */
+async function semArquivo(chave, titulo, gerado, tipo, ctx) {
+	if (gerado) return [];
+	const [desktop] = await b.consultar(`SELECT 1 ok FROM ${PRI()}.cad_sped WHERE LIG_ID_FILIAL = :filial AND ANO = :ano AND MES = :mesNumero AND TIPO_ARQUIVO = :tipo LIMIT 1`, { ...ctx, tipo }).catch((e) => { if (semTabela(e)) return []; throw e; });
+	return desktop ? [] : [item(`${chave}_arquivo`, `${titulo}: arquivo`, 'AVISO', 'O arquivo do mês ainda não foi gerado. Com o mês fechado, não é possível gerar.', { quantidade: 1 })];
+}
 const transmitido = (chave, titulo, data) => item(chave, titulo, 'OK', `Arquivo transmitido${data ? ` em ${br(data)}` : ''}.`);
 
 /** Valida o SPED Fiscal com as opções do último arquivo do mês ou, sem ele, com as padrão da empresa. */
@@ -123,7 +129,8 @@ async function spedFiscal(req, ctx) {
 	const { lerOpcoes } = require('../../../controllers/contabil/sped_fiscal');
 	const parametros = await require('../../sped_fiscal/motor').lerParametros(ctx.filial);
 	const opcoes = lerOpcoes({ ...require('../../sped_fiscal/opcoes_tela').padroes(parametros), ...((ultima && ultima.OPCOES) || {}) });
-	return [regras.itemSped(chave, titulo, await require('../../sped_fiscal/validacao').validar({ filial: ctx.filial, ano: ctx.ano, mes: ctx.mesNumero, opcoes: { ...opcoes, finalidade: '0' } }))];
+	const validado = regras.itemSped(chave, titulo, await require('../../sped_fiscal/validacao').validar({ filial: ctx.filial, ano: ctx.ano, mes: ctx.mesNumero, opcoes: { ...opcoes, finalidade: '0' } }));
+	return [validado, ...await semArquivo(chave, titulo, linhas.some((g) => g.SITUACAO === 'C'), 'F', ctx)];
 }
 
 /** O SPED PIS/COFINS é um por CNPJ raiz: só confere quem tem todas as empresas da raiz. */
@@ -139,7 +146,8 @@ async function spedContribuicoes(req, ctx) {
 	let opcoes = {};
 	try { opcoes = JSON.parse((linhas[0] && linhas[0].opcoes) || '{}'); } catch (e) { /* opções ilegíveis: usa as padrão */ }
 	try {
-		return [regras.itemSped(chave, titulo, await require('../../sped_contribuicoes/execucao').validar(req, { filial: ctx.filial, ano: ctx.ano, mes: ctx.mesNumero, opcoes }))];
+		const validado = regras.itemSped(chave, titulo, await require('../../sped_contribuicoes/execucao').validar(req, { filial: ctx.filial, ano: ctx.ano, mes: ctx.mesNumero, opcoes }));
+		return [validado, ...await semArquivo(chave, titulo, linhas.some((g) => g.situacao === 'CONCLUIDA'), 'C', ctx)];
 	} catch (e) {
 		if (e.tipo === 'leiaute') return [item(chave, titulo, 'NEUTRO', 'Não há PIS/COFINS neste mês.')];
 		if (e.tipo === 'invalido') return [item(chave, titulo, 'GRAVE', e.message, { quantidade: 1 })];

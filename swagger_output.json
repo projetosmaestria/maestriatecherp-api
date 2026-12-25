@@ -84279,6 +84279,143 @@
         }
       }
     },
+    "/contabil_fechamento_fiscal/": {
+      "get": {
+        "tags": [
+          "Contábil - Fechamento do mês fiscal"
+        ],
+        "description": "Situação do mês fiscal de uma empresa liberada ao usuário: { data: { filial, mes, fechado, terminado, usuario, data, transmitidos (SPEDs do mês já transmitidos), eventos: [{ tipo: FECHAMENTO ou REABERTURA, data, usuario, motivo, pendencias, documentos, transmitidos }] } }. Exige 1074.01 (403). 404 para empresa não liberada; 422 sem a empresa ou com o mês inválido ou futuro.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "required": true,
+            "type": "integer",
+            "description": "Código da empresa"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Mês (AAAA-MM)"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_fechamento_fiscal/alteracoes": {
+      "get": {
+        "tags": [
+          "Contábil - Fechamento do mês fiscal"
+        ],
+        "description": "Notas e CT-e que mudaram depois que o mês foi fechado , até 200. Mês aberto volta vazio. Exige 1074.01 (403).",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "required": true,
+            "type": "integer",
+            "description": "Código da empresa"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Mês (AAAA-MM)"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_fechamento_fiscal/fechar": {
+      "post": {
+        "tags": [
+          "Contábil - Fechamento do mês fiscal"
+        ],
+        "description": "Fecha o mês fiscal da empresa. Confere o mês inteiro antes (os blocos de GET /contabil_conferencia_mes). Com o mês fechado, espelho fiscal, CIAP, apurações, ajustes e geração dos SPEDs respondem 409. Exige 1074.02 (403). 422 com pendencias quando há item grave (tipo grave), item que o usuário não pode conferir (sem_permissao) ou mês que ainda não terminou. 409 com pendencias e tipo confirmar quando há avisos: envie de novo com a assinatura de cada um em confirmadas. 409 também se já estiver fechado.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "mes": {
+                  "type": "string",
+                  "example": "2026-11"
+                },
+                "confirmadas": {
+                  "type": "array",
+                  "example": [
+                    "numeracao:2"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_fechamento_fiscal/reabrir": {
+      "post": {
+        "tags": [
+          "Contábil - Fechamento do mês fiscal"
+        ],
+        "description": "Reabre o mês fiscal, com o motivo (5 a 500 caracteres), e avisa no sino quem fechou. A resposta traz em transmitidos os SPEDs do mês já entregues, que precisam ser retificados se algo mudar. Exige 1074.03 (403). 409 se o mês não estiver fechado; 422 sem o motivo.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "mes": {
+                  "type": "string",
+                  "example": "2026-11"
+                },
+                "motivo": {
+                  "type": "string",
+                  "example": "Nota de entrada lançada com a data errada"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/pacote_xml/": {
       "get": {
         "tags": [
@@ -131642,6 +131779,9 @@
     },
     {
       "name": "Contábil - Conferência do mês"
+    },
+    {
+      "name": "Contábil - Fechamento do mês fiscal"
     },
     {
       "name": "Contábil - Pacote de XML"

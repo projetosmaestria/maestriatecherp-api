@@ -3,6 +3,7 @@ const auditoria = require('../../../utils/auditoria');
 const filiais = require('../../../utils/filiais_usuario');
 const { PRI, lerNotas, transmitidos } = require('./leitura');
 const R = require('./regras');
+const trava = require('../fechamento_fiscal/trava');
 
 /*
  * Importação e antecipação do ICMS no RS: gravação, sem HTTP (docs/sped_fiscal/regras_uf.md). Um lançamento por nota de
@@ -50,6 +51,11 @@ async function gravarItens(id, itens, transaction) {
 	const linhas = itens.map((i, j) => `(${colunas.map((c) => { valores[`${c}_${j}`] = c === 'ID_LANCAMENTO' ? id : i[c]; return `:${c}_${j}`; }).join(', ')})`);
 	await b.executar(`INSERT INTO ${PRI()}.sped_icms_rs_item (${colunas.join(', ')}) VALUES ${linhas.join(', ')}`, valores, transaction);
 }
+
+/** Os meses que os lançamentos mudam (débito, crédito e pagamento da guia) não podem estar fechados. */
+const exigirAberto = (linhas, acao, transaction) => trava.exigirAberto(
+	linhas.flatMap((l) => [l.COMPETENCIA_DEBITO, l.COMPETENCIA_CREDITO, l.GUIA_PAGAMENTO].filter(Boolean).map((d) => ({ filial: l.FILIAL, data: R.isoData(d) }))), acao, (m) => new ErroIcmsRs('em_uso', m), transaction,
+);
 
 /** Aviso dos meses já transmitidos que o lançamento muda. */
 async function avisoTransmitidos(filial, linhas) {
@@ -122,6 +128,7 @@ async function incluir(req, corpo = {}) {
 				FILIAL: nota.filial, TIPO: tipo, ID_NOTA: nota.codigo, COMPETENCIA_DEBITO: c.debito, COMPETENCIA_CREDITO: c.credito, TOTAL_DEBITO: somar(itens, 'VALOR_DEBITO'), TOTAL_CREDITO: somar(itens, 'VALOR_CREDITO'),
 				DATA_DESEMBARACO: desembaraco, FORMA_PAGAMENTO: forma, ID_USUARIO: usuario(req), DATA_INCLUSAO: new Date(),
 			};
+			await exigirAberto([linha], 'incluir a nota', transaction);
 			const id = await b.inserir(`INSERT INTO ${PRI()}.sped_icms_rs (${Object.keys(linha).join(', ')}) VALUES (${Object.keys(linha).map((k) => `:${k}`).join(', ')})`, linha, transaction);
 			await gravarItens(id, itens, transaction);
 			saida.push({ id, linha: { ...linha, NOTA: nota.numero }, itens });
@@ -198,6 +205,7 @@ async function alterar(req, id, corpo = {}) {
 		if (!credito) throw new ErroIcmsRs('invalido', 'Mês do crédito inválido.');
 		if (credito < R.competencia(nota.entrada)) throw new ErroIcmsRs('invalido', `O mês do crédito não pode ser antes da entrada da nota (${dataBr(nota.entrada)}).`);
 		Object.assign(novo, { COMPETENCIA_DEBITO: c.debito, COMPETENCIA_CREDITO: novo.TOTAL_CREDITO > 0 ? credito : null, ID_USUARIO: usuario(req), DATA_ALTERACAO: new Date() });
+		await exigirAberto([atual, { ...atual, ...novo }], 'alterar o lançamento', transaction);
 		await b.executar(`UPDATE ${PRI()}.sped_icms_rs SET ${Object.keys(novo).map((k) => `${k} = :${k}`).join(', ')} WHERE ID = :id`, { ...novo, id: atual.ID }, transaction);
 		await gravarItens(atual.ID, itens, transaction);
 		return { atual, novo: { ...atual, ...novo }, itens };
@@ -212,6 +220,7 @@ async function excluir(req, codigos) {
 	if (!ids.length) throw new ErroIcmsRs('invalido', 'Escolha os lançamentos.');
 	const linhas = await b.emTransacao(null, async (transaction) => {
 		const l = await travar(req, ids, transaction);
+		await exigirAberto(l, 'excluir os lançamentos', transaction);
 		await b.executar(`DELETE FROM ${PRI()}.sped_icms_rs WHERE ID IN (:ids)`, { ids }, transaction);
 		return l;
 	});
