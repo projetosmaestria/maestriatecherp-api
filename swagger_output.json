@@ -91361,6 +91361,355 @@
         }
       }
     },
+    "/contador_guia/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Guias de impostos das empresas liberadas, no padrão das listagens. Responde <code>{ total, totais: { valor }, data }</code>. A situação vem da conta a pagar: RECEBIDA (sem conta), GERADA (conta em aberto), PAGA, SUBSTITUIDA ou CANCELADA. Permissão 1076.01.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Busca no nome da guia, na observação e na empresa."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "DAS, PIS_COFINS, IRPJ_CSLL, IRRF, INSS, FGTS, ICMS, ICMS_ST, DIFAL_FCP, ISS ou OUTRA."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "Uma das situações, ou A_PAGAR (recebidas e geradas)."
+          },
+          {
+            "name": "mes_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "Mês da guia, AAAA-MM."
+          },
+          {
+            "name": "mes_final",
+            "in": "query",
+            "type": "string",
+            "description": "Mês da guia, AAAA-MM."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = só a contagem."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "JSON [{ campo, ordem }]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 50, até 1000; -1 = todas."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Envia uma guia com o PDF (até 10 MB). O código de barras é opcional; informado, o valor dele precisa ser o da guia (422). Já existindo guia do mesmo tipo, mês e empresa, responde 409 com <code>repetida</code>: envie de novo com <code>substitui</code> (código da guia corrigida) ou <code>confirmar_repetida: true</code>. A substituição exclui a conta a pagar em aberto da guia anterior e é recusada (409) se ela já foi paga. Permissão 1076.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "tipo": {
+                  "type": "string",
+                  "example": "PIS_COFINS"
+                },
+                "descricao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "2026-11"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2026-12-24"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 1250.5
+                },
+                "codigo_barras": {
+                  "type": "string",
+                  "example": ""
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "arquivo": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "darf.pdf"
+                    },
+                    "conteudo": {
+                      "type": "string",
+                      "example": "JVBERi0xLjQK (base64)"
+                    }
+                  }
+                },
+                "substitui": {},
+                "confirmar_repetida": {
+                  "type": "boolean",
+                  "example": false
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Exclui as guias escolhidas, todas ou nenhuma. Guia que já teve conta a pagar ou substituição não é excluída (409): cancele. Permissão 1076.03.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_guia/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Catálogo do filtro avançado das guias. Permissão 1076.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_guia/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Empresas liberadas, tipos, situações e o tamanho máximo do PDF. Permissão 1076.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contador_guia/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Uma guia, com o arquivo e a conta a pagar (a conta não vai para o contador). Permissão 1076.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_guia/{id}/arquivo": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Baixa o PDF da guia. Permissão 1076.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contador_guia/{id}/cancelar": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Cancela a guia, com o motivo. A conta a pagar em aberto é excluída (pede também a 1076.04); paga, em remessa ou com lançamento, responde 409. Permissão 1076.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "motivo": {
+                  "type": "string",
+                  "example": "Guia calculada com o faturamento errado"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_guia/{id}/conta_pagar": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Fornecedor, plano financeiro e centro de custo sugeridos para a conta a pagar, dos Parâmetros da empresa. Permissão 1076.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "fornecedor": {
+                  "type": "number",
+                  "example": 10
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 120
+                },
+                "centro": {
+                  "type": "number",
+                  "example": 3
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_sped_estoque_abertura/": {
       "get": {
         "tags": [

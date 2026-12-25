@@ -238,5 +238,5 @@ function diasUteisEntre(de, ate) {
 module.exports = {
 	TOLERANCIA, MAX_CHAVES, MINIMO_ADQUIRENTE, DIAS_AVISO_VENCIMENTO, DIAS_UTEIS_CONFIRMACAO, TIPOS, CAMINHOS_API, SITUACOES, ABERTAS, OPCOES,
 	r2, digitos, periodo, problemasContribuinte, problemasAdquirente, corpoPedido, lerRetorno, linhaDigitavel, linhaFormatada, codigoBarras44, numeroDoCodigo,
-	ratear, abatimentos, pagoSegundoReceita, diasUteisEntre,
+	ratear, abatimentos, pagoSegundoReceita, diasUteisEntre, modulo10, modulo11,
 };

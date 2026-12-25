@@ -403,6 +403,10 @@ const TELAS = {
 		const f = require('../contabil/sped_contribuicoes_lancamentos_filtros');
 		return { nome: 'Lançamentos do SPED PIS/COFINS', campos: f.campos(), permitido: f.permitido };
 	},
+	contador_guia: () => {
+		const f = require('../contabil/contador_guia_filtros');
+		return { nome: 'Guias e impostos', campos: f.campos(), permitido: f.permitido };
+	},
 	contabil_sped_estoque_abertura: () => {
 		const f = require('../contabil/sped_estoque_abertura_filtros');
 		return { nome: 'Estoque de abertura da CBS', campos: f.campos(), permitido: f.permitido };
