@@ -17488,6 +17488,36 @@
         ]
       }
     },
+    "/pedidos_venda/{id}/conta_corrente": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Aprovação pela conta corrente do vendedor: itens com a diferença para a tabela, o limite e o crédito de cada um, saldo do vendedor (atual, do registro e final), aprovação gravada e se pode gravar ou retirar. Custo e margem só com a 464.13. Exige 464.11.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/pedidos_venda/{id}/anexos": {
       "get": {
         "tags": [
@@ -18061,7 +18091,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada . Orçamentos e pedidos só mostram o item \"Assinatura eletrônica\" com ela ativa, como o desktop.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "null1<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "200": {
             "description": "OK"
@@ -18113,7 +18143,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "D4Sign: cofres da conta (GET /safes) e as pastas (GET /folders/{cofre}/find) do cofre pedido em ?cofre= ou, sem ele, do cofre padrão da empresa (Integrações > D4Sign) ou do primeiro. Resposta { cofres: [{ uuid, nome }], pastas: [{ uuid, nome }], cofre, pasta, cofre_padrao, pasta_padrao }. 409 sem a D4Sign ativa na empresa do registro. Exige 017.86.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",

@@ -1,6 +1,7 @@
 const b = require('../../financeiro/baixa/banco');
 const calculo = require('./faturamento_calculo');
 const { efeito } = require('./regras');
+const { opcional, empresaDaNota, usaContaCorrente, tabelasDaEmpresa } = require('./empresa');
 
 /*
  * Conta corrente do vendedor ao faturar, cancelar e excluir a nota (SAX desktop: TContaCorrenteVendedorUtils,
@@ -22,22 +23,6 @@ const { r2 } = calculo;
 const moeda = (v) => num(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const OBS_ESTORNO = 'ESTORNO/CANCELAMENTO DE FATURAMENTO';
 
-/** Consulta de tabela que pode não existir na base (recurso novo do desktop): lista vazia. */
-async function opcional(sql, p, t) {
-	try {
-		return await b.consultar(sql, p, t);
-	} catch (e) {
-		if (['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(((e && (e.original || e.parent)) || e || {}).code)) return [];
-		throw e;
-	}
-}
-
-async function empresaDaNota(filial, t) {
-	const [e] = await b.consultar(`SELECT * FROM ${b.PRI()}.empresas WHERE FILIAL = :filial`, { filial }, t);
-	return e || {};
-}
-const usaContaCorrente = (e) => sim(e.CCV_VALOR_SUPERIOR_TABELA) || sim(e.CCV_VALOR_INFERIOR_TABELA);
-
 async function lerNota(nota, t) {
 	const [n] = await b.consultar(`SELECT n.CODIGO codigo, n.FILIAL filial, n.TRANSACAO transacao, n.SERIE serie, n.NUMERO_NF numero, n.VEND1 vendedor,
 			DATE_FORMAT(n.DATA_EMISSAO, '%Y-%m-%d') emissao, DATE_FORMAT(n.DATA_SAIDA_ENTRADA, '%Y-%m-%d') entrada, DATE_FORMAT(n.DATA_CADASTRO, '%Y-%m-%d %H:%i:%s') cadastro,
@@ -45,13 +30,6 @@ async function lerNota(nota, t) {
 			(SELECT TRIM(s.NOME) FROM ${b.PRI()}.series s WHERE s.CODIGO = n.SERIE) serie_nome
 		FROM ${b.PRI()}.cad_nf n WHERE n.CODIGO = :nota`, { nota }, t);
 	return n || null;
-}
-
-/** Tabelas de preço que entram no cálculo (null = todas). */
-async function tabelasDaEmpresa(e, filial, t) {
-	if (!sim(e.CCV_UTILIZAR_TABELAS_PRECO)) return null;
-	const l = await opcional(`SELECT TABELA_PRECO_ID id FROM ${b.PRI()}.tabela_conta_corrente_vendedor WHERE EMPRESA_ID = :filial`, { filial }, t);
-	return l.length ? new Set(l.map((x) => num(x.id))) : null; // lista vazia = todas, como o desktop
 }
 
 /** Grava o lançamento e os itens e, com aceite, soma no saldo do vendedor. */
