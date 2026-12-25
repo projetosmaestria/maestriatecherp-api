@@ -55,6 +55,20 @@ router.get('/dashboard/alteracao_automatica', verificarjwt, (req, res) => ga.alt
 router.get('/dashboard/cliente/:id/contatos', verificarjwt, (req, res) => ga.contatos(req, res));
 router.post('/dashboard/cliente/:id/contatos', verificarjwt, (req, res) => ga.incluirContato(req, res)); // { canal, mensagem, efetivado }
 router.delete('/dashboard/cliente/:id/contatos/:contato', verificarjwt, (req, res) => ga.excluirContato(req, res));
+router.get('/dashboard/cliente/:id/observacoes', verificarjwt, (req, res) => {
+	/* #swagger.description = 'Observações do cliente, da mais recente para a mais antiga, 50 por vez (permissão 001.10). O cliente precisa estar na carteira de um vendedor que o usuário vê (404 se não). <b>proximo</b> é o offset da página seguinte (null no fim).'
+	   #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Primeiro registro da página (padrão 0)' } */
+	ga.observacoes(req, res);
+});
+router.post('/dashboard/cliente/:id/observacoes', verificarjwt, (req, res) => {
+	/* #swagger.description = 'Grava uma observação do cliente com o usuário logado (permissão 001.19). 422 sem texto ou com mais de 5.000 caracteres.'
+	   #swagger.parameters['body'] = { in: 'body', schema: { observacao: 'Prefere receber a visita à tarde' } } */
+	ga.incluirObservacao(req, res);
+});
+router.delete('/dashboard/cliente/:id/observacoes/:observacao', verificarjwt, (req, res) => {
+	/* #swagger.description = 'Exclui uma observação do cliente (permissão 001.20). 404 se a observação for de outro cliente.' */
+	ga.excluirObservacao(req, res);
+});
 router.get('/dashboard/cliente/:id/retorno', verificarjwt, (req, res) => ga.retorno(req, res));
 router.post('/dashboard/cliente/:id/retorno', verificarjwt, (req, res) => ga.agendarRetorno(req, res)); // { data, hora, responsavel, observacao }
 router.put('/dashboard/cliente/:id/retorno', verificarjwt, (req, res) => ga.reagendarRetorno(req, res));

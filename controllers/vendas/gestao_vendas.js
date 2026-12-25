@@ -254,6 +254,7 @@ module.exports.dashboard = {
 const acoes = gv.dashboardAcoes;
 const CAMINHO_482 = CAMINHO + CAMINHOS.contatos;
 const CAMINHO_479 = CAMINHO + CAMINHOS.catalogos;
+const CAMINHO_001 = CAMINHO + CAMINHOS.clientes;
 /** 403 com o caminho da permissão (as do contato e do telefone/e-mail ficam em outros grupos do desktop). */
 const negar = (res, permissao, acao, caminho) => res.status(403).json({
 	message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${caminho} &gt; Marcar ${NOMES_PERMISSOES[permissao] || permissao} (${permissao})</small>`,
@@ -261,7 +262,7 @@ const negar = (res, permissao, acao, caminho) => res.status(403).json({
 });
 const ROTULOS_CLIENTE = {
 	ultimo_contato: 'Data do último contato', contato: 'Contato efetuado', retorno: 'Retorno agendado', retorno_concluido: 'Retorno concluído',
-	celular: 'Celular', email: 'E-mail', email_cobranca: 'E-mail de cobrança', recadastro: 'Data do recadastro',
+	celular: 'Celular', email: 'E-mail', email_cobranca: 'E-mail de cobrança', recadastro: 'Data do recadastro', observacao: 'Observação',
 };
 const logCliente = (req, c, acao, antes, depois) => auditoria.registrar(req, {
 	tabela: 'cad_clie', entidade: 'Cliente', registroId: c.codigo, acao, antes, depois, rotulos: ROTULOS_CLIENTE, descricao: c.apelido || c.nome,
@@ -295,6 +296,24 @@ module.exports.dashboardAcoes = {
 		await logCliente(req, c, 'A', { contato: mensagemCanal({ ...a, efetivado: a.efetivado === 'S' }) }, { contato: 'Excluído' });
 		await td.logsDesktop(req, [`CLIENTE ${c.codigo} Exclusão do contato efetuado. Contato do dia: ${a.data.split('-').reverse().join('/')} ${a.hora} / canal: ${a.canal} / ${String(a.mensagem).slice(0, 300)}`]);
 		res.json({ excluido: a.id, message: 'Contato excluído.' });
+	}),
+	observacoes: rotaCliente('carregar as observações do cliente', async (req, res, ctx, c) => {
+		if (!ctx.pode.observacoes) return negar(res, P_DASH.observacoes, 'consultar as observações do cliente', CAMINHO_001);
+		res.json(await acoes.observacoes(c, ctx, { offset: req.query.offset }));
+	}),
+	incluirObservacao: rotaCliente('gravar a observação do cliente', async (req, res, ctx, c) => {
+		if (!ctx.pode.observacoes_novo) return negar(res, P_DASH.observacoes_novo, 'inserir observações do cliente', CAMINHO_001);
+		const o = await acoes.incluirObservacao(c, req.body || {}, ctx);
+		await logCliente(req, c, 'A', { observacao: '' }, { observacao: o.texto });
+		await td.logsDesktop(req, [`OBSERVAÇÕES DO CLIENTE - Cód.: ${c.codigo} - Inclusão: ${o.texto.slice(0, 300)}`]);
+		res.status(201).json({ ...o, message: 'Observação gravada.' });
+	}),
+	excluirObservacao: rotaCliente('excluir a observação do cliente', async (req, res, ctx, c) => {
+		if (!ctx.pode.observacoes_excluir) return negar(res, P_DASH.observacoes_excluir, 'excluir observações do cliente', CAMINHO_001);
+		const o = await acoes.excluirObservacao(c, req.params.observacao);
+		await logCliente(req, c, 'A', { observacao: o.texto }, { observacao: 'Excluída' });
+		await td.logsDesktop(req, [`OBSERVAÇÕES DO CLIENTE - Cód.: ${c.codigo} - Exclusão: ${o.texto.slice(0, 300)}`]);
+		res.json({ excluido: o.id, message: 'Observação excluída.' });
 	}),
 	retorno: rotaCliente('carregar o retorno do cliente', async (req, res, ctx, c) => res.json(await acoes.lerRetorno(c, ctx))),
 	...Object.fromEntries([['agendarRetorno', false], ['reagendarRetorno', true]].map(([nome, reagendar]) => [nome, rotaCliente('gravar o retorno do cliente', async (req, res, ctx, c) => {
