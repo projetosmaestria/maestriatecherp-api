@@ -4,6 +4,7 @@ const calc = require('./shp_ordem_calculo');
 const { numeroDaSerie, ErroNumeracao } = require('../financeiro/nota_nucleo');
 const { caixaAberto, apagarNotas } = require('./ordem_repasse_acoes');
 const { registrados } = require('../financeiro/cobranca_bancaria/exclusao');
+const travaFiscal = require('../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Shopping > Ordens de faturamento: definitivo e estorno da ordem, e faturamento e estorno do extra individual (SAX desktop:
@@ -22,6 +23,7 @@ const { registrados } = require('../financeiro/cobranca_bancaria/exclusao');
 const { ErroOrdem, TIPOS, codigoReal, descrever, br, fmt } = ordens;
 const { consultar, executar, inserir, inserirVarias, PUB, FIN, int, txt, hoje, dataIso, invalido, travarOrdem, notasDaOrdem, apagarPrevia, linhasGravadas, conferirPrevia, preencherCfop, listaCfop, clientes, empresaDaNota, buscadorCfop, problemasDaNota, boxesDaOrdem } = ordens.base;
 
+const mesFechado = (m) => new ErroOrdem('em_uso', m);
 const pad = (n, casas) => String(n).padStart(casas, '0');
 const competencia = (data) => `${data.slice(5, 7)}/${data.slice(0, 4)}`;
 const diasEntre = (de, ate) => Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86400000);
@@ -56,6 +58,7 @@ async function gravarNota(p, { cliente, data, vencimento, plano, itens, lancamen
 	const desconto = calc.reais(itens.reduce((t, i) => t + calc.cent(i.desconto), 0));
 	const total = calc.reais(calc.cent(bruto) - calc.cent(desconto));
 	const imposto = calc.impostosDaNota(total, { tributa: p.tr.TRIBUT === 'S', regime: txt(p.empresa.REGIME_TRIBUT), pessoa: txt(cliente.FIS_JUR), iss: p.empresa.ISSQN, inss: p.par.INSS, irrf: p.par.IRRF });
+	await travaFiscal.exigirNovos({ filial: p.filial, serie: p.serie, data }, 'gerar a nota', mesFechado, transaction);
 	const { numero } = await numeroDaSerie({ serie: p.serie, cliFor: 'C', codigoCliFor: int(cliente.CODIGO) }, { transaction });
 	const dias = diasEntre(data, vencimento);
 	const dados = (i) => txt(p.sr[`DADOS_ADICIONAIS${i}`]);
@@ -224,6 +227,7 @@ async function estornar(id, { filtroFilial = '' } = {}) {
 		if (ordem.definitivo !== 'S' && !notas.length) throw new ErroOrdem('em_uso', `A ordem ${codigo} não foi faturada: não há o que estornar.`);
 		const titulos = await titulosDe(notas, codigo, transaction);
 		barrar(await impedimentos(notas, titulos, transaction), `A ordem ${codigo}`);
+		await travaFiscal.exigirNotas(notas, 'estornar a ordem', mesFechado, transaction);
 		await apagarTitulos(titulos, transaction);
 		await apagarNotas(transaction, notas);
 		await executar('DELETE FROM shp_fatur_box WHERE ID_FATUR IN (SELECT f.ID_FATUR FROM shp_fatur_ordem f WHERE f.ID_ORDEM = :codigo)', { codigo }, transaction);
@@ -345,6 +349,7 @@ async function estornarExtra(id, { filtroFilial = '' } = {}) {
 		if (daOrdem) throw new ErroOrdem('em_uso', `A nota do extra ${codigo} é da ordem de faturamento ${daOrdem.ordem}. Estorne a ordem.`);
 		const titulos = await titulosDe([x.nota], 0, transaction);
 		barrar(await impedimentos([x.nota], titulos, transaction), `O extra ${codigo}`);
+		await travaFiscal.exigirNotas([x.nota], 'estornar o extra', mesFechado, transaction);
 		await apagarTitulos(titulos, transaction);
 		await apagarNotas(transaction, [x.nota]);
 		await executar('UPDATE shp_extras SET ID_FATUR = 0 WHERE ID_FATUR = :nota', { nota: x.nota }, transaction);

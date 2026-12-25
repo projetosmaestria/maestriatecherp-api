@@ -3,6 +3,7 @@ const { ErroBaixa } = b;
 const titulo = require('../../financeiro/baixa/titulo');
 const consulta = require('./consulta');
 const regras = require('./regras');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Exclusão do CT-e (btnExcluirClick do desktop), numa transação só (o desktop apagava tabela por tabela sem transação):
@@ -25,7 +26,7 @@ async function excluir(id, ctx) {
 		const cte = await consulta.lerCte(id, ctx, tr);
 		const parcelas = await consulta.lerParcelas(cte.id, tr);
 		const titulos = parcelas.filter((p) => p.titulo_existe).map((p) => ({ codigo: p.titulo, baixado: p.baixado }));
-		const motivos = regras.bloqueiosExclusao(cte, titulos);
+		const motivos = [...regras.bloqueiosExclusao(cte, titulos), ...(await travaFiscal.motivosCtes(cte.id, tr)).values()];
 		if (motivos.length) throw new ErroBaixa(409, `O CT-e ${cte.numero || cte.id} não pode ser excluído: ${motivos.join('; ')}.`);
 
 		const tabs = await consulta.tabelas();

@@ -7,6 +7,7 @@ const payload = require('./nfe_payload');
 const { semAcentos, somenteAscii } = require('./nfse_dps');
 const { ErroDocumento, traduzir } = require('./erros');
 const { tipoDaNota } = require('../../../utils/notas_debito_credito');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * NF-e (modelo 55) e NFC-e (modelo 65) pelo SysNF: emitir, consultar a situação na SEFAZ, cancelar, carta de correção (NF-e),
@@ -666,6 +667,7 @@ function criar(modeloDoc) {
 		if (cab.SITUACAO_NFE === 'C') throw new ErroDocumento(409, `Esta ${NOME} já está cancelada.`, { situacao: 'C' });
 		if (cab.SITUACAO_NFE !== 'A') throw new ErroDocumento(409, `Só ${NOME} autorizada pode ser cancelada (situação atual: ${SITUACOES[cab.SITUACAO_NFE] || 'não emitida'}).`, { situacao: cab.SITUACAO_NFE || 'N' });
 		if (!cab.CHAVE_NFE) throw new ErroDocumento(422, `A ${NOME} não tem a chave de acesso gravada.`);
+		await travaFiscal.exigirNotas(cab.CODIGO, `cancelar a ${NOME}`, (m) => new ErroDocumento(409, m, { situacao: 'A' }));
 		const config = await parametros.ler(cab.FILIAL);
 		exigirConfiguracao(config, env);
 		const empresa = await lerEmpresa(cab.FILIAL);

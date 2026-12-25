@@ -6,6 +6,7 @@ const auditoria = require('../../utils/auditoria');
 const acoes = require('./faturamento_acoes');
 const regras = require('../../services/financeiro/faturamento_alteracoes');
 const estoque = require('../../services/estoque/movimento');
+const travaFiscal = require('../../services/contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Alterações do Gerenciador de faturamentos que o SAX desktop faz pelo menu de contexto da consulta de notas
@@ -79,7 +80,7 @@ const registrar = (req, nota, antes, depois, descricao = '') => auditoria.regist
 async function carregar(req, res) {
 	const codigo = n(helper.verificarDecodificarPk(req.params.id));
 	const [nota] = codigo ? await consultar(
-		`SELECT nf.CODIGO codigo, nf.FILIAL filial, nf.NUMERO_NF numero_nf, nf.CLI_FOR cli_for, nf.CODIGO_CLI_FOR codigo_cli_for,
+		`SELECT nf.CODIGO codigo, nf.FILIAL filial, nf.SERIE serie, nf.NUMERO_NF numero_nf, nf.CLI_FOR cli_for, nf.CODIGO_CLI_FOR codigo_cli_for,
 		        nf.VEND1 vend1, IFNULL(nf.CANCELADA, 'N') cancelada, IFNULL(nf.ERRO_GRAV, 'N') erro_grav,
 		        IFNULL(nf.SITUACAO_NFE, 'N') situacao_nfe, IFNULL(nf.SITUACAO_NFSE, 'N') situacao_nfse,
 		        TRIM(IFNULL(nf.CHAVE_NFE, '')) chave_nfe, nf.DATA_EMISSAO data_emissao, nf.DATA_SAIDA_ENTRADA data_saida,
@@ -105,6 +106,7 @@ const bloqueioFiscal = (res, oQue) => res.status(422).json({
 	message: `A NF-e desta nota já foi autorizada, denegada ou cancelada: ${oQue} não pode mais ser alterado, porque o documento fiscal ficaria diferente do que a SEFAZ autorizou.`,
 });
 const responderErro = (res, contexto, erro) => {
+	if (erro instanceof travaFiscal.ErroMesFechado) return res.status(erro.status).json({ message: erro.message });
 	console.error(`Erro em ${contexto}:`, erro);
 	if (!res.headersSent) res.status(500).json({ message: `Não foi possível ${contexto}. Nada foi gravado.` });
 };
@@ -262,6 +264,7 @@ module.exports.alterarCfop = async function (req, res) {
 		let alterados = 0;
 		let cfopNota = '';
 		await db.transaction(async (t) => {
+			await travaFiscal.exigirNotas(nota.codigo, 'alterar o CFOP', undefined, t);
 			let where = `CHAVE_MVTO = :c ${filtroTipo} AND ITEM = :item`;
 			if (similares) {
 				if (tipo === 'S') where = 'CHAVE_MVTO = :c';
@@ -300,6 +303,7 @@ module.exports.alterarCusto = async function (req, res) {
 		// Produto: o custo informado é o da unidade do item; o banco guarda o da unidade base (÷ fator), como o desktop
 		const valorBanco = tipo === 'S' ? custo : custo / n(atual.fator);
 		await db.transaction(async (t) => {
+			await travaFiscal.exigirNotas(nota.codigo, 'alterar o custo', undefined, t);
 			if (tipo === 'S') await executar(`UPDATE ${PRI()}.mvto_servicos SET CUSTO_MEDIO = :v, ULT_CUSTO = :v WHERE CHAVE_MVTO = :c AND ITEM = :item`, { v: valorBanco, c: nota.codigo, item }, t);
 			else await estoque.alterarCustoItemFaturamento({ faturamento: nota.codigo, item, custo: valorBanco }, { transaction: t });
 		});
@@ -315,6 +319,9 @@ module.exports.alterarCusto = async function (req, res) {
 
 const CAMPOS_TEXTO = { dados1: 'DADOS1', dados2: 'DADOS2', dados3: 'DADOS3', dados4: 'DADOS4', dados5: 'DADOS5' };
 const CAMPOS_ENDERECO = { endereco: ['ENDERECO_CLI_FOR', 100], numero: ['NUMERO_CLI_FOR', 100], complemento: ['COMPLEMENTO_CLI_FOR', 255], bairro: ['BAIRRO_CLI_FOR', 100], cidade: ['CIDADE_CLI_FOR', 100], estado: ['ESTADO_CLI_FOR', 2], cep: ['CEP_CLI_FOR', 9] };
+
+/** Continuam liberados com o mês fiscal fechado (classificação financeira, fora da escrita fiscal). */
+const CAMPOS_FINANCEIROS = ['centro_custo', 'depart', 'projeto', 'atividade'];
 
 async function dadosAtuais(codigo) {
 	const [d] = await consultar(
@@ -354,9 +361,11 @@ async function dadosAtuais(codigo) {
 /** Travas e permissões dos campos para a tela. */
 async function travas(req, nota) {
 	const [obs, saida, emissao, dados] = await Promise.all([pode(req, PERM.observacoes), pode(req, PERM.dataSaida), pode(req, PERM.dataEmissao), pode(req, PERM.dados)]);
+	const mes = (await travaFiscal.motivosNotas(nota.codigo)).get(n(nota.codigo));
 	const fechada = nota.cancelada === 'S' || ['D', 'C'].includes(nota.situacao_nfe);
 	return {
 		nota_bloqueada: fechada ? (nota.cancelada === 'S' ? 'Esta nota está cancelada: os dados não podem ser alterados.' : 'A NF-e desta nota foi denegada ou cancelada: os dados não podem ser alterados.') : '',
+		mes_fechado: mes ? `Nota de ${mes}. Só o plano financeiro, o centro de custo e o projeto podem ser alterados.` : '',
 		observacoes: obs, data_saida: saida,
 		data_emissao: emissao && nota.situacao_nfe !== 'A',
 		data_emissao_motivo: nota.situacao_nfe === 'A' ? 'A NF-e já foi autorizada: a data de emissão não pode mudar.' : '',
@@ -444,6 +453,8 @@ module.exports.alterarDados = async function (req, res) {
 		const [param] = await consultar(`SELECT IFNULL(LIBER_COMIS, '') liber_comis, IFNULL(TIPO_PGTO_COMIS, '') tipo_pgto FROM ${PRI()}.parametros LIMIT 1`).catch(() => [{}]);
 		const par = parcelas(nota);
 		await db.transaction(async (t) => {
+			if (Object.keys(novo).some((k) => !CAMPOS_FINANCEIROS.includes(k))) await travaFiscal.exigirNotas(nota.codigo, 'alterar os dados da nota', undefined, t);
+			if ('data_saida' in novo) await travaFiscal.exigirNovos({ filial: nota.filial, serie: nota.serie, data: novo.data_saida }, 'passar a nota para esse mês', undefined, t);
 			const sets = [];
 			const v = { c: nota.codigo };
 			const set = (col, chave, valor) => { sets.push(`${col} = :${chave}`); v[chave] = valor; };
@@ -599,7 +610,10 @@ module.exports.alterarChave = async function (req, res) {
 		if (!v.valida) return res.status(422).json({ message: v.motivo });
 		const [outra] = await consultar(`SELECT CODIGO codigo, NUMERO_NF numero FROM ${PRI()}.cad_nf WHERE CHAVE_NFE = :ch AND CODIGO <> :c LIMIT 1`, { ch: v.chave, c: nota.codigo });
 		if (outra) return res.status(409).json({ message: `Esta chave já está gravada na NF ${outra.numero} (código interno ${outra.codigo}).` });
-		await executar(`UPDATE ${PRI()}.cad_nf SET CHAVE_NFE = :ch WHERE CODIGO = :c`, { ch: v.chave, c: nota.codigo });
+		await db.transaction(async (t) => {
+			await travaFiscal.exigirNotas(nota.codigo, 'alterar a chave da NF-e', undefined, t);
+			await executar(`UPDATE ${PRI()}.cad_nf SET CHAVE_NFE = :ch WHERE CODIGO = :c`, { ch: v.chave, c: nota.codigo }, t);
+		});
 		await registrar(req, nota, { chave_nfe: nota.chave_nfe }, { chave_nfe: v.chave }, `Chave da NF-e da ${nota.descricao}`);
 		res.json({ message: 'Chave da NF-e gravada.', chave_nfe: v.chave });
 	} catch (erro) {

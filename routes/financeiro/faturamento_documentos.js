@@ -26,7 +26,7 @@ router.post('/impostos_xml', verificarjwt, (req, res) => {
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
 	/* #swagger.description = `Atualiza os impostos das notas pelos XML de NF-e autorizada (sem falar com a SEFAZ), como o "Atualizar impostos via XML" do SAX desktop: a nota é localizada pela chave e recebe os totais de ICMS, ICMS ST, desonerado, monofásico, II, IPI, PIS, COFINS, FCP, FCP ST e DIFAL; os itens recebem CST, alíquotas e bases.<br>
 	   Corpo: { arquivos: [{ nome, conteudo }] } (texto do XML, até 50 arquivos de 5 MB). ?simular=1 só localiza as notas.<br>
-	   Todas as notas são gravadas numa única transação, com log de alteração. Resposta: { atualizadas, encontradas, resumo: [{ arquivo, situacao (atualizada, encontrada, nao_encontrada, chave_invalida, invalido, repetido), mensagem, nota, avisos }] }.<br>
+	   Todas as notas são gravadas numa única transação, com log de alteração. Resposta: { atualizadas, encontradas, resumo: [{ arquivo, situacao (atualizada, encontrada, nao_encontrada, mes_fechado, chave_invalida, invalido, repetido), mensagem, nota, avisos }] }.<br>
 	   Exige 033.44 (403 com o caminho). Nota de empresa não liberada conta como não encontrada.` */
 	documentos.impostosXml(req, res);
 });

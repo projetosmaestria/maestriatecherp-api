@@ -5,6 +5,7 @@
  * confirmação na SEFAZ antes de liberar a rejeição da NFC-e, ambiente, consulta, cancelamento, CCe, DANFE/XML e a parte HTTP.
  * Rodar: npx jest test/fiscal/sysnf_nfe.test
  */
+jest.mock('../../services/contabil/fechamento_fiscal/trava_documentos', () => require('../utils/mock_trava_fiscal'));
 jest.mock('../../utils/banco_empresa', () => ({
 	...jest.requireActual('../../utils/banco_empresa'),
 	banco: (n) => `teste_${n}`,
@@ -79,6 +80,8 @@ jest.mock('../../services/vendas/nota_saida_nucleo/colunas', () => ({
 	atualizar: jest.fn(async (t, banco, tabela, valores) => { Object.assign(mockDb.nf, valores); return 1; }),
 }));
 
+const travaFiscal = require('../utils/mock_trava_fiscal');
+afterEach(() => { travaFiscal.estado.fechado = false; });
 const auditoria = require('../../utils/auditoria');
 const helper = require('../../utils/helper.util');
 const acoes = require('../../controllers/financeiro/faturamento_acoes');
@@ -489,6 +492,14 @@ describe('cancelar', () => {
 		expect(corpoDe(http)).toEqual({ justificativa: 'Erro na emissao da nota fiscal' });
 		expect(mockDb.nf.SITUACAO_NFE).toBe('C');
 		expect(mockDb.xml[0].xml).toBe('<evento>&#231;</evento>');
+	});
+
+	test('mês fiscal fechado: 409 antes de chamar a SEFAZ, e a nota continua autorizada', async () => {
+		travaFiscal.estado.fechado = true;
+		const http = rotas([]);
+		await expect(nfe.cancelar(700, { justificativa: JUST }, { http, env: ENV })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Mês fiscal fechado/) });
+		expect(http).not.toHaveBeenCalled();
+		expect(mockDb.nf.SITUACAO_NFE).toBe('A');
 	});
 
 	test('NFC-e: cancela pelo número com CNPJ e série', async () => {

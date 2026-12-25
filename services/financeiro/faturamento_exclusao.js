@@ -12,6 +12,7 @@ const contaCorrenteVendedor = require('../vendas/conta_corrente_vendedor/faturam
 const precos = require('../precos');
 const pedidoNaNota = require('../compra/pedido_na_nota');
 const documentoRecebido = require('../compra/documento_recebido/vinculo');
+const travaFiscal = require('../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -236,6 +237,7 @@ async function motivosDaNota(nota, titulos) {
     if (!SITUACOES_EXCLUIVEIS.includes(situacao)) {
         motivos.push(`NF-e ${SITUACOES[situacao] || situacao}`);
     }
+    motivos.push(...(await travaFiscal.motivosNotas(nota.codigo)).values());
 
     const vistos = new Set();
     for (const [banco, tabela, coluna, descricao, condicao] of VINCULOS_NOTA) {
@@ -425,6 +427,7 @@ async function excluir(notas, { req } = {}) {
     const armazem = { linhas: 0, logs: [], avisos: [] };
 
     await db_principal.transaction(async (transaction) => {
+        await travaFiscal.exigirNotas(codigos, 'excluir a nota', undefined, transaction);
         // Custos: da nota mais nova para a mais antiga, para cada uma voltar ao custo que encontrou
         if (tabelas.has(TABELA_HISTORICO_CUSTO())) {
             for (const nota of [...notas].sort((a, b) => Number(b.codigo) - Number(a.codigo))) {
