@@ -24,7 +24,7 @@ bases de testes consultadas só para leitura.
 | Etapa | O que entra | Situação |
 |---|---|---|
 | 1 | Parâmetros da empresa, lançamento ao faturar, estorno ao cancelar e excluir | Implementada em 24/12/2026 |
-| 2 | Aprovação 464.11, retirada e edição do pedido | A fazer |
+| 2 | Aprovação 464.11, retirada e edição do pedido | Implementada em 24/12/2026 |
 | 3 | Frete FOB e saldo negativo (019.34) | A fazer |
 
 ## Etapa 1
@@ -65,6 +65,42 @@ vendedor e, sem `UTILIZAR_TODAS_TRANSACOES_CCV`, transação e série em `transa
 
 - Listas de transações e séries, tabelas de preço e desconto por forma de pagamento (aba "Conta Corrente do Vendedor" da
   empresa). A API lê o que estiver gravado.
-- `CCV_EXIBIR_FRETE_PEDIDO`, `CCV_VALIDAR_FRETE_FOB` e `CCV_PERCENTUAL_MARGEM_MINIMA` (etapas 2 e 3) e
-  `CCV_UTILIZAR_VALOR_PADRONIZADO`. A ajuda de cada parâmetro diz isso.
+- `CCV_VALIDAR_FRETE_FOB` (etapa 3) e `CCV_UTILIZAR_VALOR_PADRONIZADO`. A ajuda de cada parâmetro diz isso.
 - Recálculo dos lançamentos e relatórios FastReport.
+
+## Etapa 2
+
+| Arquivo | O que tem |
+|---|---|
+| `services/vendas/conta_corrente_vendedor/aprovacao_calculo.js` | limite de cada item, saldo do pedido, margem, conferência dos créditos, o que mudou na edição |
+| `services/vendas/conta_corrente_vendedor/aprovacao.js` | leitura, gravação e retirada; `foto` e `conferirEdicao` na gravação do pedido |
+| `services/vendas/conta_corrente_vendedor/empresa.js` | parâmetros da empresa, usados também pelo faturamento |
+| `controllers/vendas/pedido_venda_conta_corrente.js` | `GET`, `POST` e `DELETE /pedidos_venda/:id/conta_corrente` |
+| SAX Web: `general/sales/utils/conta_corrente_venda.js` | janela, no "Mais ações" de orçamentos, pedidos, OS e controle de pedidos |
+
+Regras:
+
+- Valem orçamento e OS em aberto e pedido aprovado ou faturado em parte. Cancelado, reprovado, baixado, faturado e
+  contrato respondem 409.
+- O limite do item é o débito que ele vai gerar ao faturar, pela conta da etapa 1. Item sem preço de tabela, de tabela
+  fora da lista da empresa, vendido pela tabela ou acima e já faturado por inteiro não recebe crédito.
+- Registro que no total não gera débito não é aprovado, como no desktop.
+- `CCV_PERCENTUAL_MARGEM_MINIMA`: margem = (tabela − custo − crédito) ÷ tabela. Abaixo da mínima, a API pede
+  `confirmar_margem`. O número só aparece para quem tem a 464.13; o custo também.
+- `CCV_EXIBIR_FRETE_PEDIDO` (com `CCV_FRETE`) soma frete e seguro no saldo mostrado.
+- Faturado em parte com crédito: a aprovação não muda nem sai. Sem crédito, ainda pode ser aprovado, e a janela avisa que
+  entra só a proporção do que falta faturar.
+- Edição do pedido: o crédito sai se mudar produto, unidade, quantidade, preço de venda, preço de tabela ou desconto. O
+  formulário avisa antes, e a resposta traz `aviso` e `credito_retirado` (o aplicativo grava pela mesma rota).
+- A ação só aparece com a conta corrente ligada em alguma empresa liberada ao usuário (`conta_corrente_vendedor` em
+  `GET /pedidos_venda/parametros`).
+
+Diferenças de propósito do desktop:
+
+- O desktop tira o crédito toda vez que o pedido é gravado, mesmo sem mudar os itens.
+- Lá a trava da margem está desligada no código (comentada); aqui avisa e pede confirmação.
+- O limite desconsidera o desconto quando a empresa calcula pelo valor bruto do item, porque o débito também desconsidera.
+- Aprovação com crédito zero não é gravada; para tirar, há a ação própria.
+
+A observação que vai para o lançamento tem o texto do desktop, que inclui a margem e o lucro do pedido: quem consulta a
+conta corrente vê esse texto. Fica igual nos dois sistemas, para o aceite.

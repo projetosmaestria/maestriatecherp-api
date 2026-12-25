@@ -227,6 +227,8 @@ module.exports.resumo = async function (req, res) {
 		res.json({
 			laudo,
 			...c,
+			// Crédito aprovado na conta corrente do vendedor (464.11), lançado ao faturar
+			credito_conta_corrente: await require('../../services/vendas/conta_corrente_vendedor/aprovacao').valorAprovado(codigo),
 			entidade: entidade(r),
 			situacao_nome: SITUACOES[c.situacao] || c.situacao,
 			data_pedido: dataIso(c.data_pedido), data_validade: dataIso(c.data_validade), previsao_entrega: dataIso(c.previsao_entrega),
