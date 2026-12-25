@@ -21356,6 +21356,92 @@
         ]
       }
     },
+    "/gestao_vendas/dashboard/cliente/{id}/observacoes": {
+      "get": {
+        "description": "Observações do cliente, da mais recente para a mais antiga, 50 por vez (permissão 001.10). O cliente precisa estar na carteira de um vendedor que o usuário vê (404 se não). <b>proximo</b> é o offset da página seguinte (null no fim).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Primeiro registro da página (padrão 0)"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Vendas"
+        ]
+      },
+      "post": {
+        "description": "Grava uma observação do cliente com o usuário logado (permissão 001.19). 422 sem texto ou com mais de 5.000 caracteres.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "observacao": {
+                  "type": "string",
+                  "example": "Prefere receber a visita à tarde"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Vendas"
+        ]
+      }
+    },
+    "/gestao_vendas/dashboard/cliente/{id}/observacoes/{observacao}": {
+      "delete": {
+        "description": "Exclui uma observação do cliente (permissão 001.20). 404 se a observação for de outro cliente.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "observacao",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Vendas"
+        ]
+      }
+    },
     "/gestao_vendas/dashboard/cliente/{id}/retorno": {
       "get": {
         "description": "",
@@ -93359,8 +93445,8 @@
         ],
         "description": "Empresas liberadas, a empresa inicial (a do login com \"Exigir a empresa nos cadastros\", como o desktop) e o catálogo da tela: serviços padrão, grupos de contas contábeis e opções, com os rótulos e as explicações. Exige a permissão 460.01.",
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         },
         "security": [
