@@ -91710,6 +91710,411 @@
         }
       }
     },
+    "/contador_pendencia/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Pendências das empresas liberadas, no padrão das listagens. Responde <code>{ total, totais: { minha_vez }, data }</code>. Situações: ABERTA (aguarda o outro lado), RESPONDIDA (aguarda quem pediu), CONCLUIDA e CANCELADA. <code>pode</code> diz o que o lado do usuário (empresa ou contador) pode fazer. Permissão 1077.01.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Busca no título, na empresa e nas mensagens."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "lado",
+            "in": "query",
+            "type": "string",
+            "description": "Quem pediu: EMPRESA ou CONTADOR."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "Uma das situações, PENDENTES (abertas e respondidas) ou MINHA_VEZ (aguardando o lado do usuário)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = só a contagem."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "JSON [{ campo, ordem }]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 50, até 1000; -1 = todas."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Abre uma pendência e avisa o outro lado no sino (<code>avisados</code> = quantas pessoas; 0 = ninguém com acesso). O prazo é opcional. Até 5 arquivos de 10 MB, 20 MB no total: PDF, imagem, Word, Excel, TXT, XML ou ZIP. Permissão 1077.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "titulo": {
+                  "type": "string",
+                  "example": "Extrato bancário de novembro"
+                },
+                "prazo": {
+                  "type": "string",
+                  "example": "2026-12-30"
+                },
+                "texto": {
+                  "type": "string",
+                  "example": "Preciso do extrato da conta 1234."
+                },
+                "arquivos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "nome": {
+                        "type": "string",
+                        "example": "extrato.pdf"
+                      },
+                      "conteudo": {
+                        "type": "string",
+                        "example": "JVBERi0xLjQK (base64)"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Exclui as pendências escolhidas, todas ou nenhuma. Só as abertas pelo lado do usuário e ainda sem resposta; as outras são canceladas (409). Permissão 1077.03.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_pendencia/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Catálogo do filtro avançado das pendências. Permissão 1077.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_pendencia/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Empresas liberadas, situações, o lado do usuário e os limites dos arquivos. Permissão 1077.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contador_pendencia/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Uma pendência, com a conversa e os anexos. Permissão 1077.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Altera o título e o prazo. Só o lado que pediu, com a pendência aberta ou respondida (409). Permissão 1077.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "titulo": {
+                  "type": "string",
+                  "example": "Extrato bancário de novembro"
+                },
+                "prazo": {
+                  "type": "string",
+                  "example": "2027-01-05"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_pendencia/{id}/arquivo/{arquivo}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Baixa um anexo da pendência. Permissão 1077.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "arquivo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contador_pendencia/{id}/mensagem": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Envia uma mensagem, com texto, arquivos ou os dois. A de quem foi pedido deixa a pendência RESPONDIDA; a de quem pediu devolve para ABERTA. Permissão 1077.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "texto": {
+                  "type": "string",
+                  "example": "Segue o extrato."
+                },
+                "arquivos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "nome": {
+                        "type": "string",
+                        "example": "extrato.pdf"
+                      },
+                      "conteudo": {
+                        "type": "string",
+                        "example": "JVBERi0xLjQK (base64)"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_pendencia/{id}/concluir": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Conclui a pendência. Só o lado que pediu (409). Permissão 1077.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contador_pendencia/{id}/reabrir": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Reabre a pendência concluída, com a explicação na conversa. Só o lado que pediu (409). Permissão 1077.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "texto": {
+                  "type": "string",
+                  "example": "Faltou a página 2."
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_pendencia/{id}/cancelar": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Cancela a pendência, com o motivo. Só o lado que pediu (409). Permissão 1077.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "motivo": {
+                  "type": "string",
+                  "example": "O extrato foi enviado por e-mail"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_sped_estoque_abertura/": {
       "get": {
         "tags": [
