@@ -1,0 +1,9 @@
+{
+  "titulo": "Faturamentos: etiqueta dos Correios",
+  "descricao": "A etiqueta dos Correios agora pode ser gerada e impressa pelo SAX Web, sem passar pelo SAX desktop.\nAntes de enviar, a tela mostra tudo o que falta (endereço, peso, medidas da embalagem) e deixa completar a embalagem e o peso ali mesmo.\nSe o PDF demorar nos Correios, basta imprimir de novo: a etiqueta é a mesma. Outra etiqueta só é criada se você pedir.\nPara várias notas, marque até 50 na lista e imprima todas num PDF só.\nAo autorizar uma nota com transportadora dos Correios, a etiqueta é gerada sozinha. Se não der certo, a nota continua autorizada e o sino avisa.\nA opção aparece nas empresas com a integração dos Correios ligada, para quem tem a permissão 433.20.\nOnde fica: Venda e Faturamento > Faturamento > Faturamentos, no menu \"Mais ações\" de cada nota e na seta ao lado do botão Etiquetas.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png"]
+}

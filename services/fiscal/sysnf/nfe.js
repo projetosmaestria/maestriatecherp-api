@@ -294,6 +294,8 @@ function criar(modeloDoc) {
 		});
 		// Nota com cotação Datafrete entra na fila de envio à Datafrete (como o desktop); nunca atrapalha a autorização
 		await require('../../logistica/datafrete/fila').enfileirarNota(int(cab.CODIGO));
+		// Etiqueta dos Correios, como o desktop. Sem esperar: a resposta da autorização não depende dos Correios; falha avisa pelo sino
+		require('../../logistica/correios').aposAutorizar(int(cab.CODIGO), (require('../../../utils/contexto_requisicao').atual() || {}).userId);
 		return r;
 	}
 
