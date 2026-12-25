@@ -1247,6 +1247,20 @@ const PEDAGOGICO_EMPRESA = {
 	ped_documento_transferencia: { ...PED, tipo: 'ped_vinculo', fonte: 'relatorio', coluna: 'LIG_RELATORIO_01', rotulo: 'Documento da transferência entre turmas', ajuda: 'Relatório do SAX desktop para a transferência do aluno entre turmas. O valor é gravado, mas hoje não tem efeito: o SAX desktop imprime sempre o termo padrão dele e o SAX Web, o "Termo aditivo de transferência ao contrato" de Pedagogia > Turmas > Transferências (com os dados da empresa, do aluno e do contratante e as duas turmas).' },
 	ped_documento_reposicao: { ...PED, tipo: 'ped_vinculo', fonte: 'relatorio', coluna: 'LIG_RELATORIO_03', rotulo: 'Documento da reposição de aulas', ajuda: 'Relatório do SAX desktop para a reposição de aulas. O valor é gravado, mas hoje não tem efeito: nem o SAX desktop nem o SAX Web imprimem este documento.' },
 };
+// Guias e impostos: fornecedor, plano e centro de custo da conta a pagar, por tipo de guia (só do SAX Web, em empresa_parametros)
+const GUIAS_EMPRESA = {
+	...Object.fromEntries(Object.entries({
+		das: 'DAS do Simples Nacional', pis_cofins: 'PIS e COFINS', irpj_csll: 'IRPJ e CSLL', irrf: 'IRRF', inss: 'INSS', fgts: 'FGTS', icms: 'ICMS', icms_st: 'ICMS ST', difal_fcp: 'DIFAL e FCP', iss: 'ISS', outra: 'Outras guias',
+	}).flatMap(([tipo, nome]) => [
+		['fornecedor', 'fornecedor', 'fornecedor', 'Fornecedor (o órgão que recebe) sugerido'],
+		['plano', 'plano_financeiro_busca', 'plano financeiro', 'Plano financeiro sugerido'],
+		['centro', 'centro_custo_busca', 'centro de custo', 'Centro de custo sugerido'],
+	].map(([campo, cadastro, rotulo, inicio]) => [`guia_${tipo}_${campo}`, {
+		tipo: 'cadastro', cadastro, min: 0, max: 999999999, padrao: null, tabela: 'empresa_parametros', rotulo: `${nome}: ${rotulo}`,
+		ajuda: `${inicio} ao gerar a conta a pagar das guias deste tipo (Contábil e Escrita > Guias e impostos). Quem gera a conta pode trocar. Em branco, a tela pede na hora${campo === 'centro' ? ' só se o centro de custo for obrigatório nesta empresa' : ''}. (Só no SAX Web.)`,
+	}]))),
+	guia_aviso_email: { tipo: 'texto', formato: 'emails', max: 255, padrao: '', tabela: 'empresa_parametros', rotulo: 'E-mails avisados das guias', ajuda: 'Até 5 endereços separados por ponto e vírgula. Recebem um e-mail, com o PDF, quando chega uma guia desta empresa e 3 dias antes do vencimento, se ela ainda não foi paga. O e-mail sai pela conta de e-mail da empresa. Em branco, o aviso fica só no sino de quem pode gerar a conta a pagar. (Só no SAX Web.)' },
+};
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -1371,6 +1385,8 @@ const ASSUNTOS = {
 			darf_cbs_forma_pagamento: { tipo: 'cadastro', cadastro: 'forma_pagamento', min: 0, max: 999999999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Tipo de pagamento do título do DARF', ajuda: 'Tipo de recebimento/pagamento (Financeiro > Cadastros > Tipos de recebimento) gravado no título a pagar do DARF da CBS, por exemplo "DARF" ou "Tributos". O DARF é pago por uma pessoa (PIX ou código de barras no banco), nunca pela remessa de pagamentos: o título leva o aviso "Pagar fora da remessa". Em branco, o título fica sem tipo. (Só no SAX Web.)' },
 		},
 	},
+	// Contábil e Escrita > Guias e impostos (docs/contador/01_decisoes.md, etapa 6; só do SAX Web, em empresa_parametros)
+	contador_guias: { rotulo: 'Contábil: guias e impostos', icone: 'fa-file-invoice', empresa: GUIAS_EMPRESA },
 	// Contábil e Escrita > Painel da CBS e alertas da CBS (docs/fiscal/painel_cbs.md; só do SAX Web, em empresa_parametros)
 	alertas_cbs: {
 		rotulo: 'Contábil: alertas da CBS', icone: 'fa-traffic-light',

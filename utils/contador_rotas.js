@@ -85,6 +85,10 @@ const ROTAS = [
 	['/contabil_conferencia_mes', consulta(LIVRE)], // também por item
 	['/contabil_fechamento_fiscal', { GET: '1074.01', POST: LIVRE }], // fechar e reabrir: cada um com a sua, no controller
 
+	// Guias e impostos: enviar e consultar; a conta a pagar é só da empresa
+	['/contador_guia', tela('1076.01')],
+	['/contador_guia/:id/conta_pagar', BLOQUEADA],
+
 	// Contabilidade. Onde o desktop usa uma permissão só para consultar e gravar (163.01, 172.01), o contador grava com a
 	// 164.02 (Lançamentos, Novo)
 	['/competencia', tela(LIVRE, '164.02')],

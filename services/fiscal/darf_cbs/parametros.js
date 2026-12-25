@@ -16,6 +16,8 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
  * E pelo encerramento contábil (assunto "Contábil: encerramento"), também escolhidos pela busca da tela:
  *   conta_contabil      conta do plano contábil, analítica e ativa (`patrimonial: true` recusa conta de resultado)
  *   historico_contabil  histórico contábil
+ * E pelas guias de impostos (assunto "Contábil: guias e impostos"), também pela busca da tela: fornecedor,
+ * plano_financeiro_busca e centro_custo_busca
  * A lista leva "Em branco" (0) e o código gravado, mesmo que não sirva mais, para a tela mostrar o valor atual.
  */
 
@@ -55,6 +57,13 @@ async function historicoContabil(codigo) {
 	return h ? { codigo: Number(h.c), nome: `${h.c} - ${h.n}`, erro: '' } : null;
 }
 
+/** Registro pelo código, na forma do POR_BUSCA, ou null. */
+async function porCodigo(codigo, sql) {
+	if (!(Number(codigo) > 0)) return null;
+	const [r] = await b.consultar(sql, { codigo: Number(codigo) });
+	return r ? { codigo: Number(r.c), nome: `${r.c} - ${r.n}${r.e ? ` (${r.e})` : ''}`, erro: r.e } : null;
+}
+
 // Cadastros grandes: a API manda só o gravado e a tela escolhe pela busca
 const POR_BUSCA = {
 	cliente: {
@@ -66,6 +75,10 @@ const POR_BUSCA = {
 	},
 	conta_contabil: { artigo: 'a conta', ler: contaContabil },
 	historico_contabil: { artigo: 'o histórico', ler: historicoContabil },
+	// Guias e impostos: são três por tipo de guia, então as listas inteiras não vão para a tela
+	fornecedor: { artigo: 'o fornecedor', ler: (codigo) => porCodigo(codigo, `SELECT CODIGO c, TRIM(IF(NOME_FANTASIA REGEXP '[0-9A-Za-z]', NOME_FANTASIA, RAZAO_SOCIAL)) n, IF(IFNULL(ATIVO, 'S') = 'N', 'está inativo', '') e FROM ${PUB}.cad_forn WHERE CODIGO = :codigo`) },
+	plano_financeiro_busca: { artigo: 'o plano', ler: (codigo) => porCodigo(codigo, `SELECT CODIGO c, TRIM(NOME) n, IF(IFNULL(ATIVO, 'S') = 'N', 'está inativo', IF(TIPO = 'O', '', 'não recebe lançamento')) e FROM ${PRI}.plano_financeiro WHERE CODIGO = :codigo`) },
+	centro_custo_busca: { artigo: 'o centro de custo', ler: (codigo) => porCodigo(codigo, `SELECT CODIGO c, TRIM(NOME) n, IF(IFNULL(ATIVO, 'S') = 'N', 'está inativo', '') e FROM ${PRI}.centro_custo WHERE CODIGO = :codigo`) },
 };
 
 async function lista(cadastro, filial) {
