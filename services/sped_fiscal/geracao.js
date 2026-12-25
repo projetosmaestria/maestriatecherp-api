@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const trava = require('../contabil/fechamento_fiscal/trava');
 
 /*
  * SPED Fiscal: histórico das gerações (tabela sped_geracao do banco principal, scripts_banco/script_sped_geracao.sql;
@@ -57,6 +58,7 @@ const mesAno = (ano, mes) => `${String(mes).padStart(2, '0')}/${ano}`;
  */
 async function abrir(d) {
 	return principal.transaction(async (transaction) => {
+		await trava.exigirAberto([{ filial: d.filial, mes: `${d.ano}-${String(d.mes).padStart(2, '0')}` }], 'gerar o SPED Fiscal', (m) => new ErroGeracao(m), transaction);
 		const linhas = await principal.query(`SELECT ID, FINALIDADE, SITUACAO, DATA_INICIO FROM ${PRI}.sped_geracao
 			WHERE FILIAL = :filial AND ANO = :ano AND MES = :mes ORDER BY ID DESC FOR UPDATE`, {
 			replacements: { filial: Number(d.filial), ano: Number(d.ano), mes: Number(d.mes) }, type: QueryTypes.SELECT, transaction,

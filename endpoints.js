@@ -362,6 +362,7 @@ module.exports = function (app) {
     app.use('/competencia', require('./routes/contabil/competencia'));
     app.use('/contabil_area_contador', require('./routes/contabil/area_contador'));
     app.use('/contabil_conferencia_mes', require('./routes/contabil/conferencia_mes'));
+    app.use('/contabil_fechamento_fiscal', require('./routes/contabil/fechamento_fiscal'));
     app.use('/pacote_xml', require('./routes/fiscal/pacote_xml'));
     app.use('/contabil_lote', require('./routes/contabil/lote'));
     app.use('/contabil_lancamento', require('./routes/contabil/lancamento'));
