@@ -18,6 +18,7 @@ process.env.SECRET = process.env.SECRET || 'segredo-de-teste';
 const banco = { regras: [], gravacoes: [], id: 7000 };
 const quando = (padrao, resposta) => banco.regras.unshift([padrao, resposta]);
 const gravados = (padrao) => banco.gravacoes.filter((g) => padrao.test(g.sql));
+jest.mock('../../services/vendas/conta_corrente_vendedor/saldo', () => ({ contexto: jest.fn(async () => ({ usa: false, empresa: {} })), exigeFob: () => '' }));
 jest.mock('../../databases/sq_principal', () => ({
 	transaction: jest.fn(async (cb) => cb({ tx: true })),
 	query: jest.fn(async (sql, opcoes = {}) => {
