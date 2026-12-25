@@ -5,6 +5,7 @@ const regras = require('./regras');
 const ctx = require('./contexto');
 const estacao = require('./estacao');
 const fiscal = require('./fiscal');
+const lotes = require('./lotes');
 
 /*
  * Vendas já gravadas do SAX PDV (etapa 4): a lista do caixa aberto (reimprimir e cancelar), as NFC-e pendentes da
@@ -93,6 +94,7 @@ async function cupom(req, chave) {
 			TRIM(P.DESCRICAO) AS DESCRICAO, TRIM(P.NUM_FABRICANTE) AS CODIGO_BARRAS
 		FROM ${c.PRI()}.mvto_produtos MP LEFT JOIN ${c.PUB()}.cad_prod P ON P.CODIGO = MP.PRODUTO
 		WHERE MP.TIPO = 'F' AND MP.CHAVE_MVTO = :nota ORDER BY MP.ITEM`, { nota });
+	const lotesDosItens = await lotes.daVenda(nota);
 	const consumidor = await c.primeira(`SELECT CPF, NOME_CLIENTE FROM ${c.PRI()}.dados_cliente_nfce WHERE FATUR = :nota LIMIT 1`, { nota });
 	const cli = await c.primeira(`SELECT CODIGO, TRIM(NOME) NOME, CPF FROM ${c.PUB()}.cad_clie WHERE CODIGO = :c`, { c: Number(l.CODIGO_CLI_FOR) || 0 });
 	const xml = c.texto(l.MODELO) === '65' ? await c.primeira(`SELECT XML_NFE FROM ${c.PRI()}.xml_fatur WHERE FATUR = :nota ORDER BY CODIGO DESC LIMIT 1`, { nota }) : null;
@@ -113,6 +115,7 @@ async function cupom(req, chave) {
 		itens: itens.map((i) => ({
 			item: Number(i.ITEM), produto: Number(i.PRODUTO), codigo: c.texto(i.CODIGO_BARRAS) || String(i.PRODUTO), descricao: c.texto(i.DESCRICAO),
 			quantidade: Number(i.QUANTIDADE), unidade: c.texto(i.UNIDADE), valor_unitario: regras.r2(i.VALOR_UNITARIO), desconto: regras.r2(i.VALOR_DESCONTO), total: regras.r2(i.TOTAL),
+			...(lotesDosItens.has(Number(i.ITEM)) ? { lotes: lotesDosItens.get(Number(i.ITEM)) } : {}),
 		})),
 		totais: {
 			produtos: regras.r2(l.TOTAL_PRODUTOS), descontos: regras.r2(Number(l.DESC_PROD) || 0), acrescimos: regras.r2((Number(l.VALOR_OUTRAS_DESPESAS) || 0) + (Number(l.VALOR_FRETE) || 0)),

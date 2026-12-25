@@ -177,6 +177,8 @@ async function contexto(req, filialQuery) {
 /**
  * GET /pdv/clientes?empresa=&busca= — cliente da venda (F2): pelo CPF/CNPJ (só dígitos) ou pelo nome (palavras em
  * qualquer ordem), só os ativos, até 20, com a cidade e se está bloqueado (a nota confere o bloqueio ao gravar).
+ * `vendedor_inicial` é o vendedor da venda com esse cliente (VENDEDOR_PRINC): a estação troca junto com o cliente, sem
+ * a 020.13; null = nenhum (escolher sempre).
  */
 async function buscarClientes(req, query = {}) {
 	const filial = c.inteiro(query.empresa);
@@ -196,14 +198,34 @@ async function buscarClientes(req, query = {}) {
 		if (!palavras.length) return { clientes: [] };
 		cond = palavras.map((p, i) => { r[`p${i}`] = `%${p}%`; return `C.NOME LIKE :p${i}`; }).join(' AND ');
 	}
-	const linhas = await c.consultar(`SELECT C.CODIGO, TRIM(C.NOME) NOME, TRIM(C.CPF) CPF, TRIM(C.CIDADE) CIDADE, TRIM(C.ESTADO) ESTADO, C.BLOQUEADO
+	const linhas = await c.consultar(`SELECT C.CODIGO, TRIM(C.NOME) NOME, TRIM(C.CPF) CPF, TRIM(C.CIDADE) CIDADE, TRIM(C.ESTADO) ESTADO, C.BLOQUEADO, C.VENDEDOR
 		FROM ${c.PUB()}.cad_clie C WHERE IFNULL(C.ATIVO, 'S') <> 'N' AND ${cond} ORDER BY C.NOME LIMIT 20`, r);
+	const par = linhas.length ? await parametrosSistema() : null;
+	const iniciais = linhas.map((l) => regrasNota.vendedorInicial({ parametro: par.vendedor_principal, vendedorCliente: l.VENDEDOR, usuario: req.userId }));
+	const nomes = new Map();
+	for (const v of new Set(iniciais.filter(Boolean))) nomes.set(v, await c.apelidoDe(v));
 	return {
-		clientes: linhas.map((l) => ({
+		clientes: linhas.map((l, i) => ({
 			codigo: Number(l.CODIGO), nome: c.texto(l.NOME), documento: c.texto(l.CPF), cidade: c.texto(l.CIDADE), estado: c.texto(l.ESTADO),
 			bloqueado: c.texto(l.BLOQUEADO).toUpperCase() === 'S',
+			vendedor_inicial: iniciais[i] ? { codigo: iniciais[i], apelido: nomes.get(iniciais[i]) } : null,
 		})),
 	};
 }
 
-module.exports = { parametrosSistema, empresa, transacao, tiposRecebimento, cliente, serieDaEstacao, exigirAcesso, contexto, buscarClientes };
+/**
+ * GET /pdv/vendedores?empresa= — vendedores ativos para trocar o vendedor da venda (F6). A lista vem inteira: a estação
+ * procura nela sem outra consulta e continua podendo escolher sem conexão. Quem pode trocar é conferido ao gravar.
+ */
+async function vendedores(req, query = {}) {
+	await exigirAcesso(req, c.inteiro(query.empresa));
+	const linhas = await c.consultar(`SELECT CODIGO, TRIM(NOME) NOME, TRIM(APELIDO) APELIDO FROM ${c.PUB()}.cad_vend
+		WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)), CODIGO`);
+	return {
+		vendedores: linhas.map((l) => ({
+			codigo: Number(l.CODIGO), nome: c.texto(l.NOME) || c.texto(l.APELIDO), apelido: c.texto(l.APELIDO) || c.texto(l.NOME),
+		})).filter((v) => v.nome),
+	};
+}
+
+module.exports = { parametrosSistema, empresa, transacao, tiposRecebimento, cliente, serieDaEstacao, exigirAcesso, contexto, buscarClientes, vendedores };

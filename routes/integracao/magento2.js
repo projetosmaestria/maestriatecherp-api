@@ -5,6 +5,7 @@ const vinculosM2 = require('../../controllers/integracao/magento2_vinculos');
 const magento2 = require('../../controllers/integracao/magento2');
 const pedidosM2 = require('../../controllers/integracao/magento2_pedidos');
 const filaM2 = require('../../controllers/integracao/magento2_fila');
+const lojasM2 = require('../../controllers/integracao/magento2_lojas');
 
 /* Integração Magento 2 (Adobe Commerce / Magento Open Source): configuração por empresa e de-para dos métodos de
    pagamento. Permissão 1014 - Parâmetros das integrações (ou 315). Levantamento: docs/integracao_magento2/. */
@@ -33,6 +34,38 @@ router.put('/empresa/:id/pagamentos', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
        #swagger.description = 'Grava a lista inteira do de-para: { metodos: [{ metodo, descricao, tipo_recebimento_id, forma_pagamento_id? }], tipo_recebimento_padrao_id? }. Métodos fora da lista são removidos. 422 com a lista dos problemas. 1014.03 ou 315.03.' */
     magento2.salvarPagamentos(req, res);
+});
+
+// Lojas (sites) do Magento 2 e o vendedor de cada loja. Lojas: 490 ou 1014/315; vendedores: 1014/315.
+router.get('/lojas', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Lojas (sites) do Magento 2, compartilhadas pelas empresas: { total, data: [{ id, codigo_loja (id do site na loja), descricao, ativo, usos: [textos] }] }. 490.01, 1014.01 ou 315.01.' */
+    lojasM2.listar(req, res);
+});
+router.post('/lojas', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Cadastra a loja: { codigo_loja, descricao, ativo (S/N) }. 422 com a lista dos campos (código obrigatório e sem repetição). 490.02, 1014.03 ou 315.03.' */
+    lojasM2.incluir(req, res);
+});
+router.put('/lojas/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Altera a loja: { codigo_loja, descricao, ativo }. Inativa, deixa de ser oferecida a novos produtos; os que já a usam não mudam. 490.03, 1014.03 ou 315.03.' */
+    lojasM2.alterar(req, res);
+});
+router.delete('/lojas/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Exclui a loja sem uso. 409 com o que a usa (produtos, grades, serviços padronizados, empresas): o caminho é inativar. 490.04, 1014.03 ou 315.03.' */
+    lojasM2.excluir(req, res);
+});
+router.get('/empresa/:id/vendedores', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Vendedor de cada loja da empresa: { data: [{ id, loja (nome ou código da loja do pedido), vendedor_id, vendedor_nome, vendedor_ativo }], lojas_dos_pedidos: [{ loja, codigo }] }. 1014.01 ou 315.01.' */
+    lojasM2.vendedores(req, res);
+});
+router.put('/empresa/:id/vendedores', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Grava a lista inteira: { vendedores: [{ loja, vendedor_id }] }. O que ficou fora da lista é removido. 422 com a lista dos problemas. 1014.03 ou 315.03.' */
+    lojasM2.salvarVendedores(req, res);
 });
 
 // Pedidos importados da loja (etapa 2): acompanhamento e ações. Consultar 1014.01/315.01; sincronizar e reprocessar 433.69;

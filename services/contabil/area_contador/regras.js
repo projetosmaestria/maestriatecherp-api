@@ -98,6 +98,11 @@ function situacaoCompetencia(linha, { mes, hoje }) {
 	if (!linha) return item(hoje.slice(0, 7) <= mes ? 'NEUTRO' : 'PENDENTE', 'Competência não cadastrada');
 	return linha.situacao === 'E' ? item('OK', linha.encerrada_em ? `Encerrada em ${br(linha.encerrada_em)}` : 'Encerrada') : item('PENDENTE', 'Aberta');
 }
+/** Mês fiscal (fiscal_fechamento). Aberto depois de terminado = pendente. */
+function situacaoFechamento(linha, { mes, hoje }) {
+	if (linha && linha.situacao === 'FECHADO') return item('OK', `Mês fechado em ${br(linha.data)}`);
+	return item(hoje.slice(0, 7) <= mes ? 'NEUTRO' : 'PENDENTE', 'Mês aberto: confira e feche');
+}
 
 /** Soma as linhas { modelo, classe: AUTORIZADA|CANCELADA|DENEGADA|PENDENTE, quantidade, valor, nao_exportadas } por modelo. */
 function resumoDocumentos(linhas, entradas = {}) {
@@ -121,5 +126,5 @@ function resumoDocumentos(linhas, entradas = {}) {
 }
 
 module.exports = {
-	SITUACOES, mesValido, ehSimples, somarMeses, ultimoDia, diaUtilAnterior, diaUtilDoMes, diaDoMes, prazos, geracaoQueVale, situacaoSped, situacaoCompetencia, resumoDocumentos,
+	SITUACOES, mesValido, ehSimples, somarMeses, ultimoDia, diaUtilAnterior, diaUtilDoMes, diaDoMes, prazos, geracaoQueVale, situacaoSped, situacaoCompetencia, situacaoFechamento, resumoDocumentos,
 };

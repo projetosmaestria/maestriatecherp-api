@@ -7,6 +7,7 @@ const T = require('./tabelas');
 const leitura = require('./leitura');
 const informados = require('./informados');
 const { cnpjValido } = require('../sped_fiscal/bloco0');
+const trava = require('../contabil/fechamento_fiscal/trava');
 
 /*
  * SPED PIS/COFINS: gravação do que é informado pelo usuário, sem HTTP (docs/sped_contribuicoes/03_apuracao.md): contas
@@ -312,8 +313,23 @@ async function preparar(req, corpo) {
 	return { RAIZ_CNPJ: raiz, ...linha };
 }
 
+/** Nenhuma empresa do CNPJ pode estar com esses meses fechados: o arquivo é um só. periodos: [{ inicio, fim }]. */
+const exigirAberto = (empresas, periodos, acao, transaction) => trava.exigirAberto(empresas.flatMap((filial) => periodos.map((p) => ({ filial, ...p }))), acao, (m) => new ErroSpedContrib('em_uso', m), transaction);
+const mesesDo = (l) => ({ inicio: l.COMPETENCIA, fim: l.COMPETENCIA_FIM || l.COMPETENCIA });
+
+/** Meses que a alteração muda: todos os do lançamento ou, se só mudou até quando ele se repete, os que entraram ou saíram. */
+function mesesAlterados(atual, novo) {
+	const igual = COLUNAS.filter((c) => c !== 'COMPETENCIA_FIM').every((c) => (atual[c] == null && novo[c] == null) || String(atual[c] ?? '') === String(novo[c] ?? '') || (typeof novo[c] === 'number' && n(atual[c]) === novo[c]));
+	const [a, d] = [mesesDo(atual), mesesDo(novo)];
+	if (!igual) return [a, d];
+	if (a.fim === d.fim) return [];
+	const [menor, maior] = [a.fim, d.fim].sort();
+	return [{ inicio: somarMeses(menor, 1), fim: maior }];
+}
+
 async function incluirLancamento(req, corpo) {
 	const linha = await preparar(req, corpo);
+	await exigirAberto((await raizLiberada(req, linha.FILIAL)).filiais, [mesesDo(linha)], 'incluir o lançamento');
 	const id = await inserirLinha('sped_contrib_lancamento', { ...linha, ID_USUARIO: usuario(req), DATA_INCLUSAO: new Date() });
 	await registrar(req, 'sped_contrib_lancamento', 'Lançamento do SPED PIS/COFINS', id, null, paraLog(linha), ROTULOS);
 	return { id };
@@ -328,9 +344,10 @@ async function buscar(req, id, transaction) {
 
 async function alterarLancamento(req, id, corpo) {
 	const atual = await buscar(req, id);
-	await raizLiberada(req, atual.FILIAL);
+	const { filiais: empresas } = await raizLiberada(req, atual.FILIAL);
 	const novo = await preparar(req, { ...corpo, tipo: atual.TIPO });
 	if (novo.RAIZ_CNPJ !== atual.RAIZ_CNPJ) throw invalido('O lançamento não pode mudar para uma empresa de outro CNPJ.');
+	await exigirAberto(empresas, mesesAlterados(atual, novo), 'alterar o lançamento');
 	await b.executar(`UPDATE ${PRI()}.sped_contrib_lancamento SET ${Object.keys(novo).map((k) => `${k} = :${k}`).join(', ')}, ID_USUARIO = :usuario, DATA_ALTERACAO = :agora WHERE ID = :id`, { ...novo, usuario: usuario(req), agora: new Date(), id: Number(id) });
 	await registrar(req, 'sped_contrib_lancamento', 'Lançamento do SPED PIS/COFINS', Number(id), paraLog(atual), paraLog(novo), ROTULOS);
 	return { id: Number(id) };
@@ -343,7 +360,10 @@ async function excluirLancamentos(req, codigos) {
 	const linhas = await b.emTransacao(null, async (transaction) => {
 		const l = [];
 		for (const id of ids) l.push(await buscar(req, id, transaction));
-		for (const f of new Set(l.map((x) => Number(x.FILIAL)))) await raizLiberada(req, f);
+		for (const f of new Set(l.map((x) => Number(x.FILIAL)))) {
+			const { filiais: empresas } = await raizLiberada(req, f);
+			await exigirAberto(empresas, l.filter((x) => Number(x.FILIAL) === f).map(mesesDo), 'excluir os lançamentos', transaction);
+		}
 		await b.executar(`DELETE FROM ${PRI()}.sped_contrib_lancamento WHERE ID IN (:ids)`, { ids }, transaction);
 		return l;
 	});
@@ -360,7 +380,7 @@ const paraSaldo = (s) => ({ COMPETENCIA_ORIGEM: s.origem, TRIBUTO: s.tributo, CO
  * ressarcido, compensado, outros }]; o saldo é a conta. Lista vazia = sem saldo. Não muda depois de um arquivo fechado.
  */
 async function gravarSaldoInicial(req, filial, mes, linhas) {
-	const { raiz, matriz } = await raizLiberada(req, filial);
+	const { raiz, matriz, filiais: empresas } = await raizLiberada(req, filial);
 	const erros = [];
 	const fechado = competencia(mes);
 	if (!fechado) throw invalido('Informe o mês do saldo inicial.');
@@ -382,6 +402,8 @@ async function gravarSaldoInicial(req, filial, mes, linhas) {
 	for (const c of new Set(chaves.filter((x, i) => chaves.indexOf(x) !== i))) erros.push(`Repetido na lista: ${c}.`);
 	if (erros.length) throw invalido(erros.join(' '));
 	const antes = await b.emTransacao(null, async (transaction) => {
+		// O saldo inicial muda o crédito de todos os meses seguintes
+		await exigirAberto(empresas, [{ inicio: somarMeses(fechado, 1), fim: '2099-12-01' }], 'mudar o saldo inicial', transaction);
 		const atuais = await b.consultar(`SELECT *, DATE_FORMAT(COMPETENCIA_ORIGEM, '%Y-%m-%d') ORIGEM_ISO FROM ${PRI()}.sped_contrib_credito WHERE RAIZ_CNPJ = :raiz FOR UPDATE`, { raiz }, transaction);
 		if (atuais.some((x) => x.ORIGEM === 'ARQUIVO')) throw new ErroSpedContrib('em_uso', 'Já há arquivo do SPED PIS/COFINS fechado: o saldo inicial não pode mais mudar. Use um ajuste do crédito.');
 		await b.executar(`DELETE FROM ${PRI()}.sped_contrib_credito WHERE RAIZ_CNPJ = :raiz AND ORIGEM = 'SALDO_INICIAL'`, { raiz }, transaction);
@@ -413,4 +435,4 @@ async function fecharSaldos({ raiz, competencia: mes, idGeracao, idUsuario }, sa
 	return { regerar: depois && depois.mes ? depois.mes : null };
 }
 
-module.exports = { ErroSpedContrib, TIPOS, ROTULOS, raizLiberada, gravarContas, gravarNaturezas, lerLancamento, incluirLancamento, alterarLancamento, excluirLancamentos, gravarSaldoInicial, fecharSaldos, competencia };
+module.exports = { ErroSpedContrib, TIPOS, ROTULOS, raizLiberada, gravarContas, gravarNaturezas, lerLancamento, incluirLancamento, alterarLancamento, excluirLancamentos, gravarSaldoInicial, fecharSaldos, competencia, mesesAlterados };

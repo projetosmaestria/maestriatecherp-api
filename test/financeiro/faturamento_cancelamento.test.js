@@ -27,6 +27,7 @@ const mockReset = () => Object.assign(mockBanco, {
 mockReset();
 
 // Conta corrente do vendedor: testada em test/vendas/conta_corrente_vendedor_faturamento.test.js
+jest.mock('../../services/contabil/fechamento_fiscal/trava_documentos', () => require('../utils/mock_trava_fiscal'));
 jest.mock('../../services/vendas/conta_corrente_vendedor/faturamento', () => ({
 	lancar: jest.fn(async () => ({ lancamentos: [], avisos: [] })), estornar: jest.fn(async () => ({ lancamentos: [], excluidos: [] })), registrarLogs: jest.fn(async () => {}),
 }));
@@ -64,6 +65,8 @@ jest.mock('../../services/fiscal/sysnf', () => ({
 	nfce: { cancelar: jest.fn() }, nfse: { cancelar: jest.fn(async () => ({ situacao: 'C' })) },
 }));
 
+const travaFiscal = require('../utils/mock_trava_fiscal');
+afterEach(() => { travaFiscal.estado.fechado = false; });
 const contaCorrenteVendedor = require('../../services/vendas/conta_corrente_vendedor/faturamento');
 const sysnf = require('../../services/fiscal/sysnf');
 const estoque = require('../../services/estoque/movimento');
@@ -177,6 +180,19 @@ describe('cancelar', () => {
 		const r = await cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador({ ...NFE_SYSNF, situacao: 'C' }) });
 		expect(r.situacao).toBe('cancelada');
 		expect(sysnf.nfe.cancelar).not.toHaveBeenCalled();
+	});
+	test('mês fiscal fechado: o órgão não é chamado e a prévia mostra o motivo', async () => {
+		travaFiscal.estado.fechado = true;
+		const a = await cancelamento.analisar(501, { roteador: roteador(NFE_SYSNF) });
+		expect(a).toMatchObject({ pode: false, motivos: [expect.stringMatching(/mês fiscal 11\/2026 fechado/)] });
+		await expect(cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador(NFE_SYSNF) })).rejects.toMatchObject({ status: 409 });
+		expect(sysnf.nfe.cancelar).not.toHaveBeenCalled();
+		expect(executou(/UPDATE teste_principal\.cad_nf SET CANCELADA/)).toBe(false);
+	});
+	test('mês fiscal fechado, mas já cancelada no órgão: conclui no SAX', async () => {
+		travaFiscal.estado.fechado = true;
+		const r = await cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador({ ...NFE_SYSNF, situacao: 'C' }) });
+		expect(r.situacao).toBe('cancelada');
 	});
 	test('NFS-e pelo SysNF vai com o motivo 1 (erro na emissão)', async () => {
 		await cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador({ tipo: 'nfse', nome: 'NFS-e', situacao: 'A', usa_sysnf: true }) });

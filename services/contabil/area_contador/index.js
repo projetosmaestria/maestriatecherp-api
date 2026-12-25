@@ -98,15 +98,16 @@ async function montar(req, q, pode, hoje = hojeSP()) {
 
 	const simples = regras.ehSimples(empresa.regime);
 	const ctx = { filial, ano: n(mes.slice(0, 4)), mesNumero: n(mes.slice(5, 7)), de: `${mes}-01`, ate: regras.ultimoDia(mes) };
-	const [p368, p383, p163] = await Promise.all(['368.01', '383.01', '163.01'].map((c) => pode(c)));
+	const [p368, p383, p163, p1074] = await Promise.all(['368.01', '383.01', '163.01', '1074.01'].map((c) => pode(c)));
 	const bloqueado = (codigo) => ({ bloqueado: true, codigo });
-	const [docs, fiscal, contribuicoes, competencia, comPisCofins, vencimentos] = await Promise.all([
+	const [docs, fiscal, contribuicoes, competencia, comPisCofins, vencimentos, fechamento] = await Promise.all([
 		p368 ? documentos(req, ctx) : null,
 		p383 ? geracoesFiscal(ctx) : null,
 		p383 ? geracoesContribuicoes(req, ctx) : null,
 		p163 ? consultarOpcional(`SELECT STATUS situacao, ${DATA('DATA_ENCERRAMENTO')} encerrada_em FROM ${PRI()}.contabil_competencia WHERE FILIAL = :filial AND EXERCICIO = :ano AND COMPETENCIA = :mesNumero LIMIT 1`, ctx) : null,
 		temPisCofins(ctx.ate),
 		vencimentosIcms(filial),
+		p1074 ? require('../fechamento_fiscal').lerLinha(ctx) : null,
 	]);
 	const quando = { mes, hoje };
 	const transmitido = (linhas) => !!linhas && linhas.some((l) => l.situacao === 'T');
@@ -125,6 +126,7 @@ async function montar(req, q, pode, hoje = hojeSP()) {
 			sped_fiscal: p383 ? regras.situacaoSped(fiscal, { ...quando, simples }) : bloqueado('383.01'),
 			sped_contribuicoes: blocoContribuicoes(),
 			competencia: p163 ? regras.situacaoCompetencia(competencia[0], quando) : bloqueado('163.01'),
+			fechamento: p1074 ? regras.situacaoFechamento(fechamento, quando) : bloqueado('1074.01'),
 		},
 		prazos: regras.prazos({ ...quando, simples, temPisCofins: comPisCofins, vencimentos, feito: { sped_contribuicoes: transmitido(contribuicoes), sped_fiscal: transmitido(fiscal) } }),
 	};

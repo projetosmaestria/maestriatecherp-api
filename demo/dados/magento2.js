@@ -14,6 +14,8 @@
 // Etapa 6 (catálogo): opções do catálogo (conjunto "Roupas", medidas pelas características, "Tamanho de roupa/luva" →
 // size), dois produtos simples com fotos fictícias (PNG gerado aqui), duas grades enviadas como configuráveis ("Cor" achado
 // pelo nome, tamanhos pelo de-para) e duas com erro de propósito (característica sem atributo na loja; sem preço base).
+// Lojas (sites) e vendedores: "Loja Demonstração" em uso por três produtos (não pode ser excluída), "Loja Atacado" sem uso,
+// "Outlet" inativa, e um vendedor ligado à loja dos pedidos do simulador.
 // Sozinho: node demo/dados/magento2.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh)
 const u = require('./util');
 
@@ -37,6 +39,8 @@ async function limpar() {
   if (await u.existeTabela('principal', 'integracao_magento2_pagamento')) await u.sql(`DELETE FROM ${T('principal', 'integracao_magento2_pagamento')}`);
   if (await u.existeTabela('principal', 'pedido_magento2')) await u.sql(`DELETE FROM ${T('principal', 'pedido_magento2')}`);
   if (await u.existeTabela('xlog', 'log_magento2')) await u.sql(`DELETE FROM ${T('xlog', 'log_magento2')}`);
+  await u.sql(`DELETE FROM ${T('principal', 'vendedores_sax_magento2')}`).catch(() => {});
+  await u.sql(`DELETE FROM ${T('principal', 'loja_magento2')}`).catch(() => {}); // a marcação dos produtos e das grades sai junto (cascata)
   await u.sql(`DELETE FROM ${T('principal', 'integracao_magento2')}`);
   // Catálogo (etapa 6)
   for (const t of ['magento2_vinculo', 'magento2_foto', 'integracao_magento2_atributo']) if (await u.existeTabela('principal', t)) await u.sql(`DELETE FROM ${T('principal', t)}`);
@@ -122,6 +126,18 @@ async function loja(metodo, rota, corpo) {
   return r.json();
 }
 
+/** Cadastro das lojas (sites) e o vendedor da loja dos pedidos do simulador, pela API; a marcação dos produtos vai direto no banco. */
+async function gerarLojas(produtos, padrao) {
+  const T = u.T;
+  for (const l of [{ codigo_loja: 1, descricao: 'Loja Demonstração' }, { codigo_loja: 2, descricao: 'Loja Atacado' }, { codigo_loja: 3, descricao: 'Outlet', ativo: 'N' }]) {
+    await u.api('POST', '/integracao/magento2/lojas', l, { tolerar: true });
+  }
+  const [loja1] = await u.sql(`SELECT ID id FROM ${T('principal', 'loja_magento2')} WHERE LOJA_MAGENTO2_ID = 1 ORDER BY ID LIMIT 1`);
+  if (loja1) for (const p of produtos.slice(0, 3)) await u.sql(`INSERT INTO ${T('principal', 'produto_magento2_lojas')} (LOJA_MAGENTO2_ID, PRODUTO_ID, EMPRESA_ID) VALUES (?, ?, 1)`, [loja1.id, p.c]);
+  const [vendedor] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_vend')} WHERE CODIGO > 1 AND CODIGO <> ? AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 1`, [padrao ? padrao.c : 0]);
+  if (vendedor) await u.api('PUT', '/integracao/magento2/empresa/1/vendedores', { vendedores: [{ loja: 'Loja Demonstração Loja Principal Português', vendedor_id: vendedor.c }] }, { tolerar: true });
+}
+
 async function gerarPedidos(ctx, sim) {
   const T = u.T;
   const produtos = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_prod')} WHERE IFNULL(ATIVO, 'S') <> 'N' AND IFNULL(BLOQ_RECALC, 'N') <> 'S' ORDER BY CODIGO LIMIT 9`);
@@ -140,6 +156,8 @@ async function gerarPedidos(ctx, sim) {
   await u.api('PUT', '/integracao/magento2/empresa/1', {
     processado_por: 'WEB', setor_pedido_id: setor ? setor.c : null, vendedor_padrao_id: vendedor ? vendedor.c : null, frete_pedido: 'C', ultima_leitura_pedidos: desde,
   });
+
+  await gerarLojas(produtos, vendedor);
 
   // Pedidos especiais na loja simulada
   const base = (extra) => ({ discount_amount: 0, tax_amount: 0, ...extra }); // sem o desconto do pedido-base do simulador
@@ -326,7 +344,7 @@ async function gerarCatalogo(ctx, usados) {
   if (!ctx || !ctx.avisos) console.log('Magento 2: catálogo:', r && r.message);
 }
 
-module.exports = { gerar, limpar, faturarNoDemo, MARCA_NOTA, pngDemo, fotosDemo, marcarParaLoja };
+module.exports = { gerar, limpar, gerarLojas, faturarNoDemo, MARCA_NOTA, pngDemo, fotosDemo, marcarParaLoja };
 
 if (require.main === module) {
   (async () => {

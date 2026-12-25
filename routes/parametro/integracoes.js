@@ -14,7 +14,7 @@ router.get('/catalogo', verificarjwt, (req, res) => {
 
 router.get('/ativas', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integrações']
-	   #swagger.description = 'Integrações refeitas no SAX Web e ativadas em alguma empresa liberada ao usuário (menu &quot;Integrações&quot;). Só nomes, telas e empresas. Em &quot;chaves&quot; vão todas as integrações ativas, inclusive as ainda configuradas no SAX desktop (ex.: qive, precode, correios).' */
+	   #swagger.description = 'Integrações refeitas no SAX Web e ativadas em alguma empresa liberada ao usuário (menu &quot;Integrações&quot;). Só nomes, telas e empresas. Em &quot;chaves&quot; vão todas as integrações ativas, inclusive as ainda configuradas no SAX desktop (ex.: qive, precode, correios). <code>empresas_chaves</code> diz em quais empresas liberadas cada uma está ligada.' */
 	integracoes.ativas(req, res);
 });
 

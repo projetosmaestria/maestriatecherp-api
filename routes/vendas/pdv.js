@@ -46,7 +46,7 @@ router.get('/produto/:codigo', verificarjwt, (req, res) => {
 router.get('/produtos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Busca por nome ou código do fabricante (<code>busca</code>, palavras em qualquer ordem), produtos ativos, até 30, com o preço para o <code>cliente</code>. Com <code>codigos</code> (códigos internos separados por vírgula, até 500), devolve esses produtos com o preço para o cliente (a tela recalcula os itens quando o cliente muda).` */
+	/* #swagger.description = `Busca por nome ou código do fabricante (<code>busca</code>, palavras em qualquer ordem), produtos ativos, até 30, com o preço para o <code>cliente</code>. Com <code>codigos</code> (códigos internos separados por vírgula, até 500), devolve esses produtos com o preço para o cliente (a tela recalcula os itens quando o cliente muda). Com <code>unidades</code> (códigos das unidades do produto, até 500), devolve o produto de cada unidade com o preço dela (item vendido na embalagem); pode vir junto com <code>codigos</code>.` */
 	pdv.buscarProdutos(req, res);
 });
 
@@ -60,9 +60,30 @@ router.get('/carga', verificarjwt, (req, res) => {
 router.get('/clientes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Cliente da venda (F2): <code>busca</code> pelo CPF/CNPJ, pelo código ou pelo nome (palavras em qualquer ordem); só ativos, até 20, com a cidade e se está bloqueado.` */
+	/* #swagger.description = `Cliente da venda (F2): <code>busca</code> pelo CPF/CNPJ, pelo código ou pelo nome (palavras em qualquer ordem); só ativos, até 20, com a cidade, se está bloqueado e o <code>vendedor_inicial</code> da venda com esse cliente (parâmetro Vendedor principal; null = nenhum, o operador escolhe).` */
 	pdv.buscarClientes(req, res);
 });
+router.get('/vendedores', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Vendedores ativos (código, nome e apelido) para trocar o vendedor da venda no SAX PDV. Gravar a venda com um vendedor diferente do inicial exige 020.13 (Permite alterar vendedor) ou a senha do supervisor, menos com o parâmetro Vendedor principal em "Escolher sempre".` */
+	pdv.vendedores(req, res);
+});
+
+router.get('/garantia', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Aviso de item em garantia: dos <code>produtos</code> (códigos separados por vírgula, até 200), os que têm garantia em meses no cadastro e que o <code>cliente</code> já comprou dentro do prazo (vendas não canceladas das empresas liberadas ao usuário). Devolve <code>avisos: [{ produto, descricao, meses, quantidade, unidade, mensagem }]</code>; vazio com o parâmetro da empresa "Avisar item em garantia" desligado ou com o cliente padrão da empresa. Só informa: não impede a venda.` */
+	pdv.garantia(req, res);
+});
+
+router.get('/lotes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Lotes/séries do <code>produto</code> que podem ser vendidos na estação: os ativos com saldo no setor da transação do caixa, já sem o separado para pedidos de venda e ordens de produção, na ordem da validade (sem validade no fim). <code>unidade</code> é a unidade vendida (id): <code>saldo</code> vem nela e <code>fator_setor</code> diz quanto uma unidade vendida tira do setor. Devolve <code>{ exige, tipo_controle (L lote, S série, A lote e série), modo (TODOS lista com sugestão; ENTER só busca o digitado), fator_setor, lotes: [{ id, lote, serie, validade, vencido, dias_para_vencer, saldo }] }</code>; <code>exige: false</code> quando o produto não controla lote ou a transação não movimenta o estoque dele. A escolha vai em <code>itens[].lotes: [{ lote_serie_id, quantidade }]</code> de POST /pdv/vendas.` */
+	pdv.lotes(req, res);
+});
+
 router.post('/autorizacoes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -73,7 +94,7 @@ router.post('/autorizacoes', verificarjwt, (req, res) => {
 router.post('/vendas', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Grava a venda direto no faturamento (nota de saída com o perfil da Venda rápida), numa transação só: itens com o estoque, impostos, títulos, baixa dos títulos à vista no caixa aberto do operador (dinheiro com troco, PIX e cartões; "a prazo" pela forma do cliente), dados do consumidor da NFC-e (CPF/nome), autorizações usadas e o registro da venda da estação. Corpo: <code>{ empresa, chave (UUID da estação), cliente, cpf, nome, vendedor, itens: [{ produto, quantidade, valor_unitario, desconto, unidade_id, multiplicado, lotes }], desconto_geral, total, pagamentos: { dinheiro, pix (valor ou { valor, cobrancas: [id do POST /pdv/pix] }), cartoes: [{ cartao, valor, parcelas, doc, autorizacao }], prazo }, autorizacoes: [token], offline, vendida_em, caixa_sessao, nfce: { numero, chave, xml, dh_cont }, nfce_offline_ate }</code>. Na venda offline da estação de NFC-e, <code>nfce</code> é a NFC-e emitida em contingência na estação (tpEmis 9, XML assinado): a API confere a chave, a série, o número, o ambiente, a assinatura presente e o total (422 nfce_contingencia_invalida), grava a nota com esse número (409 se já foi usado) como pendente de transmissão e a transmite à SEFAZ pelo SysNF (agendamento a cada 5 minutos, com <code>PDV_CONTINGENCIA_AGENDADO=S</code>). Na venda online, <code>nfce_offline_ate</code> é o último número usado em contingência na estação: a série passa a ele antes de numerar. A chave torna a gravação idempotente: a mesma venda de novo devolve a já gravada com <code>repetida: true</code>. Caixa obrigatório (422 caixa_fechado). Valor unitário diferente do preço exige 020.02, desconto 020.08, multiplicador conforme a empresa (020.12), preço abaixo do mínimo 020.03, venda bloqueada 020.04: sem a permissão, 403 precisa_autorizacao com a <code>permissao</code> para pedir a senha do supervisor. Total diferente do calculado: 409 total_diferente. As cobranças PIX informadas precisam estar pagas (ou confirmadas pelo operador), ser desta estação e não usadas, com a soma igual ao PIX da venda (422 pix_invalido / pix_valor_diferente); o PIX é baixado na conta da cobrança e a cobrança fica ligada à nota e ao título. Com a Nextop, <code>cupom_nextop</code> (reservado em POST /pdv/nextop/cupom) é ligado à nota; cupom que não confere não impede a venda e volta nos avisos.` */
+	/* #swagger.description = `Grava a venda direto no faturamento (nota de saída com o perfil da Venda rápida), numa transação só: itens com o estoque, impostos, títulos, baixa dos títulos à vista no caixa aberto do operador (dinheiro com troco, PIX e cartões; "a prazo" pela forma do cliente), dados do consumidor da NFC-e (CPF/nome), autorizações usadas e o registro da venda da estação. Corpo: <code>{ empresa, chave (UUID da estação), cliente, cpf, nome, vendedor, itens: [{ produto, quantidade, valor_unitario, desconto, unidade_id, multiplicado, lotes: [{ lote_serie_id, quantidade }] }], desconto_geral, total, pagamentos: { dinheiro, pix (valor ou { valor, cobrancas: [id do POST /pdv/pix] }), cartoes: [{ cartao, valor, parcelas, doc, autorizacao }], prazo }, autorizacoes: [token], offline, vendida_em, caixa_sessao, nfce: { numero, chave, xml, dh_cont }, nfce_offline_ate }</code>. Na venda offline da estação de NFC-e, <code>nfce</code> é a NFC-e emitida em contingência na estação (tpEmis 9, XML assinado): a API confere a chave, a série, o número, o ambiente, a assinatura presente e o total (422 nfce_contingencia_invalida), grava a nota com esse número (409 se já foi usado) como pendente de transmissão e a transmite à SEFAZ pelo SysNF (agendamento a cada 5 minutos, com <code>PDV_CONTINGENCIA_AGENDADO=S</code>). Na venda online, <code>nfce_offline_ate</code> é o último número usado em contingência na estação: a série passa a ele antes de numerar. Produto que controla lote/série exige <code>lotes</code> somando a quantidade do item (GET /pdv/lotes); lote inativo ou separado para um pedido ou ordem de produção é recusado (422 lote_indisponivel). A chave torna a gravação idempotente: a mesma venda de novo devolve a já gravada com <code>repetida: true</code>. Caixa obrigatório (422 caixa_fechado). Valor unitário diferente do preço exige 020.02, desconto 020.08, multiplicador conforme a empresa (020.12), preço abaixo do mínimo 020.03, venda bloqueada 020.04: sem a permissão, 403 precisa_autorizacao com a <code>permissao</code> para pedir a senha do supervisor. Total diferente do calculado: 409 total_diferente. As cobranças PIX informadas precisam estar pagas (ou confirmadas pelo operador), ser desta estação e não usadas, com a soma igual ao PIX da venda (422 pix_invalido / pix_valor_diferente); o PIX é baixado na conta da cobrança e a cobrança fica ligada à nota e ao título. Com a Nextop, <code>cupom_nextop</code> (reservado em POST /pdv/nextop/cupom) é ligado à nota; cupom que não confere não impede a venda e volta nos avisos.` */
 	pdv.gravarVenda(req, res);
 });
 

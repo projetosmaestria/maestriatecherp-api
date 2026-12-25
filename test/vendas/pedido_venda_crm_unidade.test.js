@@ -15,6 +15,8 @@ process.env.SECRET = process.env.SECRET || 'segredo-de-teste';
 const banco = { regras: [], gravacoes: [], id: 500 };
 const quando = (padrao, resposta) => banco.regras.unshift([padrao, resposta]);
 const gravados = (padrao) => banco.gravacoes.filter((g) => padrao.test(g.sql));
+jest.mock('../../services/vendas/conta_corrente_vendedor/aprovacao', () => ({ valorAprovado: jest.fn(async () => 0), foto: jest.fn(async () => null), conferirEdicao: jest.fn(async () => 0) }));
+jest.mock('../../services/vendas/conta_corrente_vendedor/saldo', () => ({ ...jest.requireActual('../../services/vendas/conta_corrente_vendedor/saldo'), contexto: jest.fn(async () => ({ usa: false, empresa: {} })), lerItens: jest.fn(async () => []) }));
 jest.mock('../../databases/sq_principal', () => ({
 	transaction: jest.fn(async (cb) => cb({ tx: true })),
 	query: jest.fn(async (sql, opcoes = {}) => {
@@ -256,5 +258,37 @@ describe('criarPedido (a inclusão sem res, usada pelo "Gerar orçamento" da opo
 		expect(r.corpo.erros.join(' ')).toMatch(/017\.61/);
 		expect(depois).not.toHaveBeenCalled();
 		expect(insertCadOrca()).toHaveLength(0);
+	});
+});
+
+describe('conta corrente do vendedor na gravação', () => {
+	const saldo = require('../../services/vendas/conta_corrente_vendedor/saldo');
+	const contexto = (empresa = {}) => ({
+		usa: true, ativa: true, lanca: true, tabelas: null, percentual_forma: 0, empresa: { CCV_VALOR_INFERIOR_TABELA: 'S', ...empresa },
+		vendedor: { codigo: 3, saldo: -150, limite: 100, grava_negativo: false },
+	});
+	const abaixo = [{ produto: 4, quantidade: 2, unitario: 8, preco_tabela: 10, desconto: 0, fator_val: 1, fator_qtde: 1, tabela_preco: 1, aprovado: 'A' }];
+	afterEach(() => { saldo.contexto.mockImplementation(async () => ({ usa: false, empresa: {} })); saldo.lerItens.mockImplementation(async () => []); });
+
+	test('inclusão com frete que exige FOB: 422 antes do INSERT (não gasta número)', async () => {
+		saldo.contexto.mockImplementation(async () => contexto({ CCV_VALIDAR_FRETE_FOB: 'S', CCV_VALOR_MINIMO_ISENCAO_FRETE: 5000 }));
+		const res = await pedir(gravacao.criar, { body: corpo({ frete: 'C' }) });
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.erros.join(' ')).toMatch(/FOB/);
+		expect(insertCadOrca()).toHaveLength(0);
+	});
+	test('alteração além do limite: 422 sem supervisor; supervisor confirma e grava', async () => {
+		itensGravados = [{ s: 1, p: 4, q: 2, u: 10, d: 0, t: 1, iu: 1, fv: 1, sep: 0, mov: 0, fat: 0 }];
+		saldo.contexto.mockImplementation(async () => contexto());
+		saldo.lerItens.mockImplementation(async () => abaixo);
+		const alterar = (extra = {}, quem = {}) => pedir(gravacao.alterar, { ...quem, body: { observacoes: 'Nova', ...extra } });
+		let res = await alterar();
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.erros.join(' ')).toMatch(/Só um supervisor/);
+		res = await alterar({}, { restrito: true });
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo).toMatchObject({ codigo: 'confirmar_travas', confirmacoes: [{ chave: 'limite_vendedor' }] });
+		res = await alterar({ confirmacoes: ['limite_vendedor'] }, { restrito: true });
+		expect(res.statusCode).toBe(200);
 	});
 });
