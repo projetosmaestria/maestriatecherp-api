@@ -5,6 +5,7 @@
  * confirmação na SEFAZ antes de liberar a rejeição da NFC-e, ambiente, consulta, cancelamento, CCe, DANFE/XML e a parte HTTP.
  * Rodar: npx jest test/fiscal/sysnf_nfe.test
  */
+jest.mock('../../services/contabil/fechamento_fiscal/trava_documentos', () => require('../utils/mock_trava_fiscal'));
 jest.mock('../../utils/banco_empresa', () => ({
 	...jest.requireActual('../../utils/banco_empresa'),
 	banco: (n) => `teste_${n}`,
@@ -15,6 +16,7 @@ jest.mock('../../utils/banco_empresa', () => ({
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
 jest.mock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn(async () => true), verificarDecodificarPk: (v) => v }));
 jest.mock('../../controllers/financeiro/faturamento_acoes', () => ({ visivel: jest.fn(async () => true) }));
+jest.mock('../../services/logistica/correios', () => ({ aposAutorizar: jest.fn(async () => {}) }));
 
 const mockPayload = { erros: [], errosPagamento: [], montarErro: null };
 jest.mock('../../services/fiscal/sysnf/nfe_payload', () => ({
@@ -78,6 +80,8 @@ jest.mock('../../services/vendas/nota_saida_nucleo/colunas', () => ({
 	atualizar: jest.fn(async (t, banco, tabela, valores) => { Object.assign(mockDb.nf, valores); return 1; }),
 }));
 
+const travaFiscal = require('../utils/mock_trava_fiscal');
+afterEach(() => { travaFiscal.estado.fechado = false; });
 const auditoria = require('../../utils/auditoria');
 const helper = require('../../utils/helper.util');
 const acoes = require('../../controllers/financeiro/faturamento_acoes');
@@ -158,6 +162,22 @@ describe('emitir NF-e', () => {
 		expect(emissao[0]).toBe(`${URL}/api/v1/nfe/emitir`);
 		expect(emissao[1].headers['Idempotency-Key']).toBe('sax-1-700-1034');
 		expect(corpoDe({ mock: { calls: [emissao] } })).toMatchObject({ modelo_teste: '55', numero: 1034 });
+	});
+
+	test('autorizada: pede a etiqueta dos Correios sem esperar por ela', async () => {
+		const correios = require('../../services/logistica/correios');
+		correios.aposAutorizar.mockImplementationOnce(() => new Promise(() => {})); // Correios que nunca respondem
+		const http = rotas([ambienteOk, ['POST', /nfe\/emitir$/, respostaHttp(200, autorizadaNfe())], xmlOk]);
+		await expect(nfe.emitir(700, { http, env: ENV, agora: AGORA })).resolves.toMatchObject({ situacao: 'A' });
+		expect(correios.aposAutorizar).toHaveBeenCalledTimes(1);
+		expect(correios.aposAutorizar.mock.calls[0][0]).toBe(700);
+	});
+
+	test('rejeitada: não pede a etiqueta dos Correios', async () => {
+		const correios = require('../../services/logistica/correios');
+		const recusa = rotas([ambienteOk, ['POST', /nfe\/emitir$/, respostaHttp(400, { sucesso: false, situacao: 'rejeitada', cStat: '539', mensagem: 'x', erros: [] })]]);
+		await expect(nfe.emitir(700, { http: recusa, env: ENV, agora: AGORA })).rejects.toMatchObject({ situacao: 'R' });
+		expect(correios.aposAutorizar).not.toHaveBeenCalled();
 	});
 
 	test('ambiente de produção só quando param_nfe.AMBIENTE = 1 (e o emitente também estiver em produção)', async () => {
@@ -472,6 +492,14 @@ describe('cancelar', () => {
 		expect(corpoDe(http)).toEqual({ justificativa: 'Erro na emissao da nota fiscal' });
 		expect(mockDb.nf.SITUACAO_NFE).toBe('C');
 		expect(mockDb.xml[0].xml).toBe('<evento>&#231;</evento>');
+	});
+
+	test('mês fiscal fechado: 409 antes de chamar a SEFAZ, e a nota continua autorizada', async () => {
+		travaFiscal.estado.fechado = true;
+		const http = rotas([]);
+		await expect(nfe.cancelar(700, { justificativa: JUST }, { http, env: ENV })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Mês fiscal fechado/) });
+		expect(http).not.toHaveBeenCalled();
+		expect(mockDb.nf.SITUACAO_NFE).toBe('A');
 	});
 
 	test('NFC-e: cancela pelo número com CNPJ e série', async () => {

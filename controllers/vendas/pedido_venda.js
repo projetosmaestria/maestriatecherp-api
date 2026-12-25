@@ -828,6 +828,8 @@ module.exports.read = async function (req, res) {
 			...(String(req.query.formulario || '') === '1' ? { formulario: await formularioVenda.carregar(codigo) } : {}),
 			// Contrato: vigência, cobrança, partes, adendos, títulos e o que a tela pode fazer (empresa Educação = só consulta)
 			...(ehContrato(c) ? { contrato: await require('./contrato_venda').dadosDoContrato(codigo, c) } : {}),
+			// Crédito aprovado na conta corrente do vendedor (464.11): o formulário avisa que mudar os itens o retira
+			credito_conta_corrente: await require('../../services/vendas/conta_corrente_vendedor/aprovacao').valorAprovado(codigo),
 			observacoes_adicionais: observacoes,
 			historico_status: historico,
 			faturado,

@@ -7,6 +7,7 @@ const cte = require('./cte');
 const campos = require('./cte_campos');
 const cancelado = require('./cte_cancelado');
 const consulta = require('../../vendas/consulta_cte/consulta');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Eventos do CT-e pelo SysNF: cancelamento e carta de correção (desktop: u_consultaCTE.btnCancelarClick, CTe.CancelarCTe_ACBR
@@ -92,6 +93,7 @@ async function conferirCancelamento(id, env) {
 	const d = await carregar(id, env);
 	const titulos = await cancelado.titulosDoCte(d.cab.ID_CTE);
 	if (texto(d.cab.TIPO_CTE) === '3') d.impedimentos.push('CT-e de substituição não pode ser cancelado.');
+	d.impedimentos.push(...[...(await travaFiscal.motivosCtes(d.cab.ID_CTE)).values()].map((m) => `CT-e de ${m}.`));
 	const presos = (motivo) => titulos.filter((x) => x.impede === motivo).map((x) => x.codigo).join(', ');
 	const recebidos = presos('já foi recebido');
 	const comBoleto = presos('tem boleto registrado no banco');

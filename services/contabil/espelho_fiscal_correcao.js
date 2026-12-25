@@ -64,10 +64,10 @@ const CAMPOS_ITEM = {
 /** Totais da nota refeitos pela soma dos itens, por grupo de imposto (coluna de cad_nf_espelho → expressão). */
 const TOTAIS = {
 	icms: { BASE_ICMS: "SUM(IF(t.PROD_SERV = 'P', t.BASE_ICMS, 0))", VALOR_ICMS: "SUM(IF(t.PROD_SERV = 'P', t.VALOR_ICMS, 0))" },
-	// ICMS-ST: sem os itens com ST retida anteriormente (CST 60 e CSOSN 500), líquido da ST a subtrair, como o desktop
+	// ICMS-ST: sem os itens com ST retida anteriormente (CST 60 e CSOSN 500). VALOR_SUBST já é gravado líquido do ICMS a subtrair
 	st: {
 		BASE_ICMS_SUB: "SUM(IF(t.PROD_SERV = 'P' AND RIGHT(TRIM(p.CST), 2) <> '60' AND RIGHT(TRIM(p.CST), 3) <> '500', t.BASE_SUBST, 0))",
-		VALOR_ICMS_SUB: "SUM(IF(t.PROD_SERV = 'P' AND RIGHT(TRIM(p.CST), 2) <> '60' AND RIGHT(TRIM(p.CST), 3) <> '500', t.VALOR_SUBST - COALESCE(t.VALOR_SUBTR, 0), 0))",
+		VALOR_ICMS_SUB: "SUM(IF(t.PROD_SERV = 'P' AND RIGHT(TRIM(p.CST), 2) <> '60' AND RIGHT(TRIM(p.CST), 3) <> '500', t.VALOR_SUBST, 0))",
 	},
 	ipi: { BASE_IPI: "SUM(IF(t.PROD_SERV = 'P', t.BASE_IPI, 0))", VALOR_IPI: "SUM(IF(t.PROD_SERV = 'P', t.VALOR_IPI, 0))" },
 	pis: { PIS_DEST: 'SUM(t.VALOR_PIS)' },
@@ -241,6 +241,7 @@ async function corrigir(req, codigo, corpo) {
 		// Mês (o atual e o novo, se a data de entrada mudou) com SPED Fiscal já gerado: só com a confirmação
 		const datas = [dataIso(cab.DATA_SAIDA_ENTRADA), cabMudancas.DATA_SAIDA_ENTRADA].filter(Boolean).sort();
 		if (datas.length) {
+			await espelho.exigirMesAberto(datas.map((data) => ({ filial: cab.FILIAL, data })), 'corrigir a nota', transaction);
 			const gerados = await espelho.spedGerado([cab.FILIAL], datas[0], datas[datas.length - 1]);
 			espelho.exigirConfirmacaoSped(gerados, corpo.confirmar_sped === true || corpo.confirmar_sped === 'S', 'corrigir a nota');
 		}
@@ -346,6 +347,7 @@ async function recalcular(req, corpo) {
 	for (const codigo of codigos) cabecalhos.push((await lerCabecalho(req, codigo)).cab);
 	if (gravar) {
 		const recalculaveis = cabecalhos.filter((c) => !motivoSemRecalculo(c));
+		await espelho.exigirMesAberto(recalculaveis.map((c) => ({ filial: c.FILIAL, data: c.DATA_SAIDA_ENTRADA })), 'recalcular as notas');
 		const porFilial = new Map();
 		recalculaveis.forEach((c) => porFilial.set(c.FILIAL, [...(porFilial.get(c.FILIAL) || []), c.DATA_SAIDA_ENTRADA].sort()));
 		const gerados = (await Promise.all([...porFilial].map(([f, d]) => espelho.spedGerado([f], d[0], d[d.length - 1])))).flat();

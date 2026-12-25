@@ -1,9 +1,11 @@
 const b = require('../../financeiro/baixa/banco');
 const colunas = require('../../vendas/nota_saida_nucleo/colunas');
 const tetoGastos = require('../../financeiro/teto_gastos');
+const contaCorrenteVendedor = require('../../vendas/conta_corrente_vendedor/faturamento');
 const ocoren = require('../../vendas/ocoren/importacao');
 const consulta = require('./consulta');
 const regras = require('./regras');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Gravação da importação CONEMB (uFrmImportacaoArquivoConemb.pas, btnGravarClick), numa transação por arquivo: o
@@ -150,13 +152,16 @@ function lancamentosTeto(linhas, dados, ctx) {
 async function importar(req, arquivo, corpo = {}) {
 	const lido = consulta.lerArquivo(arquivo);
 	const dados = consulta.dadosDoCorpo(corpo);
-	return b.emTransacao(null, async (t) => {
+	const contaCorrente = [];
+	const resposta = await b.emTransacao(null, async (t) => {
 		const ctx = await consulta.contexto(req, dados, t);
 		const erros = regras.conferirDados(dados, ctx);
 		if (erros.length) throw new ErroConemb(422, `Revise os dados do faturamento:<br>${erros.join('<br>')}`, { erros });
 
 		const linhas = await consulta.analisar(lido, dados, t);
 		await tetoGastos.exigir(req, lancamentosTeto(linhas, dados, ctx), { transaction: t });
+		await travaFiscal.exigirNovos(linhas.filter((l) => !l.existente).map((l) => ({ filial: dados.empresa, serie: ctx.serie.codigo, data: l.emissao })),
+			'importar os conhecimentos', (m) => new ErroConemb(409, m, { erros: [m] }), t);
 
 		const importados = [];
 		const existentes = [];
@@ -178,6 +183,8 @@ async function importar(req, arquivo, corpo = {}) {
 			for (const m of regras.movimentos(linha)) await colunas.inserir(t, b.PRI, 'mvto_cte', { CHAVE_MVTO: nf, ...m });
 			const parcelas = ctx.transacao.gera_financeiro && ctx.forma ? await gravarParcelas({ nf, c: linha, dados, ctx, t }) : [];
 			const notas = await vincularNotas({ nf, linha, dados, usuarioId: req.userId, t });
+			// Frete cobrado do vendedor das notas transportadas (conta corrente do vendedor)
+			contaCorrente.push(await contaCorrenteVendedor.lancar(t, { nota: nf }));
 			importados.push({
 				linha: linha.linha, nf, numero: linha.numero, rotulo: regras.rotulo(ctx.serie.nome, linha.numero), emissao: linha.emissao,
 				valor: r2(linha.valor_frete), emitente: linha.emitente, remetente: linha.remetente, chave: linha.chave_cte, parcelas, notas,
@@ -196,6 +203,8 @@ async function importar(req, arquivo, corpo = {}) {
 			},
 		};
 	});
+	for (const l of contaCorrente) await contaCorrenteVendedor.registrarLogs(req, l);
+	return resposta;
 }
 
 module.exports = { importar, marcarColeta, avisarIntegracoes, lancamentosTeto, ORIGEM_HISTORICO, TIPO_ACAO, DESCRICAO_HISTORICO };

@@ -9,10 +9,18 @@ const helper = require('../../../utils/helper.util');
  *   gravar(codigo, dados, { transaction, req })  { antes, depois }; `depois.codigo` é o número da regra (`req` só na tela)
  * Opcionais: `nome(regra)` (o que a identifica nos avisos e no log; padrão, a descrição), `codificar` (tela que usa o
  * código codificado), `alcance` (texto da tela), `itens` ('P'/'S': simula só notas com produtos ou com serviços),
- * `notas()` (condição SQL das notas que usam a regra :regra já gravada) e `avisoSimulacao(codigo)`.
+ * `notas()` (condição SQL das notas que usam a regra :regra já gravada), `avisoSimulacao(codigo, normalizada)`,
+ * `documento` ('CTE', ou função da regra normalizada: a simulação recalcula CT-e em vez de notas) e `emitidos` (texto da tela sobre os documentos já emitidos).
+ * Regra com empresa (empresas.js): `porEmpresa` = coluna da empresa em bruta().colunas; `carregar` devolve também
+ * `visivel(bruta, filiais)`, e normalizar e gravar recebem `filiais` (as empresas liberadas a quem pede).
  * Regra nova aqui: acrescente também o valor no enum IMPOSTO de regra_imposto_alteracao, se faltar.
  */
 const TODAS_EMPRESAS = 'Esta regra vale para todas as empresas do sistema.';
+const EMPRESA_DA_REGRA = 'Esta regra vale para a empresa escolhida nela ou, em "Todas as empresas", para todas as do sistema.';
+const CONHECIMENTOS = 'Os conhecimentos já emitidos não mudam.';
+const porEmpresa = (servico, { paraLog, LOG }) => ({ normalizar: (dados) => servico.regras.normalizar(dados), bruta: servico.bruta, visivel: servico.visivel, gravar: servico.gravar, paraLog, log: LOG });
+// ICMS, IPI e II e IBS/CBS: a regra pronta depende também da gravada (transações que o usuário não vê)
+const comMontagem = (servico, controller) => ({ ...porEmpresa(servico, controller), normalizar: async (dados, { codigo = 0, filiais = null } = {}) => (await servico.montar(codigo, dados, { filiais })).nova });
 const DEFINICOES = {
 	PIS_COFINS: {
 		titulo: 'Regra de Cofins, PIS/Pasep e CSLL', permissao: '355', tela: 'general/cofins_rules', rota: 'regra_cofins', simula: true, alcance: TODAS_EMPRESAS,
@@ -67,6 +75,33 @@ const DEFINICOES = {
 			const { paraLog, LOG } = require('../../../controllers/geral/regra_contribprev');
 			return { normalizar: servico.regras.normalizar, bruta: servico.bruta, gravar: servico.gravar, paraLog, log: LOG };
 		},
+	},
+	ICMS: {
+		titulo: 'Regra de ICMS', permissao: '034', tela: 'general/icms_rules', rota: 'regra_icms', simula: true, alcance: EMPRESA_DA_REGRA, itens: 'P', porEmpresa: 'FILIAL',
+		tabelas: { publico: ['regras_icms', 'itens_regra_icms', 'itens_regra_icms_uf', 'regras_ativ'] },
+		carregar: () => comMontagem(require('../regra_icms'), require('../../../controllers/geral/regra_icms')),
+	},
+	IPI_II: {
+		titulo: 'Regra de IPI e II', permissao: '357', tela: 'general/ipi_rules', rota: 'regra_ipi', simula: true, alcance: EMPRESA_DA_REGRA, itens: 'P', porEmpresa: 'FILIAL',
+		tabelas: { publico: ['regras_ipi_ii', 'itens_regra_ipi_ii', 'itens_regra_ipi_ii_uf'] },
+		carregar: () => comMontagem(require('../regra_ipi'), require('../../../controllers/geral/regra_ipi')),
+	},
+	IBS_CBS: {
+		titulo: 'Regra de IBS e CBS', permissao: '716', tela: 'general/ibs_cbs_rules', rota: 'regra_ibscbs', simula: true, alcance: EMPRESA_DA_REGRA, porEmpresa: 'EMPRESA_ID',
+		tabelas: { principal: ['regra_ibscbs', 'itens_regra_ibscbs', 'itens_regra_ibscbs_uf', 'atividades_regra_ibscbs', 'regra_ibscbs_cte_uf_origem', 'regra_ibscbs_cte_uf_destino'] },
+		documento: (nova) => (nova.colunas.DOCUMENTO_FISCAL === 'CTE' ? 'CTE' : 'NF'),
+		carregar: () => comMontagem(require('../regra_ibscbs'), require('../../../controllers/geral/regra_ibscbs')),
+	},
+	// O cálculo do CT-e é outro (não passa por tributacao/nota.js): conhecimentos.js
+	CTE_ICMS: {
+		titulo: 'Regra de ICMS do CT-e', permissao: '712', tela: 'general/cte_icms_rules', rota: 'regra_icms_cte', simula: true, documento: 'CTE', alcance: EMPRESA_DA_REGRA, emitidos: CONHECIMENTOS, porEmpresa: 'EMPRESA_ID',
+		tabelas: { principal: ['regra_icms_cte', 'regra_icms_cte_uf_origem', 'regra_icms_cte_uf_destino'] },
+		carregar: () => porEmpresa(require('../regra_icms_cte'), require('../../../controllers/geral/regra_icms_cte')),
+	},
+	CTE_PIS_COFINS: {
+		titulo: 'Regra de PIS/COFINS do CT-e', permissao: '713', tela: 'general/cte_pis_cofins_rules', rota: 'regra_pis_cofins_cte', simula: true, documento: 'CTE', alcance: EMPRESA_DA_REGRA, emitidos: CONHECIMENTOS, porEmpresa: 'EMPRESA_EMITENTE_ID',
+		tabelas: { principal: ['regra_pis_cofins_cte', 'regra_pis_cofins_cte_uf_destino'] },
+		carregar: () => porEmpresa(require('../regra_pis_cofins_cte'), require('../../../controllers/geral/regra_pis_cofins_cte')),
 	},
 };
 

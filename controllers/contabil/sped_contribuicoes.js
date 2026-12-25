@@ -4,6 +4,7 @@ const cadastro = require('../../services/sped_contribuicoes/cadastro');
 const consulta = require('../../services/sped_contribuicoes/consulta');
 const execucao = require('../../services/sped_contribuicoes/execucao');
 const geracao = require('../../services/sped_contribuicoes/geracao');
+const recibos = require('../../services/contabil/sped_recibo');
 const filtros = require('./sped_contribuicoes_filtros');
 const filtrosLancamento = require('./sped_contribuicoes_lancamentos_filtros');
 
@@ -32,6 +33,7 @@ const rota = (contexto, executar, exigidas = [ACESSAR]) => async function (req, 
 		}
 		await executar(req, res);
 	} catch (erro) {
+		if (erro instanceof recibos.ErroRecibo) return void res.status(erro.status).json({ message: erro.message });
 		if (erro && STATUS_DO_ERRO[erro.tipo]) return void res.status(STATUS_DO_ERRO[erro.tipo]).json({ message: erro.message });
 		console.error(`SPED PIS/COFINS: erro ao ${contexto}:`, erro);
 		res.status(500).json({ message: `Erro ao ${contexto}.` });
@@ -44,7 +46,10 @@ module.exports.filtros = rota('carregar os filtros avançados', async (req, res)
 module.exports.opcoes = rota('carregar as opções', async (req, res) => res.json({ ...await consulta.opcoes(req, req.query), pode_transmitir: !!await helper.verificarPermissao(TRANSMITIDA.codigo, req.userId) }));
 module.exports.tabelas = rota('carregar as listas', async (req, res) => res.json(consulta.tabelas()));
 module.exports.validar = rota('validar o arquivo', async (req, res) => res.json(await execucao.validar(req, corpo(req))));
-module.exports.show = rota('abrir a geração', async (req, res) => res.json(await consulta.lerGeracao(req, req.params.id)));
+module.exports.show = rota('abrir a geração', async (req, res) => {
+	const g = await consulta.lerGeracao(req, req.params.id);
+	res.json({ ...g, recibo_arquivo: g.situacao === 'TRANSMITIDA' ? await recibos.resumo('SPED_PIS_COFINS', g.id) : null });
+});
 
 module.exports.gerar = rota('iniciar a geração', async (req, res) => {
 	const { id, geracao: g } = await execucao.iniciar(req, corpo(req));
@@ -75,6 +80,16 @@ module.exports.transmitida = rota('marcar como transmitido', async (req, res) =>
 	if (estoque) await auditoria.registrar(req, { tabela: 'sped_contrib_estoque', entidade: 'Estoque de abertura da CBS', registroId: estoque, acao: 'A', antes: { DATA_TRANSMISSAO: null }, depois: { DATA_TRANSMISSAO: depois.DATA_TRANSMISSAO }, rotulos: { DATA_TRANSMISSAO: 'Transmitido em' } });
 	res.json({ message: 'Arquivo marcado como transmitido.' });
 }, [ACESSAR, TRANSMITIDA]);
+
+// Arquivo do recibo (services/contabil/sped_recibo.js)
+const alvoRecibo = async (req) => {
+	const g = await consulta.geracaoLiberada(req, req.params.id);
+	return { tipo: 'SPED_PIS_COFINS', geracao: g.ID, transmitida: g.SITUACAO === 'TRANSMITIDA', descricao: `SPED PIS/COFINS ${geracao.mesAno(g.ANO, g.MES)} da empresa ${g.FILIAL}` };
+};
+const GRAVAR_RECIBO = [ACESSAR, { ...TRANSMITIDA, acao: 'anexar ou remover o recibo do SPED PIS/COFINS' }];
+module.exports.recibo = rota('baixar o recibo', async (req, res) => { const a = await alvoRecibo(req); recibos.enviar(res, await recibos.abrir(a.tipo, a.geracao)); });
+module.exports.gravarRecibo = rota('anexar o recibo', async (req, res) => res.json({ message: 'Recibo anexado.', recibo_arquivo: await recibos.gravar(req, await alvoRecibo(req), corpo(req)) }), GRAVAR_RECIBO);
+module.exports.removerRecibo = rota('remover o recibo', async (req, res) => { await recibos.remover(req, await alvoRecibo(req)); res.json({ message: 'Recibo removido.' }); }, GRAVAR_RECIBO);
 
 module.exports.cadastros = rota('carregar as contas, as naturezas e o saldo', async (req, res) => res.json(await consulta.lerCadastros(req, req.query.filial)));
 module.exports.gravarContas = rota('gravar as contas', async (req, res) => { await cadastro.gravarContas(req, corpo(req).filial, corpo(req).contas); res.json({ message: 'Contas gravadas.' }); });

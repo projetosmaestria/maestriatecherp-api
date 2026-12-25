@@ -47,17 +47,19 @@ async function listas(req) {
 	return c.doCatalogo(catalogoPublico(tela.campos(), () => true).map((x) => (opcoes[x.campo] ? { ...x, opcoes: opcoes[x.campo] } : x)));
 }
 
-async function acesso(req) {
-	if (!(await helper.verificarPermissao(PERMISSAO, req.userId))) return c.negado('consultar os itens dos pedidos', CAMINHO, 'Acessar', PERMISSAO);
-	return pedidos.acesso(req);
+/** O 403 de quem não tem a tela Pedidos por produto; null para quem tem. Usada também pela fonte dos itens de orçamentos. */
+async function acessoDaTela(req, oque) {
+	return (await helper.verificarPermissao(PERMISSAO, req.userId)) ? null : c.negado(oque, CAMINHO, 'Acessar', PERMISSAO);
 }
+
+const acesso = async (req) => (await acessoDaTela(req, 'consultar os itens dos pedidos')) || pedidos.acesso(req);
 
 module.exports = {
 	chave: 'pedidos_itens', nome: 'Itens de pedidos', modulo: 'Vendas', nivel: 'item do pedido',
 	descricao: 'Produtos vendidos nos pedidos, com quantidades, saldo a atender e valores.',
 	registro: ['c.CODIGO', 'po.CODIGO'],
 	inicial: { colunas: ['pedido', 'data_pedido', 'cliente', 'produto', 'quantidade', 'total'], totais: [{ campo: 'quantidade', funcao: 'soma' }, { campo: 'total', funcao: 'soma' }] },
-	datas: pedidos.datas, opcoes: pedidos.opcoes, campos, listas, acesso,
+	datas: pedidos.datas, opcoes: pedidos.opcoes, campos, listas, acesso, acessoDaTela,
 	filtros: () => tela.campos(),
 	condicoes: (opcoes) => ['po.PRODUTO > 0', ...pedidos.condicoes(opcoes)],
 	de: () => `${c.PRI()}.pro_orca po

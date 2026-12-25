@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const b = require('../fiscal/dfe/banco');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const trava = require('../contabil/fechamento_fiscal/trava');
 const { competencia, fecharSaldos, ErroSpedContrib } = require('./cadastro');
 
 /*
@@ -55,6 +56,7 @@ async function abrir(g) {
 		await b.executar(`UPDATE ${PRI()}.sped_contrib_geracao SET SITUACAO = 'ERRO', DATA_FIM = NOW(), MENSAGEM_ERRO = :mensagem
 			WHERE RAIZ_CNPJ = :raiz AND SITUACAO = 'PROCESSANDO' AND DATA_INICIO < DATE_SUB(NOW(), INTERVAL ${HORAS_TRAVADA} HOUR)`,
 		{ raiz: g.raiz, mensagem: JSON.stringify({ mensagem: `Geração interrompida (mais de ${HORAS_TRAVADA} horas em processamento).` }) }, transaction);
+		await trava.exigirAberto((g.filiais || [g.filial]).map((filial) => ({ filial, data: g.dtIni })), 'gerar o SPED PIS/COFINS', emUso, transaction);
 		const linhas = await b.consultar(`SELECT ANO, MES, SITUACAO FROM ${PRI()}.sped_contrib_geracao WHERE RAIZ_CNPJ = :raiz AND SITUACAO IN ('PROCESSANDO', 'TRANSMITIDA')`, { raiz: g.raiz }, transaction);
 		const andamento = linhas.find((l) => l.SITUACAO === 'PROCESSANDO');
 		if (andamento) throw emUso(`O SPED PIS/COFINS de ${mesAno(andamento.ANO, andamento.MES)} ainda está sendo gerado para este CNPJ. Aguarde o aviso no sino: cada mês parte do saldo de créditos do anterior.`);

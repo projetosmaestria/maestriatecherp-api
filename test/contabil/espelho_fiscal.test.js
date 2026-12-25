@@ -93,15 +93,15 @@ describe('sincronização', () => {
 	test('mesmo filtro na seleção, cópia só das notas novas pelas colunas comuns e recuperação de ST', async () => {
 		responder([
 			COLUNAS, COM_ST,
-			[/^SELECT N\.CODIGO codigo FROM demo_principal\.cad_nf N/, [{ codigo: 10 }, { codigo: 11 }]],
-			[/^SELECT N\.ID_CTE codigo FROM demo_principal\.cad_cte N/, []],
+			[/^SELECT N\.CODIGO codigo, N\.FILIAL filial, [\s\S]+ data FROM demo_principal\.cad_nf N/, [{ codigo: 10, filial: 1, data: '2026-08-02' }, { codigo: 11, filial: 1, data: '2026-08-03' }]],
+			[/^SELECT N\.ID_CTE codigo, N\.LIG_ID_FILIAL filial, [\s\S]+ data FROM demo_principal\.cad_cte N/, []],
 			[/^INSERT IGNORE INTO demo_principal\.`cad_nf_espelho`/, [{ affectedRows: 2 }]],
 			[/^INSERT IGNORE INTO demo_principal\.`mvto_produtos_espelho`/, [{ affectedRows: 5 }]],
 			[/^INSERT INTO demo_sped_efd\.recuperacao_st/, [{ affectedRows: 3 }]],
 		]);
 		const r = await servico.sincronizar(req(), { filiais: [1], mes: '2026-08' }, { recuperacaoSt: true });
 		expect(r).toMatchObject({ notas: 2, codigos: [10, 11], itens: 5, recuperacao_st: 3, ctes: 0 });
-		const [selecao] = executados(/^SELECT N\.CODIGO codigo FROM demo_principal\.cad_nf N/);
+		const [selecao] = executados(/^SELECT N\.CODIGO codigo, N\.FILIAL filial, [\s\S]+ data FROM demo_principal\.cad_nf N/);
 		expect(selecao.sql).toContain("S.GERAR = 'S' AND N.ERRO_GRAV <> 'S' AND N.NUMERO_NF <> 0");
 		expect(selecao.sql).toContain('NOT EXISTS (SELECT 1 FROM demo_principal.cad_nf_espelho E WHERE E.CODIGO = N.CODIGO)');
 		expect(selecao.replacements).toMatchObject({ filiais: [1], inicio: '2026-08-01', fim: '2026-08-31' });

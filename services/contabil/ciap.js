@@ -7,6 +7,7 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtros = require('../../controllers/contabil/ciap_filtros');
 const blocoG = require('../sped_fiscal/blocoG');
+const trava = require('./fechamento_fiscal/trava');
 
 /*
  * Contábil e Escrita > SPED > CIAP: controle do crédito do ICMS do ativo imobilizado, sem HTTP (docs/sped_fiscal/ciap.md).
@@ -68,6 +69,33 @@ function somarMeses(mes, meses) {
 	return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
 }
 const fimDoMes = (mes) => `${mes}-${String(new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
+
+/* ------------------------------------------------------------------ mês fiscal fechado */
+
+/** Parcelas e baixas dos bens com crédito que caem em mês fiscal fechado: é o que já foi para a escrita desses meses. */
+async function movimentosFechados(ids, transaction) {
+	try {
+		return await consultar(`SELECT b.FILIAL filial, DATE_FORMAT(m.DT_MOV, '%Y-%m') mes, CONCAT_WS('|', b.FILIAL, b.ID, DATE_FORMAT(m.DT_MOV, '%Y-%m-%d'), m.TIPO_MOV, m.NUM_PARC, m.VALOR_PARC_ICMS, m.VALOR_DIFAL) retrato
+			FROM ${SPED}.prod_ciap b JOIN ${SPED}.mvto_ciap m ON ${LIGACAO}
+			JOIN ${trava.TABELA()} f ON f.FILIAL = b.FILIAL AND f.SITUACAO = 'FECHADO' AND m.DT_MOV BETWEEN f.COMPETENCIA AND LAST_DAY(f.COMPETENCIA)
+			WHERE b.ID IN (:ids) AND b.CREDITAR_ICMS = 'S'`, { ids }, transaction);
+	} catch (e) {
+		if (trava.semTabela(e)) return [];
+		throw e;
+	}
+}
+
+/** Chame antes de gravar; a função devolvida, chamada depois, desfaz tudo (409) se algum movimento de mês fechado mudou. */
+async function vigiarFechados(ids, transaction) {
+	if (!ids.length) return async () => {};
+	const antes = await movimentosFechados(ids, transaction);
+	return async () => {
+		const depois = await movimentosFechados(ids, transaction);
+		const [a, d] = [antes, depois].map((l) => new Set(l.map((x) => x.retrato)));
+		const mudou = [...antes.filter((x) => !d.has(x.retrato)), ...depois.filter((x) => !a.has(x.retrato))];
+		if (mudou.length) await trava.exigirAberto(mudou.map((x) => ({ filial: x.filial, mes: x.mes })), 'mudar as parcelas do CIAP', (m) => new ErroCiap('em_uso', m), transaction);
+	};
+}
 
 /* ------------------------------------------------------------------ parcelas (cálculo) */
 
@@ -342,7 +370,9 @@ async function incluir(req, corpo) {
 	const d = await validar(req, corpo);
 	return principal.transaction(async (transaction) => {
 		const id = await inserir(d, transaction);
+		const conferirFechados = await vigiarFechados([id], transaction);
 		if (d.creditar === 'S') await regravarParcelas(await lerSimples(id, transaction), transaction);
+		await conferirFechados();
 		return lerSimples(id, transaction);
 	});
 }
@@ -360,12 +390,14 @@ async function alterar(req, id, corpo) {
 	}
 	if (antes.situacao === 'B' && ['data_entrada', 'valor_icms', 'valor_difal', 'total_parcelas'].some(mudou)) throw new ErroCiap('em_uso', 'O bem já foi baixado: desfaça a baixa antes de mudar a entrada, os valores ou as parcelas.');
 	const depois = await principal.transaction(async (transaction) => {
+		const conferirFechados = await vigiarFechados([antes.numero], transaction);
 		await atualizar(`UPDATE ${SPED}.prod_ciap SET ${Object.entries(COLUNAS_GRAVAR).map(([c, k]) => `${c} = :${k}`).join(', ')} WHERE ID = :id`, { ...d, id: antes.numero }, transaction);
 		// Liga pelo bem as parcelas gravadas pelo desktop, antes que a nota mude
 		if (mudou('filial') || mudou('produto')) await definirCodigo(antes.numero, d, transaction);
 		const bem = await lerSimples(antes.numero, transaction);
 		const refazer = ['data_entrada', 'valor_icms', 'valor_difal', 'total_parcelas', 'produto', 'numero_nf'].some(mudou);
 		if (antes.situacao !== 'B' && (antes.geradas > 0 ? refazer : bem.creditar === 'S')) await regravarParcelas(bem, transaction);
+		await conferirFechados();
 		return lerSimples(antes.numero, transaction);
 	});
 	return { antes, depois };
@@ -395,8 +427,10 @@ async function excluir(req, codigos) {
 				{ em_uso: emUso.map((b) => ({ codigo: b.codigo, nome: `${b.codigo_bem} - ${b.produto_nome}`, motivo: `${b.usadas} parcela(s) em SPED entregue` })) });
 		}
 		const ids = bens.map((b) => b.numero);
+		const conferirFechados = await vigiarFechados(ids, transaction);
 		await principal.query(`DELETE m FROM ${SPED}.mvto_ciap m JOIN ${SPED}.prod_ciap b ON ${LIGACAO} WHERE b.ID IN (:ids)`, { replacements: { ids }, transaction });
 		await principal.query(`DELETE FROM ${SPED}.prod_ciap WHERE ID IN (:ids)`, { replacements: { ids }, transaction });
+		await conferirFechados();
 		return bens;
 	});
 }
@@ -515,11 +549,13 @@ async function creditar(req, codigos, valor) {
 			if (problemas.length) throw new ErroCiap('invalido', `Nada foi alterado. Complete o cadastro antes de ativar o crédito. ${problemas.slice(0, 20).join(' ')}`, { erros: problemas });
 		}
 		const mudar = bens.filter((b) => b.creditar !== novo);
+		const conferirFechados = await vigiarFechados(mudar.map((b) => b.numero), transaction);
 		let parcelas = 0;
 		for (const b of mudar) {
 			await atualizar(`UPDATE ${SPED}.prod_ciap SET CREDITAR_ICMS = :novo WHERE ID = :id`, { novo, id: b.numero }, transaction);
 			if (novo === 'S' && !b.geradas && b.situacao !== 'B') parcelas += await regravarParcelas(b, transaction);
 		}
+		await conferirFechados();
 		return { alterados: mudar, novo, parcelas };
 	});
 }
@@ -543,7 +579,9 @@ async function gerarParcelas(req, { codigos, todos, filial } = {}) {
 		}
 		if (problemas.length) throw new ErroCiap('invalido', `Nenhuma parcela foi gerada. ${problemas.slice(0, 20).join(' ')}`, { erros: problemas });
 		let parcelas = 0;
+		const conferirFechados = await vigiarFechados(bens.map((b) => b.numero), transaction);
 		for (const b of bens) parcelas += await regravarParcelas(b, transaction);
+		await conferirFechados();
 		return { bens, parcelas };
 	});
 }
@@ -575,8 +613,10 @@ async function alterarParcela(req, id, corpo) {
 	return principal.transaction(async (transaction) => {
 		const { bem, parcela } = await parcelaOuFalhar(req, id, transaction);
 		naoUsada(parcela);
+		const conferirFechados = await vigiarFechados([bem.numero], transaction);
 		await atualizar(`UPDATE ${SPED}.mvto_ciap SET VALOR_PARC_ICMS = :icms, VALOR_DIFAL = :difal, TIPO_MOV = :tipo, TIPO_GERACAO = 'M', ID_CIAP = :bem WHERE ID = :id`,
 			{ icms: v.icms, difal: v.difal, tipo: v.tipo || parcela.tipo, bem: bem.numero, id: parcela.id }, transaction);
+		await conferirFechados();
 		return { bem, antes: parcela, depois: (await movimentos(bem.numero, transaction)).find((m) => m.id === parcela.id) };
 	});
 }
@@ -589,6 +629,7 @@ async function duplicarParcela(req, id) {
 		const numero = parcela.numero + 1;
 		if (numero > bem.total_parcelas) throw invalido([`A parcela ${parcela.numero} é a última do bem.`]);
 		const proxima = lista.find((m) => !m.baixa && m.numero === numero);
+		const conferirFechados = await vigiarFechados([bem.numero], transaction);
 		if (proxima) {
 			naoUsada(proxima);
 			await atualizar(`UPDATE ${SPED}.mvto_ciap SET VALOR_PARC_ICMS = :icms, VALOR_DIFAL = :difal, TIPO_GERACAO = 'M', ID_CIAP = :bem WHERE ID = :id`,
@@ -598,6 +639,7 @@ async function duplicarParcela(req, id) {
 				replacements: { linhas: [[bem.produto, `${somarMeses(parcela.competencia, 1)}-01`, 'SI', numero, parcela.valor_icms, parcela.valor_difal, 'M', bem.nota, bem.numero_nf, bem.numero]] }, type: QueryTypes.INSERT, transaction,
 			});
 		}
+		await conferirFechados();
 		return { bem, antes: proxima || null, depois: (await movimentos(bem.numero, transaction)).find((m) => !m.baixa && m.numero === numero) };
 	});
 }
@@ -606,7 +648,9 @@ async function excluirParcela(req, id) {
 	return principal.transaction(async (transaction) => {
 		const { bem, parcela } = await parcelaOuFalhar(req, id, transaction);
 		naoUsada(parcela);
+		const conferirFechados = await vigiarFechados([bem.numero], transaction);
 		await principal.query(`DELETE FROM ${SPED}.mvto_ciap WHERE ID = :id`, { replacements: { id: parcela.id }, transaction });
+		await conferirFechados();
 		return { bem, parcela };
 	});
 }
@@ -640,9 +684,11 @@ async function baixar(req, id, corpo) {
 		if (lista.some((m) => m.usada && m.tipo === 'BA')) throw new ErroCiap('em_uso', 'A apropriação do bem já terminou e foi entregue no SPED Fiscal: não há mais o que baixar no CIAP.');
 		const limite = texto(c.apropriar).toUpperCase() === 'S' ? fimDoMes(mes) : `${somarMeses(mes, -1)}-31`;
 		const tirar = lista.filter((m) => !m.usada && (m.baixa || m.data > limite)).map((m) => m.id);
+		const conferirFechados = await vigiarFechados([bem.numero], transaction);
 		if (tirar.length) await principal.query(`DELETE FROM ${SPED}.mvto_ciap WHERE ID IN (:tirar)`, { replacements: { tirar }, transaction });
 		await principal.query(`INSERT INTO ${SPED}.mvto_ciap (ID_PRODUTO, DT_MOV, TIPO_MOV, NUM_PARC, VALOR_PARC_ICMS, VALOR_DIFAL, TIPO_GERACAO, ID_NOTA, NUMERO_NF, ID_CIAP) VALUES :linhas`,
 			{ replacements: { linhas: [[bem.produto, data, tipo, 0, 0, 0, 'M', n(nota.CODIGO), n(nota.NUMERO_NF), bem.numero]] }, type: QueryTypes.INSERT, transaction });
+		await conferirFechados();
 		return { bem, baixa: { tipo, tipo_nome: TIPOS_MOV[tipo], data, numero_nf: n(nota.NUMERO_NF) }, depois: await lerSimples(bem.numero, transaction) };
 	});
 }
@@ -654,8 +700,10 @@ async function desfazerBaixa(req, id) {
 		const baixa = (await movimentos(bem.numero, transaction)).find((m) => TIPOS_BAIXA.includes(m.tipo));
 		if (!baixa) throw invalido(['O bem não está baixado.']);
 		if (baixa.usada) throw new ErroCiap('em_uso', 'A baixa já foi em SPED Fiscal entregue e não pode ser desfeita.');
+		const conferirFechados = await vigiarFechados([bem.numero], transaction);
 		await principal.query(`DELETE FROM ${SPED}.mvto_ciap WHERE ID = :id`, { replacements: { id: baixa.id }, transaction });
 		if (bem.creditar === 'S') await regravarParcelas(await lerSimples(bem.numero, transaction), transaction);
+		await conferirFechados();
 		return { bem, baixa, depois: await lerSimples(bem.numero, transaction) };
 	});
 }
@@ -697,6 +745,7 @@ async function periodo(req, q) {
 async function atualizarIndice(req, corpo) {
 	const motor = require('../sped_fiscal/motor');
 	const alvo = await lerMes(req, corpo || {});
+	await trava.exigirAberto([{ filial: alvo.filial, mes: `${alvo.ano}-${String(alvo.mes).padStart(2, '0')}` }], 'gravar o índice do CIAP', (m) => new ErroCiap('em_uso', m));
 	const { dtIni, dtFin, indice } = await motor.apurarCiap(alvo);
 	const [r] = await principal.query(`UPDATE ${SPED}.mvto_ciap m JOIN ${SPED}.prod_ciap b ON ${LIGACAO} SET m.TOTAL_SAIDAS_TRIBUTADAS = :tributadas, m.TOTAL_SAIDAS_EXPORTACAO = :exportacao,
 		m.TOTAL_SAIDAS = :total, m.INDICE_CIAP = :indice WHERE b.FILIAL = :filial AND m.DT_MOV BETWEEN :dtIni AND :dtFin AND m.TIPO_MOV NOT IN ('BA', 'AT', 'PE', 'OT') AND NOT ${USADA}`,

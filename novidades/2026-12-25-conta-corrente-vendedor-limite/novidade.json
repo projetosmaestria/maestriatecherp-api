@@ -1,0 +1,9 @@
+{
+  "titulo": "Limite da conta corrente do vendedor nas vendas",
+  "descricao": "Nas empresas que usam a conta corrente do vendedor, o orçamento, o pedido e a ordem de serviço agora respeitam o limite negativo de cada vendedor.\nAo gravar: a venda que deixa o saldo além do limite só entra com a confirmação de um supervisor, ou se o vendedor estiver liberado no cadastro para gravar orçamento com saldo negativo.\nAo finalizar: quem tem a permissão \"Permitir Venda Acima do Limite da Conta Corrente do Vendedor\" confirma e segue, e a confirmação fica no histórico. O crédito aprovado na conta corrente entra na conta.\nFrete FOB: com o parâmetro \"Exigir frete FOB com saldo negativo\" ligado, o vendedor além do limite só grava a venda com frete por conta do destinatário quando ela não chega ao valor mínimo ou o frete passa do limite da empresa.\nOnde fica: Venda e Faturamento > Vendas. Os parâmetros ficam em Parâmetros e Configurações > Empresas > Parâmetros da empresa.",
+  "modulo": 1,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conta-corrente-do-vendedor/",
+  "imagens": ["1.png", "2.png"]
+}
