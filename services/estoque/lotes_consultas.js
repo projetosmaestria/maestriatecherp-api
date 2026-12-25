@@ -136,6 +136,21 @@ async function reservasDasProducoes({ setor, producao = 0, item = -1, ids }, tra
 	return new Map(linhas.map((r) => [numero(r.lote_serie), { reservado: numero(r.reservado), outras: numero(r.outras), ordens: String(r.ordens || '') }]));
 }
 
+/**
+ * Separado para os pedidos de venda em aberto e as ordens de produção abertas, por lote no setor: Map lote → quantidade
+ * (na unidade do setor; só os que têm reserva). Usado pelo SAX PDV, que não vende o que já foi separado.
+ */
+async function reservadoNoSetor(ids, setor, transaction = null) {
+	const lista = [...new Set((ids || []).map(numero).filter((x) => x > 0))];
+	const r = new Map();
+	if (!lista.length || !numero(setor)) return r;
+	const { sqlReservaPedidos } = require('./lotes');
+	const pedidos = await principal.query(sqlReservaPedidos(PRI()), { type: QueryTypes.SELECT, replacements: { setor: numero(setor), orcamento: 0, ids: lista }, transaction });
+	pedidos.forEach((x) => r.set(numero(x.lote_serie), Math.max(0, numero(x.reservado))));
+	(await reservasDasProducoes({ setor, ids: lista }, transaction)).forEach((x, id) => r.set(id, arred((r.get(id) || 0) + x.reservado)));
+	return r;
+}
+
 /** Parâmetros do sistema: tipo do controle (L/S/A) e se a validade do lote é obrigatória. */
 async function configuracao() {
 	let [p] = await consultar(`SELECT CONTR_LOTE_SERIE c, EXIGIR_PRAZO_VALIDADE_LOTE_MONT v FROM ${PRI()}.parametros LIMIT 1`).catch(() => [null]);
@@ -295,4 +310,4 @@ async function recusarSeControla(produtos, fluxo = 'esta operação') {
 		lista.map((p) => ({ produto: numero(p.CODIGO), motivo: 'lote/série não informado' })));
 }
 
-module.exports = { saldos, distribuicao, rastreio, recusarSeControla, ordenarFefo, sugerirFefo, sugerirFifo, saldosNoSetor, diasParaVencer, configuracao, vencido };
+module.exports = { saldos, distribuicao, rastreio, recusarSeControla, ordenarFefo, sugerirFefo, sugerirFifo, saldosNoSetor, reservadoNoSetor, diasParaVencer, configuracao, vencido };
