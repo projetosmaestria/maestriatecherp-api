@@ -22593,12 +22593,37 @@
         }
       }
     },
+    "/acerto_ambulante/filtros": {
+      "get": {
+        "tags": [
+          "Vendas - Acerto de Venda Ambulante"
+        ],
+        "description": "Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.",
+        "parameters": [
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "acerto",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/acerto_ambulante/": {
       "get": {
         "tags": [
           "Vendas - Acerto de Venda Ambulante"
         ],
-        "description": "Acertos (texto: código, vendedor ou apelido; situacoes: A,I,F, padrão A; ordem, offset, limit -1 = todos).",
+        "description": "Acertos (texto: código, vendedor ou apelido; situacoes: A,I,F, padrão A; avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit -1 = todos).",
         "responses": {
           "default": {
             "description": ""
@@ -22797,12 +22822,25 @@
         }
       }
     },
+    "/tipo_lancamento_comissao/filtros": {
+      "get": {
+        "tags": [
+          "Vendas - Tipos de Lançamento de Comissão Marketplace"
+        ],
+        "description": "Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/tipo_lancamento_comissao/": {
       "get": {
         "tags": [
           "Vendas - Tipos de Lançamento de Comissão Marketplace"
         ],
-        "description": "Tipos de lançamento (texto, ativo S/N, forma_lancamento, layout, ordem, offset, limit -1 = todos).",
+        "description": "Tipos de lançamento (texto, ativo S/N, forma_lancamento, layout, avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit -1 = todos).",
         "responses": {
           "default": {
             "description": ""
@@ -22893,12 +22931,25 @@
         }
       }
     },
+    "/regra_comissao_marketplace/filtros": {
+      "get": {
+        "tags": [
+          "Vendas - Regras Comissão Marketplace"
+        ],
+        "description": "Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/regra_comissao_marketplace/": {
       "get": {
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Regras com o resumo de cada aplicação. Filtros: texto (descrição; número também no código), tipo_regra (PRODUTO|FRETE), \t situacao (vigente|futura|vencida|inativa|ativa), aplic_produto (N|G|C|E), ordem, offset, limit (-1 = todas). Ordem padrão do desktop: a mais nova primeiro.",
+        "description": "Regras com o resumo de cada aplicação. Filtros: texto (descrição; número também no código), tipo_regra (PRODUTO|FRETE), \t situacao (vigente|futura|vencida|inativa|ativa), aplic_produto (N|G|C|E), avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit (-1 = todas). Ordem padrão do desktop: a mais nova primeiro.",
         "responses": {
           "default": {
             "description": ""
@@ -23010,12 +23061,25 @@
         }
       }
     },
+    "/gestao_comissao_marketplace/filtros": {
+      "get": {
+        "tags": [
+          "Vendas - Gerenciador de Comissão Marketplace"
+        ],
+        "description": "Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/gestao_comissao_marketplace/": {
       "get": {
         "tags": [
           "Vendas - Gerenciador de Comissão Marketplace"
         ],
-        "description": "Comissões: empresa (código ou sem), pedido (código ou interno), vendedor, tipo, api, origem (regra|manual|conciliacao), períodos <cadastro|pedido|liberacao|pagamento|cancelamento>_de/_ate, ordem, offset, limit (-1 = todas). Devolve { total, totais, data }.",
+        "description": "Comissões: empresa (código ou sem), pedido (código ou interno), vendedor, tipo, api, origem (regra|manual|conciliacao), períodos <cadastro|pedido|liberacao|pagamento|cancelamento>_de/_ate, avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit (-1 = todas). Devolve { total, totais, data }.",
         "responses": {
           "default": {
             "description": ""

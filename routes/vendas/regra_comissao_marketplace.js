@@ -10,10 +10,15 @@ router.get('/opcoes', verificarjwt, (req, res) => {
 	   #swagger.description = 'Tipos de regra, frete por conta, aplicações, dimensões (listas e se o item leva grupo ou valor), padrões da regra nova e permissões do usuário.' */
 	regra.opcoes(req, res);
 });
+router.get('/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Regras Comissão Marketplace']
+	   #swagger.description = 'Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.' */
+	regra.filtros(req, res);
+});
 router.get('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Regras Comissão Marketplace']
 	   #swagger.description = `Regras com o resumo de cada aplicação. Filtros: texto (descrição; número também no código), tipo_regra (PRODUTO|FRETE),
-	   situacao (vigente|futura|vencida|inativa|ativa), aplic_produto (N|G|C|E), ordem, offset, limit (-1 = todas). Ordem padrão do desktop: a mais nova primeiro.` */
+	   situacao (vigente|futura|vencida|inativa|ativa), aplic_produto (N|G|C|E), avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit (-1 = todas). Ordem padrão do desktop: a mais nova primeiro.` */
 	regra.index(req, res);
 });
 router.get('/busca/:dimensao', verificarjwt, (req, res) => {

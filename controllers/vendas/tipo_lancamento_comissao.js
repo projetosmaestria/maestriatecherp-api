@@ -7,6 +7,7 @@ const servico = require('../../services/vendas/tipo_lancamento_comissao');
  * desktop): só a parte HTTP. As regras ficam em services/vendas/tipo_lancamento_comissao.
  *
  *   GET    /tipo_lancamento_comissao/opcoes   valores aceitos pelo banco, padrões e o que o usuário pode fazer
+ *   GET    /tipo_lancamento_comissao/filtros   campos do filtro avançado e os filtros prontos
  *   GET    /tipo_lancamento_comissao          lista (texto, ativo, forma_lancamento, layout, ordem, offset, limit)
  *   GET    /tipo_lancamento_comissao/:id      tipo com os nomes dos cadastros e o uso
  *   POST   /tipo_lancamento_comissao          inclui (697.02)
@@ -42,6 +43,7 @@ const historico = (req, acao, a, antes, depois) => auditoria.registrar(req, {
 });
 
 module.exports.opcoes = rota('carregar as opções', {}, async (req, res, usuario) => res.json({ ...(await servico.consulta.opcoes()), pode: usuario.pode }));
+module.exports.filtros = rota('carregar o filtro avançado', {}, async (req, res) => res.json(await servico.consulta.filtros()));
 module.exports.index = rota('consultar os tipos de lançamento', {}, async (req, res) => res.json(await servico.consulta.listar(req.query)));
 module.exports.read = rota('carregar o tipo de lançamento', {}, async (req, res) => {
 	const a = await servico.consulta.ler(req.params.id);

@@ -10,9 +10,14 @@ router.get('/opcoes', verificarjwt, (req, res) => {
 	   #swagger.description = 'Empresas liberadas, tipos, integrações, origens, períodos, tipos de lançamento manuais e as permissões do usuário.' */
 	gestao.opcoes(req, res);
 });
+router.get('/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de Comissão Marketplace']
+	   #swagger.description = 'Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.' */
+	gestao.filtros(req, res);
+});
 router.get('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Gerenciador de Comissão Marketplace']
-	   #swagger.description = 'Comissões: empresa (código ou sem), pedido (código ou interno), vendedor, tipo, api, origem (regra|manual|conciliacao), períodos <cadastro|pedido|liberacao|pagamento|cancelamento>_de/_ate, ordem, offset, limit (-1 = todas). Devolve { total, totais, data }.' */
+	   #swagger.description = 'Comissões: empresa (código ou sem), pedido (código ou interno), vendedor, tipo, api, origem (regra|manual|conciliacao), períodos <cadastro|pedido|liberacao|pagamento|cancelamento>_de/_ate, avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit (-1 = todas). Devolve { total, totais, data }.' */
 	gestao.index(req, res);
 });
 router.get('/pedido/:pedido', verificarjwt, (req, res) => {

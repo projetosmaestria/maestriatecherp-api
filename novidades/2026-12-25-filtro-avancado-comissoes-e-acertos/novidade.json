@@ -1,0 +1,9 @@
+{
+  "titulo": "Filtro avançado em mais cinco telas de Vendas",
+  "descricao": "O botão \"Filtro avançado\" agora está também em: Gerenciador de comissões, Regras de comissão e Tipos de lançamento de comissão do marketplace, Conta corrente do vendedor e Acerto de venda ambulante.\nCombine condições com qualquer campo da tela (datas, valores, vendedor, pedido, situação e outros), veja quantos registros atendem antes de aplicar e salve o filtro só para você ou para todos. Na seta ao lado do botão ficam os filtros salvos e alguns já prontos, como \"Liberadas e não pagas\" e \"Lançamentos diretos\".\nA exportação em Excel, CSV e PDF sai com o filtro aplicado.\nOnde fica: Venda e Faturamento > Marketplace e Venda e Faturamento > Vendas.",
+  "modulo": 1,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-comissao-marketplace/",
+  "imagens": ["1.png", "2.png"]
+}

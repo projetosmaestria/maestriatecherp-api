@@ -8,6 +8,7 @@ const servico = require('../../services/vendas/regra_comissao_marketplace');
  * services/vendas/regra_comissao_marketplace.
  *
  *   GET    /regra_comissao_marketplace/opcoes          tipos, aplicações, dimensões, padrões e o que o usuário pode fazer
+ *   GET    /regra_comissao_marketplace/filtros   campos do filtro avançado e os filtros prontos
  *   GET    /regra_comissao_marketplace                 lista (texto, tipo_regra, situacao, aplic_produto, ordem, offset, limit)
  *   GET    /regra_comissao_marketplace/busca/:dim      itens para as listas de aplicação (?lista=&texto=)
  *   GET    /regra_comissao_marketplace/:id             regra completa, com os itens e o uso
@@ -63,6 +64,7 @@ const historico = (req, acao, r, antes, depois) => auditoria.registrar(req, {
 });
 
 module.exports.opcoes = rota('carregar as opções', {}, async (req, res, usuario) => res.json({ ...servico.consulta.opcoes(), pode: usuario.pode }));
+module.exports.filtros = rota('carregar o filtro avançado', {}, async (req, res) => res.json(await servico.consulta.filtros()));
 module.exports.index = rota('consultar as regras de comissão marketplace', {}, async (req, res) => res.json(await servico.consulta.listar(req.query)));
 module.exports.busca = rota('buscar os itens da lista', {}, async (req, res) => res.json(await servico.consulta.buscar(req.params.dimensao, req.query.lista, req.query)));
 module.exports.read = rota('carregar a regra de comissão marketplace', {}, async (req, res) => {

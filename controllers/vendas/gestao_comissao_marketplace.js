@@ -8,6 +8,7 @@ const servico = require('../../services/vendas/gestao_comissao_marketplace');
  * HTTP. As regras ficam em services/vendas/gestao_comissao_marketplace. Só as empresas liberadas ao usuário.
  *
  *   GET    /gestao_comissao_marketplace/opcoes              opções da tela e o que o usuário pode fazer
+ *   GET    /gestao_comissao_marketplace/filtros   campos do filtro avançado e os filtros prontos
  *   GET    /gestao_comissao_marketplace                     lista (filtros, ordem, offset, limit; -1 = exportação) com os totais
  *   GET    /gestao_comissao_marketplace/pedido/:pedido      pedido para o lançamento manual (código ou código interno)
  *   GET    /gestao_comissao_marketplace/recalculo           simula o recálculo (de, ate, empresa, pedido, vendedor) (696.02)
@@ -46,6 +47,7 @@ async function historico(req, acao, l, antes, depois) {
 }
 
 module.exports.opcoes = rota('carregar as opções', {}, async (req, res, usuario) => res.json({ ...(await servico.consulta.opcoes(await doUsuario(req))), pode: usuario.pode }));
+module.exports.filtros = rota('carregar o filtro avançado', {}, async (req, res) => res.json(await servico.consulta.filtros(await doUsuario(req))));
 module.exports.index = rota('consultar as comissões marketplace', {}, async (req, res) => res.json(await servico.consulta.listar(req.query, await doUsuario(req))));
 module.exports.pedido = rota('carregar o pedido', {}, async (req, res) => {
 	const p = await servico.consulta.pedido(req.params.pedido, await doUsuario(req));
