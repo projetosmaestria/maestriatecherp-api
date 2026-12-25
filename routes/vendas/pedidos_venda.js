@@ -167,6 +167,23 @@ router.delete('/:id/observacoes/:obs', verificarjwt, (req, res) => {
 	/* #swagger.description = `Exclui uma observação (obs_orc) do registro, como o desktop. Exige 017.25 (orçamento/OS) ou 019.22 (pedido); 404 se a observação não for do registro.` */
 	acoes.excluirObservacao(req, res);
 });
+/* Aprovação pela conta corrente do vendedor (464.11; controllers/vendas/pedido_venda_conta_corrente.js) */
+const contaCorrenteVendedor = require('../../controllers/vendas/pedido_venda_conta_corrente');
+router.get('/:id/conta_corrente', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Aprovação pela conta corrente do vendedor: itens com a diferença para a tabela, o limite e o crédito de cada um, saldo do vendedor (atual, do registro e final), aprovação gravada e se pode gravar ou retirar. Custo e margem só com a 464.13. Exige 464.11.` */
+	contaCorrenteVendedor.consultar(req, res);
+});
+router.post('/:id/conta_corrente', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Aprova { itens: [{ id, valor }], observacao?, confirmar_margem? }: crédito de cada item até a diferença abaixo da tabela, lançado sem aceite ao faturar. Exige 464.11. 409 se o registro estiver cancelado, reprovado, baixado ou faturado, for contrato, não gerar débito ou já tiver sido faturado em parte com o crédito; 422 com os itens inválidos ou, com codigo margem_minima, quando a margem fica abaixo da mínima da empresa (repita com confirmar_margem: true).` */
+	contaCorrenteVendedor.aprovar(req, res);
+});
+router.delete('/:id/conta_corrente', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Retira a aprovação pela conta corrente do vendedor, antes de faturar. Exige 464.11; 409 sem aprovação ou com produtos já faturados.` */
+	contaCorrenteVendedor.retirar(req, res);
+});
 /* Anexos (anexo + anexo_pedido do desktop; controllers/vendas/pedido_venda_anexos.js) */
 const anexosVenda = require('../../controllers/vendas/pedido_venda_anexos');
 router.get('/:id/anexos', verificarjwt, (req, res) => {
