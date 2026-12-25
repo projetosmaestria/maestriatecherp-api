@@ -118513,7 +118513,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Busca por nome ou código do fabricante (<code>busca</code>, palavras em qualquer ordem), produtos ativos, até 30, com o preço para o <code>cliente</code>. Com <code>codigos</code> (códigos internos separados por vírgula, até 500), devolve esses produtos com o preço para o cliente (a tela recalcula os itens quando o cliente muda).",
+        "description": "Busca por nome ou código do fabricante (<code>busca</code>, palavras em qualquer ordem), produtos ativos, até 30, com o preço para o <code>cliente</code>. Com <code>codigos</code> (códigos internos separados por vírgula, até 500), devolve esses produtos com o preço para o cliente (a tela recalcula os itens quando o cliente muda). Com <code>unidades</code> (códigos das unidades do produto, até 500), devolve o produto de cada unidade com o preço dela (item vendido na embalagem); pode vir junto com <code>codigos</code>.",
         "responses": {
           "default": {
             "description": ""
@@ -118546,7 +118546,45 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Cliente da venda (F2): <code>busca</code> pelo CPF/CNPJ, pelo código ou pelo nome (palavras em qualquer ordem); só ativos, até 20, com a cidade e se está bloqueado.",
+        "description": "Cliente da venda (F2): <code>busca</code> pelo CPF/CNPJ, pelo código ou pelo nome (palavras em qualquer ordem); só ativos, até 20, com a cidade, se está bloqueado e o <code>vendedor_inicial</code> da venda com esse cliente (parâmetro Vendedor principal; null = nenhum, o operador escolhe).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pdv/vendedores": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Vendedores ativos (código, nome e apelido) para trocar o vendedor da venda no SAX PDV. Gravar a venda com um vendedor diferente do inicial exige 020.13 (Permite alterar vendedor) ou a senha do supervisor, menos com o parâmetro Vendedor principal em \"Escolher sempre\".",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pdv/garantia": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Aviso de item em garantia: dos <code>produtos</code> (códigos separados por vírgula, até 200), os que têm garantia em meses no cadastro e que o <code>cliente</code> já comprou dentro do prazo (vendas não canceladas das empresas liberadas ao usuário). Devolve <code>avisos: [{ produto, descricao, meses, quantidade, unidade, mensagem }]</code>; vazio com o parâmetro da empresa \"Avisar item em garantia\" desligado ou com o cliente padrão da empresa. Só informa: não impede a venda.",
         "responses": {
           "default": {
             "description": ""
