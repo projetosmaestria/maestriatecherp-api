@@ -6,17 +6,18 @@ const nfse = require('../../controllers/fiscal/sysnf_nfse');
 const notas = require('../../controllers/fiscal/sysnf_nfe');
 const documento = require('../../controllers/fiscal/sysnf_documento');
 const sefaz = require('../../controllers/fiscal/sysnf_sefaz');
+const dce = require('../../controllers/fiscal/sysnf_dce');
 
 /* Fiscal > Integração SysNF (NFS-e, NFC-e e NF-e). Configuração e cadastro do emitente: só supervisor ou acesso restrito. */
 
 router.get('/configuracao/:filial', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
-	   #swagger.description = 'Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, token_aplicacao (configurado no .env do servidor ou não), token_emitente (cadastrado ou não), tipos, documentos }. Supervisor ou acesso restrito.' */
+	   #swagger.description = 'Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, possui_token_aplicacao (configurado no .env do servidor ou não), possui_token_emitente (cadastrado ou não), tipos, documentos, ambiente_dce (homologacao ou producao) }. Supervisor ou acesso restrito.' */
 	sysnf.configuracao(req, res);
 });
 router.put('/configuracao/:filial', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
-	   #swagger.description = '{ url, token, token_emitente, tipos } (campo não enviado não muda; texto vazio apaga; tipos: lista ou texto &quot;nfse,nfce,nfe&quot;). A url precisa ser https. Os tokens nunca voltam. 422 com a mensagem. Supervisor ou acesso restrito.' */
+	   #swagger.description = '{ url, token_emitente, tipos, ambiente_dce } (campo não enviado não muda; texto vazio apaga; tipos: lista ou texto &quot;nfse,nfce,nfe,cte,mdfe,dce&quot;; ambiente_dce: homologacao ou producao). A url precisa ser https. Os tokens nunca voltam. 422 com a mensagem. Supervisor ou acesso restrito.' */
 	sysnf.gravarConfiguracao(req, res);
 });
 router.get('/emitentes/:filial', verificarjwt, (req, res) => {
@@ -131,6 +132,53 @@ router.get('/nfe/:id/xml', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
 	   #swagger.description = 'XML da NF-e autorizada ou cancelada (o guardado em xml_fatur ou, na falta, o do SysNF).' */
 	notas.nfe.xml(req, res);
+});
+
+/* DC-e (declaração de conteúdo eletrônica): :id é o código do faturamento (cad_nf), codificado como nas rotas de /faturamentos. Permissão 033.20. */
+
+router.get('/dce/:id/situacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = `Situação da DC-e do faturamento, sem consultar a SEFAZ: { codigo, filial, numero_nf, habilitada, aviso, situacao (N não transmitida, P pendente, A autorizada, R rejeitada, C cancelada), situacao_texto, chave_acesso, protocolo, ambiente, autorizada_em, cancelada_em, protocolo_cancelamento, motivo, acoes: { transmitir, consultar, imprimir, xml, cancelar } }.
+	   Exige 033.20 (403); faturamento que o usuário não enxerga: 404.` */
+	dce.situacao(req, res);
+});
+router.get('/dce/:id/previa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = 'Confere o faturamento para a DC-e SEM enviar nada: { pronto, pendencias, avisos, ambiente, numero, serie, destinatario, itens: [{ descricao, quantidade, total }], total }.' */
+	dce.previa(req, res);
+});
+router.post('/dce/:id/emitir', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = `Transmite a DC-e do faturamento como emissor próprio (201 com { situacao: 'A', chave_acesso, protocolo, ambiente, xml_gravado }). Só saída, de série própria e não cancelada; envio pelos Correios.
+	   409: já autorizada, cancelada, pendente ou empresa sem DC-e; 422: cadastro incompleto ou rejeitada (situacao R); 504: sem resposta conclusiva (situacao P: use /consultar, nunca transmita de novo).` */
+	dce.emitir(req, res);
+});
+router.post('/dce/:id/consultar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = 'Consulta a DC-e na SEFAZ e acerta a situação: { situacao, situacao_sefaz, atualizado, mensagem, chave_acesso, protocolo, cstat, motivo }. DC-e transmitida pelo SAX desktop: 404 (fora_do_sysnf).' */
+	dce.consultar(req, res);
+});
+router.post('/dce/:id/cancelar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = 'Cancela a DC-e autorizada, até 24 horas depois da autorização: { justificativa: 15 a 255 caracteres }. Só o documento: o faturamento não muda. 504 = sem resposta conclusiva, repetir é seguro.' */
+	dce.cancelar(req, res);
+});
+router.get('/dce/:id/pdf', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = 'DACE (documento auxiliar) em PDF da DC-e autorizada ou cancelada, inclusive a transmitida pelo SAX desktop.' */
+	dce.dace(req, res);
+});
+router.get('/dce/:id/xml', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = 'XML (dceProc) da DC-e autorizada ou cancelada.' */
+	dce.xml(req, res);
 });
 
 router.get('/sefaz/situacao', verificarjwt, (req, res) => {

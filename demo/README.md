@@ -279,6 +279,9 @@ filial 2 vão para o SMTP de teste em 127.0.0.1:2525 (suba um servidor falso nes
 transmitir, cancelar ou enviar carta de correção, suba o SysNF de verdade com `SEFAZ_MODO=simulado` e um certificado de teste para o CNPJ da filial 2, e gere os dados
 com `PORTA_SYSNF_CTE=<porta>`. Sem isso a listagem, a prévia e a lista de pendências funcionam; a transmissão, não.
 
+**DC-e pelo SysNF** (`demo/dados/dce.js`; faturamento > Mais ações > Declaração de conteúdo eletrônica): empresa 1 em homologação, nota 99263 pronta para
+transmitir e 99266 sem o CEP do destinatário. O `sysnf_simulado.js` não tem as rotas da DC-e: suba o SysNF de verdade com `SEFAZ_MODO=simulado` na porta 3049.
+
 **MDF-e pelo SysNF** (`demo/dados/mdfe_emissao.js`; tela Venda e Faturamento > MDF-e): a mesma filial 2 emite MDF-e rodoviário em homologação, série do modelo 58: 901 pronto (carga
 própria com duas NF-e), 902 pronto (prestador com um CT-e: CIOT, NCM, seguro e pagamento em duas parcelas), 903 com pendências, 904 rejeitado e já corrigido, 905 autorizado e 906 encerrado
 com o XML guardado, 907 autorizado sem o XML e 908 pendente. Reexecutável; rode depois do `cte_emissao.js`, que grava os documentos da filial só com "cte". Como no CT-e, a transmissão e o
