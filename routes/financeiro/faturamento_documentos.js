@@ -102,4 +102,30 @@ router.get('/:id/espelho/tributos', verificarjwt, (req, res) => {
 	documentos.tributosEspelho(req, res);
 });
 
+/* Alteração dos tributos da nota no espelho fiscal: as mesmas rotas de /tributos sobre cad_nf_espelho e mvto_*_espelho */
+router.get('/:id/espelho/tributos/edicao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'A cópia da nota no espelho fiscal para a tela Alterar tributos do espelho: editavel, catalogo, totais, itens, versao e avisos (SPED Fiscal do mês já gerado). NF-e própria autorizada ou denegada: só PIS, COFINS e, nas entradas, os créditos. Nota cancelada ou de mês fiscal fechado: nada, com o motivo. Sem IBS/CBS. Nota fora do espelho ou de empresa não liberada: 404. Exige 033.35.' */
+	tributos.espelho.edicao(req, res);
+});
+router.post('/:id/espelho/tributos/calcular', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'Bases e valores dos itens do espelho com o CST e as alíquotas digitados, sem gravar. Corpo: { itens: [{ item, cst, aliq_icms, ... }] }. Exige 033.35.' */
+	tributos.espelho.calcular(req, res);
+});
+router.post('/:id/espelho/tributos/recalcular', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'Recalcula a nota do espelho pelas regras fiscais (inclusive os itens digitados). Corpo: { versao, gravar, confirmar_sped }. Sem gravar, devolve só o antes e depois. Gravar exige também a 382.04 e, com o SPED Fiscal do mês já gerado, responde 409 (sped_gerado) até vir confirmar_sped. Mês fiscal fechado: 409 (mes_fechado). Exige 033.35.' */
+	tributos.espelho.recalcular(req, res);
+});
+router.put('/:id/espelho/tributos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'Grava os tributos digitados na cópia da nota no espelho fiscal; o faturamento e as parcelas não mudam. Corpo: { versao, itens: [{ item, <campo>: valor }] } ou, na nota de complemento, { versao, totais }; com simular: true, só o antes e depois. 409 se a nota mudou ou, até vir confirmar_sped, se o SPED Fiscal do mês já foi gerado (sped_gerado). Mês fiscal fechado: 409 (mes_fechado). Exige 033.35.' */
+	tributos.espelho.alterar(req, res);
+});
+
 module.exports = router;

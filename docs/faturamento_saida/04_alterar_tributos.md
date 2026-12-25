@@ -51,3 +51,28 @@ Entregas: 1ª, decisões 1 a 6 (este documento); 2ª, o espelho (7), aproveitand
 - A gravação não usava transação.
 - Entrada com contas a pagar não avisava a diferença.
 - Nota transmitida, ainda sem resposta da SEFAZ, podia ser alterada.
+
+## Segunda entrega: espelho fiscal (decisão 7)
+
+Fonte no desktop: `VENDAS/uAltTributosEspelho.pas` (Totaliza, l. 1159; gravação, l. 2233).
+
+As mesmas quatro rotas, em `/faturamentos/:id/espelho/tributos`, e as mesmas funções de `services/financeiro/tributos_nota`, com `espelho: true` (tabelas `cad_nf_espelho`, `mvto_produtos_espelho` e `mvto_tributos_espelho`). No front, a mesma tela em `financial/billings/mirror_taxes/:id`, aberta pelo Mais ações do Gerenciador de faturamentos e por Contábil > Espelho fiscal > Ver.
+
+| Assunto | No espelho |
+|---|---|
+| Permissão | 033.35; gravar o recálculo pelas regras exige também a 382.04, como no Contábil |
+| Visibilidade | Empresas liberadas ao usuário, inclusive a nota que já saiu do faturamento |
+| Parcelas, contas a pagar e crédito | Não mudam nem são conferidos |
+| IBS/CBS | Não há cópia no espelho: não aparece |
+| Nota cancelada | Não é alterada |
+| NF-e própria autorizada ou denegada | PIS e COFINS e, nas entradas, os créditos |
+| NF-e transmitida ou pendente | Não é barrada: o espelho não vai para a SEFAZ |
+| SPED Fiscal do mês já gerado | Aviso ao abrir e na comparação; gravar responde 409 (`sped_gerado`) até vir `confirmar_sped` |
+| Item sem a linha de tributos | 422: usar "Atualizar do faturamento", que copia a linha |
+| Histórico | O mesmo da nota do espelho (`cad_nf_espelho`) |
+
+CFOP, chave, transação e data de entrada continuam em Contábil > Espelho fiscal > Corrigir.
+
+### ICMS-ST com ICMS a subtrair
+
+`VALOR_SUBST` é gravado já sem o ICMS a subtrair, no faturamento e no espelho. A correção do Contábil (`espelho_fiscal_correcao.js`) descontava `VALOR_SUBTR` de novo ao refazer o total da nota; agora usa a mesma soma da nota.

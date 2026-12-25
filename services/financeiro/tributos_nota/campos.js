@@ -110,15 +110,18 @@ const propria = (nf) => texto(nf.ORIGEM_SERIE).toUpperCase() !== 'T';
 
 /**
  * O que pode ser alterado na nota (decisões 3 e 4). nf: linha de cad_nf com ORIGEM_SERIE, TIPO_TRANSACAO, ENT_SAI, TRIBUT.
+ * No espelho fiscal (decisão 7) valem as regras da correção do Contábil (espelho_fiscal_correcao.js): nota cancelada não
+ * muda, a transmitida não é barrada, a autorizada também muda os créditos, e não há IBS/CBS (o espelho não o guarda).
  * @returns {{ pode, motivo, campos: string[], totais: string[], ibscbs, recalcular, motivo_recalcular, so_pis_cofins }}
  */
-function editavel(nf, { produtos = 0, servicos = 0, mesFechado = '' } = {}) {
+function editavel(nf, { produtos = 0, servicos = 0, espelho = false, mesFechado = '' } = {}) {
 	const nada = (motivo) => ({ pode: false, motivo, campos: [], totais: [], ibscbs: false, recalcular: false, motivo_recalcular: motivo, so_pis_cofins: false });
 	if (mesFechado) return nada(mesFechado);
 	if (texto(nf.ERRO_GRAV) === 'S') return nada('Ocorreu um erro durante a gravação deste faturamento: ele deve ser excluído e refeito.');
-	const cancelada = texto(nf.CANCELADA) === 'S';
+	const cancelada = texto(nf.CANCELADA) === 'S' || (espelho && sit(nf) === 'C');
+	if (cancelada && espelho) return nada('Nota cancelada: os tributos não são alterados no espelho.');
 	if (cancelada && !propria(nf)) return nada('Faturamento cancelado: os tributos não são alterados.');
-	if (propria(nf) && ['T', 'P'].includes(sit(nf))) {
+	if (!espelho && propria(nf) && ['T', 'P'].includes(sit(nf))) {
 		return nada('A NF-e desta nota foi transmitida e ainda não tem a resposta da SEFAZ. Consulte a situação da SEFAZ (Mais ações) e altere os tributos depois da resposta.');
 	}
 	const tipo = texto(nf.TIPO_TRANSACAO).toUpperCase();
@@ -135,9 +138,10 @@ function editavel(nf, { produtos = 0, servicos = 0, mesFechado = '' } = {}) {
 	if (!produtos) return nada('A nota não tem produtos. Os tributos dos serviços vêm da gravação da nota.');
 	const chaves = Object.keys(CAMPOS);
 	if (fechada) {
-		const motivo = 'A nota já foi autorizada, denegada ou cancelada: só o PIS e a COFINS podem ser alterados. Os demais impostos são os do XML.';
+		const creditos = espelho && texto(nf.ENT_SAI) === 'E';
+		const motivo = `A nota já foi autorizada${espelho ? ' ou denegada' : ', denegada ou cancelada'}: só o PIS${creditos ? ', a COFINS e os créditos' : ' e a COFINS'} podem ser alterados. Os demais impostos são os do XML.`;
 		return {
-			pode: true, motivo, so_pis_cofins: true, campos: chaves.filter((k) => CAMPOS[k].grupo === 'pis_cofins'), totais: [], ibscbs: false,
+			pode: true, motivo, so_pis_cofins: true, campos: chaves.filter((k) => CAMPOS[k].grupo === 'pis_cofins' || (creditos && CAMPOS[k].grupo === 'creditos')), totais: [], ibscbs: false,
 			recalcular: false, motivo_recalcular: 'A nota já foi autorizada, denegada ou cancelada: os impostos são os do XML.',
 		};
 	}
@@ -145,7 +149,7 @@ function editavel(nf, { produtos = 0, servicos = 0, mesFechado = '' } = {}) {
 	if (texto(nf.TRIBUT).toUpperCase() === 'N') semRecalculo = 'A transação desta nota não calcula tributos.';
 	else if (servicos) semRecalculo = 'A nota também tem serviços, e o recálculo trocaria os tributos digitados neles. Altere os produtos um a um.';
 	return {
-		pode: true, motivo: '', so_pis_cofins: false, totais: [], ibscbs: true,
+		pode: true, motivo: '', so_pis_cofins: false, totais: [], ibscbs: !espelho,
 		campos: chaves.filter((k) => CAMPOS[k].grupo !== 'creditos' || texto(nf.ENT_SAI) === 'E'),
 		recalcular: !semRecalculo, motivo_recalcular: semRecalculo,
 	};

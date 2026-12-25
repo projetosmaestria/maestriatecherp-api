@@ -64,10 +64,10 @@ const CAMPOS_ITEM = {
 /** Totais da nota refeitos pela soma dos itens, por grupo de imposto (coluna de cad_nf_espelho → expressão). */
 const TOTAIS = {
 	icms: { BASE_ICMS: "SUM(IF(t.PROD_SERV = 'P', t.BASE_ICMS, 0))", VALOR_ICMS: "SUM(IF(t.PROD_SERV = 'P', t.VALOR_ICMS, 0))" },
-	// ICMS-ST: sem os itens com ST retida anteriormente (CST 60 e CSOSN 500), líquido da ST a subtrair, como o desktop
+	// ICMS-ST: sem os itens com ST retida anteriormente (CST 60 e CSOSN 500). VALOR_SUBST já é gravado líquido do ICMS a subtrair
 	st: {
 		BASE_ICMS_SUB: "SUM(IF(t.PROD_SERV = 'P' AND RIGHT(TRIM(p.CST), 2) <> '60' AND RIGHT(TRIM(p.CST), 3) <> '500', t.BASE_SUBST, 0))",
-		VALOR_ICMS_SUB: "SUM(IF(t.PROD_SERV = 'P' AND RIGHT(TRIM(p.CST), 2) <> '60' AND RIGHT(TRIM(p.CST), 3) <> '500', t.VALOR_SUBST - COALESCE(t.VALOR_SUBTR, 0), 0))",
+		VALOR_ICMS_SUB: "SUM(IF(t.PROD_SERV = 'P' AND RIGHT(TRIM(p.CST), 2) <> '60' AND RIGHT(TRIM(p.CST), 3) <> '500', t.VALOR_SUBST, 0))",
 	},
 	ipi: { BASE_IPI: "SUM(IF(t.PROD_SERV = 'P', t.BASE_IPI, 0))", VALOR_IPI: "SUM(IF(t.PROD_SERV = 'P', t.VALOR_IPI, 0))" },
 	pis: { PIS_DEST: 'SUM(t.VALOR_PIS)' },

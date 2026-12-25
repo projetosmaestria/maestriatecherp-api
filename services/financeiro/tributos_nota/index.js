@@ -9,6 +9,7 @@ const { linhaIbsCbs } = require('../../vendas/pedido_impostos');
 const estoque = require('../../estoque/movimento');
 const C = require('./campos');
 const parcelas = require('./parcelas');
+const trava = require('../../contabil/fechamento_fiscal/trava');
 const travaMes = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
@@ -20,6 +21,10 @@ const travaMes = require('../../contabil/fechamento_fiscal/trava_documentos');
  *   recalcular nota inteira pelas regras fiscais: compara e, com `gravar`, regrava
  * Nota de mês fiscal fechado (docs/contador, etapa 5) abre só para consulta, e a gravação e a comparação respondem 409.
  * Tudo numa transação: se as parcelas não podem ser refeitas, nada é gravado. O log fica com quem chama.
+ *
+ * Com `espelho: true` (decisão 7; 033.35, no lugar de VENDAS/uAltTributosEspelho.pas) as mesmas funções leem e gravam o
+ * espelho fiscal (cad_nf_espelho, mvto_*_espelho): sem parcelas, contas a pagar nem IBS/CBS. A confirmação do SPED já
+ * gerado fica com quem chama.
  */
 
 const { num, r2, texto } = C;
@@ -48,30 +53,35 @@ const COLUNAS_IBSCBS = {
 	VALOR_BASE_CALCULO: 'Base do IBS/CBS', VALOR_IBS_ESTADUAL: 'IBS estadual', VALOR_IBS_MUNICIPAL: 'IBS municipal', VALOR_CBS: 'CBS',
 };
 
-async function lerNota(codigo, t = null, travar = false) {
-	if (travar) await b.consultar(`SELECT CODIGO FROM ${PRI()}.cad_nf WHERE CODIGO = :codigo FOR UPDATE`, { codigo }, t);
+/** Tabelas do espelho fiscal: as mesmas do faturamento com este sufixo. */
+const sufixo = (espelho) => (espelho ? '_espelho' : '');
+
+async function lerNota(codigo, t = null, travar = false, espelho = false) {
+	const sx = sufixo(espelho);
+	if (travar) await b.consultar(`SELECT CODIGO FROM ${PRI()}.cad_nf${sx} WHERE CODIGO = :codigo FOR UPDATE`, { codigo }, t);
 	const nf = await b.primeira(`SELECT nf.*, TRIM(s.NOME) SERIE_NOME, TRIM(s.ORIGEM) ORIGEM_SERIE, tr.TIPO TIPO_TRANSACAO, tr.ENT_SAI, tr.TRIBUT, tr.GERA_CREDITO, tr.TOTAL_NF TR_TOTAL_NF, e.COBRANCA_FRETE,
-			(SELECT COUNT(*) FROM ${PRI()}.mvto_servicos v WHERE v.CHAVE_MVTO = nf.CODIGO) QTD_SERVICOS
-		FROM ${PRI()}.cad_nf nf
+			(SELECT COUNT(*) FROM ${PRI()}.mvto_servicos${sx} v WHERE v.CHAVE_MVTO = nf.CODIGO) QTD_SERVICOS
+		FROM ${PRI()}.cad_nf${sx} nf
 		LEFT JOIN ${PRI()}.series s ON s.CODIGO = nf.SERIE
 		LEFT JOIN ${PRI()}.transacoes tr ON tr.CODIGO = nf.TRANSACAO AND tr.FILIAL = nf.FILIAL
 		LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = nf.FILIAL
 		WHERE nf.CODIGO = :codigo`, { codigo }, t);
-	if (!nf) throw new ErroTributos(404, 'Faturamento não encontrado.');
+	if (!nf) throw new ErroTributos(404, espelho ? 'Esta nota não está no espelho fiscal.' : 'Faturamento não encontrado.');
 	return nf;
 }
 
 const colunasDa = (tabela) => [...new Set(Object.values(C.CAMPOS).filter((x) => x.tabela === tabela).map((x) => `${tabela}.${x.coluna}`))].join(', ');
 
-async function lerItens(codigo, t = null, travar = false) {
+async function lerItens(codigo, t = null, travar = false, espelho = false) {
+	const sx = sufixo(espelho);
 	const [itens, ibscbs] = [
 		await b.consultar(`SELECT p.CODIGO, p.ITEM, p.PRODUTO, TRIM(c.DESCRICAO) DESCRICAO, TRIM(p.CFOP) CFOP, p.QUANTIDADE, p.TOTAL, p.VALOR_DESCONTO, p.ENT_SAI, p.REGRA_ICMS,
 				t.CODIGO TRIBUTO, ${colunasDa('p')}, ${colunasDa('t')}
-			FROM ${PRI()}.mvto_produtos p
-			LEFT JOIN ${PRI()}.mvto_tributos t ON t.CHAVE_MVTO = p.CHAVE_MVTO AND t.PROD_SERV = 'P' AND t.ITEM = p.ITEM
+			FROM ${PRI()}.mvto_produtos${sx} p
+			LEFT JOIN ${PRI()}.mvto_tributos${sx} t ON t.CHAVE_MVTO = p.CHAVE_MVTO AND t.PROD_SERV = 'P' AND t.ITEM = p.ITEM
 			LEFT JOIN ${b.PUB()}.cad_prod c ON c.CODIGO = p.PRODUTO
 			WHERE p.CHAVE_MVTO = :codigo AND p.TIPO = 'F' ORDER BY p.ITEM${travar ? ' FOR UPDATE' : ''}`, { codigo }, t),
-		await b.consultar(`SELECT i.* FROM ${PRI()}.mvto_produtos_ibscbs i JOIN ${PRI()}.mvto_produtos p ON p.CODIGO = i.MOVIMENTO_PRODUTO_ID
+		espelho ? [] : await b.consultar(`SELECT i.* FROM ${PRI()}.mvto_produtos_ibscbs i JOIN ${PRI()}.mvto_produtos p ON p.CODIGO = i.MOVIMENTO_PRODUTO_ID
 			WHERE p.CHAVE_MVTO = :codigo AND p.TIPO = 'F'`, { codigo }, t),
 	];
 	const porMovimento = new Map(ibscbs.map((i) => [num(i.MOVIMENTO_PRODUTO_ID), i]));
@@ -112,10 +122,15 @@ const itemDaTela = (i) => ({
 });
 const totaisDaTela = (nf) => COLUNAS_NOTA.map((c) => ({ campo: c.toLowerCase(), rotulo: ROTULOS_NOTA[c], valor: r2(nf[c]) }));
 
-/** Mês fiscal da nota fechado: a mensagem de como reabrir, ou '' (nota aberta ou que não entra na escrita fiscal). */
-async function mesFechadoDaNota(nf, t = undefined) {
+/**
+ * Mês fiscal da nota fechado: a mensagem de como reabrir, ou '' (nota aberta ou que não entra na escrita fiscal).
+ * No espelho, toda nota entra: vale a data da cópia, como na correção do Contábil.
+ */
+async function mesFechadoDaNota(nf, t = undefined, espelho = false) {
+	const acao = 'alterar os tributos da nota';
 	try {
-		await travaMes.exigirNotas(num(nf.CODIGO), 'alterar os tributos da nota', undefined, t);
+		if (espelho) await trava.exigirAberto([{ filial: nf.FILIAL, data: nf.DATA_SAIDA_ENTRADA }], acao, (m) => new travaMes.ErroMesFechado(m), t);
+		else await travaMes.exigirNotas(num(nf.CODIGO), acao, undefined, t);
 		return '';
 	} catch (e) {
 		if (e instanceof travaMes.ErroMesFechado) return e.message;
@@ -124,12 +139,12 @@ async function mesFechadoDaNota(nf, t = undefined) {
 }
 
 /** A nota para a tela de alteração. */
-async function ler(codigo) {
-	const nf = await lerNota(codigo);
-	const itens = await lerItens(codigo);
-	const editavel = C.editavel(nf, { produtos: itens.length, servicos: num(nf.QTD_SERVICOS), mesFechado: await mesFechadoDaNota(nf) });
+async function ler(codigo, { espelho = false } = {}) {
+	const nf = await lerNota(codigo, null, false, espelho);
+	const itens = await lerItens(codigo, null, false, espelho);
+	const editavel = C.editavel(nf, { produtos: itens.length, servicos: num(nf.QTD_SERVICOS), espelho, mesFechado: await mesFechadoDaNota(nf, undefined, espelho) });
 	return {
-		codigo: num(nf.CODIGO), numero: num(nf.NUMERO_NF), serie: texto(nf.SERIE_NOME) || String(nf.SERIE), filial: num(nf.FILIAL), entrada: texto(nf.ENT_SAI) === 'E',
+		codigo: num(nf.CODIGO), numero: num(nf.NUMERO_NF), serie: texto(nf.SERIE_NOME) || String(nf.SERIE), filial: num(nf.FILIAL), entrada: texto(nf.ENT_SAI) === 'E', espelho,
 		versao: versao(nf, itens), editavel, catalogo: C.catalogo().map((g) => ({ ...g, campos: g.campos.filter((x) => editavel.campos.includes(x.chave) || !editavel.campos.length || editavel.so_pis_cofins) }))
 			.filter((g) => g.campos.length && (g.grupo !== 'creditos' || texto(nf.ENT_SAI) === 'E')),
 		totais: totaisDaTela(nf),
@@ -209,16 +224,16 @@ async function acompanharIbsCbs(lidos, avisos, t) {
  * Valores dos itens com o que foi digitado, pelo serviço de tributação. Só mudam os impostos que dependem do que o usuário
  * alterou: os demais ficam como estão na nota (podem ser os do documento do fornecedor).
  */
-async function calcular(codigo, corpo) {
-	const nf = await lerNota(codigo);
-	const itens = await lerItens(codigo);
-	const editavel = C.editavel(nf, { produtos: itens.length, servicos: num(nf.QTD_SERVICOS) });
+async function calcular(codigo, corpo, { espelho = false } = {}) {
+	const nf = await lerNota(codigo, null, false, espelho);
+	const itens = await lerItens(codigo, null, false, espelho);
+	const editavel = C.editavel(nf, { produtos: itens.length, servicos: num(nf.QTD_SERVICOS), espelho });
 	if (!editavel.pode) throw new ErroTributos(422, editavel.motivo);
 	if (texto(nf.TRIBUT).toUpperCase() === 'N') throw new ErroTributos(422, 'A transação desta nota não calcula tributos: digite as bases e os valores.');
 	const lidos = await conferirItens(corpo, itens, editavel);
 	if (!lidos.length) return { itens: [], avisos: [] };
 	const colunas = new Map(lidos.map((l) => [num(l.atual.ITEM), { ...C.colunasDoItem(l.novos).p, REGRA_ICMS: 0, CST: l.novos.cst || texto(l.atual.CST) || '000' }]));
-	const { previsto, avisos } = await comCalculo(() => gravarTributos(codigo, { somenteCalcular: true, colunasProdutos: colunas }));
+	const { previsto, avisos } = await comCalculo(() => gravarTributos(codigo, { espelho, somenteCalcular: true, colunasProdutos: colunas }));
 	const saida = [];
 	for (const l of lidos) {
 		const n = num(l.atual.ITEM);
@@ -266,14 +281,15 @@ const gruposDosTotais = (grupos) => [...new Set([...grupos].flatMap((g) => (g ==
 const PARTE_DO_TOTAL = [soma('t.VALOR_IPI'), TOTAIS.st.VALOR_ICMS_SUB, soma('t.VALOR_REC_ICMS'), soma('t.VALOR_FCPST', `${DO_PRODUTO} AND p.SOMAR_FCP_TOTAL_NOTA_FISCAL = 'S'`),
 	soma('t.VALOR_PIS', `${DO_PRODUTO} AND p.SOMAR_PIS_TOTAL_NOTA_FISCAL = 'S'`), soma('t.VALOR_COFINS', `${DO_PRODUTO} AND p.SOMAR_COFINS_TOTAL_NOTA_FISCAL = 'S'`)].join(' + ');
 
-async function somar(codigo, expressoes, t) {
-	return b.primeira(`SELECT ${Object.entries(expressoes).map(([c, e]) => `ROUND(COALESCE(${e}, 0), 2) ${c}`).join(', ')} FROM ${PRI()}.mvto_tributos t
-		LEFT JOIN ${PRI()}.mvto_produtos p ON p.CHAVE_MVTO = t.CHAVE_MVTO AND p.ITEM = t.ITEM AND p.TIPO = 'F' AND t.PROD_SERV = 'P'
+async function somar(codigo, expressoes, t, espelho = false) {
+	const sx = sufixo(espelho);
+	return b.primeira(`SELECT ${Object.entries(expressoes).map(([c, e]) => `ROUND(COALESCE(${e}, 0), 2) ${c}`).join(', ')} FROM ${PRI()}.mvto_tributos${sx} t
+		LEFT JOIN ${PRI()}.mvto_produtos${sx} p ON p.CHAVE_MVTO = t.CHAVE_MVTO AND p.ITEM = t.ITEM AND p.TIPO = 'F' AND t.PROD_SERV = 'P'
 		WHERE t.CHAVE_MVTO = :codigo`, { codigo }, t);
 }
 
-const gravarNota = (codigo, colunas, t) => (Object.keys(colunas).length
-	? executar(`UPDATE ${PRI()}.cad_nf SET ${Object.keys(colunas).map((c) => `${c} = :${c}`).join(', ')} WHERE CODIGO = :codigo`, { ...colunas, codigo }, t) : null);
+const gravarNota = (codigo, colunas, t, espelho = false) => (Object.keys(colunas).length
+	? executar(`UPDATE ${PRI()}.cad_nf${sufixo(espelho)} SET ${Object.keys(colunas).map((c) => `${c} = :${c}`).join(', ')} WHERE CODIGO = :codigo`, { ...colunas, codigo }, t) : null);
 
 /* ------------------------------------------------------------------ gravação */
 
@@ -323,8 +339,10 @@ function conferirVersao(corpo, nf, itens) {
 	if (corpo.versao !== versao(nf, itens)) throw new ErroTributos(409, 'A nota mudou depois que você abriu esta tela. Nada foi gravado: recarregue a página e refaça a alteração.', { recarregar: true });
 }
 
-async function garantirTributo(t, codigo, i) {
+async function garantirTributo(t, codigo, i, espelho) {
 	if (num(i.TRIBUTO)) return;
+	// No espelho o código da linha é o do faturamento: quem a cria é a cópia da nota
+	if (espelho) throw new ErroTributos(422, `Item ${i.ITEM}: sem a linha de tributos no espelho. Use "Atualizar do faturamento" em Contábil > Espelho fiscal e abra a nota de novo.`);
 	await executar(`INSERT INTO ${PRI()}.mvto_tributos (CHAVE_MVTO, PROD_SERV, ITEM, ENT_SAI, PRODUTO) VALUES (:codigo, 'P', :item, :entSai, :produto)`,
 		{ codigo, item: num(i.ITEM), entSai: texto(i.ENT_SAI) || 'S', produto: num(i.PRODUTO) }, t);
 }
@@ -346,21 +364,26 @@ function justificativasDaNota(lidos, itens) {
 	return cab;
 }
 
+/** Colunas do item (CST, alíquotas, justificativas...): no faturamento, pelo serviço de estoque; no espelho, direto na cópia. */
+const gravarColunasDoItem = (t, codigo, item, campos, espelho) => (espelho
+	? executar(`UPDATE ${PRI()}.mvto_produtos_espelho SET ${Object.keys(campos).map((c) => `${c} = :${c}`).join(', ')} WHERE CHAVE_MVTO = :codigo AND ITEM = :item AND TIPO = 'F'`, { ...campos, codigo, item }, t)
+	: estoque.atualizarFiscalItemFaturamento({ faturamento: codigo, item, campos }, { transaction: t }));
+
 class SoComparar extends Error {}
 
 /**
  * Abre a transação, trava a nota, confere a versão e entrega o que as gravações precisam. Sem `gravar`, faz a mesma
  * gravação e desfaz a transação: o antes e depois mostrado é exatamente o que seria gravado, com as parcelas.
  */
-async function comNota(codigo, corpo, gravar, gravacao) {
+async function comNota(codigo, corpo, { gravar, espelho }, gravacao) {
 	let resultado = null;
 	try {
 		await principal.transaction(async (t) => {
-			const nf = await lerNota(codigo, t, true);
-			const mesFechado = await mesFechadoDaNota(nf, t);
+			const nf = await lerNota(codigo, t, true, espelho);
+			const mesFechado = await mesFechadoDaNota(nf, t, espelho);
 			if (mesFechado) throw new ErroTributos(409, mesFechado, { mes_fechado: true });
-			const itens = await lerItens(codigo, t, true);
-			const editavel = C.editavel(nf, { produtos: itens.length, servicos: num(nf.QTD_SERVICOS) });
+			const itens = await lerItens(codigo, t, true, espelho);
+			const editavel = C.editavel(nf, { produtos: itens.length, servicos: num(nf.QTD_SERVICOS), espelho });
 			if (!editavel.pode) throw new ErroTributos(422, editavel.motivo);
 			conferirVersao(corpo, nf, itens);
 			resultado = await gravacao({ t, nf, itens, editavel });
@@ -373,15 +396,15 @@ async function comNota(codigo, corpo, gravar, gravacao) {
 }
 
 /** Fim comum: parcelas (o impedimento recusa a gravação; na comparação, só é informado), avisos e diferenças. */
-async function concluir({ t, codigo, nf, itens, avisos, gravar, permitirTotal = true }) {
-	const depois = await lerNota(codigo, t);
-	const itensDepois = await lerItens(codigo, t);
-	const plano = permitirTotal ? await parcelas.planejar(t, nf, depois, { travar: true }) : { acao: 'nenhuma', mensagem: '', titulos: [] };
+async function concluir({ t, codigo, nf, itens, avisos, gravar, espelho, permitirTotal = true }) {
+	const depois = await lerNota(codigo, t, false, espelho);
+	const itensDepois = await lerItens(codigo, t, false, espelho);
+	const plano = permitirTotal && !espelho ? await parcelas.planejar(t, nf, depois, { travar: true }) : { acao: 'nenhuma', mensagem: '', titulos: [] };
 	const impedimento = plano.acao === 'impedida' ? plano.mensagem : '';
 	if (impedimento && gravar) throw new ErroTributos(409, impedimento);
 	if (plano.acao === 'avisar') avisos.push(plano.mensagem);
 	const logs = gravar && plano.acao === 'refazer' ? await parcelas.gravar(t, plano) : [];
-	avisos.push(...await avisosDaNota(t, nf, depois));
+	if (!espelho) avisos.push(...await avisosDaNota(t, nf, depois));
 	return { nota: nf, diferencas: diferencas(nf, depois, itens, itensDepois), parcelas: plano.titulos, avisos: [...new Set(avisos)], impedimento, logs };
 }
 
@@ -390,8 +413,8 @@ async function concluir({ t, codigo, nf, itens, avisos, gravar, permitirTotal = 
  * Sem `gravar`, só o antes e depois.
  * @returns {{ nota, diferencas, parcelas, avisos, impedimento, logs }} logs = auditoria dos títulos (gravar depois do commit)
  */
-async function alterar(codigo, corpo, { gravar = true } = {}) {
-	return comNota(codigo, corpo, gravar, async ({ t, nf, itens, editavel }) => {
+async function alterar(codigo, corpo, { gravar = true, espelho = false } = {}) {
+	return comNota(codigo, corpo, { gravar, espelho }, async ({ t, nf, itens, editavel }) => {
 		const avisos = [];
 		const cab = {};
 		let total = num(nf.TOTAL_NF);
@@ -406,54 +429,54 @@ async function alterar(codigo, corpo, { gravar = true } = {}) {
 				if (['VALOR_ICMS_SUB', 'VALOR_ICMS_REC', 'VALOR_IPI'].includes(coluna)) total += novo - num(nf[coluna]);
 			}
 			if (erros.length) throw new ErroTributos(422, erros.join(' '), { erros });
-			if (Object.keys(cab).length) await gravarNota(codigo, { ...cab, TOTAL_NF: r2(total) }, t);
-			return concluir({ t, codigo, nf, itens, avisos, gravar });
+			if (Object.keys(cab).length) await gravarNota(codigo, { ...cab, TOTAL_NF: r2(total) }, t, espelho);
+			return concluir({ t, codigo, nf, itens, avisos, gravar, espelho });
 		}
 
 		const lidos = await conferirItens(corpo, itens, editavel, t);
 		if (!lidos.length) return { nota: nf, diferencas: { totais: [], itens: [] }, parcelas: [], avisos, impedimento: '', logs: [] };
 		if (editavel.ibscbs) await acompanharIbsCbs(lidos, avisos, t);
-		const parteAntes = num((await somar(codigo, { PARTE: PARTE_DO_TOTAL }, t)).PARTE);
+		const parteAntes = num((await somar(codigo, { PARTE: PARTE_DO_TOTAL }, t, espelho)).PARTE);
 		const grupos = new Set();
 		for (const l of lidos) {
 			const { p, t: tributos } = C.colunasDoItem(l.novos);
 			l.grupos.forEach((g) => grupos.add(g));
-			if (Object.keys(p).length) await estoque.atualizarFiscalItemFaturamento({ faturamento: codigo, item: num(l.atual.ITEM), campos: p }, { transaction: t });
+			if (Object.keys(p).length) await gravarColunasDoItem(t, codigo, num(l.atual.ITEM), p, espelho);
 			if (Object.keys(tributos).length) {
-				await garantirTributo(t, codigo, l.atual);
-				await executar(`UPDATE ${PRI()}.mvto_tributos SET ${Object.keys(tributos).map((c) => `${c} = :${c}`).join(', ')} WHERE CHAVE_MVTO = :codigo AND ITEM = :item AND PROD_SERV = 'P'`,
+				await garantirTributo(t, codigo, l.atual, espelho);
+				await executar(`UPDATE ${PRI()}.mvto_tributos${sufixo(espelho)} SET ${Object.keys(tributos).map((c) => `${c} = :${c}`).join(', ')} WHERE CHAVE_MVTO = :codigo AND ITEM = :item AND PROD_SERV = 'P'`,
 					{ ...tributos, codigo, item: num(l.atual.ITEM) }, t);
 			}
 			if (l.ibscbs) await gravarIbsCbs(t, l, l.novos.valor_icms !== undefined ? l.novos.valor_icms : l.atual.VALOR_ICMS);
 			const depois = { ...l.atual, ...p, ...tributos };
 			avisos.push(...C.avisosDoItem(depois));
-			if (l.novos.cst !== undefined && (texto(l.atual.CST).slice(1) !== l.novos.cst.slice(1))) avisos.push(`Item ${l.atual.ITEM}: o CST do ICMS mudou. Confira o CFOP${texto(l.atual.CFOP) ? ` ${texto(l.atual.CFOP)}` : ''} do item em Visualizar.`);
+			if (l.novos.cst !== undefined && (texto(l.atual.CST).slice(1) !== l.novos.cst.slice(1))) avisos.push(`Item ${l.atual.ITEM}: o CST do ICMS mudou. Confira o CFOP${texto(l.atual.CFOP) ? ` ${texto(l.atual.CFOP)}` : ''} do item em ${espelho ? 'Contábil > Espelho fiscal > Corrigir' : 'Visualizar'}.`);
 			Object.assign(l, { depois });
 		}
 		const alvo = gruposDosTotais(grupos);
-		if (alvo.length) Object.assign(cab, Object.fromEntries(Object.entries(await somar(codigo, Object.assign({}, ...alvo.map((g) => TOTAIS[g])), t)).map(([c, v]) => [c, r2(v)])));
+		if (alvo.length) Object.assign(cab, Object.fromEntries(Object.entries(await somar(codigo, Object.assign({}, ...alvo.map((g) => TOTAIS[g])), t, espelho)).map(([c, v]) => [c, r2(v)])));
 		// NF-e autorizada: o total é o do XML
 		if (!editavel.so_pis_cofins) {
-			const diferenca = num((await somar(codigo, { PARTE: PARTE_DO_TOTAL }, t)).PARTE) - parteAntes;
+			const diferenca = num((await somar(codigo, { PARTE: PARTE_DO_TOTAL }, t, espelho)).PARTE) - parteAntes;
 			if (Math.abs(diferenca) >= 0.005) cab.TOTAL_NF = r2(total + diferenca);
 		}
 		const porItem = new Map(lidos.map((l) => [num(l.atual.ITEM), l.depois]));
 		Object.assign(cab, justificativasDaNota(lidos, itens.map((i) => porItem.get(num(i.ITEM)) || i)));
-		await gravarNota(codigo, cab, t);
-		return concluir({ t, codigo, nf, itens, avisos, gravar, permitirTotal: !editavel.so_pis_cofins });
+		await gravarNota(codigo, cab, t, espelho);
+		return concluir({ t, codigo, nf, itens, avisos, gravar, espelho, permitirTotal: !editavel.so_pis_cofins });
 	});
 }
 
 /** Nota inteira pelas regras fiscais (decisão 2), inclusive os itens digitados. Sem `gravar`, só o antes e depois. */
-async function recalcular(codigo, corpo, { gravar = false } = {}) {
-	return comNota(codigo, corpo, gravar, async ({ t, nf, itens, editavel }) => {
+async function recalcular(codigo, corpo, { gravar = false, espelho = false } = {}) {
+	return comNota(codigo, corpo, { gravar, espelho }, async ({ t, nf, itens, editavel }) => {
 		if (!editavel.recalcular) throw new ErroTributos(422, editavel.motivo_recalcular);
-		const r = await comCalculo(() => gravarTributos(codigo, { transaction: t, ignorarDigitados: true }));
+		const r = await comCalculo(() => gravarTributos(codigo, { transaction: t, ignorarDigitados: true, ...(espelho ? { espelho } : {}) }));
 		// PIS e COFINS da nota: a soma dos itens (o serviço grava só os dos serviços), como na alteração
-		await gravarNota(codigo, await somar(codigo, TOTAIS.pis_cofins, t), t);
+		await gravarNota(codigo, await somar(codigo, TOTAIS.pis_cofins, t, espelho), t, espelho);
 		const avisos = [...(r.avisos || [])];
 		if (!C.propria(nf)) avisos.push('Nota de terceiros: os valores do documento do fornecedor são trocados pelos das regras fiscais.');
-		return concluir({ t, codigo, nf, itens, avisos, gravar });
+		return concluir({ t, codigo, nf, itens, avisos, gravar, espelho });
 	});
 }
 
