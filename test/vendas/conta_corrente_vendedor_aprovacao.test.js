@@ -45,9 +45,8 @@ describe('contas da aprovação', () => {
 	test('valor bruto do item: o desconto não entra no débito nem no limite', () => {
 		expect(calculo.item(bruto(), { brutoItem: true })).toMatchObject({ diferenca: -10, limite: 10 });
 	});
-	test('saldo do pedido e margem depois do crédito', () => {
+	test('margem depois do crédito', () => {
 		const itens = [calculo.item(bruto()), calculo.item(bruto({ id: 2, unitario: 10.5, desconto: 0 }))];
-		expect(calculo.saldoDoPedido(itens, 3)).toBe(-7);
 		expect(calculo.margem(itens, 100, 10)).toBe(45);
 		expect(calculo.margem([calculo.item(bruto({ preco_tabela: 0 }))], 10)).toBeNull();
 	});

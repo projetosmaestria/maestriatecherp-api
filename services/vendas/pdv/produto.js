@@ -154,13 +154,23 @@ async function porCodigo(req, codigoLido, query = {}) {
 /**
  * GET /pdv/produtos?empresa=&busca=&cliente= — busca por nome (palavras em qualquer ordem) ou código. Com
  * <code>codigos=1,2,3</code> (códigos internos, até 500), devolve esses produtos com o preço para o cliente: a tela
- * recalcula os itens quando o cliente da venda muda.
+ * recalcula os itens quando o cliente da venda muda. Com <code>unidades=44,9</code> (códigos de unid_prod), devolve o
+ * produto de cada unidade com o preço dela: o item vendido na embalagem é recalculado pela embalagem, não pela unidade
+ * padrão. Os produtos dos dois parâmetros vêm juntos (a unidade diz qual é qual).
  */
 async function buscar(req, query = {}) {
 	const filial = c.inteiro(query.empresa);
 	const b = await base(req, filial, query.cliente);
 	const codigos = [...new Set(c.texto(query.codigos).split(',').map((x) => c.inteiro(x)).filter((x) => x > 0))].slice(0, 500);
-	if (codigos.length) return { produtos: await montar(b, filial, codigos.map((codigo) => ({ codigo }))) };
+	const unids = [...new Set(c.texto(query.unidades).split(',').map((x) => c.inteiro(x)).filter((x) => x > 0))].slice(0, 500);
+	if (codigos.length || unids.length) {
+		const achados = codigos.map((codigo) => ({ codigo }));
+		if (unids.length) {
+			const l = await c.consultar(`SELECT PRODUTO, ITEM FROM ${c.PUB()}.unid_prod WHERE CODIGO IN (:unids) ORDER BY PRODUTO, ITEM`, { unids });
+			achados.push(...l.map((u) => ({ codigo: Number(u.PRODUTO), unidadeItem: Number(u.ITEM) })));
+		}
+		return { produtos: await montar(b, filial, achados) };
+	}
 	const palavras = regras.palavras(query.busca);
 	if (!palavras.length) return { produtos: [] };
 	const r = {};

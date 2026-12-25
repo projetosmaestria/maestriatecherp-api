@@ -14,6 +14,7 @@ const blocoH = require('../../services/sped_fiscal/blocoH');
 const opcoesTela = require('../../services/sped_fiscal/opcoes_tela');
 const { notasExportacao } = require('../../services/sped_fiscal/bloco1_informados');
 const filtrosSped = require('./sped_fiscal_filtros');
+const recibos = require('../../services/contabil/sped_recibo');
 
 /*
  * Contábil e Escrita > Escrita fiscal > SPED Fiscal (EFD ICMS/IPI) no SAX Web: só a parte HTTP (permissão, leitura da
@@ -270,7 +271,7 @@ module.exports.show = async function (req, res) {
 		if (!g) return;
 		let erro = null;
 		if (g.SITUACAO === 'E') { try { erro = JSON.parse(g.MENSAGEM_ERRO); } catch (e) { erro = { mensagem: g.MENSAGEM_ERRO }; } }
-		res.json({ ...resumoGeracao(g), opcoes: g.OPCOES, totais: g.TOTAIS && g.TOTAIS.registros, apuracao: g.TOTAIS && g.TOTAIS.apuracao,
+		res.json({ ...resumoGeracao(g), recibo_arquivo: g.SITUACAO === 'T' ? await recibos.resumo('SPED_FISCAL', g.ID) : null, opcoes: g.OPCOES, totais: g.TOTAIS && g.TOTAIS.registros, apuracao: g.TOTAIS && g.TOTAIS.apuracao,
 			avisos: (g.TOTAIS && g.TOTAIS.avisos) || [], resumo: g.TOTAIS && g.TOTAIS.resumo, erro, mensagem: g.SITUACAO === 'E' ? null : g.MENSAGEM_ERRO });
 	} catch (erro) {
 		responderErro(res, erro, 'abrir a geração do SPED Fiscal');
@@ -315,5 +316,21 @@ module.exports.transmitida = async function (req, res) {
 		responderErro(res, erro, 'marcar o SPED Fiscal como transmitido');
 	}
 };
+
+/** Rotas do arquivo do recibo (services/contabil/sped_recibo.js): baixar com a 383.01; anexar e remover com a 383.03. */
+const rotaRecibo = (contexto, gravacao, executar) => async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res)) return;
+		if (gravacao && await barrarSemPermissao(req, res, { ...PERMISSAO_TRANSMITIDA, acao: contexto })) return;
+		const g = await lerGeracao(req, res);
+		if (!g) return;
+		await executar(req, res, { tipo: 'SPED_FISCAL', geracao: g.ID, transmitida: g.SITUACAO === 'T', descricao: `SPED Fiscal ${doisDig(g.MES)}/${g.ANO} da empresa ${g.FILIAL}` });
+	} catch (erro) {
+		responderErro(res, erro, contexto);
+	}
+};
+module.exports.recibo = rotaRecibo('baixar o recibo do SPED Fiscal', false, async (req, res, alvo) => recibos.enviar(res, await recibos.abrir(alvo.tipo, alvo.geracao)));
+module.exports.gravarRecibo = rotaRecibo('anexar o recibo do SPED Fiscal', true, async (req, res, alvo) => res.json({ message: 'Recibo anexado.', recibo_arquivo: await recibos.gravar(req, alvo, req.body) }));
+module.exports.removerRecibo = rotaRecibo('remover o recibo do SPED Fiscal', true, async (req, res, alvo) => { await recibos.remover(req, alvo); res.json({ message: 'Recibo removido.' }); });
 
 module.exports.lerOpcoes = lerOpcoes;
