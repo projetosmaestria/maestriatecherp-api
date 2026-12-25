@@ -25,6 +25,7 @@
 #  - XKEY Pagamentos simulado na porta 3082 (demo/xkey_pagamentos_simulado.js; link de pagamento; a integração da empresa 1 aponta para ele)
 #  - BB Pay simulado na porta 3078 (demo/bbpay_simulado.js; link de pagamento do Banco do Brasil; a integração da empresa 1 aponta para ele)
 #  - Datafrete simulada na porta 3084 (demo/datafrete_simulado.js; cotação de fretes; a integração da empresa 1 aponta para ela)
+#  - Correios simulados na porta 3101 (demo/correios_simulado.js; etiqueta do faturamento)
 #  - PIX simulado na porta 3090 (demo/pix_simulado.js; cobrança PIX do SAX PDV no Sicredi, Sicoob, Inter e Itaú)
 #  - SysNF simulado na porta 3049 (demo/sysnf_simulado.js; NFC-e do SAX PDV, inclusive a contingência offline)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
@@ -272,6 +273,13 @@ if [ -f "$RUN/datafrete.pid" ] && kill -0 "$(cat "$RUN/datafrete.pid")" 2>/dev/n
 fi
 nohup node "$(dirname "$0")/datafrete_simulado.js" "$PORTA_DATAFRETE" > "$RUN/datafrete.log" 2>&1 &
 echo $! > "$RUN/datafrete.pid"
+# --- Correios simulados (etiqueta do faturamento; nada sai da máquina) — demo/dados/correios.js ---
+PORTA_CORREIOS="${PORTA_CORREIOS:-3101}"
+if [ -f "$RUN/correios.pid" ] && kill -0 "$(cat "$RUN/correios.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/correios.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/correios_simulado.js" "$PORTA_CORREIOS" > "$RUN/correios.log" 2>&1 &
+echo $! > "$RUN/correios.pid"
 # --- PIX simulado (cobrança imediata do SAX PDV nos quatro bancos; nada sai da máquina) ---
 PORTA_PIX="${PORTA_PIX:-3090}"
 if [ -f "$RUN/pix.pid" ] && kill -0 "$(cat "$RUN/pix.pid")" 2>/dev/null; then
@@ -328,7 +336,7 @@ PROJURIS_URL_API="http://127.0.0.1:$PORTA_PROJURIS" PROJURIS_URL_AUTH="http://12
 DFE_LIBERADO= DFE_AGENDADO= DFE_CHAVE_CRIPTOGRAFIA="$DFE_CHAVE_DEMO" \
 GNRE_LIBERADO= GNRE_URL_RECEPCAO_HOMOLOGACAO="$GNRE_SIM/GnreLoteRecepcao" GNRE_URL_RECEPCAO_PRODUCAO="$GNRE_SIM/GnreLoteRecepcao" \
 GNRE_URL_RESULTADO_HOMOLOGACAO="$GNRE_SIM/GnreResultadoLote" GNRE_URL_RESULTADO_PRODUCAO="$GNRE_SIM/GnreResultadoLote" \
-DATAFRETE_LIBERADO= CBS_LIBERADO= CBS_AGENDADO= APURACAO_CBS_ATIVO=S CBS_URL_API="http://127.0.0.1:$PORTA_RECEITA_CBS" MONITOR_CBS_DEMO=S MONITOR_CBS_EMAIL= \
+CORREIOS_LIBERADO= CORREIOS_URL="http://127.0.0.1:$PORTA_CORREIOS" DATAFRETE_LIBERADO= CBS_LIBERADO= CBS_AGENDADO= APURACAO_CBS_ATIVO=S CBS_URL_API="http://127.0.0.1:$PORTA_RECEITA_CBS" MONITOR_CBS_DEMO=S MONITOR_CBS_EMAIL= \
 DFE_URL_NFE_DIST_HOMOLOGACAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" DFE_URL_NFE_DIST_PRODUCAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" \
 DFE_URL_NFE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" DFE_URL_NFE_EVENTO_PRODUCAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" \
 DFE_URL_CTE_DIST_HOMOLOGACAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" DFE_URL_CTE_DIST_PRODUCAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" \
