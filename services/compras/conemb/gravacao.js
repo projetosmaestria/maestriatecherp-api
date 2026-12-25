@@ -5,6 +5,7 @@ const contaCorrenteVendedor = require('../../vendas/conta_corrente_vendedor/fatu
 const ocoren = require('../../vendas/ocoren/importacao');
 const consulta = require('./consulta');
 const regras = require('./regras');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Gravação da importação CONEMB (uFrmImportacaoArquivoConemb.pas, btnGravarClick), numa transação por arquivo: o
@@ -159,6 +160,8 @@ async function importar(req, arquivo, corpo = {}) {
 
 		const linhas = await consulta.analisar(lido, dados, t);
 		await tetoGastos.exigir(req, lancamentosTeto(linhas, dados, ctx), { transaction: t });
+		await travaFiscal.exigirNovos(linhas.filter((l) => !l.existente).map((l) => ({ filial: dados.empresa, serie: ctx.serie.codigo, data: l.emissao })),
+			'importar os conhecimentos', (m) => new ErroConemb(409, m, { erros: [m] }), t);
 
 		const importados = [];
 		const existentes = [];

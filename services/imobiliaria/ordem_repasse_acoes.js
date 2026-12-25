@@ -7,6 +7,7 @@ const prenota = require('./ordem_repasse_prenota');
 const transacaoVenda = require('../fiscal/tributacao/transacao_venda');
 const regraIbsCbs = require('../geral/regra_ibscbs/consulta');
 const { D } = require('./decimal');
+const travaFiscal = require('../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Imobiliária > Ordens de Faturamento > Repasse: ações do menu da consulta do SAX desktop (IMOBILIARIA/forms_consulta/
@@ -138,6 +139,7 @@ async function existeTabela(t, tabela) {
 async function apagarNotas(t, notas) {
 	const lista = listaInt(notas);
 	if (!lista.length) return 0;
+	await travaFiscal.exigirNotas(lista, 'excluir as notas da ordem', (m) => emUso(m), t);
 	if (await existeTabela(t, 'mvto_servico_ibscbs')) {
 		await executar(t, 'Delete From mvto_servico_ibscbs Where MOVIMENTO_SERVICO_ID IN (Select CODIGO From mvto_servicos Where CHAVE_MVTO IN (:lista))', { lista });
 	}
