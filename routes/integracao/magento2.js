@@ -1,10 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
+const vinculosM2 = require('../../controllers/integracao/magento2_vinculos');
 const magento2 = require('../../controllers/integracao/magento2');
 const pedidosM2 = require('../../controllers/integracao/magento2_pedidos');
 const filaM2 = require('../../controllers/integracao/magento2_fila');
-const vinculosM2 = require('../../controllers/integracao/magento2_vinculos');
 
 /* Integração Magento 2 (Adobe Commerce / Magento Open Source): configuração por empresa e de-para dos métodos de
    pagamento. Permissão 1014 - Parâmetros das integrações (ou 315). Levantamento: docs/integracao_magento2/. */
