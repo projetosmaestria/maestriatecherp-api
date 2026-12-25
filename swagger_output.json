@@ -111907,6 +111907,134 @@
         }
       }
     },
+    "/integracao/magento2/lojas": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Lojas (sites) do Magento 2, compartilhadas pelas empresas: { total, data: [{ id, codigo_loja (id do site na loja), descricao, ativo, usos: [textos] }] }. 490.01, 1014.01 ou 315.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Cadastra a loja: { codigo_loja, descricao, ativo (S/N) }. 422 com a lista dos campos (código obrigatório e sem repetição). 490.02, 1014.03 ou 315.03.",
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/integracao/magento2/lojas/{id}": {
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Altera a loja: { codigo_loja, descricao, ativo }. Inativa, deixa de ser oferecida a novos produtos; os que já a usam não mudam. 490.03, 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Exclui a loja sem uso. 409 com o que a usa (produtos, grades, serviços padronizados, empresas): o caminho é inativar. 490.04, 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/magento2/empresa/{id}/vendedores": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Vendedor de cada loja da empresa: { data: [{ id, loja (nome ou código da loja do pedido), vendedor_id, vendedor_nome, vendedor_ativo }], lojas_dos_pedidos: [{ loja, codigo }] }. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava a lista inteira: { vendedores: [{ loja, vendedor_id }] }. O que ficou fora da lista é removido. 422 com a lista dos problemas. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "vendedores": {
+                  "example": "any"
+                },
+                "map((v": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/integracao/magento2/pedidos": {
       "get": {
         "tags": [
@@ -112181,6 +112309,94 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/integracao/magento2/vinculos/{tipo}/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Marcação para o Magento 2 do registro (tipo = produto ou grade; id = código do SAX) em cada empresa com a integração e liberada ao usuário. { tipo, id, descricao, ativo, grade (só produto), pode_alterar, pode_enviar, lojas: [{ id, codigo_loja, descricao, ativo }], empresas: [{ empresa_id, empresa_nome, integracao_ativa (S/N), processado_por (WEB|DESKTOP), integrar (S/N), ativo (S/N), visibilidade (1 = não aparece sozinho, 4 = catálogo e pesquisa), sku (vazio = definido no primeiro envio), lojas: [ids das lojas; vazio = o site da integração], grade_marcada (S/N, só produto: a variação vai com a grade) }] }. 404 tipo ou registro inexistente; 422 código inválido. 1014.01, 315.01 ou 433.68.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava a marcação nas empresas enviadas . O que não vem fica como está. O registro marcado e alterado entra na fila do cadastro quando a integração está ligada (na_fila: [empresas]). Grava o log de alteração no registro. 422 com a lista dos problemas, inclusive SKU de outro produto ou grade da empresa (usados: [{ empresa, sku, tipo, registro, descricao }]) e loja inativa em marcação nova. 409 sem empresa com a integração. Responde como o GET, com message. 1014.03, 315.03 ou 433.68.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/magento2/vinculos/{tipo}/{id}/enviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Enviar agora: põe na fila o cadastro e as fotos do produto (com a grade marcada, se for variação) ou da grade, nas empresas liberadas, com a integração ligada e em que está marcado. { message, empresas: [{ empresa, grade, por (WEB|DESKTOP) }] }. 409 sem empresa marcada. 433.68.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }

@@ -200,3 +200,19 @@ enviando até a etapa 7.
 5. O código da marca e das categorias passa a ser por empresa; a web não lê o `MAGENTO2_ID` global do desktop.
 As decisões tomadas pelo agente na etapa 6 (escopo global, preço base no produto novo, fotos da 1ª variação ativa etc.)
 ficam aprovadas junto.
+
+## Lojas (sites) e vendedor de cada loja (aprovado em 24/12/2026)
+
+1. O cadastro de lojas do desktop (`loja_magento2`, permissão 490) fica como cartão na tela da integração, sem tela
+   própria. É compartilhado pelas empresas e gravado na hora; a lista de vendedores é da empresa e vai com o "Salvar".
+2. Permissão: a 490 existe em `permissoes_funcoes` e no `PERMISSOES.xml`, mas não está em `permissoes_item` nem em nenhum
+   `.TRV`, então ninguém consegue liberá-la. A API aceita a 490 **ou** a da própria integração (1014.01 e 1014.03, ou
+   315.01 e 315.03), e o aviso indica a 1014. O banco não muda.
+3. Loja em uso (produto, grade, serviço padronizado ou integração) não é excluída: a API responde 409 com os usos, e o
+   caminho é inativar. No desktop a exclusão apagava as marcações em cascata, sem avisar.
+4. O código do site é obrigatório e não se repete. A conferência é da API, sem índice único no banco.
+5. Loja inativa deixa de ser oferecida para novos produtos; os que já estão nela não mudam. No desktop o "ativo" não tinha
+   efeito. A regra passa a agir com a marcação de produto e grade pela web (próxima etapa).
+6. Vendedor: a loja é o nome como vem no pedido (`store_name`, numa linha só) ou o código (`store_id`). Sem ligação, vale o
+   vendedor padrão. Vendedor inativo não entra em ligação nova; o que já estava ligado fica.
+7. "Testar conexão" sugere os sites da loja que ainda não estão no cadastro.

@@ -66,7 +66,7 @@ describe('Enviar à loja Magento 2', () => {
         mockEmpresas = [{ empresa: 1, processado: 'WEB', produto_marcado: 'N', grade_marcada: null }];
         r = await pedir(filaCtl.enviarProduto, { params: { id: '11' } });
         expect(r.status).toBe(409);
-        expect(r.corpo.message).toMatch(/Integrações > Magento 2/);
+        expect(r.corpo.message).toMatch(/Mais ações > Magento 2/);
         expect(dados.enfileirar).not.toHaveBeenCalled();
     });
     test('variação de grade marcada: grade, fotos da grade, produto e fotos na fila de cada empresa liberada; empresa não liberada fica de fora', async () => {
