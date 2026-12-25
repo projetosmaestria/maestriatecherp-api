@@ -4,6 +4,7 @@
  *   - o que pode ser alterado em cada situação (autorizada só PIS/COFINS, transmitida nada, complemento só totais);
  *   - totais e total da nota pela diferença; nota autorizada não muda o total;
  *   - parcelas: refeitas, recusadas (recebida, boleto, remessa) com a alteração inteira, aviso no contas a pagar;
+ *   - mês fiscal fechado: abre só para consulta e a gravação responde 409 sem gravar nada;
  *   - recalcular pelas regras sem gravar desfaz a transação.
  * Rodar: npx jest test/financeiro/tributos_nota
  */
@@ -21,6 +22,7 @@ jest.mock('../../services/fiscal/tributacao/nota', () => ({ gravarTributos: jest
 jest.mock('../../services/fiscal/tributacao/ibscbs_digitado', () => ({ ler: jest.fn(), completar: jest.fn(async () => []) }));
 jest.mock('../../services/vendas/pedido_impostos', () => ({ linhaIbsCbs: jest.fn(() => ({})) }));
 jest.mock('../../services/estoque/movimento', () => ({ atualizarFiscalItemFaturamento: jest.fn(async () => {}) }));
+jest.mock('../../services/contabil/fechamento_fiscal/trava_documentos', () => require('../utils/mock_trava_fiscal'));
 jest.mock('../../services/financeiro/rateio', () => ({ recalcular: jest.fn(async () => null) }));
 jest.mock('../../services/financeiro/cobranca_bancaria', () => ({ situacaoDosTitulos: jest.fn(async () => mockEstado.boletos) }));
 jest.mock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn(async () => mockEstado.permissao) }));
@@ -37,6 +39,7 @@ const C = require('../../services/financeiro/tributos_nota/campos');
 const P = require('../../services/financeiro/tributos_nota/parcelas');
 const servico = require('../../services/financeiro/tributos_nota');
 const controller = require('../../controllers/financeiro/faturamento_tributos');
+const trava = require('../../services/contabil/fechamento_fiscal/trava_documentos');
 
 const NOTA = {
 	CODIGO: 10, NUMERO_NF: 154, FILIAL: 1, SERIE: 1, SERIE_NOME: 'NF', ORIGEM_SERIE: 'P', TIPO_TRANSACAO: 'V', ENT_SAI: 'S', TRIBUT: 'S', TR_TOTAL_NF: 'A', GERA_CREDITO: 'NAO_GERAR',
@@ -220,5 +223,35 @@ describe('calcular e recalcular', () => {
 		expect(gravarTributos.mock.calls[0][1]).toMatchObject({ ignorarDigitados: true });
 		expect(mockEstado).toMatchObject({ desfeita: true, commit: false });
 		expect(auditoria.registrar).not.toHaveBeenCalled();
+	});
+});
+
+describe('mês fiscal fechado', () => {
+	afterEach(() => { trava.estado.fechado = false; });
+	test('a nota abre só para consulta, com o motivo', async () => {
+		trava.estado.fechado = true;
+		const { editavel, itens } = await servico.ler(10);
+		expect(editavel).toMatchObject({ pode: false, campos: [], recalcular: false });
+		expect(editavel.motivo).toContain('Mês fiscal fechado');
+		expect(itens).toHaveLength(1);
+	});
+	test.each([['alterar', {}], ['alterar', { simular: true }], ['recalcular', { gravar: true }], ['recalcular', {}]])('%s %j: 409 e nada é gravado', async (acao, extra) => {
+		const v = await versao();
+		trava.estado.fechado = true; // o mês foi fechado com a tela aberta
+		const r = res();
+		await controller[acao]({ params: { id: '10' }, body: { versao: v, itens: [{ item: 1, aliq_pis: 2 }], ...extra }, userId: 1 }, r);
+		expect(r.statusCode).toBe(409);
+		expect(r.body).toMatchObject({ mes_fechado: true, message: expect.stringContaining('reabra o mês') });
+		expect(mockEstado).toMatchObject({ desfeita: true, commit: false });
+		expect(principal.query).not.toHaveBeenCalled();
+		expect(gravarTributos).not.toHaveBeenCalled();
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+	});
+	test('a conferência é feita dentro da transação da gravação', async () => {
+		const v = await versao();
+		const exigir = jest.spyOn(trava, 'exigirNotas');
+		await put({ versao: v, itens: [{ item: 1, aliq_pis: 2 }] });
+		expect(exigir).toHaveBeenCalledWith(10, 'alterar os tributos da nota', undefined, expect.objectContaining({ id: 'tx' }));
+		exigir.mockRestore();
 	});
 });

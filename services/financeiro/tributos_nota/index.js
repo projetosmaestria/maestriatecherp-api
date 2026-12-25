@@ -9,6 +9,7 @@ const { linhaIbsCbs } = require('../../vendas/pedido_impostos');
 const estoque = require('../../estoque/movimento');
 const C = require('./campos');
 const parcelas = require('./parcelas');
+const travaMes = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Gerenciador de faturamentos > Alterar tributos (033.19), no lugar de VENDAS/AltTributos.pas do desktop. Decisões 1 a 6 de
@@ -17,6 +18,7 @@ const parcelas = require('./parcelas');
  *   calcular   valores dos itens com o CST e as alíquotas digitados, pelo serviço de tributação (não grava)
  *   alterar    grava os itens digitados, refaz os totais dos impostos que mudaram, o total da nota e as parcelas
  *   recalcular nota inteira pelas regras fiscais: compara e, com `gravar`, regrava
+ * Nota de mês fiscal fechado (docs/contador, etapa 5) abre só para consulta, e a gravação e a comparação respondem 409.
  * Tudo numa transação: se as parcelas não podem ser refeitas, nada é gravado. O log fica com quem chama.
  */
 
@@ -110,11 +112,22 @@ const itemDaTela = (i) => ({
 });
 const totaisDaTela = (nf) => COLUNAS_NOTA.map((c) => ({ campo: c.toLowerCase(), rotulo: ROTULOS_NOTA[c], valor: r2(nf[c]) }));
 
+/** Mês fiscal da nota fechado: a mensagem de como reabrir, ou '' (nota aberta ou que não entra na escrita fiscal). */
+async function mesFechadoDaNota(nf, t = undefined) {
+	try {
+		await travaMes.exigirNotas(num(nf.CODIGO), 'alterar os tributos da nota', undefined, t);
+		return '';
+	} catch (e) {
+		if (e instanceof travaMes.ErroMesFechado) return e.message;
+		throw e;
+	}
+}
+
 /** A nota para a tela de alteração. */
 async function ler(codigo) {
 	const nf = await lerNota(codigo);
 	const itens = await lerItens(codigo);
-	const editavel = C.editavel(nf, { produtos: itens.length, servicos: num(nf.QTD_SERVICOS) });
+	const editavel = C.editavel(nf, { produtos: itens.length, servicos: num(nf.QTD_SERVICOS), mesFechado: await mesFechadoDaNota(nf) });
 	return {
 		codigo: num(nf.CODIGO), numero: num(nf.NUMERO_NF), serie: texto(nf.SERIE_NOME) || String(nf.SERIE), filial: num(nf.FILIAL), entrada: texto(nf.ENT_SAI) === 'E',
 		versao: versao(nf, itens), editavel, catalogo: C.catalogo().map((g) => ({ ...g, campos: g.campos.filter((x) => editavel.campos.includes(x.chave) || !editavel.campos.length || editavel.so_pis_cofins) }))
@@ -344,6 +357,8 @@ async function comNota(codigo, corpo, gravar, gravacao) {
 	try {
 		await principal.transaction(async (t) => {
 			const nf = await lerNota(codigo, t, true);
+			const mesFechado = await mesFechadoDaNota(nf, t);
+			if (mesFechado) throw new ErroTributos(409, mesFechado, { mes_fechado: true });
 			const itens = await lerItens(codigo, t, true);
 			const editavel = C.editavel(nf, { produtos: itens.length, servicos: num(nf.QTD_SERVICOS) });
 			if (!editavel.pode) throw new ErroTributos(422, editavel.motivo);
