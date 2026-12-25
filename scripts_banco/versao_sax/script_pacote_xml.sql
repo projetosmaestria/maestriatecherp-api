@@ -1,0 +1,35 @@
+/*** SAX WEB: script_pacote_xml.sql ***/
+
+/***ADICIONANDO COLUNA PACOTE_XML_ENVIO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`empresa_parametros` ADD COLUMN `pacote_xml_envio` ENUM('NAO_ENVIAR','AVISO_SINO','EMAIL') NOT NULL DEFAULT 'NAO_ENVIAR' COMMENT 'Pacote mensal de XML: envio automatico ao contador';
+
+/***ADICIONANDO COLUNA PACOTE_XML_DIA***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`empresa_parametros` ADD COLUMN `pacote_xml_dia` TINYINT(2) NOT NULL DEFAULT 2 COMMENT 'Pacote mensal de XML: dia do mes seguinte em que e enviado (1 a 28)';
+
+/***ADICIONANDO COLUNA PACOTE_XML_EMAIL***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`empresa_parametros` ADD COLUMN `pacote_xml_email` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'Pacote mensal de XML: destinatarios, vazio = e-mail do contador da empresa';
+
+/***CRIANDO TABELA PACOTE_XML_ENVIO***/
+/***IGNORAR_FALHA***/
+CREATE TABLE IF NOT EXISTS `banco_principal`.`pacote_xml_envio` (
+  `ID` INT(10) NOT NULL AUTO_INCREMENT,
+  `EMPRESA_ID` INT(10) NOT NULL COMMENT 'empresas.FILIAL',
+  `MES` CHAR(7) NOT NULL COMMENT 'Mes dos documentos (AAAA-MM)',
+  `TIPO` ENUM('AVISO_SINO','EMAIL') NOT NULL,
+  `SITUACAO` ENUM('PROCESSANDO','CONCLUIDO','ERRO','INTERROMPIDO') NOT NULL DEFAULT 'PROCESSANDO' COMMENT 'INTERROMPIDO = a API parou no meio, nao reenvia sozinho',
+  `TENTATIVAS` TINYINT(3) NOT NULL DEFAULT 1,
+  `DESTINATARIOS` VARCHAR(500) NOT NULL DEFAULT '',
+  `DOCUMENTOS` INT(10) NOT NULL DEFAULT 0,
+  `FALTANTES` INT(10) NOT NULL DEFAULT 0 COMMENT 'Documentos sem o XML guardado',
+  `TAMANHO` BIGINT(15) NOT NULL DEFAULT 0 COMMENT 'Bytes do .zip',
+  `ANEXADO` ENUM('N','S') NOT NULL DEFAULT 'N',
+  `MENSAGEM` VARCHAR(500) NOT NULL DEFAULT '',
+  `INICIO` DATETIME NOT NULL,
+  `FIM` DATETIME NULL DEFAULT NULL,
+  PRIMARY KEY (`ID`),
+  UNIQUE KEY `UK_PACOTE_XML_ENVIO` (`EMPRESA_ID`, `MES`),
+  CONSTRAINT `FK_PACOTE_XML_ENVIO_EMPRESA` FOREIGN KEY (`EMPRESA_ID`) REFERENCES `banco_principal`.`empresas` (`FILIAL`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COMMENT='SAX Web: envios automaticos do pacote mensal de XML';
