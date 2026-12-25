@@ -17522,7 +17522,7 @@
         "tags": [
           "Vendas - Notas Fiscais Qive"
         ],
-        "description": "NF-e da Qive, como o desktop: empresa, de/ate (entrada na Qive, AAAA-MM-DD; padrão os últimos 10 dias), \t tipo (recebidas|emitidas|transportador|autorizadas), somente_cnpj (S/N, padrão S). A consulta fica guardada por 10 minutos: \t texto, situacao_sax (todas|fora_sax|no_sax), ordem, offset e limit (-1 = todas) trabalham sobre ela; atualizar=1 consulta a Qive de \t novo. Cada nota vem com a nota lançada no SAX (mesma chave) e o fornecedor do emitente. Até 2.000 notas. Exige 433.109.",
+        "description": "NF-e da Qive, como o desktop: empresa, de/ate (entrada na Qive, AAAA-MM-DD; padrão os últimos 10 dias), \t tipo (recebidas|emitidas|transportador|autorizadas), somente_cnpj (S/N, padrão S). A consulta fica guardada por 10 minutos: \t texto, situacao_sax (todas|fora_sax|no_sax), ordem, offset e limit (-1 = todas) trabalham sobre ela; atualizar=1 consulta a Qive de \t novo; conferir_sax=1 relê só as notas já lançadas no SAX. Cada nota vem com a nota lançada no SAX (mesma chave) e o fornecedor do emitente. Até 2.000 notas. Exige 433.109.",
         "responses": {
           "default": {
             "description": ""
@@ -17562,6 +17562,19 @@
           "Vendas - Notas Fiscais Qive"
         ],
         "description": "DANFE da nota em PDF (empresa, tipo, chave). Exige 433.109.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/notas_qive/entrada": {
+      "get": {
+        "tags": [
+          "Vendas - Notas Fiscais Qive"
+        ],
+        "description": "NF-e (empresa, tipo, chave) para a tela da nota de entrada: número, emitente, valor e XML. 409 se já foi lançada na empresa. Exige 433.109 e 032.01.",
         "responses": {
           "default": {
             "description": ""
@@ -19453,6 +19466,173 @@
           "Vendas - Conhecimentos de Transporte Qive"
         ],
         "description": "XML do CT-e (os filtros da consulta e a chave). Exige 433.115.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/cte_qive/lancar/conferir": {
+      "post": {
+        "tags": [
+          "Vendas - Conhecimentos de Transporte Qive"
+        ],
+        "description": "Confere os CT-e antes de lançar, sem gravar: transações de frete da empresa e, de cada CT-e, o que será lançado, os erros e os avisos. \t Corpo: ids (chaves de acesso, até 50), consulta (empresa, tipo, de, ate, somente_cnpj) e dados. Exige 433.115 e 032.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    "41261244556677000188570010000005001123456780"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "consulta": {
+                  "type": "object",
+                  "properties": {
+                    "empresa": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "tipo": {
+                      "type": "string",
+                      "example": "tomador"
+                    },
+                    "de": {
+                      "type": "string",
+                      "example": "2026-12-01"
+                    },
+                    "ate": {
+                      "type": "string",
+                      "example": "2026-12-25"
+                    },
+                    "somente_cnpj": {
+                      "type": "string",
+                      "example": "S"
+                    }
+                  }
+                },
+                "dados": {
+                  "type": "object",
+                  "properties": {
+                    "transacao": {
+                      "type": "number",
+                      "example": 10
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/cte_qive/lancar": {
+      "post": {
+        "tags": [
+          "Vendas - Conhecimentos de Transporte Qive"
+        ],
+        "description": "Lança cada CT-e como nota de frete (nota, conta a pagar e ligação com as NF-e transportadas). O que tem problema fica de fora e não impede os outros. \t confirmados: chaves dos CT-e pagos por outro tomador que o usuário confirmou. Dados inválidos: 422 e nada é gravado. Exige 433.115 e 032.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    "41261244556677000188570010000005001123456780"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "consulta": {
+                  "type": "object",
+                  "properties": {
+                    "empresa": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "tipo": {
+                      "type": "string",
+                      "example": "tomador"
+                    },
+                    "de": {
+                      "type": "string",
+                      "example": "2026-12-01"
+                    },
+                    "ate": {
+                      "type": "string",
+                      "example": "2026-12-25"
+                    },
+                    "somente_cnpj": {
+                      "type": "string",
+                      "example": "S"
+                    }
+                  }
+                },
+                "dados": {
+                  "type": "object",
+                  "properties": {
+                    "transacao": {
+                      "type": "number",
+                      "example": 10
+                    },
+                    "serie": {
+                      "type": "number",
+                      "example": 5
+                    },
+                    "plano": {
+                      "type": "number",
+                      "example": 13
+                    },
+                    "centro_custo": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "tipo_pagamento": {
+                      "type": "number",
+                      "example": 2
+                    },
+                    "entrada": {
+                      "type": "string",
+                      "example": "2026-12-25"
+                    },
+                    "vencimento": {
+                      "type": "string",
+                      "example": "2027-01-10"
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "example": "1.353"
+                    }
+                  }
+                },
+                "confirmados": {
+                  "type": "array",
+                  "example": [],
+                  "items": {}
+                }
+              }
+            }
+          }
+        ],
         "responses": {
           "default": {
             "description": ""

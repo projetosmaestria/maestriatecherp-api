@@ -6,6 +6,7 @@ const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const dfe = require('../../services/fiscal/dfe');
 const { ErroSefaz } = require('../../services/fiscal/dfe/cliente');
 const recebido = require('../../services/compra/documento_recebido');
+const logFrete = require('../../services/compra/documento_recebido/log_frete');
 
 /*
  * Vendas > Documentos fiscais recebidos (MD-e e Distribuição DF-e de NF-e e CT-e): só a parte HTTP (permissão, leitura
@@ -270,27 +271,13 @@ module.exports.conferirCte = async function (req, res) {
 	}
 };
 
-const LOG_FRETE = {
-	tabela: 'cad_nf', entidade: 'Faturamento',
-	rotulos: { filial: 'Empresa', numero_nf: 'Número', codigo_cli_for: 'Código do cliente/fornecedor', cfop: 'CFOP', total_nf: 'Total da nota', parcelas: 'Parcelas', origem: 'Origem' },
-};
-
 /** POST /dfe/documentos/cte/lancar { ids, dados, confirmados } — grava cada CT-e como nota de frete. */
 module.exports.lancarCte = async function (req, res) {
 	try {
 		if (!await podeLancar(req, res, 'CTE')) return;
 		const r = await recebido.cte.lancar(req, req.body || {});
 		for (const x of r.resultados.filter((y) => y.ok)) {
-			await auditoria.registrar(req, {
-				...LOG_FRETE, registroId: x.nota, acao: 'I', descricao: `nº ${x.numero}`,
-				depois: { filial: r.empresa, numero_nf: x.numero, codigo_cli_for: x.fornecedor.codigo, cfop: x.cfop, total_nf: x.valor, parcelas: x.titulo ? '1 parcela(s)' : '', origem: 'CT-e de Documentos recebidos' },
-			});
-			if (x.titulo) {
-				await auditoria.registrar(req, {
-					tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: x.titulo.codigo, acao: 'I', rotulos: { documento: 'Documento', valor: 'Valor', vencimento: 'Vencimento', fornecedor: 'Fornecedor' },
-					depois: { documento: x.titulo.documento, valor: x.titulo.valor, vencimento: x.titulo.vencimento, fornecedor: x.titulo.fornecedor }, descricao: `doc. ${x.titulo.documento}`,
-				});
-			}
+			await logFrete.registrar(req, r.empresa, x, 'CT-e de Documentos recebidos');
 			await auditoria.registrar(req, {
 				...LOG_DOC, rotulos: { nota: 'Nota lançada' }, registroId: x.id, acao: 'A', descricao: `CT-e ${x.numero} de ${x.emitente}`, antes: { nota: '' }, depois: { nota: x.nota },
 			});
