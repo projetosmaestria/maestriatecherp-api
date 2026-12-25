@@ -77,10 +77,13 @@ const ROTAS = [
 
 	// XML em lote: baixar sim; enviar e-mail aos clientes da empresa, não
 	['/exportacao_lote', tela('368.01', '368.01')],
+	['/pacote_xml', tela('368.01', '368.01')],
 	['/exportacao_lote/email', { POST: NEGADA }],
 
 	// Tela inicial do Contábil: cada bloco confere a permissão da tela de origem
 	['/contabil_area_contador$', consulta(LIVRE)],
+	['/contabil_conferencia_mes', consulta(LIVRE)], // também por item
+	['/contabil_fechamento_fiscal', { GET: '1074.01', POST: LIVRE }], // fechar e reabrir: cada um com a sua, no controller
 
 	// Contabilidade. Onde o desktop usa uma permissão só para consultar e gravar (163.01, 172.01), o contador grava com a
 	// 164.02 (Lançamentos, Novo)

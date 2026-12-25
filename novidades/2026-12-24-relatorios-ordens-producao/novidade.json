@@ -1,0 +1,12 @@
+{
+  "titulo": "Meus relatórios: ordens de produção",
+  "descricao": "Meus relatórios chegou ao PPCP, com três assuntos novos: Ordens de produção, Etapas da produção e Apontamentos de produção. Dá para saber o que está atrasado, o que ficou pronto em cada dia, quanto tempo cada célula levou e onde houve perda.\nComece por um dos seis modelos prontos, como Ordens de produção atrasadas, Ordens encerradas por mês e Produção por dia. Ajuste o que quiser e salve como seu.\nÉ preciso a permissão 1071 - Meus relatórios e a de consultar as ordens de produção (424.01) ou as operações (400.01). O custo dos componentes pede também a 009.11.\nOnde fica: PPCP > Ordens de produção > Meus relatórios > Novo relatório.",
+  "modulo": 9,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-meus-relatorios/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

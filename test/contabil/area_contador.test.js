@@ -107,18 +107,25 @@ describe('situação', () => {
 	});
 });
 
+test('fechamento do mês fiscal', () => {
+	const q = { mes: '2026-11', hoje: '2026-12-24' };
+	expect(area.regras.situacaoFechamento({ situacao: 'FECHADO', data: '2026-12-05 10:00' }, q)).toMatchObject({ situacao: 'OK', texto: 'Mês fechado em 05/12/2026' });
+	expect(area.regras.situacaoFechamento({ situacao: 'ABERTO' }, q).situacao).toBe('PENDENTE');
+	expect(area.regras.situacaoFechamento(null, { mes: '2026-12', hoje: '2026-12-24' }).situacao).toBe('NEUTRO');
+});
+
 describe('montar', () => {
 	const montar = (q = {}, pode = tudo) => area.montar({ userId: 2 }, { filial: 1, ...q }, pode, '2026-12-24');
-	test('padrão: o mês anterior, com os quatro blocos', async () => {
+	test('padrão: o mês anterior, com todos os blocos', async () => {
 		const d = await montar();
 		expect(d).toMatchObject({ mes: '2026-11', mes_atual: false, empresa: { simples: false } });
-		expect(Object.keys(d.blocos)).toEqual(['documentos', 'sped_fiscal', 'sped_contribuicoes', 'competencia']);
+		expect(Object.keys(d.blocos)).toEqual(['documentos', 'sped_fiscal', 'sped_contribuicoes', 'competencia', 'fechamento']);
 	});
 	test('sem permissão o bloco volta bloqueado e nada é consultado', async () => {
 		const d = await montar({}, async () => false);
 		expect(d.blocos).toEqual({
 			documentos: { bloqueado: true, codigo: '368.01' }, sped_fiscal: { bloqueado: true, codigo: '383.01' },
-			sped_contribuicoes: { bloqueado: true, codigo: '383.01' }, competencia: { bloqueado: true, codigo: '163.01' },
+			sped_contribuicoes: { bloqueado: true, codigo: '383.01' }, competencia: { bloqueado: true, codigo: '163.01' }, fechamento: { bloqueado: true, codigo: '1074.01' },
 		});
 		expect(mockConsultas.some((c) => /cad_nf|sped_|contabil_competencia/.test(c.sql.replace(/sped_dia_venc_\w+/g, '')))).toBe(false);
 		expect(d.prazos.length).toBeGreaterThan(0);

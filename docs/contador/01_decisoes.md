@@ -103,11 +103,38 @@ SPED, contabilidade). API: `GET /contabil_area_contador?filial=&mes=` (`services
 **Correção da etapa 1**: o contador só via as notas em que era o vendedor (033.17) e das transações dele (033.36), então a
 Exportação em Lote dele saía vazia. `faturamento_acoes.condicao` agora aplica ao contador só o limite das empresas liberadas.
 
+## Etapa 3: pacote mensal de XML (24/12/2026, implementada; `script_pacote_xml.sql`)
+
+Botão "Pacote do mês" na tela inicial do Contábil e na Exportação em Lote: um .zip por empresa e mês, gerado em segundo
+plano e avisado no sino (2 dias para baixar). API: `GET /pacote_xml?filial=` e `POST /pacote_xml/gerar`
+(`services/fiscal/pacote_xml`); front: `Batch_export::pacoteAgendar/pacoteProcessar` e `helpers/pacote_xml.js`.
+
+| # | Decisão | Aprovado |
+|---|---|---|
+| 1 | Notas recebidas | Opção desmarcada, em pasta separada, só com o XML que o SAX já tem |
+| 2 | Marcar as notas como exportadas | Não |
+| 3 | Nota sem XML | Só listar; a recuperação continua em Faturamentos |
+| 4 | Permissão | 368.01, a mesma da Exportação em Lote |
+| 5 | Envio automático | Desligado por padrão; por empresa: não enviar, avisar no sino ou enviar por e-mail |
+| 6 | Dia e destinatário | Dia 2 (de 1 a 28) e o e-mail do contador no cadastro da empresa, ou os informados |
+| 7 | Pacote acima de 15 MB | O e-mail vai sem anexo e avisa para baixar no SAX |
+| 8 | Falta de XML no envio automático | Envia assim mesmo e avisa os supervisores no sino |
+
+- **Conteúdo**: documentos de série própria pela data de emissão (autorizados, cancelados e denegados); cancelamentos, cartas de
+  correção e inutilizações do mês (no ambiente da empresa); planilha com o resumo, todos os documentos e o que faltou.
+- **O que conta como falta**: só o documento que deveria ter XML. Sem autorização, cancelado antes de autorizar e modelos 21/22
+  vão para a planilha como aviso. O XML do cancelamento do CT-e não fica no SAX (fica no SysNF): também é aviso.
+- **Recebidas**: as lançadas com entrada no mês e as que chegaram da SEFAZ com emissão no mês. Não entram no envio automático.
+- **Quem não vê todas as notas** (033.17, 033.36) recebe o pacote só com as suas, com o aviso na planilha e no sino.
+- **Envio automático** (`cron.js`, 7h20): mês anterior, do dia escolhido até 5 dias depois, uma tentativa por dia. O registro único
+  em `pacote_xml_envio` impede o envio repetido, mesmo com duas instâncias da API. Se a API parar no meio, não dá para saber se o
+  e-mail saiu: o mês fica como interrompido, não reenvia e os supervisores são avisados.
+
 ## Etapa 4: regras de imposto com simulação, vigência, aviso e aprovação (24/12/2026)
 
 Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins, PIS/Pasep e CSLL** (355), **CFOP** (036),
-**FCP** (391), **ISS** (1020), **contribuição previdenciária** (378), **ICMS** (034), **IPI e II** (357), **IBS e CBS** (716) e, sem simulação,
-**ICMS do CT-e** (712) e **PIS/COFINS do CT-e** (713). Falta a simulação do CT-e.
+**FCP** (391), **ISS** (1020), **contribuição previdenciária** (378), **ICMS** (034), **IPI e II** (357), **IBS e CBS** (716),
+**ICMS do CT-e** (712) e **PIS/COFINS do CT-e** (713), todas com simulação.
 
 ### Decisões aprovadas
 
@@ -146,9 +173,11 @@ Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins,
   início" é outra coisa: quando a alteração entra no sistema.
 
 - **ICMS, IPI e II e IBS/CBS**: a regra pode ser de uma empresa; nesse caso a simulação recalcula só as notas dela (se a alteração
-  troca a empresa, recalcula as de todas). A regra de IBS/CBS do CT-e não recalcula notas, e a tela diz isso.
-- **CT-e**: sem simulação (`simula: false`), porque o cálculo do conhecimento não passa por `tributacao/nota.js`. O contador
-  grava sem simular; vigência, aviso e aprovação valem igual.
+  troca a empresa, recalcula as de todas).
+- **CT-e** (ICMS, PIS/COFINS e a regra de IBS/CBS com documento CT-e): recalcula os 50 conhecimentos mais recentes, com o
+  cálculo do cadastro de CT-e (`cte_cadastro/impostos.js`), em `regra_alteracao/conhecimentos.js`. Entram só os que têm os
+  impostos calculados pelas regras (`TRIBUTOS = 'S'`); os digitados não mudam. Se nenhuma regra servir mais, o CT-e aparece
+  como "fica sem regra" com o imposto zerado: usar o valor gravado nele diria que nada mudou. O contador precisa simular.
 
 ### Regras com empresa (ICMS, IPI e II, IBS/CBS e CT-e)
 
@@ -173,3 +202,81 @@ Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins,
 ### Ao publicar
 
 Aplicar `script_regra_imposto_alteracao.sql` antes da API. Sem a tabela, gravar na hora continua funcionando.
+
+## Etapa 5: conferência e fechamento do mês fiscal (aprovada em 25/12/2026)
+
+### Decisões aprovadas
+
+1. Tela "Conferência do mês" na área do contador, por empresa e mês, com a quantidade e o link para a tela que corrige.
+2. Itens: documentos sem autorização, XML faltando, números pulados sem inutilização, espelho fiscal pendente ou diferente,
+   bloqueios dos dois SPEDs, CIAP e bloco K.
+3. O arquivo do recibo do SPED (PDF, .rec, texto ou imagem) pode ser anexado, além do número. É opcional.
+4. O fechamento do mês fiscal é separado da competência contábil, por empresa e mês.
+5. No fechamento, a data que define o mês é a de saída ou entrada.
+6. Mês fechado bloqueia: incluir, alterar, cancelar ou excluir nota e CT-e do mês; mexer no espelho, no CIAP, nas apurações
+   e nos ajustes; gerar SPED.
+7. Continua liberado: consultas, XML, e-mail, retorno da SEFAZ, financeiro e marcar o SPED como transmitido.
+8. Pendência grave (documento sem autorização, espelho pendente, bloqueio do SPED) impede fechar. As outras pedem
+   confirmação e ficam registradas.
+9. Permissão nova com Consultar, Fechar e Reabrir. O contador recebe as duas primeiras. Reabrir fica com a empresa, exige
+   motivo e avisa no sino quem fechou.
+10. Com o SPED transmitido, pode reabrir, com o aviso de que será preciso retificar.
+11. O desktop não é alterado. A conferência compara as notas com a foto do fechamento e lista o que mudou, entrou ou saiu.
+12. Só fecha mês terminado, sem exigir os anteriores e sem parâmetro.
+
+### Entregas
+
+1. **Conferência do mês e arquivo do recibo do SPED** (implementada em 25/12/2026; `script_sped_recibo_arquivo.sql`).
+2. **Fechamento, reabertura e trava no espelho, no CIAP, nas apurações e nos SPEDs** (implementada em 25/12/2026;
+   `script_fechamento_fiscal.sql`, permissão 1074).
+3. Trava nas notas e no CT-e, por uma verificação única (a fazer).
+
+### Conferência do mês (entrega 1)
+
+- `GET /contabil_conferencia_mes/:bloco?filial=&mes=AAAA-MM`, só leitura. A tela pede cada bloco em separado, porque os dos
+  SPEDs montam o arquivo inteiro. Regras puras em `services/contabil/conferencia_mes/regras.js`.
+- Nenhuma regra é repetida: os blocos chamam o pacote de XML, a inutilização da série, a auditoria do espelho, o CIAP, o
+  bloco K e a validação de cada SPED. SPED já transmitido não é validado de novo.
+- Sem permissão própria. Cada item segue a permissão da tela de origem e aparece com cadeado sem ela. Empresa não liberada
+  responde 404.
+- "Resolver" (GRAVE) é o que vai impedir o fechamento na entrega 2; "Conferir" (AVISO) não impede.
+
+### Limites conhecidos da entrega 1
+
+- Documentos e numeração usam a data de emissão; espelho e SPEDs, a de saída ou entrada. A tela avisa.
+- NFS-e de série que não autoriza pelo SAX só gera aviso: não há como saber se saiu no portal da prefeitura.
+- Notas de papel (modelo 01) ficam fora.
+- O SPED PIS/COFINS é por CNPJ raiz: só é conferido para quem tem todas as empresas do CNPJ liberadas.
+- O arquivo do recibo vai até 5 MB, ou menos se o `max_allowed_packet` do banco for menor. O conteúdo não é conferido com
+  o arquivo transmitido.
+
+### Ao publicar a entrega 1
+
+Aplicar `script_sped_recibo_arquivo.sql` antes da API. Sem a tabela, só anexar o recibo é recusado, com aviso.
+
+### Fechamento do mês (entrega 2)
+
+- `GET /contabil_fechamento_fiscal`, `GET /contabil_fechamento_fiscal/alteracoes`, `POST /contabil_fechamento_fiscal/fechar` e
+  `/reabrir`. Fica na tela Conferência do mês. Permissão 1074: 01 Consultar, 02 Fechar, 03 Reabrir.
+- Ao fechar, a API refaz a conferência. Item GRAVE responde 422; item AVISO responde 409 até vir confirmado com a mesma
+  quantidade, e fica gravado no evento.
+- A trava é uma só: `exigirAberto()` de `services/contabil/fechamento_fiscal/trava.js`, chamada dentro da transação de cada
+  gravação do espelho, do CIAP, do ICMS RS, do bloco K, do ressarcimento de ST e dos dois SPEDs. Rotina nova que grave dado
+  fiscal de um mês precisa chamá-la.
+- CIAP: a operação é desfeita quando muda parcela ou baixa de um mês fechado.
+- `fiscal_fechamento_documento` guarda os totais e um resumo dos itens de cada nota e CT-e. `alteracoes` compara com o que está
+  no banco e devolve o que mudou, entrou ou saiu.
+- A reabertura exige motivo, avisa no sino quem fechou e, com SPED transmitido, avisa que será preciso retificar.
+
+### Limites conhecidos da entrega 2
+
+- Notas e CT-e ainda não são travados: a alteração passa e aparece na lista do que mudou. A trava é a entrega 3. No desktop,
+  continua assim também depois dela.
+- O SPED PIS/COFINS é por CNPJ raiz: uma empresa com o mês fechado trava os lançamentos e a geração de todas as do CNPJ.
+- Quem não tem todas as empresas do CNPJ liberadas não confere o SPED PIS/COFINS.
+- Estoque de abertura da CBS e inventário ficam fora da trava. O arquivo da ADRC-ST e o protocolo continuam liberados.
+
+### Ao publicar a entrega 2
+
+Aplicar `script_fechamento_fiscal.sql` antes da API. Sem as tabelas, nenhum mês fica fechado e o resto funciona como antes.
+Quem já é contador só recebe Consultar e Fechar quando o grupo é aplicado de novo em Colaboradores > Permissões de acesso.

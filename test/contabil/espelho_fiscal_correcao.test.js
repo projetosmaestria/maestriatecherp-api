@@ -33,6 +33,7 @@ jest.mock('../../services/contabil/espelho_fiscal', () => {
 		lerNota: jest.fn(async (req, codigo) => ({ codigo: Number(codigo), numero: 8171, filial: 1 })),
 		descrever: (nota) => `Nota ${nota.numero}`,
 		spedGerado: jest.fn(async () => mockEstado.sped),
+		exigirMesAberto: jest.fn(async () => {}),
 		exigirConfirmacaoSped: (gerados, confirmado) => {
 			if (gerados.length && !confirmado) throw new ErroEspelho('sped_gerado', 'SPED gerado. Confirma?', { confirmar: 'confirmar_sped' });
 		},
