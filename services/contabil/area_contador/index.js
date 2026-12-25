@@ -2,6 +2,7 @@ const b = require('../../fiscal/dfe/banco');
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const filiais = require('../../../utils/filiais_usuario');
 const regras = require('./regras');
+const { TIPO_DO_PRAZO } = require('../contador_guia/regras');
 
 /*
  * Área do contador (docs/contador/01_decisoes.md, etapa 2): situação do mês de uma empresa e os prazos. Só lê. Cada bloco
@@ -84,6 +85,14 @@ async function vencimentosIcms(filial) {
 	return { icms: n(p && p.sped_dia_venc_icms), st: n(p && p.sped_dia_venc_st), difal: n(p && p.sped_dia_venc_difal) };
 }
 
+/** Prazo de imposto com a guia do mês: `guia` nulo = ainda não enviada; ausente = prazo sem guia ou usuário sem a 1076.01. */
+function comGuia(prazo, guias) {
+	const tipo = TIPO_DO_PRAZO[prazo.chave];
+	if (!guias || !tipo) return prazo;
+	const guia = guias[tipo] || null;
+	return { ...prazo, tipo_guia: tipo, guia, ...(guia && guia.situacao === 'PAGA' ? { feito: true } : {}) };
+}
+
 /**
  * Situação do mês. req: usuário (empresas liberadas); pode(codigo) → Promise<boolean>; q: { filial, mes: 'AAAA-MM' (padrão: o anterior) }.
  */
@@ -98,9 +107,9 @@ async function montar(req, q, pode, hoje = hojeSP()) {
 
 	const simples = regras.ehSimples(empresa.regime);
 	const ctx = { filial, ano: n(mes.slice(0, 4)), mesNumero: n(mes.slice(5, 7)), de: `${mes}-01`, ate: regras.ultimoDia(mes) };
-	const [p368, p383, p163, p1074] = await Promise.all(['368.01', '383.01', '163.01', '1074.01'].map((c) => pode(c)));
+	const [p368, p383, p163, p1074, p1076] = await Promise.all(['368.01', '383.01', '163.01', '1074.01', '1076.01'].map((c) => pode(c)));
 	const bloqueado = (codigo) => ({ bloqueado: true, codigo });
-	const [docs, fiscal, contribuicoes, competencia, comPisCofins, vencimentos, fechamento] = await Promise.all([
+	const [docs, fiscal, contribuicoes, competencia, comPisCofins, vencimentos, fechamento, guias] = await Promise.all([
 		p368 ? documentos(req, ctx) : null,
 		p383 ? geracoesFiscal(ctx) : null,
 		p383 ? geracoesContribuicoes(req, ctx) : null,
@@ -108,6 +117,7 @@ async function montar(req, q, pode, hoje = hojeSP()) {
 		temPisCofins(ctx.ate),
 		vencimentosIcms(filial),
 		p1074 ? require('../fechamento_fiscal').lerLinha(ctx) : null,
+		p1076 ? require('../contador_guia/consulta').doMes({ filial, mes }) : null,
 	]);
 	const quando = { mes, hoje };
 	const transmitido = (linhas) => !!linhas && linhas.some((l) => l.situacao === 'T');
@@ -128,7 +138,8 @@ async function montar(req, q, pode, hoje = hojeSP()) {
 			competencia: p163 ? regras.situacaoCompetencia(competencia[0], quando) : bloqueado('163.01'),
 			fechamento: p1074 ? regras.situacaoFechamento(fechamento, quando) : bloqueado('1074.01'),
 		},
-		prazos: regras.prazos({ ...quando, simples, temPisCofins: comPisCofins, vencimentos, feito: { sped_contribuicoes: transmitido(contribuicoes), sped_fiscal: transmitido(fiscal) } }),
+		prazos: regras.prazos({ ...quando, simples, temPisCofins: comPisCofins, vencimentos, feito: { sped_contribuicoes: transmitido(contribuicoes), sped_fiscal: transmitido(fiscal) } })
+			.map((p) => comGuia(p, guias)),
 	};
 }
 
