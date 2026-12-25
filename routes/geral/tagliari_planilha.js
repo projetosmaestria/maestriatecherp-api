@@ -4,12 +4,12 @@ var verificarjwt = require("../../middlewares/verificarjwt");
 var planilha = require("../../controllers/geral/tagliari_planilha");
 
 /* GET tagliari_planilha */
-router.get('/planilha/:filename', /*verificarjwt,*/ (req, res) => {
+router.get('/planilha/:filename', verificarjwt, (req, res) => {
 	planilha.download(req, res);
 });
 
 /* GET tagliari_planilha/planilha/:filename/:subregiao_id? */
-router.get('/planilha/:filename/:subregiao_id?', /*verificarjwt,*/ (req, res) => {
+router.get('/planilha/:filename/:subregiao_id?', verificarjwt, (req, res) => {
     planilha.download(req, res);
 });
 
