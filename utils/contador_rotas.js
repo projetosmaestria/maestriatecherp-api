@@ -82,6 +82,7 @@ const ROTAS = [
 
 	// Tela inicial do Contábil: cada bloco confere a permissão da tela de origem
 	['/contabil_area_contador$', consulta(LIVRE)],
+	['/contabil_conferencia_mes', consulta(LIVRE)], // também por item
 
 	// Contabilidade. Onde o desktop usa uma permissão só para consultar e gravar (163.01, 172.01), o contador grava com a
 	// 164.02 (Lançamentos, Novo)

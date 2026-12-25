@@ -202,3 +202,54 @@ Feito: a parte comum (`services/geral/regra_alteracao`) e as regras de **Cofins,
 ### Ao publicar
 
 Aplicar `script_regra_imposto_alteracao.sql` antes da API. Sem a tabela, gravar na hora continua funcionando.
+
+## Etapa 5: conferência e fechamento do mês fiscal (aprovada em 25/12/2026)
+
+### Decisões aprovadas
+
+1. Tela "Conferência do mês" na área do contador, por empresa e mês, com a quantidade e o link para a tela que corrige.
+2. Itens: documentos sem autorização, XML faltando, números pulados sem inutilização, espelho fiscal pendente ou diferente,
+   bloqueios dos dois SPEDs, CIAP e bloco K.
+3. O arquivo do recibo do SPED (PDF, .rec, texto ou imagem) pode ser anexado, além do número. É opcional.
+4. O fechamento do mês fiscal é separado da competência contábil, por empresa e mês.
+5. No fechamento, a data que define o mês é a de saída ou entrada.
+6. Mês fechado bloqueia: incluir, alterar, cancelar ou excluir nota e CT-e do mês; mexer no espelho, no CIAP, nas apurações
+   e nos ajustes; gerar SPED.
+7. Continua liberado: consultas, XML, e-mail, retorno da SEFAZ, financeiro e marcar o SPED como transmitido.
+8. Pendência grave (documento sem autorização, espelho pendente, bloqueio do SPED) impede fechar. As outras pedem
+   confirmação e ficam registradas.
+9. Permissão nova com Consultar, Fechar e Reabrir. O contador recebe as duas primeiras. Reabrir fica com a empresa, exige
+   motivo e avisa no sino quem fechou.
+10. Com o SPED transmitido, pode reabrir, com o aviso de que será preciso retificar.
+11. O desktop não é alterado. A conferência compara as notas com a foto do fechamento e lista o que mudou, entrou ou saiu.
+12. Só fecha mês terminado, sem exigir os anteriores e sem parâmetro.
+
+### Entregas
+
+1. **Conferência do mês e arquivo do recibo do SPED** (implementada em 25/12/2026; `script_sped_recibo_arquivo.sql`).
+2. Fechamento, reabertura e trava no espelho, nas apurações e no SPED (a fazer). Tabelas `fiscal_fechamento`,
+   `fiscal_fechamento_evento` e `fiscal_fechamento_documento`.
+3. Trava nas notas e no CT-e, por uma verificação única (a fazer).
+
+### Conferência do mês (entrega 1)
+
+- `GET /contabil_conferencia_mes/:bloco?filial=&mes=AAAA-MM`, só leitura. A tela pede cada bloco em separado, porque os dos
+  SPEDs montam o arquivo inteiro. Regras puras em `services/contabil/conferencia_mes/regras.js`.
+- Nenhuma regra é repetida: os blocos chamam o pacote de XML, a inutilização da série, a auditoria do espelho, o CIAP, o
+  bloco K e a validação de cada SPED. SPED já transmitido não é validado de novo.
+- Sem permissão própria. Cada item segue a permissão da tela de origem e aparece com cadeado sem ela. Empresa não liberada
+  responde 404.
+- "Resolver" (GRAVE) é o que vai impedir o fechamento na entrega 2; "Conferir" (AVISO) não impede.
+
+### Limites conhecidos da entrega 1
+
+- Documentos e numeração usam a data de emissão; espelho e SPEDs, a de saída ou entrada. A tela avisa.
+- NFS-e de série que não autoriza pelo SAX só gera aviso: não há como saber se saiu no portal da prefeitura.
+- Notas de papel (modelo 01) ficam fora.
+- O SPED PIS/COFINS é por CNPJ raiz: só é conferido para quem tem todas as empresas do CNPJ liberadas.
+- O arquivo do recibo vai até 5 MB, ou menos se o `max_allowed_packet` do banco for menor. O conteúdo não é conferido com
+  o arquivo transmitido.
+
+### Ao publicar a entrega 1
+
+Aplicar `script_sped_recibo_arquivo.sql` antes da API. Sem a tabela, só anexar o recibo é recusado, com aviso.

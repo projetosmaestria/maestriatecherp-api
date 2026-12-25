@@ -1,0 +1,12 @@
+{
+  "titulo": "Conferência do mês e recibo do SPED",
+  "descricao": "A nova tela \"Conferência do mês\" mostra, por empresa e mês, o que falta acertar antes de gerar os SPEDs: documentos sem autorização, XML faltando, números de nota pulados, espelho fiscal, CIAP, bloco K e os problemas que impedem cada SPED.\nCada item traz a quantidade e o botão \"Abrir\", que leva à tela onde se corrige. A conferência não altera nada.\nNo SPED Fiscal e no SPED PIS/COFINS, agora você pode guardar o arquivo do recibo ao marcar como transmitido. Também pode anexar, trocar e baixar depois, clicando no arquivo da lista.\nOnde fica: Contábil e Escrita > Gerar e conferir SPED > Conferência do mês.",
+  "modulo": 4,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conferencia-do-mes/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

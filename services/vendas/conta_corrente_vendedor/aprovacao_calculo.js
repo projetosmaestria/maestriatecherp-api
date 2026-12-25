@@ -37,9 +37,6 @@ function item(i, { percentualDesconto = 0, brutoItem = false, tabelas = null } =
 	return { ...base, diferenca, limite: r2(-diferenca), motivo: '' };
 }
 
-/** Saldo que o pedido leva para a conta corrente: a soma das diferenças e, se a empresa mostra, o frete. */
-const saldoDoPedido = (itens, frete = 0) => r2(itens.reduce((s, i) => s + i.diferenca, 0) + num(frete));
-
 /** Lucro (%) sobre o preço de tabela, depois do custo e do crédito; null sem preço de tabela. */
 function margem(itens, custo, credito = 0) {
 	const tabela = itens.reduce((s, i) => s + i.tabela, 0);
@@ -86,4 +83,4 @@ function itensMudaram(antes, depois) {
 	});
 }
 
-module.exports = { MOTIVOS, item, saldoDoPedido, margem, conferirCreditos, itensMudaram };
+module.exports = { MOTIVOS, item, margem, conferirCreditos, itensMudaram };
