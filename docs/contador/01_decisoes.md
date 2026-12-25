@@ -227,9 +227,9 @@ Aplicar `script_regra_imposto_alteracao.sql` antes da API. Sem a tabela, gravar 
 ### Entregas
 
 1. **Conferência do mês e arquivo do recibo do SPED** (implementada em 25/12/2026; `script_sped_recibo_arquivo.sql`).
-2. Fechamento, reabertura e trava no espelho, nas apurações e no SPED (a fazer). Tabelas `fiscal_fechamento`,
-   `fiscal_fechamento_evento` e `fiscal_fechamento_documento`.
-3. Trava nas notas e no CT-e, por uma verificação única (a fazer).
+2. **Fechamento, reabertura e trava no espelho, no CIAP, nas apurações e nos SPEDs** (implementada em 25/12/2026;
+   `script_fechamento_fiscal.sql`, permissão 1074).
+3. **Trava nas notas e no CT-e** (implementada em 25/12/2026; sem script nem permissão nova).
 
 ### Conferência do mês (entrega 1)
 
@@ -253,3 +253,51 @@ Aplicar `script_regra_imposto_alteracao.sql` antes da API. Sem a tabela, gravar 
 ### Ao publicar a entrega 1
 
 Aplicar `script_sped_recibo_arquivo.sql` antes da API. Sem a tabela, só anexar o recibo é recusado, com aviso.
+
+### Fechamento do mês (entrega 2)
+
+- `GET /contabil_fechamento_fiscal`, `GET /contabil_fechamento_fiscal/alteracoes`, `POST /contabil_fechamento_fiscal/fechar` e
+  `/reabrir`. Fica na tela Conferência do mês. Permissão 1074: 01 Consultar, 02 Fechar, 03 Reabrir.
+- Ao fechar, a API refaz a conferência. Item GRAVE responde 422; item AVISO responde 409 até vir confirmado com a mesma
+  quantidade, e fica gravado no evento.
+- A trava é uma só: `exigirAberto()` de `services/contabil/fechamento_fiscal/trava.js`, chamada dentro da transação de cada
+  gravação do espelho, do CIAP, do ICMS RS, do bloco K, do ressarcimento de ST e dos dois SPEDs. Rotina nova que grave dado
+  fiscal de um mês precisa chamá-la.
+- CIAP: a operação é desfeita quando muda parcela ou baixa de um mês fechado.
+- `fiscal_fechamento_documento` guarda os totais e um resumo dos itens de cada nota e CT-e. `alteracoes` compara com o que está
+  no banco e devolve o que mudou, entrou ou saiu.
+- A reabertura exige motivo, avisa no sino quem fechou e, com SPED transmitido, avisa que será preciso retificar.
+
+### Limites conhecidos da entrega 2
+
+- O desktop não é travado: o que ele mudar numa nota ou num CT-e do mês fechado aparece na lista do que mudou.
+- O SPED PIS/COFINS é por CNPJ raiz: uma empresa com o mês fechado trava os lançamentos e a geração de todas as do CNPJ.
+- Quem não tem todas as empresas do CNPJ liberadas não confere o SPED PIS/COFINS.
+- Estoque de abertura da CBS e inventário ficam fora da trava. O arquivo da ADRC-ST e o protocolo continuam liberados.
+
+### Ao publicar a entrega 2
+
+Aplicar `script_fechamento_fiscal.sql` antes da API. Sem as tabelas, nenhum mês fica fechado e o resto funciona como antes.
+Quem já é contador só recebe Consultar e Fechar quando o grupo é aplicado de novo em Colaboradores > Permissões de acesso.
+
+### Trava nas notas e no CT-e (entrega 3)
+
+- `services/contabil/fechamento_fiscal/trava_documentos.js`, sobre a mesma `exigirAberto()`: `exigirNotas()` e `exigirCtes()`
+  para o que já está gravado, `exigirNovos()` para o que vai entrar ou mudar de data, `motivosNotas()` e `motivosCtes()` para
+  prévias. Rotina nova que inclua, altere, cancele ou exclua nota ou CT-e precisa chamá-la, dentro da transação.
+- Conta o mesmo que a foto: série que gera livro fiscal, pela data de saída ou entrada. Nota com erro de gravação fica fora,
+  porque precisa ser excluída e refeita.
+- Incluir: nota de entrada (também pelo XML e a NFS-e recebida), nota de saída, SAX PDV, CONEMB, CT-e recebido, CT-e emitido e
+  ordem de faturamento da imobiliária.
+- Alterar: CFOP, custo, chave, datas, observações, volumes, pesos, endereço e impostos pelo XML, além do CT-e. Trocar a data
+  confere o mês de origem e o de destino. No XML em lote, só as notas do mês fechado ficam de fora, com o motivo.
+- Cancelar: a conferência vem antes de chamar a SEFAZ ou a prefeitura. Vale também para o cupom do SAX PDV.
+- Excluir: Gerenciador de faturamentos, estorno de ordens (de faturamento, de repasse e do shopping) e CT-e.
+- Continuam liberados: autorização e consulta na SEFAZ, conclusão no SAX do que o órgão já cancelou, carta de correção, plano
+  financeiro, centro de custo, projeto, vendedor e comissão, rastreamento, separação e expedição.
+
+### Limites conhecidos da entrega 3
+
+- O faturamento de pedidos e as notas do repasse saem sempre com a data de hoje, e o mês atual não pode ser fechado. Por isso
+  não passam pela trava.
+- Venda do SAX PDV feita sem conexão e enviada depois do fechamento é recusada até o mês ser reaberto.

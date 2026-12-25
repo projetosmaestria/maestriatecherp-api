@@ -40,6 +40,7 @@
     "node-forge": "1.4.3",
     "nodemailer": "^6.9.14",
     "nodemon": "^2.0.19",
+    "pdf-lib": "^1.17.1",
     "pdfkit": "^0.20.2",
     "request": "^2.88.2",
     "sequelize": "^5.22.5",

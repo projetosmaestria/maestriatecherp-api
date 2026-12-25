@@ -1,0 +1,8 @@
+{
+  "titulo": "Alterar tributos do espelho fiscal",
+  "descricao": "Os impostos da cópia da nota no espelho fiscal agora são alterados na mesma tela usada para o faturamento. Em Espelho fiscal, abra a nota em Ver e use Alterar tributos.\n\nAbra o produto, mude o CST ou as alíquotas e use Calcular: as bases e os valores são refeitos na hora. O botão Recalcular pelas regras refaz a nota inteira.\n\nAntes de gravar, a tela mostra o antes e depois dos totais e dos produtos. O faturamento e as parcelas não mudam.\n\nSe o SPED Fiscal do mês já foi gerado, a tela avisa e pede a sua confirmação antes de gravar.",
+  "modulo": 4,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "imagens": ["1.png", "2.png"]
+}

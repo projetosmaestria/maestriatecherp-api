@@ -34524,7 +34524,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza os impostos das notas pelos XML de NF-e autorizada (sem falar com a SEFAZ), como o \"Atualizar impostos via XML\" do SAX desktop: a nota é localizada pela chave e recebe os totais de ICMS, ICMS ST, desonerado, monofásico, II, IPI, PIS, COFINS, FCP, FCP ST e DIFAL; os itens recebem CST, alíquotas e bases.<br> \t Corpo: { arquivos: [{ nome, conteudo }] } (texto do XML, até 50 arquivos de 5 MB). ?simular=1 só localiza as notas.<br> \t Todas as notas são gravadas numa única transação, com log de alteração. Resposta: { atualizadas, encontradas, resumo: [{ arquivo, situacao (atualizada, encontrada, nao_encontrada, chave_invalida, invalido, repetido), mensagem, nota, avisos }] }.<br> \t Exige 033.44 (403 com o caminho). Nota de empresa não liberada conta como não encontrada.",
+        "description": "Atualiza os impostos das notas pelos XML de NF-e autorizada (sem falar com a SEFAZ), como o \"Atualizar impostos via XML\" do SAX desktop: a nota é localizada pela chave e recebe os totais de ICMS, ICMS ST, desonerado, monofásico, II, IPI, PIS, COFINS, FCP, FCP ST e DIFAL; os itens recebem CST, alíquotas e bases.<br> \t Corpo: { arquivos: [{ nome, conteudo }] } (texto do XML, até 50 arquivos de 5 MB). ?simular=1 só localiza as notas.<br> \t Todas as notas são gravadas numa única transação, com log de alteração. Resposta: { atualizadas, encontradas, resumo: [{ arquivo, situacao (atualizada, encontrada, nao_encontrada, mes_fechado, chave_invalida, invalido, repetido), mensagem, nota, avisos }] }.<br> \t Exige 033.44 (403 com o caminho). Nota de empresa não liberada conta como não encontrada.",
         "parameters": [
           {
             "name": "simular",
@@ -34547,6 +34547,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
           },
           "422": {
             "description": "Unprocessable Entity"
@@ -34753,6 +34756,9 @@
           "404": {
             "description": "Not Found"
           },
+          "409": {
+            "description": "Conflict"
+          },
           "422": {
             "description": "Unprocessable Entity"
           },
@@ -34776,7 +34782,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Tributos do faturamento, só para leitura: totais da nota (bases e valores de ICMS, ICMS ST, IPI, PIS, COFINS, CSLL, FCP, FCP ST, DIFAL, monofásico, desonerado, II, ISS e justificativas) e de cada item (CFOP, CST, alíquotas, bases e valores). A alteração continua no SAX desktop. Exige 033.19.",
+        "description": "Tributos do faturamento, só para leitura: totais da nota (bases e valores de ICMS, ICMS ST, IPI, PIS, COFINS, CSLL, FCP, FCP ST, DIFAL, monofásico, desonerado, II, ISS e justificativas) e de cada item (CFOP, CST, alíquotas, bases e valores). A alteração é em /faturamentos/:id/tributos/edicao. Exige 033.19.",
         "parameters": [
           {
             "name": "id",
@@ -34846,11 +34852,120 @@
           "200": {
             "description": "OK"
           },
+          "409": {
+            "description": "Conflict"
+          },
           "422": {
             "description": "Unprocessable Entity"
           },
           "500": {
             "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Grava os tributos digitados. Corpo: { versao, itens: [{ item, <campo>: valor, ibscbs }] } ou, na nota de complemento, { versao, totais }; com simular: true, devolve o antes e depois sem gravar. Refaz os totais e o total da nota e, se ele mudar, as parcelas a receber sem recebimento, boleto ou remessa (senão 409 e nada é gravado). Contas a pagar não mudam (aviso). Nota de mês fiscal fechado: 409 (mes_fechado). Exige 033.19.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/{id}/tributos/edicao": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "A nota para a tela Alterar tributos: editavel (pode, motivo, campos liberados, recalcular), catalogo dos campos por imposto, totais, itens com os valores e o IBS/CBS, e versao (enviada de volta ao gravar). NF-e autorizada, denegada ou cancelada: só PIS e COFINS. NF-e transmitida ou pendente na SEFAZ, ou nota de mês fiscal fechado: nada, com o motivo. Exige 033.19.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/{id}/tributos/calcular": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Bases e valores dos itens com o CST e as alíquotas digitados, pelo serviço de tributação, sem gravar. Corpo: { itens: [{ item, cst, aliq_icms, ... , ibscbs }] }. Devolve só os impostos que dependem do que mudou. Exige 033.19.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/{id}/tributos/recalcular": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Recalcula a nota inteira pelas regras fiscais (inclusive os itens digitados). Corpo: { versao, gravar }. Sem gravar, devolve só o antes e depois (diferencas, parcelas, impedimento). 409 se as parcelas a receber não podem ser refeitas, se a nota mudou ou se o mês fiscal dela está fechado (mes_fechado). Exige 033.19.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -34936,11 +35051,120 @@
           "200": {
             "description": "OK"
           },
+          "409": {
+            "description": "Conflict"
+          },
           "422": {
             "description": "Unprocessable Entity"
           },
           "500": {
             "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Grava os tributos digitados na cópia da nota no espelho fiscal; o faturamento e as parcelas não mudam. Corpo: { versao, itens: [{ item, <campo>: valor }] } ou, na nota de complemento, { versao, totais }; com simular: true, só o antes e depois. 409 se a nota mudou ou, até vir confirmar_sped, se o SPED Fiscal do mês já foi gerado (sped_gerado). Mês fiscal fechado: 409 (mes_fechado). Exige 033.35.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/{id}/espelho/tributos/edicao": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "A cópia da nota no espelho fiscal para a tela Alterar tributos do espelho: editavel, catalogo, totais, itens, versao e avisos (SPED Fiscal do mês já gerado). NF-e própria autorizada ou denegada: só PIS, COFINS e, nas entradas, os créditos. Nota cancelada ou de mês fiscal fechado: nada, com o motivo. Sem IBS/CBS. Nota fora do espelho ou de empresa não liberada: 404. Exige 033.35.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/{id}/espelho/tributos/calcular": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Bases e valores dos itens do espelho com o CST e as alíquotas digitados, sem gravar. Corpo: { itens: [{ item, cst, aliq_icms, ... }] }. Exige 033.35.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/faturamentos/{id}/espelho/tributos/recalcular": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Recalcula a nota do espelho pelas regras fiscais (inclusive os itens digitados). Corpo: { versao, gravar, confirmar_sped }. Sem gravar, devolve só o antes e depois. Gravar exige também a 382.04 e, com o SPED Fiscal do mês já gerado, responde 409 (sped_gerado) até vir confirmar_sped. Mês fiscal fechado: 409 (mes_fechado). Exige 033.35.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -52819,7 +53043,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Integrações refeitas no SAX Web e ativadas em alguma empresa liberada ao usuário (menu &quot;Integrações&quot;). Só nomes, telas e empresas. Em &quot;chaves&quot; vão todas as integrações ativas, inclusive as ainda configuradas no SAX desktop (ex.: qive, precode, correios).",
+        "description": "Integrações refeitas no SAX Web e ativadas em alguma empresa liberada ao usuário (menu &quot;Integrações&quot;). Só nomes, telas e empresas. Em &quot;chaves&quot; vão todas as integrações ativas, inclusive as ainda configuradas no SAX desktop (ex.: qive, precode, correios). <code>empresas_chaves</code> diz em quais empresas liberadas cada uma está ligada.",
         "responses": {
           "default": {
             "description": ""
@@ -83906,6 +84130,143 @@
         }
       }
     },
+    "/contabil_fechamento_fiscal/": {
+      "get": {
+        "tags": [
+          "Contábil - Fechamento do mês fiscal"
+        ],
+        "description": "Situação do mês fiscal de uma empresa liberada ao usuário: { data: { filial, mes, fechado, terminado, usuario, data, transmitidos (SPEDs do mês já transmitidos), eventos: [{ tipo: FECHAMENTO ou REABERTURA, data, usuario, motivo, pendencias, documentos, transmitidos }] } }. Exige 1074.01 (403). 404 para empresa não liberada; 422 sem a empresa ou com o mês inválido ou futuro.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "required": true,
+            "type": "integer",
+            "description": "Código da empresa"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Mês (AAAA-MM)"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_fechamento_fiscal/alteracoes": {
+      "get": {
+        "tags": [
+          "Contábil - Fechamento do mês fiscal"
+        ],
+        "description": "Notas e CT-e que mudaram depois que o mês foi fechado , até 200. Mês aberto volta vazio. Exige 1074.01 (403).",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "required": true,
+            "type": "integer",
+            "description": "Código da empresa"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Mês (AAAA-MM)"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_fechamento_fiscal/fechar": {
+      "post": {
+        "tags": [
+          "Contábil - Fechamento do mês fiscal"
+        ],
+        "description": "Fecha o mês fiscal da empresa. Confere o mês inteiro antes (os blocos de GET /contabil_conferencia_mes). Com o mês fechado, espelho fiscal, CIAP, apurações, ajustes e geração dos SPEDs respondem 409. Exige 1074.02 (403). 422 com pendencias quando há item grave (tipo grave), item que o usuário não pode conferir (sem_permissao) ou mês que ainda não terminou. 409 com pendencias e tipo confirmar quando há avisos: envie de novo com a assinatura de cada um em confirmadas. 409 também se já estiver fechado.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "mes": {
+                  "type": "string",
+                  "example": "2026-11"
+                },
+                "confirmadas": {
+                  "type": "array",
+                  "example": [
+                    "numeracao:2"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_fechamento_fiscal/reabrir": {
+      "post": {
+        "tags": [
+          "Contábil - Fechamento do mês fiscal"
+        ],
+        "description": "Reabre o mês fiscal, com o motivo (5 a 500 caracteres), e avisa no sino quem fechou. A resposta traz em transmitidos os SPEDs do mês já entregues, que precisam ser retificados se algo mudar. Exige 1074.03 (403). 409 se o mês não estiver fechado; 422 sem o motivo.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "mes": {
+                  "type": "string",
+                  "example": "2026-11"
+                },
+                "motivo": {
+                  "type": "string",
+                  "example": "Nota de entrada lançada com a data errada"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/pacote_xml/": {
       "get": {
         "tags": [
@@ -97867,6 +98228,192 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/correios": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Etiqueta dos Correios do faturamento: a atual e as anteriores, a embalagem e o peso da nota, as embalagens cadastradas na empresa e, em <code>pendencias</code>, tudo o que falta para gerar. <code>cobranca_pendente</code> = o título do frete do contrato do cliente ainda não foi gerado. Exige 433.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Gera a pré-postagem nos Correios e grava o código de rastreio. Nota que já tem etiqueta devolve a existente (200), sem criar outra; <code>nova</code> verdadeiro cria outra e mantém a anterior no histórico. A embalagem (centímetros) é gravada na nota; o peso (kg) vale só para a etiqueta. Com contrato do cliente, cota o frete e gera um título a receber por nota. Exige 433.20. 422 com <code>erros</code> = dados que faltam; 409 geração em andamento; 502 recusa ou falta de resposta dos Correios (<code>incerto</code> = a etiqueta pode ter sido criada).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "nova": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "peso": {
+                  "type": "number",
+                  "example": 1.5
+                },
+                "embalagem": {
+                  "type": "object",
+                  "properties": {
+                    "tipo": {
+                      "type": "string",
+                      "example": "002"
+                    },
+                    "altura": {
+                      "type": "number",
+                      "example": 10
+                    },
+                    "largura": {
+                      "type": "number",
+                      "example": 20
+                    },
+                    "comprimento": {
+                      "type": "number",
+                      "example": 30
+                    },
+                    "diametro": {
+                      "type": "number",
+                      "example": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/correios/cobranca": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Tenta de novo a cotação do frete e o título a receber do contrato do cliente, quando falharam ao gerar a etiqueta. Exige 433.20. 409 título já gerado ou cliente sem contrato com cobrança.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/correios/pdf": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "PDF da etiqueta dos Correios. Se os Correios ainda não terminaram o arquivo, responde 409 com <code>processando</code>: basta pedir de novo, a etiqueta é a mesma. Exige 433.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/faturamentos/{id}/correios/declaracao": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Declaração de conteúdo da etiqueta, em <code>html</code>, como os Correios devolvem. Exige 433.20. 409 nota sem etiqueta.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/correios/etiquetas/pdf": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "PDF único (base64 em <code>pdf</code>) com as etiquetas dos Correios de até 50 faturamentos, na ordem enviada. Não gera etiqueta: as notas sem etiqueta ou com o PDF ainda não pronto vêm em <code>falhas</code>, com o motivo. Exige 433.20.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notas": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -131099,6 +131646,9 @@
     },
     {
       "name": "Contábil - Conferência do mês"
+    },
+    {
+      "name": "Contábil - Fechamento do mês fiscal"
     },
     {
       "name": "Contábil - Pacote de XML"

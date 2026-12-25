@@ -10,6 +10,7 @@ const documentos = require('../../../utils/documentos');
 const { hojeLocal, dataIso } = require('../../financeiro/nota_nucleo');
 const { xmlDoDocumento, SEM_XML } = require('./xml');
 const regras = require('./regras');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Lançamento do CT-e recebido como nota de frete (transação tipo H de entrada, série de terceiros modelo 57), como o
@@ -172,6 +173,8 @@ async function gravarUm(req, d, conferido, { dados, transacao, serie }) {
 		const [numero] = await b.consultar(`SELECT CODIGO FROM ${b.PRI()}.cad_nf WHERE FILIAL = :empresa AND SERIE = :serie AND NUMERO_NF = :numero AND CLI_FOR = 'F' AND CODIGO_CLI_FOR = :fornecedor AND CANCELADA <> 'S' LIMIT 1`,
 			{ empresa: d.empresa, serie: serie.codigo, numero: c.numero, fornecedor: emitente.codigo }, t);
 		if (numero) throw new ErroLancamento(409, `A transportadora já tem o conhecimento nº ${c.numero} nesta série (nota de código ${numero.CODIGO}).`);
+
+		await travaFiscal.exigirNovos({ filial: d.empresa, serie: serie.codigo, data: dados.entrada }, 'lançar o CT-e', (m) => new ErroLancamento(409, m), t);
 
 		const total = regras.valorFrete(c);
 		if (transacao.gera_financeiro) {

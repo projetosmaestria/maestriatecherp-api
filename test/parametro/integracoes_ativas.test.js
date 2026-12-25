@@ -30,6 +30,8 @@ describe('GET /integracoes/ativas', () => {
 		expect(r.data.map((i) => i.chave)).toEqual(['mercos']);
 		expect(r.data[0].empresas).toEqual([{ codigo: 1, nome: 'Matriz', ligada: true }]);
 		expect(r.total).toBe(1);
+		// Registrada na loja, mas não ligada, não vale para as ações do registro
+		expect(r.empresas_chaves).toEqual({ correios: [], magento1: [1], mercos: [1] });
 	});
 
 	test('integração de empresa não liberada fica de fora', async () => {
@@ -43,7 +45,7 @@ describe('GET /integracoes/ativas', () => {
 	test('sem empresa liberada não consulta as integrações', async () => {
 		EmpresaService.codigosPermitidos.mockResolvedValue([]);
 		const r = await chamar();
-		expect(r).toEqual({ total: 0, data: [], chaves: [] });
+		expect(r).toEqual({ total: 0, data: [], chaves: [], empresas_chaves: {} });
 		expect(catalogo.ligadas).not.toHaveBeenCalled();
 	});
 

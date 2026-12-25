@@ -8,6 +8,7 @@ process.env.DB_PREFIX = 'teste';
 const mockConsultar = jest.fn(async () => []);
 const mockExecutar = jest.fn(async () => 1);
 const mockInserir = jest.fn(async () => 900);
+jest.mock('../../services/contabil/fechamento_fiscal/trava_documentos', () => require('../utils/mock_trava_fiscal'));
 jest.mock('../../services/financeiro/baixa/banco', () => ({
 	PRI: () => 'pri', PUB: () => 'pub', FIN: () => 'fin', consultar: (...a) => mockConsultar(...a), executar: (...a) => mockExecutar(...a), emTransacao: (t, f) => f({ t: 1 }),
 }));
@@ -26,6 +27,8 @@ jest.mock('../../services/financeiro/nota_nucleo', () => ({ hojeLocal: () => ({ 
 const mockSql = { consultar: jest.fn(async () => []), executar: jest.fn(async () => {}) };
 jest.mock('../../services/compra/xml_nota/banco', () => ({ PRI: () => 'pri', consultar: (...a) => mockSql.consultar(...a), executar: (...a) => mockSql.executar(...a) }));
 
+const travaFiscal = require('../utils/mock_trava_fiscal');
+afterEach(() => { travaFiscal.estado.fechado = false; });
 const regras = require('../../services/compra/documento_recebido/regras');
 const cte = require('../../services/compra/documento_recebido/cte');
 const recebido = require('../../services/compra/documento_recebido');
@@ -120,6 +123,14 @@ describe('CT-e', () => {
 		expect(teto.exigir).toHaveBeenCalledTimes(1);
 		expect(mockExecutar.mock.calls[0][1]).toEqual({ nota: 900, referenciada: 77 });
 		expect(mockExecutar.mock.calls[1][0]).toMatch(/UPDATE pri\.nfe_destinadas SET NOTA_FISCAL_CTE_ID/);
+	});
+	test('entrada em mês fiscal fechado: o CT-e não é lançado', async () => {
+		travaFiscal.estado.fechado = true;
+		transacaoBanco.GERA_FINANCEIRO = 'N';
+		const r = await cte.lancar({ userId: 9 }, { ids: [1], dados: { transacao: 12, serie: 40, entrada: '2026-12-22' } });
+		expect(r.lancados).toBe(0);
+		expect(JSON.stringify(r)).toMatch(/Mês fiscal fechado/);
+		expect(mockInserir).not.toHaveBeenCalled();
 	});
 	test('transação sem financeiro: sem título e sem exigir plano e vencimento', async () => {
 		transacaoBanco.GERA_FINANCEIRO = 'N';

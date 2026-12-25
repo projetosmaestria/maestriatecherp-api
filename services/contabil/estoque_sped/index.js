@@ -5,6 +5,7 @@ const leitura = require('./leitura');
 const { n, montarSaldos, compararSaldos, chave } = require('./regras');
 const { lerProducao } = require('./leitura_producao');
 const { LEIAUTES_PRODUCAO, montarProducao } = require('./producao');
+const trava = require('../fechamento_fiscal/trava');
 
 /*
  * Estoque do bloco K: apuração do mês por empresa, sem HTTP (docs/sped_fiscal/bloco_k.md).
@@ -112,6 +113,8 @@ async function gravarProducao(id, producoes, transaction) {
 	}))), transaction);
 }
 
+const exigirAberto = (filial, mes, acao, transaction) => trava.exigirAberto([{ filial, mes }], acao, (m) => new ErroEstoqueSped('em_uso', m), transaction);
+
 async function apurar(req, corpo = {}) {
 	const m = lerPedido(corpo);
 	const filial = Number(corpo.filial);
@@ -119,6 +122,7 @@ async function apurar(req, corpo = {}) {
 	const saida = await b.emTransacao(null, async (transaction) => {
 		const empresa = await leitura.lerEmpresa(filial, transaction);
 		if (!empresa) throw new ErroEstoqueSped('nao_encontrado', NAO_LIBERADA);
+		await exigirAberto(filial, m.fim, 'apurar o estoque do bloco K', transaction);
 		if (empresa.simples) throw new ErroEstoqueSped('invalido', 'A empresa é do Simples Nacional e está dispensada do bloco K.');
 		const lista = await apuracoesDaEmpresa(filial, transaction);
 		const atual = lista.find((a) => a.ANO === m.ano && a.MES === m.mes);
@@ -177,6 +181,7 @@ async function mudar(req, id, preparar) {
 	const saida = await b.emTransacao(null, async (transaction) => {
 		const [atual] = await b.consultar(`SELECT * FROM ${PRI}.sped_estoque_apuracao WHERE ID = :id FOR UPDATE`, { id: Number(id) || 0 }, transaction);
 		if (!atual || !(await filiais.liberada(req, Number(atual.FILIAL)))) throw new ErroEstoqueSped('nao_encontrado', 'Apuração não encontrada ou de empresa não liberada para você.');
+		await exigirAberto(atual.FILIAL, `${atual.ANO}-${p2(atual.MES)}`, 'mudar o estoque do bloco K', transaction);
 		const { novo = {}, antes = {}, depois = {} } = await preparar(atual, transaction);
 		if (Object.keys(novo).length) await b.executar(`UPDATE ${PRI}.sped_estoque_apuracao SET ${Object.keys(novo).map((c) => `${c} = :${c}`).join(', ')} WHERE ID = :id`, { ...novo, id: atual.ID }, transaction);
 		return { antes: resumo({ ...atual, ...antes }), depois: resumo({ ...atual, ...novo, ...depois }) };
