@@ -25,17 +25,30 @@
  *   distintos  rótulo do total "quantidade sem repetir" (ex.: 'Pedidos'), contado pela chave
  *   razao    { parte, total, vezes } percentual ou média calculada sobre as somas de cada nível
  *   agrupa   false = não serve de grupo  permissao código exigido para usar o campo (ex.: custos)
+ *   precisa  junção opcional da fonte (ou lista delas) que o campo usa
  */
+const PPCP = {
+	ordens_producao: () => require('./ordens_producao'),
+	producao_etapas: () => require('./producao_etapas'),
+	producao_apontamentos: () => require('./producao_apontamentos'),
+};
 const FONTES = {
 	contas_receber: () => require('./contas_receber'),
 	contas_pagar: () => require('./contas_pagar'),
+	orcamentos: () => require('./orcamentos'),
+	orcamentos_itens: () => require('./orcamentos_itens'),
+	orcamentos_conversao: () => require('./orcamentos_conversao'),
 	pedidos: () => require('./pedidos'),
 	pedidos_itens: () => require('./pedidos_itens'),
 	faturamento_itens: () => require('./faturamento_itens'),
+	pedidos_compra: () => require('./pedidos_compra'),
+	pedidos_compra_itens: () => require('./pedidos_compra_itens'),
 	estoque: () => require('./estoque'),
+	estoque_movimentos: () => require('./estoque_movimentos'),
 };
 
-const obter = (chave) => (Object.prototype.hasOwnProperty.call(FONTES, String(chave)) ? FONTES[chave]() : null);
-const todas = () => Object.values(FONTES).map((f) => f());
+const TODAS = { ...FONTES, ...PPCP };
+const obter = (chave) => (Object.prototype.hasOwnProperty.call(TODAS, String(chave)) ? TODAS[chave]() : null);
+const todas = () => Object.values(TODAS).map((f) => f());
 
 module.exports = { obter, todas };
