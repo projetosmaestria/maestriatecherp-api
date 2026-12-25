@@ -1,0 +1,12 @@
+{
+  "titulo": "Meus relatórios: orçamentos e conversão em vendas",
+  "descricao": "Meus relatórios tem três assuntos novos: Orçamentos de venda, Itens de orçamentos e Conversão de orçamentos. Dá para saber o que está em negociação, há quantos dias, quais produtos são mais orçados e quantos orçamentos viraram pedido.\nComece por um dos quatro modelos prontos: Orçamentos em aberto por vendedor, Orçamentos parados, Produtos mais orçados e Conversão por vendedor. Ajuste o que quiser e salve como seu.\nÉ preciso a permissão 1071 - Meus relatórios e a de consultar orçamentos (017.03). Os itens pedem também a 026.01, e a conversão, a de consultar pedidos (019.03).\nOnde fica: Venda e Faturamento > Relatórios gerenciais > Meus relatórios > Novo relatório.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-meus-relatorios/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

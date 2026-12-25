@@ -1,0 +1,9 @@
+{
+  "titulo": "Conta corrente do vendedor ao faturar",
+  "descricao": "Agora o faturamento feito pelo SAX Web também lança na conta corrente do vendedor, como no SAX desktop: crédito do que foi vendido acima da tabela de preço e débito do que foi vendido abaixo.\nEntram também, conforme os parâmetros da empresa, os brindes, as devoluções, o frete e o desconto da forma de pagamento.\nAo cancelar ou excluir um faturamento, os lançamentos dele são estornados e o saldo do vendedor volta ao que era. Antes era preciso cancelar pelo SAX desktop.\nAs regras ficam em Parâmetros e Configurações > Empresas > Parâmetros da empresa, no assunto \"Vendas: conta corrente do vendedor\". Só vale para a empresa que liga a conta corrente e para o vendedor com o cálculo ativo no cadastro.\nOnde fica: Venda e Faturamento > Metas e comissões > Conta corrente do vendedor.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conta-corrente-do-vendedor/",
+  "imagens": ["1.png", "2.png"]
+}

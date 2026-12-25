@@ -4,6 +4,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const helper = require('../../utils/helper.util');
 const modulosCliente = require('../../utils/modulos_cliente');
+const contaCorrente = require('../../services/vendas/conta_corrente_vendedor/empresa');
 
 /*
  * Parâmetros do SAX desktop que valem em Vendas > Orçamentos, Ordens de serviço e Pedidos (ORCAMENTOS.pas e
@@ -103,6 +104,8 @@ async function regrasTela(req, filial) {
 		motivo_exclusao_reprovacao: sim(s.MOTIVO_EXCLUIR_REPROVAR_ORC),
 		motivo_minimo: sim(s.MOTIVO_EXCLUIR_REPROVAR_ORC) ? 10 : 1,
 		duplicar_desabilitado: sim(s.DESABILITAR_DUPLICAR_ORCA),
+		// "Aprovação da conta corrente" (464.11) só aparece com a conta corrente do vendedor ligada em alguma empresa liberada
+		conta_corrente_vendedor: await contaCorrente.ligada(await filiais.permitidas(req)),
 		// Modalidade do frete (diferente de "Sem frete") e transportadora exigidas ao gravar a venda (ver validar)
 		transportadora_obrigatoria: sim(s.TRANSPORTADOR_VENDA_OBRIGATORIO),
 		visibilidade: String(s.PERMISSAO_FILIAL_SETOR || 'FILIAL').trim().toUpperCase(),

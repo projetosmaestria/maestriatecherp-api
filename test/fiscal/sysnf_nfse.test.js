@@ -5,6 +5,7 @@
  * cancelamento, DANFSE e a parte HTTP (permissão 033.20, faturamento visível, auditoria).
  * Rodar: npx jest test/fiscal/sysnf_nfse.test
  */
+jest.mock('../../services/contabil/fechamento_fiscal/trava_documentos', () => require('../utils/mock_trava_fiscal'));
 jest.mock('../../utils/banco_empresa', () => ({
 	...jest.requireActual('../../utils/banco_empresa'),
 	banco: (n) => `teste_${n}`,
@@ -66,6 +67,8 @@ jest.mock('../../services/vendas/nota_saida_nucleo/colunas', () => ({
 	atualizar: jest.fn(async (t, banco, tabela, valores) => { Object.assign(mockDb.nf, valores); return 1; }),
 }));
 
+const travaFiscal = require('../utils/mock_trava_fiscal');
+afterEach(() => { travaFiscal.estado.fechado = false; });
 const auditoria = require('../../utils/auditoria');
 const helper = require('../../utils/helper.util');
 const acoes = require('../../controllers/financeiro/faturamento_acoes');
@@ -346,6 +349,14 @@ describe('cancelar', () => {
 		expect(JSON.parse(opcoes.body)).toEqual({ motivo: 1, justificativa: 'Erro na emissao do servico' });
 		expect(mockDb.nf.SITUACAO_NFSE).toBe('C');
 		expect(mockDb.xml[0].xml).toBe('<canc>&#231;</canc>');
+	});
+
+	test('mês fiscal fechado: 409 antes de chamar a prefeitura', async () => {
+		travaFiscal.estado.fechado = true;
+		const http = http1(200, {});
+		await expect(nfse.cancelar(500, { justificativa: 'Erro na emissão do serviço' }, { http, env: ENV })).rejects.toMatchObject({ status: 409 });
+		expect(http).not.toHaveBeenCalled();
+		expect(mockDb.nf.SITUACAO_NFSE).toBe('A');
 	});
 
 	test('nota do IPM cancela pelo número da NFS-e', async () => {

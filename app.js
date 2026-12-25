@@ -37,6 +37,9 @@
     // Empresa (banco) de cada requisição: JWT, /cnpj/<cnpj>/... ou header x-empresa (ver middlewares/identificar_empresa.js)
     app.use(require('./middlewares/identificar_empresa'));
 
+    // Assistentes de IA (servidor MCP em /mcp): só com MCP_LIGADO=S (mcp/index.js)
+    require('./mcp').montar(app);
+
     const endpoints = require('./endpoints')
 
     app = endpoints(app)
@@ -70,6 +73,12 @@
         require('./services/geral/projeto_tarefa_prazo_cron').iniciarCron();
         // Acesso do contador: aviso aos supervisores antes de o prazo acabar
         require('./services/geral/acesso_contador_cron').iniciarCron();
+        // Pacote mensal de XML ao contador: só nas empresas que ligaram o envio (services/fiscal/pacote_xml/envio.js)
+        require('./services/fiscal/pacote_xml/cron').iniciarCron();
+        // Meus relatórios: envio agendado por e-mail, só com RELATORIOS_AGENDADO=S (services/relatorios/agendamento/cron.js)
+        require('./services/relatorios/agendamento/cron').iniciarCron();
+        // Regras de imposto programadas: aplica as que chegaram na data de início (services/geral/regra_alteracao/cron.js)
+        require('./services/geral/regra_alteracao/cron').iniciarCron();
         // Notas de débito de antecipações: aviso das pendentes com o prazo acabando, todo dia às 7h30 (services/vendas/nota_debito_antecipacao/aviso_cron.js)
         require('./services/vendas/nota_debito_antecipacao/aviso_cron').iniciarCron();
         // Google Agenda: só com GOOGLE_AGENDA_AGENDADO=S (services/vendas/agenda/google/cron.js: a cada 5 min)

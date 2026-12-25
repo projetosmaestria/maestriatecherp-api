@@ -70,7 +70,7 @@
 
 **Cancelar**
 
-- **Bloqueios** (prévia mostra o motivo, nada é alterado): nota de entrada; não transmitida ou rejeitada ("use Excluir no Gerenciador ou Estornar na ordem"); em transmissão ou processamento; denegada; autorizada sem SysNF; título gerado pela nota pago ou com boleto; comissão paga; conta corrente do vendedor; devolução lançada; cheques; crédito já usado; balanço encerrado depois da emissão (sem a liberação do 033.43).
+- **Bloqueios** (prévia mostra o motivo, nada é alterado): nota de entrada; não transmitida ou rejeitada ("use Excluir no Gerenciador ou Estornar na ordem"); em transmissão ou processamento; denegada; autorizada sem SysNF; título gerado pela nota pago ou com boleto; comissão paga; devolução lançada; cheques; crédito já usado; balanço encerrado depois da emissão (sem a liberação do 033.43).
 - **NFS-e** cancelada no órgão com o motivo 1 (erro na emissão).
 - **Erro depois do órgão**: a mensagem diz que a nota já está cancelada no órgão e que, ao tentar de novo, o órgão não é chamado outra vez.
 - **Nota já cancelada no órgão** (situação "C" no SysNF): cancela só no SAX.
@@ -78,6 +78,7 @@
 - **Gerenciador**: o "Cancelar" do card do SysNF passou a usar o cancelamento completo (033.03) em vez de só marcar a nota (033.20).
 - **Banco**: nenhum script novo; usa colunas que já existem (`JUSTIFICATIVA_CANCELAMENTO` e `VENDEDOR_ID_CANCELAMENTO` só quando existem na base).
 - **WMS** (20/12/2026, segunda entrega): com `ATIVAR_RECURSOS_WMS = 'S'` e as tabelas `amz_*` no banco, o cancelamento (Gerenciador e Cancelar da ordem) e a exclusão (Gerenciador e Estornar da ordem) desfazem o endereçamento da nota na **mesma transação** (`services/estoque/wms_nota.js`), com o log do desktop depois da transação e o aviso "Armazém (WMS): o endereçamento de N item(ns) foi desfeito" no resultado. A linha do histórico com direção `X` segue a nota.
+- **Conta corrente do vendedor** (24/12/2026): não impede mais o cancelamento; os lançamentos da nota são estornados na mesma transação (`docs/conta_corrente_vendedor/01_aprovacao_e_faturamento.md`).
 
 ### Decisões a confirmar
 

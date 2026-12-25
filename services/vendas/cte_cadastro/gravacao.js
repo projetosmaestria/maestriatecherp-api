@@ -12,6 +12,7 @@ const t = require('./tabelas');
 const r = require('./regras');
 const referencia = require('./referencia');
 const c = require('./consulta');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Gravação do CT-e (btnGravarClick do desktop, u_cadastroCTE.pas): cad_cte, as filhas, o IBS/CBS, as parcelas e os
@@ -229,6 +230,7 @@ async function gravarFinanceiro(id, d, { banco, numero, plano, transaction: tr }
 	return titulos.map((x) => x.codigo);
 }
 
+const mesFechado = (m) => new c.ErroCadastroCte(409, m);
 const recusar = (problemas) => {
 	const unicos = [...new Set(problemas)];
 	throw new c.ErroCadastroCte(422, `Corrija antes de gravar:<br>- ${unicos.join('<br>- ')}`, { erros: unicos });
@@ -251,12 +253,14 @@ async function salvar(body, { req = {}, filialLiberada, id = null, transacao = n
 			if (motivo) throw new c.ErroCadastroCte(409, motivo);
 			d.filial = n(atual.LIG_ID_FILIAL);
 			d.serie = n(atual.LIG_ID_SERIE);
+			await travaFiscal.exigirCtes(n(id), 'alterar o CT-e', mesFechado, tr);
 		}
 		const banco = await conferirNoBanco(d, { req, atual, filialLiberada, transaction: tr });
 		const calculo = banco.empresa && (d.total > 0 || d.tipo === '1') && t.UFS.includes(d.inicio.uf) && t.UFS.includes(d.fim.uf) ? await impostos.doCte(d, tr) : null;
 		const todos = [...problemas, ...banco.problemas, ...(calculo ? calculo.erros : [])];
 		if (todos.length || !calculo) recusar(todos.length ? todos : ['Dados do CT-e incompletos.']);
 
+		await travaFiscal.exigirNovos({ filial: d.filial, serie: d.serie, data: d.data_saida }, atual ? 'passar o CT-e para esse mês' : 'incluir o CT-e', mesFechado, tr);
 		const { numero, avancar } = await numerar(d, { atual, transaction: tr });
 		const plano = n(banco.transacao.CENTRO_CUSTO);
 		const linha = valores(d, { numero, tomador: banco.tomador, emitente: await c.clientePorDocumento(banco.empresa.CNPJ, tr), plano, impostos: calculo });

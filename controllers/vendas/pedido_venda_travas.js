@@ -5,6 +5,7 @@ const filiais = require('../../utils/filiais_usuario');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const custoItem = require('../../services/vendas/custo_item_venda');
 const { conferirEtapa } = require('../../services/vendas/bloqueio_venda/conferencia');
+const contaVendedor = require('../../services/vendas/conta_corrente_vendedor/saldo');
 
 /*
  * Travas comerciais do orçamento de venda e da ordem de serviço, como o desktop (CadOrcamentos.pas e FuncaoFinalizarOrc em
@@ -23,6 +24,11 @@ const { conferirEtapa } = require('../../services/vendas/bloqueio_venda/conferen
  *   custo zerado   ao finalizar: CUSTO_ZERADO = 'N' barra; 'S' ou vazio pede a confirmação
  *   margem      ao finalizar abaixo de empresas.MARGEM_MIN: 017.38 e a confirmação
  *   unidade     usar outra unidade do produto (diferente da gravada ou da padrão de venda) exige a 017.65
+ *   frete FOB   conta corrente do vendedor: com o saldo além do limite e CCV_VALIDAR_FRETE_FOB = 'S', a venda abaixo do
+ *               valor mínimo ou com frete acima do limite só é gravada com frete FOB (ou sem frete e transporte próprio)
+ *   saldo do vendedor   a venda que deixa a conta corrente além do limite: ao gravar barra, com a exceção do cadastro do
+ *               vendedor e a confirmação do supervisor; ao finalizar, só com a 019.34 e a confirmação
+ *               (docs/conta_corrente_vendedor/01_aprovacao_e_faturamento.md)
  * O endereço de entrega (017.32 e 019.29) fica em pedido_venda_entrega.js.
  *
  * O que não tem saída vai para `erros` (422). O que o usuário pode confirmar vai para `conf.confirmar`, e a gravação
@@ -38,6 +44,7 @@ const PERM = {
 	finalizar_vencido: { codigo: '017.67', nome: 'Converter Orçamento Vencido Para Pedido', item: '017 - Orçamentos' },
 	cliente_vencido: { codigo: '017.71', nome: 'Lançar novos orçamentos p/clientes com prazo expirado', item: '017 - Orçamentos' },
 	margem_minima: { codigo: '017.38', nome: 'Finalizar com Margem Bruta abaixo do mínimo', item: '017 - Orçamentos' },
+	limite_vendedor: { codigo: '019.34', nome: 'Permitir Venda Acima do Limite da Conta Corrente do Vendedor', item: '019 - Contratos (finalizados)/Pedidos' },
 	alterar_unidade: { codigo: '017.65', nome: 'Alterar Unidade de Medida do Produto', item: '017 - Orçamentos' },
 };
 const caminho = (p) => `${p.nome} (${p.codigo}), ${CAMINHO} > ${p.item}`;
@@ -321,6 +328,53 @@ async function custoMargem(req, conf, { codigo = 0, cab, produtos }, erros, tran
 	});
 }
 
+/* ---------- conta corrente do vendedor ---------- */
+
+const reais = (v) => `R$ ${num(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const contaDoVendedor = (cab, transaction) => contaVendedor.contexto({ filial: cab.FILIAL, vendedor: cab.VENDEDOR, forma: cab.FORMA_PAGAMENTO, transacao: cab.TRANSACAO }, transaction);
+/** O saldo só aparece para o próprio vendedor, o supervisor e quem consulta a conta corrente de outros (464.10). */
+const veSaldo = async (req, vendedor) => vendedor === num(req.userId) || !!(await helper.verificarPermissao('464.10', req.userId));
+
+/** Frete FOB obrigatório, ao gravar. `total` = total geral da venda. */
+async function freteFob(req, { cab, total }, erros, transaction) {
+	const ctx = await contaDoVendedor(cab, transaction);
+	const motivo = contaVendedor.exigeFob(ctx, { modalidade: cab.FRETE, total, frete: cab.VALOR_FRETE });
+	if (!motivo) return;
+	const e = ctx.empresa;
+	const regra = motivo === 'minimo' ? `a venda não chega ao valor mínimo de ${reais(e.CCV_VALOR_MINIMO_ISENCAO_FRETE)}` : `o frete passa de ${pct(e.CCV_PERCENTUAL_LIMITE_FRETE)} do valor da venda`;
+	erros.push(`A conta corrente do vendedor está além do limite negativo e ${regra}: use o frete por conta do destinatário (FOB)${req.origemAuditoria === 'APP' ? ', que é escolhido no SAX Web' : ''}.`);
+}
+
+/**
+ * Venda que deixa a conta corrente do vendedor além do limite. `carregar()` devolve { itens, credito } (só é chamada com a
+ * conta corrente ligada): os itens da venda e o crédito aprovado que continua valendo; `retirado` = o que esta edição tirou. `gravando` = os itens estão sendo gravados (falso ao finalizar pela lista).
+ */
+async function limiteVendedor(req, conf, { cab, carregar, produtos, retirado = 0, gravando = true, finalizar = false }, erros, transaction) {
+	const ctx = await contaDoVendedor(cab, transaction);
+	if (!ctx.usa || !ctx.ativa) return;
+	const { itens, credito = 0 } = await carregar();
+	const m = contaVendedor.movimento(ctx, { itens, frete: cab.VALOR_FRETE, produtos });
+	const efeito = arred(m.pedido + m.desconto_forma + num(credito), 2);
+	const final = arred(ctx.vendedor.saldo + efeito, 2);
+	if (efeito >= 0 || !contaVendedor.alemDoLimite(ctx, final)) return;
+
+	const numeros = `a conta corrente do vendedor ficaria em -${reais(-final)}, além do limite negativo de ${reais(ctx.vendedor.limite)}`;
+	const motivos = [await veSaldo(req, ctx.vendedor.codigo) ? `Com esta venda, ${numeros}.` : 'Com esta venda, a conta corrente do vendedor passa do limite negativo.'];
+	if (retirado > 0) motivos.push(`Os itens mudaram: o crédito de ${reais(retirado)} aprovado na conta corrente deixa de valer.`);
+	const supervisor = req.restrito || helper.ehSupervisor(req.supervisor);
+	const bloqueios = [];
+	if (gravando && !ctx.vendedor.grava_negativo && !supervisor) bloqueios.push('Só um supervisor grava esta venda, ou o vendedor precisa estar liberado no cadastro para gravar orçamento com saldo negativo.');
+	if (finalizar && !(await pode(PERM.limite_vendedor, req))) bloqueios.push(`Para finalizar é preciso a permissão ${caminho(PERM.limite_vendedor)}.`);
+	if (bloqueios.length) {
+		erros.push(...motivos, ...bloqueios, gravando ? 'Reveja os preços e os descontos.' : 'Reveja os preços e os descontos, ou peça a aprovação do crédito na conta corrente do vendedor.');
+		return;
+	}
+	const log = `${finalizar ? 'finalizado' : 'gravado'} com a conta corrente do vendedor além do limite (saldo -${reais(-final)}, limite ${reais(ctx.vendedor.limite)})`;
+	// Vendedor liberado no cadastro grava sem perguntar, como o desktop; fica no histórico
+	if (!finalizar && ctx.vendedor.grava_negativo) { conf.log.push(log); return; }
+	pedir(conf, { chave: 'limite_vendedor', titulo: 'Conta corrente do vendedor além do limite', motivos, texto: finalizar ? 'Finalizar mesmo assim' : 'Gravar mesmo assim', log });
+}
+
 /* ---------- bloqueio do cliente ---------- */
 
 const pctDesconto = (itens) => {
@@ -393,5 +447,5 @@ async function situacaoCliente(req, res) {
 
 module.exports = {
 	PERM, caminho, nova, responder, textoLog, carteira, validade, vencido, estoque, semEstoque, bloqueioFinalizar, avisosBloqueio, situacaoCliente,
-	unidade, clienteVencido, custoMargem, margemBruta,
+	unidade, clienteVencido, custoMargem, margemBruta, freteFob, limiteVendedor,
 };

@@ -4,6 +4,7 @@ const filiais = require('../../../utils/filiais_usuario');
 const leitura = require('./leitura');
 const regras = require('./regras');
 const regrasPr = require('./regras_pr');
+const trava = require('../fechamento_fiscal/trava');
 
 /*
  * Ressarcimento de ICMS ST: apuração do mês por empresa, sem HTTP (docs/sped_fiscal/ressarcimento_st.md).
@@ -62,6 +63,15 @@ async function lerEntradas(idsMvto, transaction, travar = false) {
 }
 
 /** Marca para refazer os meses abertos ligados às compras. */
+const exigirAberto = (periodos, acao, transaction) => trava.exigirAberto(periodos, acao, (m) => new ErroRessarcimento('em_uso', m), transaction);
+
+/** A compra não muda se algum mês que a usa estiver com o fiscal fechado. */
+async function exigirCompraLivre(compra, acao, transaction) {
+	const meses = await b.consultar(`SELECT DISTINCT A.FILIAL filial, A.ANO, A.MES FROM ${PRI}.ressarcimento_st_consumo C JOIN ${PRI}.ressarcimento_st_item I ON I.ID = C.ID_ITEM
+		JOIN ${PRI}.ressarcimento_st_apuracao A ON A.ID = I.ID_APURACAO WHERE C.ID_ENTRADA = :id`, { id: compra.ID }, transaction);
+	await exigirAberto(meses.map((a) => ({ filial: a.filial, mes: `${a.ANO}-${p2(a.MES)}` })), acao, transaction);
+}
+
 async function desatualizarPorCompra(ids, transaction) {
 	for (const lote of lotes(ids)) {
 		await b.executar(`UPDATE ${PRI}.ressarcimento_st_apuracao A JOIN ${PRI}.ressarcimento_st_item I ON I.ID_APURACAO = A.ID JOIN ${PRI}.ressarcimento_st_consumo C ON C.ID_ITEM = I.ID
@@ -250,6 +260,7 @@ async function apurar(req, corpo = {}) {
 	const saida = await b.emTransacao(null, async (transaction) => {
 		const empresa = await leitura.lerEmpresa(filial, transaction);
 		if (!empresa) throw new ErroRessarcimento('nao_encontrado', NAO_LIBERADA);
+		await exigirAberto([{ filial, mes: m.chave }], 'apurar o ressarcimento de ST', transaction);
 		const regra = regras.UFS[empresa.uf];
 		if (!regra) throw new ErroRessarcimento('invalido', `O ressarcimento de ST ainda não atende empresas de ${empresa.uf || 'UF não informada'}.`);
 		if (empresa.uf === 'RS' && empresa.ajuste_rs === 'S') throw new ErroRessarcimento('invalido', 'A empresa é optante do ajuste do ICMS ST (art. 25-B do RICMS/RS), que não usa o registro C176.');
@@ -340,6 +351,7 @@ async function informar(req, idEntrada, corpo = {}) {
 		}
 		if (valores.origem === 'PENDENTE') throw new ErroRessarcimento('invalido', 'Com esta alíquota, o ICMS total fica menor que o ST destacado na nota. Confira a alíquota.');
 		const novo = { ...colunasDe(valores), ORIGEM: pelaCompra ? 'VALOR_COMPRA' : 'INFORMADA' };
+		await exigirCompraLivre(e, 'informar o ST da compra', transaction);
 		await b.executar(`UPDATE ${PRI}.ressarcimento_st_entrada SET ${COLUNAS_VALORES.map((c) => `${c} = :${c}`).join(', ')}, ID_USUARIO = :usuario, DATA_ALTERACAO = NOW() WHERE ID = :id`, { ...novo, usuario: usuario(req), id: e.ID }, transaction);
 		await desatualizarPorCompra([Number(e.ID)], transaction);
 		return { id: Number(e.ID), antes: Object.fromEntries(COLUNAS_VALORES.map((c) => [c, e[c]])), depois: novo };
@@ -376,6 +388,7 @@ async function guia(req, idEntrada, corpo = {}) {
 		if (!empresa || !doAdrc(empresa.uf)) throw new ErroRessarcimento('invalido', 'A guia de recolhimento só é pedida para empresas do Paraná.');
 		if (e.RESPONSAVEL !== 'PROPRIO_DECLARANTE') throw new ErroRessarcimento('invalido', 'O ST desta compra foi recolhido pelo fornecedor: não há guia a informar.');
 		if ((await usadasEmFechada([Number(e.ID)], transaction)).size) throw new ErroRessarcimento('em_uso', 'Esta compra foi usada em um mês fechado. Reabra o mês antes.');
+		await exigirCompraLivre(e, 'informar a guia', transaction);
 		await b.executar(`UPDATE ${PRI}.ressarcimento_st_entrada SET ${Object.keys(novo).map((c) => `${c} = :${c}`).join(', ')}, ID_USUARIO = :usuario, DATA_ALTERACAO = :agora WHERE ID = :id`, { ...novo, usuario: usuario(req), agora: new Date(), id: e.ID }, transaction);
 		return { id: Number(e.ID), antes: Object.fromEntries(Object.keys(novo).map((c) => [c, c.startsWith('DATA_') ? (e[c] ? iso(e[c]) : null) : c === 'VALOR_GUIA' ? (e[c] === null ? null : r2(e[c])) : e[c]])) };
 	});
@@ -389,6 +402,7 @@ async function mudarSituacao(req, id, preparar) {
 		if (!ref || !(await filiais.liberada(req, Number(ref.FILIAL)))) throw new ErroRessarcimento('nao_encontrado', 'Apuração não encontrada ou de empresa não liberada para você.');
 		const lista = await apuracoesDaEmpresa(Number(ref.FILIAL), transaction);
 		const atual = lista.find((a) => Number(a.ID) === Number(id));
+		await exigirAberto([{ filial: ref.FILIAL, mes: `${atual.ANO}-${p2(atual.MES)}` }], 'mudar o ressarcimento de ST', transaction);
 		const novo = await preparar(atual, lista, transaction);
 		await b.executar(`UPDATE ${PRI}.ressarcimento_st_apuracao SET ${Object.keys(novo).map((c) => `${c} = :${c}`).join(', ')} WHERE ID = :id`, { ...novo, id: atual.ID }, transaction);
 		return { antes: resumo(atual), depois: resumo({ ...atual, ...novo }) };

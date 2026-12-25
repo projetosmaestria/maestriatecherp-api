@@ -1,6 +1,7 @@
 const b = require('../../financeiro/baixa/banco');
 const colunas = require('../../vendas/nota_saida_nucleo/colunas');
 const tetoGastos = require('../../financeiro/teto_gastos');
+const contaCorrenteVendedor = require('../../vendas/conta_corrente_vendedor/faturamento');
 const cadastros = require('../../compras/conemb/consulta');
 const { competencia, inteiro } = require('../../compras/conemb/regras');
 const consulta = require('../../fiscal/dfe/consulta');
@@ -9,6 +10,7 @@ const documentos = require('../../../utils/documentos');
 const { hojeLocal, dataIso } = require('../../financeiro/nota_nucleo');
 const { xmlDoDocumento, SEM_XML } = require('./xml');
 const regras = require('./regras');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Lançamento do CT-e recebido como nota de frete (transação tipo H de entrada, série de terceiros modelo 57), como o
@@ -162,7 +164,8 @@ async function gravarUm(req, d, conferido, { dados, transacao, serie }) {
 	const agora = hojeLocal();
 	const usuarioId = n(req.userId);
 	const fornecedor = await cadastros.fornecedor(emitente.codigo);
-	return b.emTransacao(null, async (t) => {
+	let contaCorrente = null;
+	const gravado = await b.emTransacao(null, async (t) => {
 		// O documento fica travado: dois usuários lançando o mesmo CT-e não gravam duas notas
 		const [linha] = await b.consultar(`SELECT NOTA_FISCAL_CTE_ID nota FROM ${b.PRI()}.nfe_destinadas WHERE ID = :id FOR UPDATE`, { id: d.id }, t);
 		const [chave] = await b.consultar(`SELECT CODIGO, NUMERO_NF FROM ${b.PRI()}.cad_nf WHERE CHAVE_NFE = :chave AND FILIAL = :empresa AND CANCELADA <> 'S' LIMIT 1`, { chave: c.chave, empresa: d.empresa }, t);
@@ -170,6 +173,8 @@ async function gravarUm(req, d, conferido, { dados, transacao, serie }) {
 		const [numero] = await b.consultar(`SELECT CODIGO FROM ${b.PRI()}.cad_nf WHERE FILIAL = :empresa AND SERIE = :serie AND NUMERO_NF = :numero AND CLI_FOR = 'F' AND CODIGO_CLI_FOR = :fornecedor AND CANCELADA <> 'S' LIMIT 1`,
 			{ empresa: d.empresa, serie: serie.codigo, numero: c.numero, fornecedor: emitente.codigo }, t);
 		if (numero) throw new ErroLancamento(409, `A transportadora já tem o conhecimento nº ${c.numero} nesta série (nota de código ${numero.CODIGO}).`);
+
+		await travaFiscal.exigirNovos({ filial: d.empresa, serie: serie.codigo, data: dados.entrada }, 'lançar o CT-e', (m) => new ErroLancamento(409, m), t);
 
 		const total = regras.valorFrete(c);
 		if (transacao.gera_financeiro) {
@@ -191,8 +196,12 @@ async function gravarUm(req, d, conferido, { dados, transacao, serie }) {
 		}
 		const referenciadas = await referenciar(nota, c, d.empresa, t);
 		await b.executar(`UPDATE ${b.PRI()}.nfe_destinadas SET NOTA_FISCAL_CTE_ID = :nota WHERE ID = :id`, { nota, id: d.id }, t);
+		// Frete cobrado do vendedor das notas transportadas (conta corrente do vendedor)
+		contaCorrente = await contaCorrenteVendedor.lancar(t, { nota });
 		return { nota, numero: c.numero, valor: total, titulo, referenciadas, cfop: conferido.cfop, fornecedor: { codigo: emitente.codigo, nome: emitente.nome } };
 	});
+	await contaCorrenteVendedor.registrarLogs(req, contaCorrente || {});
+	return gravado;
 }
 
 /**
