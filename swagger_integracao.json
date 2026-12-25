@@ -16101,56 +16101,73 @@
     },
     "/pedido/dashboard": {
       "get": {
-        "description": "Permissão do usuário de integração: <b>019.03</b>.",
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Resumo dos pedidos do Dashboard de vendedores: quantidade, valor, itens vendidos e positivação, no total e por vendedor.<br><br>Mesmas travas do Dashboard de vendedores: 721.01 (ou 393.06) para acessar; sem 017.83, 017.13 ou 001.18 só o próprio vendedor; sem 017.83 só o departamento do usuário; só as empresas liberadas.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "vendedor",
             "in": "query",
-            "type": "string"
+            "type": "string",
+            "description": "Código do vendedor ou lista separada por vírgula; -1 não traz nenhum.",
+            "example": "12,34"
           },
           {
             "name": "filial",
             "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "data_inicial",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "data_final",
-            "in": "query",
-            "type": "string"
+            "type": "string",
+            "description": "Código da empresa ou lista separada por vírgula.",
+            "example": "1"
           },
           {
             "name": "mes",
             "in": "query",
-            "type": "string"
+            "type": "integer",
+            "description": "Mês do cadastro do pedido (com ano).",
+            "example": 12
           },
           {
             "name": "ano",
             "in": "query",
-            "type": "string"
+            "type": "integer",
+            "description": "Ano do cadastro do pedido (com mes).",
+            "example": 2026
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "format": "date",
+            "description": "Usada sem mes e ano.",
+            "example": "2026-12-01"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "format": "date",
+            "description": "Usada sem mes e ano.",
+            "example": "2026-12-31"
           }
         ],
         "responses": {
           "200": {
             "description": "OK"
           },
+          "403": {
+            "description": "Sem permissão ou empresa não liberada"
+          },
           "500": {
             "description": "Internal Server Error"
           }
         },
-        "tags": [
-          "Pedidos de venda"
-        ],
-        "summary": "Consultar - Pedidos de venda",
         "security": [
           {
             "apiKeyAuth": []
           }
-        ]
+        ],
+        "summary": "Consultar - Pedidos de venda"
       }
     },
     "/pedido/produtoscliente": {
