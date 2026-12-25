@@ -159,3 +159,19 @@ describe('montar', () => {
 		await expect(montar()).rejects.toThrow('Unknown column');
 	});
 });
+
+describe('guias nos prazos', () => {
+	const montarCom = (pode) => area.montar({ userId: 1 }, { filial: 1, mes: '2026-11' }, pode, '2026-12-24');
+	test('guia do mês no prazo do imposto: paga marca como feito, não enviada volta nula', async () => {
+		mockRespostas.unshift([/contador_guia/, [{ codigo: 5, tipo: 'PIS_COFINS', situacao: 'PAGA' }]]);
+		const { prazos } = await montarCom(tudo);
+		expect(prazo(prazos, 'pis_cofins')).toMatchObject({ feito: true, tipo_guia: 'PIS_COFINS', guia: { codigo: 5, situacao: 'PAGA', quantidade: 1 } });
+		expect(prazo(prazos, 'icms')).toMatchObject({ tipo_guia: 'ICMS', guia: null });
+		expect(prazo(prazos, 'sped_fiscal')).not.toHaveProperty('guia');
+	});
+	test('sem a 1076.01 os prazos ficam como antes e nada é consultado', async () => {
+		const { prazos } = await montarCom(async (c) => c !== '1076.01');
+		expect(prazo(prazos, 'pis_cofins')).not.toHaveProperty('guia');
+		expect(mockConsultas.some((c) => /contador_guia/.test(c.sql || c))).toBe(false);
+	});
+});

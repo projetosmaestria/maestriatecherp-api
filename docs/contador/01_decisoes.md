@@ -301,3 +301,50 @@ Quem já é contador só recebe Consultar e Fechar quando o grupo é aplicado de
 - O faturamento de pedidos e as notas do repasse saem sempre com a data de hoje, e o mês atual não pode ser fechado. Por isso
   não passam pela trava.
 - Venda do SAX PDV feita sem conexão e enviada depois do fechamento é recusada até o mês ser reaberto.
+
+## Etapa 6: guias, pendências e documentos (aprovada em 25/12/2026)
+
+| # | Decisão |
+|---|---|
+| 1 | Duas telas no Contábil e Escrita: **Guias e impostos** (1076) e **Pendências e documentos** (1077). |
+| 2 | A guia é enviada pelo contador ou pela empresa: PDF, tipo, mês, vencimento e valor. Código de barras opcional; informado, o SAX confere o valor. |
+| 3 | A conta a pagar não nasce sozinha: a empresa confere e clica em Gerar conta a pagar. |
+| 4 | Fornecedor, plano e centro de custo: padrão por empresa e tipo de guia, nos Parâmetros da empresa. Pode mudar ao gerar. |
+| 5 | Pagamento fora da remessa bancária, como no DARF da CBS. A guia passa a Paga com a baixa do título. |
+| 6 | O contador vê se a guia foi recebida, gerada ou paga, sem acesso ao Financeiro. |
+| 7 | Guia repetida (tipo, mês e empresa) gera aviso. Corrigir é enviar uma substituta; se o título já foi pago, a troca é recusada. |
+| 8 | Sino ao chegar e 3 dias antes do vencimento, se não paga. E-mail opcional por empresa. |
+| 9 | Pendências: título, prazo, conversa e anexos dos dois lados; aberta, respondida e concluída. Só quem pediu conclui. |
+| 10 | Documentos por empresa, categoria e mês, com validade opcional e aviso 30 dias antes. |
+| 11 | Documentos de folha em categoria restrita, com permissão própria (dados pessoais). |
+| 12 | Arquivos no banco, até 10 MB cada: PDF, imagem, Word, Excel, TXT, XML e ZIP (ZIP só para baixar). |
+| 13 | Guia com título e pendência respondida são canceladas, não excluídas. Tudo no histórico. |
+
+Entregas: 1) Guias e impostos (implementada); 2) Pendências; 3) Documentos. `contador_arquivo` recebe nas entregas 2 e 3 as
+colunas dos outros vínculos.
+
+### Entrega 1: Guias e impostos (`script_contador_guias.sql`)
+
+- API em `services/contabil/contador_guia/` (`/contador_guia`); tela `accounting/tax_guides`.
+- O banco guarda só ATIVA, SUBSTITUIDA e CANCELADA. Recebida, Conta gerada e Paga saem do título. Assim, baixa, estorno e
+  exclusão do título, também pelo desktop, já valem para a guia.
+- Não há edição: corrigir é enviar a guia que substitui a anterior. A conta em aberto da anterior é excluída, com log e aviso.
+  Conta paga, em remessa ou com lançamento: 409, e nada muda.
+- Cancelar guia com conta pede também a 1076.04, porque exclui a conta. Só se exclui a guia recebida que nunca teve conta nem
+  corrigiu outra.
+- O contador não alcança `/contador_guia/:id/conta_pagar`, mesmo com a permissão, e não recebe o código do título.
+- Código de tributo (começa com 8) vai para `pagamento_titulo`, e a remessa o recusa com a explicação. O de boleto comum fica
+  só no histórico do título, para não entrar na remessa.
+- Os prazos da tela inicial mostram a guia do imposto do mês, para quem tem a 1076.01.
+- Avisos para quem tem a 1076.04 e a empresa liberada; sem ninguém, para os supervisores. Vencimento: todo dia às 7h20.
+
+### Limites conhecidos da entrega 1
+
+- A guia não é ligada a um título que já existe, nem marcada como paga sem título.
+- Baixa parcial do título já mostra a guia como Paga.
+- O teto de gastos não é conferido ao gerar a conta (igual ao DARF da CBS). A alçada vale.
+
+### Ao publicar a entrega 1
+
+Aplicar `script_contador_guias.sql` antes da API. Quem já é contador só recebe Consultar e Enviar quando o grupo é aplicado de
+novo em Colaboradores > Permissões de acesso. Ninguém recebe Gerar conta a pagar até ser liberado.
