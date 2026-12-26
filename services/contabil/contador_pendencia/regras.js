@@ -42,7 +42,7 @@ const mime = (nome) => (TIPOS[extensao(nome)] || ['application/octet-stream'])[0
 /** Anexos da mensagem ([{ nome, conteudo (base64 ou data URL) }]): { arquivos: [{ nome, conteudo }], erros }. */
 function lerArquivos(lista, limite = LIMITE) {
 	const itens = Array.isArray(lista) ? lista : [];
-	if (itens.length > MAX_ARQUIVOS) return { arquivos: [], erros: [`Envie até ${MAX_ARQUIVOS} arquivos por mensagem.`] };
+	if (itens.length > MAX_ARQUIVOS) return { arquivos: [], erros: [`Envie até ${MAX_ARQUIVOS} arquivos por vez.`] };
 	const erros = [];
 	const arquivos = itens.map((a) => {
 		const nome = texto(a && a.nome).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
@@ -55,7 +55,7 @@ function lerArquivos(lista, limite = LIMITE) {
 		else if (!tipo[1](conteudo)) erros.push(`${nome}: o conteúdo não é de um arquivo ${ext.toUpperCase()}.`);
 		return { nome: nome.length > 150 ? `${nome.slice(0, 149 - ext.length)}.${ext}` : nome, conteudo };
 	});
-	if (!erros.length && arquivos.reduce((s, a) => s + a.conteudo.length, 0) > LIMITE_TOTAL) erros.push(`Os arquivos somam mais de ${LIMITE_TOTAL / 1048576} MB. Envie em mais de uma mensagem.`);
+	if (!erros.length && arquivos.reduce((s, a) => s + a.conteudo.length, 0) > LIMITE_TOTAL) erros.push(`Os arquivos somam mais de ${LIMITE_TOTAL / 1048576} MB. Envie em partes.`);
 	return { arquivos, erros };
 }
 
@@ -80,4 +80,4 @@ function lerDados(corpo = {}, { hoje = hojeSP(), atual = null } = {}) {
 	return { linha, erros };
 }
 
-module.exports = { SITUACOES, LADOS, LIMITE, LIMITE_TOTAL, MAX_ARQUIVOS, MAX_TEXTO, TIPOS, ErroPendencia, texto, br, hojeSP, ativa, ladoDe, outro, vez, mime, lerArquivos, lerMensagem, lerDados };
+module.exports = { SITUACOES, LADOS, LIMITE, LIMITE_TOTAL, MAX_ARQUIVOS, MAX_TEXTO, TIPOS, ErroPendencia, texto, br, hojeSP, dataValida, ativa, ladoDe, outro, vez, mime, lerArquivos, lerMensagem, lerDados };
