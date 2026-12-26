@@ -84091,6 +84091,98 @@
         }
       }
     },
+    "/contador_painel/entrar": {
+      "post": {
+        "tags": [
+          "Contábil - Painel do escritório"
+        ],
+        "description": "Confere { email, senha } da conta Xkey e devolve { chave, validade (segundos, 12 horas), empresas (quantas na lista da conta) } para consultar o painel. A senha não é guardada. { remoto: true, cnpjs } é a chamada da API central na API de um cliente com servidor próprio. 401 e-mail ou senha inválidos; 403 usuário da equipe Xkey; 429 muitas tentativas; 503 Xkey fora do ar.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "email": {
+                  "example": "any"
+                },
+                "senha": {
+                  "example": "any"
+                },
+                "remoto": {
+                  "example": "any"
+                },
+                "req": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contador_painel/": {
+      "get": {
+        "tags": [
+          "Contábil - Painel do escritório"
+        ],
+        "description": "Situação do mês das empresas em que a conta Xkey é contador (header x-chave-painel), uma linha por empresa liberada, sem valores em dinheiro: { mes, hoje, gerado_em, em_cache, em_andamento, progresso: { lidos, total }, refazer_entrada, resumo: { total, atencao, esperando, prazo, sped, sem_leitura }, empresas: [{ cnpj (da entrada no cliente), cliente, servidor_proprio, leitura (OK, SEM_ACESSO, ENTRAR, ERRO), mensagem, filial, nome, cnpj_empresa, uf, simples, acesso_ate, blocos: { documentos, sped_fiscal, sped_contribuicoes, fechamento }, proximo_prazo: { chave, titulo, data, faltam }, guias: { nao_enviadas, nao_pagas, vencidas }, pendencias: { esperando }, validades: { a_vencer, vencidos }, motivos, atencao, marcas: { esperando, prazo, sped } }] }. Bloco sem permissão no cliente volta { bloqueado: true, codigo }; nulo quando o banco do cliente ainda não tem o recurso. Primeiro as que precisam de atenção. O resumo não muda com os filtros. Com em_andamento, consulte de novo; com refazer_entrada, um servidor próprio pede nova entrada (POST /contador_painel/entrar). 401 chave vencida ou API reiniciada; 422 mês inválido.",
+        "parameters": [
+          {
+            "name": "esperar",
+            "in": "query",
+            "type": "integer",
+            "description": "Segundos que a resposta espera a leitura (0 a 25). Padrão: 25"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string",
+            "description": "Mês (AAAA-MM), até o atual. Padrão: o anterior ao atual"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Nome ou CNPJ"
+          },
+          {
+            "name": "filtro",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "ESPERANDO",
+              "PRAZO",
+              "SPED"
+            ],
+            "description": "Esperando você, prazo em até 5 dias ou SPED a gerar"
+          },
+          {
+            "name": "atualizar",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "1"
+            ],
+            "description": "Lê de novo, sem o resultado guardado por 10 minutos"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
     "/contabil_conferencia_mes/{bloco}": {
       "get": {
         "tags": [
@@ -132920,6 +133012,9 @@
     },
     {
       "name": "Contábil - Pacote de XML"
+    },
+    {
+      "name": "Contábil - Painel do escritório"
     },
     {
       "name": "Contábil - SPED Fiscal"

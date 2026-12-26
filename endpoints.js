@@ -361,6 +361,8 @@ module.exports = function (app) {
     // Contábil e Escrita
     app.use('/competencia', require('./routes/contabil/competencia'));
     app.use('/contabil_area_contador', require('./routes/contabil/area_contador'));
+    // Contábil e Escrita > Painel do escritório: os clientes de um contador, sem o JWT de empresa (services/contabil/painel_escritorio)
+    app.use('/contador_painel', require('./routes/contabil/painel_escritorio'));
     app.use('/contabil_conferencia_mes', require('./routes/contabil/conferencia_mes'));
     app.use('/contabil_fechamento_fiscal', require('./routes/contabil/fechamento_fiscal'));
     app.use('/pacote_xml', require('./routes/fiscal/pacote_xml'));

@@ -1,6 +1,6 @@
 const contexto = require('../../../utils/contexto_requisicao');
 const bancoEmpresa = require('../../../utils/banco_empresa');
-const empresasXkey = require('../../geral/empresa_cnpj');
+const filaXkey = require('../../geral/fila_xkey');
 const regras = require('./regras');
 const leitura = require('./leitura');
 
@@ -12,8 +12,8 @@ const leitura = require('./leitura');
  *   MULTI_EMPRESA=N (banco único, demo) a lista é só a empresa padrão (cnpj nulo).
  * - Servidor próprio (servidor_proprio da Xkey ou url_node na consulta do CNPJ): NAO_MONITORADA, sem tentar ler.
  * - Prefixo e IP de cada empresa pela consulta de sempre (empresa_cnpj.localizar, com o cache de 10 min dela). As
- *   consultas que vão à Xkey ficam numa fila, uma a cada 1,2 s (o limite por IP é dividido com o login de todas as
- *   empresas, como no Atualizar banco); 429 ou Xkey fora do ar: ERRO só daquela empresa.
+ *   consultas que vão à Xkey ficam numa fila, uma a cada 1,2 s (services/geral/fila_xkey.js); 429 ou Xkey fora do ar:
+ *   ERRO só daquela empresa.
  * - Até 4 empresas lidas por vez, 10 s por empresa (erro ou tempo: ERRO "Não foi possível ler").
  * - Resultado de cada empresa guardado 10 min em memória (cache por CNPJ, vale para qualquer lista); atualizar ignora.
  * - A requisição espera a leitura até `esperarMs` (25 s na rota); o que não terminou continua em segundo plano e a
@@ -23,16 +23,13 @@ const leitura = require('./leitura');
 let CONCORRENCIA = 4;
 let LIMITE_MS = 10 * 1000;
 let CACHE_MS = 10 * 60 * 1000;
-let ESPACO_XKEY_MS = 1200;
 const PADRAO = '(empresa padrão)';
 
 const cache = new Map(); // chave -> { em: Date.now(), dados }
 const lendo = new Map(); // chave -> Promise
 const fila = [];
 let ativas = 0;
-let filaXkey = Promise.resolve();
 
-const esperar = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 const chaveDe = (item) => item.cnpj || PADRAO;
 const agoraIso = () => require('../painel_cbs/consulta').agoraLocal().completo;
 
@@ -47,19 +44,7 @@ function comLimite(promessa, ms) {
 	]);
 }
 
-/** Prefixo e IP pela Xkey, uma consulta por vez e espaçadas (a que veio do cache não espera). */
-function localizar(cnpj) {
-	const vez = filaXkey.then(async () => {
-		const inicio = Date.now();
-		try {
-			return await empresasXkey.localizar(cnpj);
-		} finally {
-			if (Date.now() - inicio > 30) await esperar(ESPACO_XKEY_MS);
-		}
-	});
-	filaXkey = vez.catch(() => {});
-	return vez;
-}
+const { localizar } = filaXkey;
 
 const base = (item) => ({ cnpj: item.cnpj || null, nome: item.nome || item.cnpj || '', prefixo: null, servidor_proprio: !!item.servidor_proprio });
 const vazio = { script: null, liberado: null, raizes: [], formatos_novos: [], semaforo: null };
@@ -191,8 +176,8 @@ function _configurar(o = {}) {
 	if (o.concorrencia !== undefined) CONCORRENCIA = o.concorrencia;
 	if (o.limiteMs !== undefined) LIMITE_MS = o.limiteMs;
 	if (o.cacheMs !== undefined) CACHE_MS = o.cacheMs;
-	if (o.espacoXkeyMs !== undefined) ESPACO_XKEY_MS = o.espacoXkeyMs;
-	if (o.limpar) { cache.clear(); lendo.clear(); fila.length = 0; ativas = 0; filaXkey = Promise.resolve(); }
+	filaXkey.configurar(o);
+	if (o.limpar) { cache.clear(); lendo.clear(); fila.length = 0; ativas = 0; }
 }
 
 module.exports = { montar, lerEmpresa, comLimite, _configurar, _estado: () => ({ cache, lendo, fila, ativas }) };
