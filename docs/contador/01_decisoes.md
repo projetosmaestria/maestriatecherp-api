@@ -400,3 +400,49 @@ o grupo é aplicado de novo em Colaboradores > Permissões de acesso. Na empresa
 
 Aplicar `script_contador_documentos.sql` antes da API. Quem já é contador só recebe a 1077.04 quando o grupo é aplicado de novo.
 Liberar a 1077.06 pessoa a pessoa, só a quem cuida da folha.
+
+## Etapa 7: Painel do escritório (aprovada em 26/12/2026; sem mudança de banco)
+
+O contador vê numa lista só a situação do mês de todos os clientes, sem entrar em cada um.
+
+### Decisões aprovadas
+
+1. Fica em Contábil e Escrita > SPED e arquivos > Contador > Painel do escritório, com atalho na escolha da empresa do login.
+2. Só para quem entrou pela conta Xkey, e só com as empresas em que é contador.
+3. Uma linha por empresa (filial) liberada, com busca e escolha do mês. Abre no mês anterior.
+4. Mostra notas sem autorização, os dois SPEDs e o fechamento; o próximo prazo e as guias não enviadas ou não pagas; as
+   pendências esperando o contador e os documentos a vencer ou vencidos.
+5. Primeiro quem precisa de atenção. Filtros rápidos: Esperando você, Prazo próximo e SPED a gerar.
+6. Valem as permissões do contador em cada cliente; sem permissão, cadeado. Nenhum valor em dinheiro.
+7. A API confere vínculo, bloqueio e prazo do acesso a cada leitura. A senha não vai ao navegador. A chave vale 12 horas.
+8. Leitura na hora, 4 empresas por vez, até 10 s cada, guardada 10 min, com botão Atualizar. Um cliente fora do ar não trava os
+   outros.
+9. Cliente com servidor próprio: consulta a API dele. Se for antiga, "Entre na empresa para ver".
+10. O clique troca de empresa e já abre a tela do item.
+11. Só consulta, sem ações em lote.
+12. Exceção ao padrão de listagem: exporta XLSX, CSV e PDF e guarda as colunas no navegador; sem filtro avançado.
+13. Resumo por e-mail fica para depois.
+
+Entregas: **1** API; **2** tela, com a abertura direta no item, exportação, novidade e post da wiki.
+
+### Entrega 1: API (`/contador_painel`)
+
+- `POST /contador_painel/entrar` troca o e-mail e a senha da conta Xkey pela chave; `GET /contador_painel` (header
+  `x-chave-painel`) devolve as linhas. Serviço em `services/contabil/painel_escritorio/`.
+- O resultado fica na sessão da chave, nunca é dividido entre usuários. O acesso é conferido no banco do cliente no máximo 1 min
+  antes de cada resposta: acesso bloqueado ou vencido vira um aviso na linha; vínculo retirado some.
+- Cada linha reaproveita a tela inicial do contador (`services/contabil/area_contador`), com o mesmo resultado.
+- Precisa de atenção: pendência esperando o contador, prazo em até 5 dias, guia vencida sem pagamento, nota sem autorização, SPED
+  com erro ou documento vencido. SPED apenas não gerado não conta, mas entra no filtro SPED a gerar.
+- Vários CNPJs no mesmo banco são um cliente só, como no login.
+- Servidor próprio: na entrada, a API central pede uma chave à API do cliente. Do que ela devolve só passam os campos conhecidos e
+  os CNPJs que a Xkey informou para ela.
+- As consultas à Xkey usam a mesma fila do Monitor da CBS (`services/geral/fila_xkey.js`).
+
+### Limites conhecidos da entrega 1
+
+- A chave fica na memória: se a API reiniciar, o painel responde 401 e o SAX Web entra de novo. Com mais de um processo da API
+  atrás do mesmo endereço, a chave só vale no processo em que nasceu (igual ao Monitor da CBS).
+- Mudança de permissão no cliente aparece em até 10 min, ou no Atualizar.
+- Empresa retirada do usuário na Xkey sai da lista na próxima entrada (até 12 horas). O vínculo no banco do cliente vale na hora.
+- Servidor próprio que não respondeu na entrada só é tentado de novo com outra entrada (`refazer_entrada`).
