@@ -24,23 +24,31 @@ const DO_LADO = {
 	CONTADOR: " AND v.TIPO_ACESSO = 'CONTADOR' AND (v.ACESSO_VALIDO_ATE IS NULL OR v.ACESSO_VALIDO_ATE <= '1900-01-01' OR v.ACESSO_VALIDO_ATE >= :hoje)",
 };
 
+/** Usuários do lado em `origem` (com cad_vend v) que atendem a `onde`. */
+async function buscar(lado, origem, onde, repl, hoje) {
+	const sql = (filtro) => `SELECT DISTINCT v.CODIGO codigo FROM ${origem} WHERE ${ATIVO}${filtro}${onde}`;
+	try { return (await b.consultar(sql(DO_LADO[lado]), { hoje, ...repl })).map((l) => n(l.codigo)); } catch (e) {
+		if (!SEM_COLUNA.test(e.message)) throw e;
+		return lado === 'CONTADOR' ? [] : (await b.consultar(sql(''), repl)).map((l) => n(l.codigo)); // base sem o acesso do contador
+	}
+}
+const cadastro = () => `${PUB()}.cad_vend v`;
+/** Tem todas as permissões e a empresa liberada. */
+const permitido = (permissoes) => `${permissoes.map((_, i) => ` AND EXISTS (SELECT 1 FROM ${PRI()}.permissoes x WHERE x.VENDEDOR = v.CODIGO AND x.OPCOES = :permissao${i})`).join('')}
+		AND EXISTS (SELECT 1 FROM ${PRI()}.usuario_filial f WHERE f.LIG_ID_USUARIO = v.CODIGO AND f.LIG_ID_FILIAL = :filial)`;
+const valores = (permissoes, filial) => ({ filial: n(filial), ...Object.fromEntries(permissoes.map((p, i) => [`permissao${i}`, p])) });
+
+/** Todos do lado com as permissões e a empresa liberada; na empresa, sem ninguém, os supervisores. */
+async function usuariosDoLado(lado, filial, permissoes, hoje = regras.hojeSP()) {
+	const todos = await buscar(lado, cadastro(), permitido(permissoes), valores(permissoes, filial), hoje);
+	return todos.length || lado === 'CONTADOR' ? todos : buscar(lado, cadastro(), " AND v.SUPERVISOR = 'S'", {}, hoje);
+}
+
 /** Usuários do lado que recebem o aviso da pendência. */
 async function destinatarios(p, lado, hoje = regras.hojeSP()) {
-	const buscar = async (origem, onde, repl) => {
-		const sql = (filtro) => `SELECT DISTINCT v.CODIGO codigo FROM ${origem} WHERE ${ATIVO}${filtro}${onde}`;
-		try { return (await b.consultar(sql(DO_LADO[lado]), { hoje, ...repl })).map((l) => n(l.codigo)); } catch (e) {
-			if (!SEM_COLUNA.test(e.message)) throw e;
-			return lado === 'CONTADOR' ? [] : (await b.consultar(sql(''), repl)).map((l) => n(l.codigo)); // base sem o acesso do contador
-		}
-	};
-	const cadastro = `${PUB()}.cad_vend v`;
-	const permitido = ` AND EXISTS (SELECT 1 FROM ${PRI()}.permissoes x WHERE x.VENDEDOR = v.CODIGO AND x.OPCOES = :permissao)
-		AND EXISTS (SELECT 1 FROM ${PRI()}.usuario_filial f WHERE f.LIG_ID_USUARIO = v.CODIGO AND f.LIG_ID_FILIAL = :filial)`;
-	const daConversa = await buscar(`${PRI()}.contador_pendencia_mensagem m JOIN ${cadastro} ON v.CODIGO = m.ID_USUARIO`,
-		` AND m.PENDENCIA_ID = :id AND m.LADO = :lado AND (v.SUPERVISOR = 'S' OR (1 = 1${permitido}))`, { id: n(p.codigo), lado, permissao: PERMISSAO, filial: n(p.filial) });
-	if (daConversa.length) return daConversa;
-	const todos = await buscar(cadastro, permitido, { permissao: PERMISSAO, filial: n(p.filial) });
-	return todos.length || lado === 'CONTADOR' ? todos : buscar(cadastro, " AND v.SUPERVISOR = 'S'", {});
+	const daConversa = await buscar(lado, `${PRI()}.contador_pendencia_mensagem m JOIN ${cadastro()} ON v.CODIGO = m.ID_USUARIO`,
+		` AND m.PENDENCIA_ID = :id AND m.LADO = :lado AND (v.SUPERVISOR = 'S' OR (1 = 1${permitido([PERMISSAO])}))`, { id: n(p.codigo), lado, ...valores([PERMISSAO], p.filial) }, hoje);
+	return daConversa.length ? daConversa : usuariosDoLado(lado, p.filial, [PERMISSAO], hoje);
 }
 
 const aviso = (p, tipo, titulo, mensagem, registroId) => ({ tipo, titulo: titulo.slice(0, 150), mensagem: mensagem.slice(0, 500), link: `accounting/accountant_requests/view/${n(p.codigo)}`, registroTabela: 'contador_pendencia', registroId: String(registroId) });
@@ -81,4 +89,4 @@ async function prazos({ hoje = regras.hojeSP(), deps = real() } = {}) {
 	return { avisos };
 }
 
-module.exports = { movimento, prazos, destinatarios, TIPO, PERMISSAO };
+module.exports = { movimento, prazos, destinatarios, usuariosDoLado, TIPO, PERMISSAO };

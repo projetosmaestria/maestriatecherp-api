@@ -1,0 +1,9 @@
+{
+  "titulo": "Documentos com o contador",
+  "descricao": "Nova tela para guardar e trocar com o contador os arquivos da empresa: contrato social, certidões, alvarás, procurações, extratos, balancetes e outros.\nCada documento fica na empresa e na categoria certas, com até 5 arquivos. O mês e a validade são opcionais.\nInforme a validade e o sino avisa a empresa e o contador 30 dias antes de vencer.\nOs dois lados consultam e baixam. Só quem enviou altera, troca os arquivos ou exclui.\nA folha de pagamento só aparece para quem tem a permissão Documentos de folha (1077.06).\nOnde fica: Contábil e Escrita > SPED e arquivos > Contador > Documentos com o contador.",
+  "modulo": 4,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-documentos-com-o-contador/",
+  "imagens": ["1.png", "2.png"]
+}

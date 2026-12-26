@@ -92115,6 +92115,304 @@
         }
       }
     },
+    "/contador_documento/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Documentos das empresas liberadas, no padrão das listagens. Responde <code>{ total, totais: { a_vencer, vencidos }, data }</code>. Os de folha de pagamento só entram com a 1077.06. Permissão 1077.01.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Busca no título, na observação, na empresa e no nome dos arquivos."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "categoria",
+            "in": "query",
+            "type": "string",
+            "description": "CONTRATO_SOCIAL, CERTIDAO, ALVARA_LICENCA, PROCURACAO, CONTRATO, EXTRATO_BANCARIO, BALANCO_RELATORIO, FOLHA_PAGAMENTO ou OUTRO."
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string",
+            "description": "AAAA-MM."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "Validade: SEM_VALIDADE, VIGENTE, A_VENCER (até 30 dias) ou VENCIDO."
+          },
+          {
+            "name": "lado",
+            "in": "query",
+            "type": "string",
+            "description": "Quem enviou: EMPRESA ou CONTADOR."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = só a contagem."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "JSON [{ campo, ordem }]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 50, até 1000; -1 = todos."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Envia um documento e avisa o outro lado no sino (<code>avisados</code> = quantas pessoas; 0 = ninguém com acesso). Mês, validade e observação são opcionais; na folha de pagamento, o mês é obrigatório. Até 5 arquivos de 10 MB, 20 MB no total: PDF, imagem, Word, Excel, TXT, XML ou ZIP. Permissão 1077.04 e, na folha, também a 1077.06.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "categoria": {
+                  "type": "string",
+                  "example": "CERTIDAO"
+                },
+                "titulo": {
+                  "type": "string",
+                  "example": "Certidão negativa federal"
+                },
+                "mes": {
+                  "type": "string",
+                  "example": "2026-12"
+                },
+                "validade": {
+                  "type": "string",
+                  "example": "2027-06-20"
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "arquivos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "nome": {
+                        "type": "string",
+                        "example": "certidao.pdf"
+                      },
+                      "conteudo": {
+                        "type": "string",
+                        "example": "JVBERi0xLjQK (base64)"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Exclui os documentos escolhidos e os arquivos deles, todos ou nenhum. Só os enviados pelo lado do usuário, empresa ou contador (409). Permissão 1077.05.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_documento/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Catálogo do filtro avançado dos documentos. Permissão 1077.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_documento/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Empresas liberadas, categorias, se o usuário vê os documentos de folha e os limites dos arquivos. Permissão 1077.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contador_documento/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Um documento, com a lista dos arquivos. Permissão 1077.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Altera os dados do documento, menos a empresa. Com <code>arquivos</code>, os novos substituem os anteriores. Só o lado que enviou (409). Permissão 1077.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "categoria": {
+                  "type": "string",
+                  "example": "CERTIDAO"
+                },
+                "titulo": {
+                  "type": "string",
+                  "example": "Certidão negativa federal"
+                },
+                "mes": {
+                  "type": "string",
+                  "example": "2026-12"
+                },
+                "validade": {
+                  "type": "string",
+                  "example": "2027-12-20"
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": "Renovada"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contador_documento/{id}/arquivo/{arquivo}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Baixa um arquivo do documento. Permissão 1077.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "arquivo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
     "/contabil_sped_estoque_abertura/": {
       "get": {
         "tags": [

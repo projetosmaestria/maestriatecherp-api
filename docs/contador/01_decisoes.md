@@ -320,8 +320,8 @@ Quem já é contador só recebe Consultar e Fechar quando o grupo é aplicado de
 | 12 | Arquivos no banco, até 10 MB cada: PDF, imagem, Word, Excel, TXT, XML e ZIP (ZIP só para baixar). |
 | 13 | Guia com título e pendência respondida são canceladas, não excluídas. Tudo no histórico. |
 
-Entregas: 1) Guias e impostos (implementada); 2) Pendências (implementada); 3) Documentos. `contador_arquivo` recebeu na
-entrega 2 a coluna das mensagens e recebe na 3 a dos documentos.
+Entregas: 1) Guias e impostos (implementada); 2) Pendências (implementada); 3) Documentos (implementada). `contador_arquivo`
+recebeu na entrega 2 a coluna das mensagens e na 3 a dos documentos.
 
 ### Entrega 1: Guias e impostos (`script_contador_guias.sql`)
 
@@ -376,3 +376,27 @@ novo em Colaboradores > Permissões de acesso. Ninguém recebe Gerar conta a pag
 
 Aplicar `script_contador_guias.sql` e `script_contador_pendencias.sql` antes da API. Quem já é contador só recebe a 1077 quando
 o grupo é aplicado de novo em Colaboradores > Permissões de acesso. Na empresa, liberar a 1077 a quem vai responder.
+
+### Entrega 3: Documentos (`script_contador_documentos.sql`)
+
+- API em `services/contabil/contador_documento/` (`/contador_documento`); tela `accounting/accountant_documents`.
+- Categorias fixas: contrato social, certidão, alvará ou licença, procuração, contrato, extrato bancário, balanço ou relatório,
+  folha de pagamento e outro. O mês é opcional, menos na folha.
+- Os dois lados consultam e baixam. Só o lado que enviou altera (1077.04) ou exclui (1077.05). A empresa do documento não muda.
+- Ao alterar, os arquivos novos substituem os anteriores. Para guardar a versão antiga, enviar outro documento.
+- Folha (1077.06): sem a permissão, o documento não entra em lista, contagem nem exportação, e abrir responde 403. O log não leva
+  título, observação nem nome de arquivo, porque quem vê o log pode não ter a permissão. Nenhum grupo pronto recebe a 06.
+- Vigente, A vencer (até 30 dias) e Vencido são calculados, não gravados.
+- Aviso no sino ao chegar, para o outro lado, e 30 dias antes da validade, para os dois. Recebe quem tem a 1077.04 e a empresa
+  liberada (na empresa, sem ninguém, os supervisores). Roda às 7h30: um aviso por pessoa e validade. Mudou a validade, avisa de novo.
+
+### Limites conhecidos da entrega 3
+
+- O aviso é só no sino, sem e-mail, e não se repete depois do vencimento.
+- O documento renovado em outro registro não encerra o antigo, que continua como vencido até ser excluído.
+- Todos os contadores com a 1077.06 e a empresa liberada veem a folha da empresa inteira.
+
+### Ao publicar a entrega 3
+
+Aplicar `script_contador_documentos.sql` antes da API. Quem já é contador só recebe a 1077.04 quando o grupo é aplicado de novo.
+Liberar a 1077.06 pessoa a pessoa, só a quem cuida da folha.
