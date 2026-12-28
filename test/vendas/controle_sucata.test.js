@@ -61,6 +61,20 @@ test('saldo corrido em quantidade, com os totais de quantidade e valor', () => {
 	])).toEqual({ saldos: [110, 79.5], qtd_creditos: 100, qtd_debitos: 30.5, valor_creditos: 250, valor_debitos: 76.25, final: 79.5 });
 });
 
+test('relatório por cliente: saldo anterior e saldo corrido de cada cliente, na ordem recebida', () => {
+	const r = regras.saldoPorCliente([
+		{ cliente: 7, cliente_nome: 'Alfa', movimento: 'DEBITO', quantidade: 147.5, valor: 147.5 },
+		{ cliente: 7, cliente_nome: 'Alfa', movimento: 'CREDITO', quantidade: 147.5, valor: 147.5 },
+		{ cliente: 3, cliente_nome: 'Beta', movimento: 'CREDITO', quantidade: 10, valor: 20 },
+	], new Map([[3, 5]]));
+	expect(r.saldos).toEqual([-147.5, 0, 15]);
+	expect(r.grupos).toEqual([
+		{ cliente: 7, nome: 'Alfa', linhas: 2, saldo_anterior: 0, qtd_creditos: 147.5, qtd_debitos: 147.5, valor_creditos: 147.5, valor_debitos: 147.5, saldo_final: 0 },
+		{ cliente: 3, nome: 'Beta', linhas: 1, saldo_anterior: 5, qtd_creditos: 10, qtd_debitos: 0, valor_creditos: 20, valor_debitos: 0, saldo_final: 15 },
+	]);
+	expect(regras.saldoPorCliente([])).toEqual({ saldos: [], grupos: [] });
+});
+
 describe('o que o lançamento permite', () => {
 	const l = (x) => ({ tipo_documento: 'LANCAMENTO_DIRETO', aceite: 'N', titulos: 0, titulos_baixados: 0, ...x });
 	test('direto sem financeiro: alterar, excluir, aceitar e o vencimento', () => {

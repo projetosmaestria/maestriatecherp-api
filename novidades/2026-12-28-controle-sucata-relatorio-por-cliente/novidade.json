@@ -1,0 +1,9 @@
+{
+  "titulo": "Controle de Sucata: relatório por cliente",
+  "descricao": "O menu Exportar do Controle de Sucata ganhou o \"Relatório por cliente (PDF)\": os clientes saem em ordem alfabética, cada um com o saldo anterior, os lançamentos do período, o saldo depois de cada lançamento e o saldo final do cliente.\nO relatório usa os filtros que estão na tela (período, empresa, vendedor, aceite e os demais).\nOnde fica: Venda e Faturamento > Vendas > Controle de sucata > Exportar.",
+  "modulo": 1,
+  "data_inicio": "2026-12-28",
+  "data_fim": "2027-01-27",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-controle-de-sucata/",
+  "imagens": ["1.png", "2.png"]
+}
