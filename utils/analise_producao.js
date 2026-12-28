@@ -6,7 +6,7 @@ const visibilidade = require('./visibilidade_producao');
 const helper = require('./helper.util');
 
 /*
- * Peças comuns das análises do PPCP (PPCP > Tela inicial — controllers/ppcp/analise_ppcp.js — e CRM e BI > PPCP >
+ * Peças comuns das análises do PPCP (PPCP > Tela inicial — controllers/ppcp/analise_ppcp.js — e BI > PPCP >
  * Ordens de produção — controllers/ppcp/analise_ordens_producao.js): filtros com a permissão 424.01, período e
  * empresa; período de comparação; e os trechos de SQL com a situação das OPs e das operações.
  *

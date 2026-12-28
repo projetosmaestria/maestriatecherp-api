@@ -5,7 +5,7 @@ const filiais = require('../../utils/filiais_usuario');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 
 /*
- * Filtro avançado e colunas da grid das listagens de CRM e BI > Cadastros do CRM: Mídias (197), Campanhas (196) e
+ * Filtro avançado e colunas da grid das listagens de CRM > Cadastros do CRM: Mídias (197), Campanhas (196) e
  * Eventos (195), cadastros do módulo CRM do desktop (tabelas crm_midias, crm_campanhas e crm_eventos do banco principal).
  * Apelidos usados nas listagens (controllers/crm/cadastros.js): m = mídia, c = campanha, e = evento (com mm = mídia
  * e cc = campanha do evento). Mantenha CAMPOS e COLUNAS alinhados ao incluir campos no cadastro.

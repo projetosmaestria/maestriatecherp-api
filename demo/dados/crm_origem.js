@@ -1,6 +1,6 @@
 // Origem do cliente no CRM (mídia, campanha e evento em crm_midias, crm_campanhas e crm_eventos, vinculados ao cadastro
 // do cliente em cad_clie.MIDIA_CRM_ID / CAMPANHA_CRM_ID / EVENTO_CRM_ID) para o filtro avançado e as colunas das
-// listagens de Vendas e para as telas CRM e BI > Cadastros > Mídias, Campanhas e Eventos (ativos e inativos,
+// listagens de Vendas e para as telas CRM > Cadastros > Mídias, Campanhas e Eventos (ativos e inativos,
 // vigentes, encerrados e futuros, e um de cada vindo da integração antiga do SAX Web). Tudo fictício; os clientes são os do gerador de clientes (os que têm venda primeiro).
 // Sozinho: node demo/dados/crm_origem.js [--limpar]
 const u = require('./util');

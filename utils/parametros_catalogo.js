@@ -604,7 +604,7 @@ const DRE_EMPRESA = {
 // O tipo do controle (CONTR_LOTE_SERIE do sistema) fica no assunto Produtos.
 const LOTES_SISTEMA = {
 	EXIGIR_PRAZO_VALIDADE_LOTE_MONT: { ...SN, rotulo: 'Exigir prazo de validade do lote', ajuda: 'Com "Sim" e o controle por lote (Produtos > Controle de lote/série), o lote novo só é aceito com a data de validade: na distribuição em lotes da nota de entrada do MaestriaTech e do MaestriaTech desktop, no acerto de estoque e no lote de montagem do desktop. Lote que já existe é reaproveitado com a validade cadastrada. No cadastro de produtos (desktop e MaestriaTech), o produto que controla lote passa a exigir o "Prazo de validade do lote (dias)", usado pelo lote de montagem para calcular a validade. Com "Não", a validade e o prazo são opcionais.' },
-	INFORMAR_RASTREABILIDADE_VENDAS: { ...SN, rotulo: 'Informar rastreabilidade nas vendas (NF-e)', ajuda: 'Com "Sim", a nota de saída leva o grupo "rastro" (número do lote, quantidade, fabricação e validade) de cada item no XML da NF-e. No MaestriaTech, a nota de saída e o faturamento do pedido passam a oferecer a rastreabilidade em cada item (ou nos itens marcados), também para o produto que não controla lote. Sem nada digitado, o rastro é preenchido sozinho a partir do lote escolhido no item, quando ele sai de um único lote com fabricação e validade cadastradas; com mais de um lote, ou sem as datas, a nota é gravada com um aviso. No MaestriaTech desktop esses dados são digitados à parte em cada item (Alterar a rastreabilidade).' },
+	INFORMAR_RASTREABILIDADE_VENDAS: { ...SN, rotulo: 'Informar rastreabilidade nas vendas (NF-e e NFC-e)', ajuda: 'Com "Sim", a nota de saída leva o grupo "rastro" (número do lote, quantidade, fabricação e validade) de cada item no XML da NF-e e da NFC-e, inclusive a do MaestriaTech PDV. O MaestriaTech desktop só leva o dos medicamentos (NCM 3001 a 3006). No MaestriaTech, a nota de saída e o faturamento do pedido passam a oferecer a rastreabilidade em cada item (ou nos itens marcados), também para o produto que não controla lote. Sem nada digitado, o rastro é preenchido sozinho a partir do lote escolhido no item, quando ele sai de um único lote com fabricação e validade cadastradas; com mais de um lote, a NF-e e a NFC-e emitidas pelo SysNF levam todos os lotes do item (pelo MaestriaTech desktop, só o que for digitado); sem as datas, a nota sai sem a rastreabilidade daquele item, com um aviso. No MaestriaTech desktop esses dados são digitados à parte em cada item (Alterar a rastreabilidade).' },
 	LISTAR_LOTE_SERIE_PEDIDO: { tipo: 'lista', opcoes: { TODOS: 'Listar todos os lotes com saldo', ENTER: 'Buscar pelo número digitado' }, rotulo: 'Escolha do lote no pedido e na nota', ajuda: 'No MaestriaTech desktop, define se a escolha dos lotes lista de uma vez todos os lotes com saldo no setor ou só busca o lote digitado (útil com muitos lotes ou leitor de código de barras). No MaestriaTech PDV, com "Listar todos" a escolha abre com os lotes e a sugestão pela validade mais próxima; com "Buscar pelo número digitado", abre vazia e o operador lê ou digita o lote ou a série. No MaestriaTech a escolha lista sempre todos os lotes com saldo, da validade mais próxima para a mais distante.' },
 };
 const LOTES_EMPRESA = {
@@ -1004,27 +1004,27 @@ const INVENTARIOS_EMPRESA = {
  * crm_parametros (services/parametro/crm_parametros.js). Cada item é o código de um cadastro do CRM, escolhido numa
  * lista (`tipo: 'crm_vinculo'`, `fonte`); "Em branco" grava NULL (o desktop gravava 0).
  */
-// Os parâmetros do CRM valem também para os leads do SAX Web (CRM e BI > Leads; controllers/crm/lead.js)
+// Os parâmetros do CRM valem também para os leads do SAX Web (CRM > Leads; controllers/crm/lead.js)
 const CRM_EMPRESA = {
 	crm_status_encerramento: {
 		tipo: 'crm_vinculo', fonte: 'status_oportunidade', tabela: 'crm_parametros', coluna: 'STATUS_ENCERRA_TAREFA',
 		rotulo: 'Status da oportunidade ao encerrar a estratégia',
-		ajuda: 'Quando a oportunidade passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ela recebe este status de oportunidade e a data de término. Em branco, a fase muda e a oportunidade continua com o status que tinha. A lista vem de CRM e BI > Configurações > Status de oportunidades. Vale só para as oportunidades: o lead usa a "Situação do lead ao encerrar a estratégia". (No MaestriaTech desktop vale na troca de fase pelos Detalhes da oportunidade; lá, em branco, a oportunidade ficava sem status.)',
+		ajuda: 'Quando a oportunidade passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ela recebe este status de oportunidade e a data de término. Em branco, a fase muda e a oportunidade continua com o status que tinha. A lista vem de CRM > Configurações > Status de oportunidades. Vale só para as oportunidades: o lead usa a "Situação do lead ao encerrar a estratégia". (No MaestriaTech desktop vale na troca de fase pelos Detalhes da oportunidade; lá, em branco, a oportunidade ficava sem status.)',
 	},
 	crm_estrategia_padrao: {
 		tipo: 'crm_vinculo', fonte: 'estrategia', tabela: 'crm_parametros', coluna: 'estrategia_padrao',
 		rotulo: 'Estratégia padrão dos leads',
-		ajuda: 'Estratégia (sequência de fases) que já vem escolhida no cadastro de um lead novo no MaestriaTech (CRM e BI > Leads > Novo lead), e a dada aos leads que entram sem estratégia no MaestriaTech desktop: os importados da integração antiga do MaestriaTech e os cadastrados pelo botão Indicações. O lead começa na primeira fase dela. Só aparecem as estratégias desta empresa (CRM e BI > Cadastros > Estratégias).',
+		ajuda: 'Estratégia (sequência de fases) que já vem escolhida no cadastro de um lead novo no MaestriaTech (CRM > Leads > Novo lead), e a dada aos leads que entram sem estratégia no MaestriaTech desktop: os importados da integração antiga do MaestriaTech e os cadastrados pelo botão Indicações. O lead começa na primeira fase dela. Só aparecem as estratégias desta empresa (CRM > Cadastros > Estratégias).',
 	},
 	crm_evento_padrao: {
 		tipo: 'crm_vinculo', fonte: 'evento', tabela: 'crm_parametros', coluna: 'evento_padrao',
 		rotulo: 'Evento padrão das indicações',
-		ajuda: 'Evento (de onde veio o contato) gravado nos leads cadastrados pelo botão Indicações dos detalhes do lead (no MaestriaTech, as indicações chegam na próxima etapa dos leads). Também é o evento que já vem escolhido nas oportunidades novas desta empresa. A lista vem de CRM e BI > Cadastros > Eventos.',
+		ajuda: 'Evento (de onde veio o contato) gravado nos leads cadastrados pelo botão Indicações dos detalhes do lead (no MaestriaTech, as indicações chegam na próxima etapa dos leads). Também é o evento que já vem escolhido nas oportunidades novas desta empresa. A lista vem de CRM > Cadastros > Eventos.',
 	},
 	crm_fase_vendedor: {
 		tipo: 'crm_vinculo', fonte: 'fase', tabela: 'crm_parametros', coluna: 'fase_vendedor',
 		rotulo: 'Fase sugerida ao atribuir vendedor',
-		ajuda: 'No MaestriaTech, é a fase sugerida em "Atribuir vendedor" (CRM e BI > Leads, nos leads escolhidos ou em Mais ações) e a fase em que o lead fica quando a atribuição troca a estratégia sem escolher a fase (se ela não fizer parte da nova estratégia, vale a primeira fase). No MaestriaTech desktop, é a fase em que começam os leads cadastrados pelo botão Indicações (lá o rótulo é "Fase padrão ao atribuir vendedor", mas a atribuição mantém a fase escolhida na hora). A lista traz os Status marcados como "CRM: fase".',
+		ajuda: 'No MaestriaTech, é a fase sugerida em "Atribuir vendedor" (CRM > Leads, nos leads escolhidos ou em Mais ações) e a fase em que o lead fica quando a atribuição troca a estratégia sem escolher a fase (se ela não fizer parte da nova estratégia, vale a primeira fase). No MaestriaTech desktop, é a fase em que começam os leads cadastrados pelo botão Indicações (lá o rótulo é "Fase padrão ao atribuir vendedor", mas a atribuição mantém a fase escolhida na hora). A lista traz os Status marcados como "CRM: fase".',
 	},
 	crm_situacao_vendedor: {
 		tipo: 'crm_vinculo', fonte: 'situacao_lead', tabela: 'crm_parametros', coluna: 'SITUACAO_PADRAO_VENDEDOR',
@@ -1038,7 +1038,7 @@ const CRM_EMPRESA = {
 	},
 	DDD_PADRAO_IMPORTACAO_LEADS: {
 		tipo: 'texto', max: 2, rotulo: 'DDD padrão na importação de leads',
-		ajuda: 'Na importação de leads por planilha (CRM e BI > Leads > Importar, no MaestriaTech e no MaestriaTech desktop), os telefones que vêm sem DDD recebem este DDD (dois dígitos, ex.: 43). Vale a empresa da estratégia escolhida na importação. Em branco ou "00", os telefones sem DDD não são importados e a linha mostra o aviso. No MaestriaTech, o 9 só é acrescentado em número de celular com 8 dígitos (o MaestriaTech desktop acrescentava também nos fixos).',
+		ajuda: 'Na importação de leads por planilha (CRM > Leads > Importar, no MaestriaTech e no MaestriaTech desktop), os telefones que vêm sem DDD recebem este DDD (dois dígitos, ex.: 43). Vale a empresa da estratégia escolhida na importação. Em branco ou "00", os telefones sem DDD não são importados e a linha mostra o aviso. No MaestriaTech, o 9 só é acrescentado em número de celular com 8 dígitos (o MaestriaTech desktop acrescentava também nos fixos).',
 	},
 	crm_lead_dias_vencimento: {
 		tipo: 'numero', min: 0, max: 3650, padrao: 30, tabela: 'empresa_parametros', rotulo: 'Dias até o vencimento do lead',
@@ -1105,6 +1105,13 @@ const CONTABIL_ENCERRAMENTO_EMPRESA = {
 		tipo: 'cadastro', cadastro: 'historico_contabil', min: 0, max: 999999999, padrao: null, tabela: 'contabil_parametros', coluna: 'ID_HISTO_LUCRO_PREJUIZO_EXERCICIO',
 		rotulo: 'Histórico do lucro ou prejuízo do exercício',
 		ajuda: 'Histórico contábil ligado ao lançamento que leva o resultado para a conta de lucro ou prejuízo. O texto do lançamento é sempre "Resultado do período" com o mês ou o ano; em branco, ele fica sem o código do histórico. Vale no MaestriaTech desktop e no MaestriaTech.',
+	},
+};
+// Assistentes de IA (servidor MCP, docs/mcp/decisoes.md). Só do SAX Web, em empresa_parametros (script_assistente_ia.sql).
+const ASSISTENTES_IA_EMPRESA = {
+	permitir_assistente_ia: {
+		...SN, padrao: 'N', tabela: 'empresa_parametros', rotulo: 'Permitir assistentes de IA',
+		ajuda: 'Com "Sim", os colaboradores com a permissão "Conectar assistente" (1073.01) podem ligar o Claude ou o ChatGPT da conta deles ao MaestriaTech e fazer consultas (clientes, produtos, estoque, vendas, financeiro) com o mesmo acesso que têm nas telas. Só consulta: nada é gravado. Atenção: o resultado de cada consulta sai do MaestriaTech e é enviado ao provedor do assistente (Anthropic ou OpenAI), e passa a seguir o contrato e a política de privacidade da conta usada pelo colaborador. CPF sai mascarado, e dados bancários, senhas e dados de colaboradores não são enviados. Antes de ligar, confira se a empresa pode compartilhar esses dados (LGPD). Vale a empresa do CNPJ do login. Voltando para "Não", os assistentes já conectados param na consulta seguinte. As conexões ficam em Parâmetros e Configurações > Assistentes conectados. (Só no MaestriaTech.)',
 	},
 };
 // Contábil e Escrita > Exportação > Cordilheira (services/contabil/cordilheira). No desktop o nome é digitado a cada
@@ -1264,13 +1271,13 @@ const GUIAS_EMPRESA = {
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
-	// CRM e BI > Reativação de clientes e filtros de compra de clientes (docs/clientes/reativacao.md; só do SAX Web, em empresa_parametros)
+	// CRM > Reativação de clientes e filtros de compra de clientes (docs/clientes/reativacao.md; só do SAX Web, em empresa_parametros)
 	crm_bi: {
-		rotulo: 'CRM e BI: reativação de clientes', icone: 'fa-user-clock',
+		rotulo: 'CRM: reativação de clientes', icone: 'fa-user-clock',
 		sistema: { ATUALIZA_DATA_COMPRA_REDE_GRUPO: { ...CLIENTES_SISTEMA.ATUALIZA_DATA_COMPRA_REDE_GRUPO, ajuda: `${CLIENTES_SISTEMA.ATUALIZA_DATA_COMPRA_REDE_GRUPO.ajuda} Vale para a "Última compra (cadastro)", gravada pelo MaestriaTech desktop ao faturar. A Reativação de clientes e os campos "Última compra (notas)", "Dias sem comprar", "Quantidade de compras" e "Valor comprado" do MaestriaTech (filtro avançado e colunas de Clientes e das Alterações dinâmicas) usam as notas de cada cliente e não dependem deste parâmetro.` } },
 		empresa: {
-			reativacao_dias_risco: { tipo: 'numero', min: 1, max: 3650, padrao: 90, tabela: 'empresa_parametros', rotulo: 'Dias para cliente em risco', ajuda: 'Na Reativação de clientes (CRM e BI), o cliente que está sem comprar há mais que este número de dias deixa de ser "ativo" e passa a "em risco"; a lista "Clientes para reativar" começa a partir daqui. Conta pelas notas fiscais de saída não canceladas das empresas liberadas para o usuário. Precisa ser menor que os dias para cliente inativo; se não for, valem os padrões (90 e 180). (Só no MaestriaTech.)' },
-			reativacao_dias_inativo: { tipo: 'numero', min: 2, max: 3650, padrao: 180, tabela: 'empresa_parametros', rotulo: 'Dias para cliente inativo', ajuda: 'Na Reativação de clientes (CRM e BI), o cliente sem comprar há mais que este número de dias é "inativo": entra no indicador de inativos, no valor que deixou de comprar e nos gráficos de inativos por vendedor, UF, rede/grupo e segmento. "Reativados" são os que voltaram a comprar depois de ficar mais que estes dias parados. Precisa ser maior que os dias para cliente em risco. (Só no MaestriaTech.)' },
+			reativacao_dias_risco: { tipo: 'numero', min: 1, max: 3650, padrao: 90, tabela: 'empresa_parametros', rotulo: 'Dias para cliente em risco', ajuda: 'Na Reativação de clientes (CRM), o cliente que está sem comprar há mais que este número de dias deixa de ser "ativo" e passa a "em risco"; a lista "Clientes para reativar" começa a partir daqui. Conta pelas notas fiscais de saída não canceladas das empresas liberadas para o usuário. Precisa ser menor que os dias para cliente inativo; se não for, valem os padrões (90 e 180). (Só no MaestriaTech.)' },
+			reativacao_dias_inativo: { tipo: 'numero', min: 2, max: 3650, padrao: 180, tabela: 'empresa_parametros', rotulo: 'Dias para cliente inativo', ajuda: 'Na Reativação de clientes (CRM), o cliente sem comprar há mais que este número de dias é "inativo": entra no indicador de inativos, no valor que deixou de comprar e nos gráficos de inativos por vendedor, UF, rede/grupo e segmento. "Reativados" são os que voltaram a comprar depois de ficar mais que estes dias parados. Precisa ser maior que os dias para cliente em risco. (Só no MaestriaTech.)' },
 		},
 	},
 	crm: { rotulo: 'CRM: estratégias, leads e oportunidades', icone: 'fa-bullseye', sistema: CRM_SISTEMA, empresa: CRM_EMPRESA },
@@ -1320,6 +1327,7 @@ const ASSUNTOS = {
 	inventarios: { rotulo: 'Contábil: inventários', icone: 'fa-clipboard-list', sistema: INVENTARIOS_SISTEMA, empresa: INVENTARIOS_EMPRESA },
 	contabil_encerramento: { rotulo: 'Contábil: encerramento', icone: 'fa-lock', empresa: CONTABIL_ENCERRAMENTO_EMPRESA },
 	contabil_inadimplencia: { rotulo: 'Contábil: taxa de inadimplência', icone: 'fa-percent', empresa: CONTABIL_INADIMPLENCIA_EMPRESA },
+	assistentes_ia: { rotulo: 'Assistentes de IA', icone: 'fa-robot', empresa: ASSISTENTES_IA_EMPRESA },
 	contabil_cordilheira: { rotulo: 'Contábil: exportação para o Cordilheira', icone: 'fa-file-export', empresa: CONTABIL_CORDILHEIRA_EMPRESA },
 	sped_fiscal: { rotulo: 'Contábil: SPED Fiscal', icone: 'fa-file-code', empresa: SPED_FISCAL_EMPRESA },
 	auxiliares: {

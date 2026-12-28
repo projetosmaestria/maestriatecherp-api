@@ -1,5 +1,5 @@
 /*
- * CRM e BI > Cadastros > Estratégias (controllers/crm/estrategia.js, 194) e Configurações > Status de oportunidades
+ * CRM > Cadastros > Estratégias (controllers/crm/estrategia.js, 194) e Configurações > Status de oportunidades
  * (controllers/crm/status_oportunidade.js, 1049), sem banco: o sq_principal responde por um roteador de SQL.
  * Cobre permissões (194.02/.03/.04/.05 e 1049.02/.03/.04), validação (422 com todos os problemas), duplicidade sem
  * diferenciar maiúsculas, fase em uso que não pode sair (409), exclusão tudo ou nada (409), empresa não liberada

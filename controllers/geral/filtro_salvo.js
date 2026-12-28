@@ -273,42 +273,42 @@ const TELAS = {
 		const f = require('../vendas/status_filtros');
 		return { nome: 'Status', campos: f.campos(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros do CRM > Mídias do CRM
+	// CRM > Cadastros do CRM > Mídias do CRM
 	crm_midias: () => {
 		const f = require('../crm/cadastros_filtros').midia;
 		return { nome: 'Mídias do CRM', campos: f.campos(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros do CRM > Campanhas do CRM
+	// CRM > Cadastros do CRM > Campanhas do CRM
 	crm_campanhas: () => {
 		const f = require('../crm/cadastros_filtros').campanha;
 		return { nome: 'Campanhas do CRM', campos: f.campos(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros do CRM > Eventos do CRM
+	// CRM > Cadastros do CRM > Eventos do CRM
 	crm_eventos: () => {
 		const f = require('../crm/cadastros_filtros').evento;
 		return { nome: 'Eventos do CRM', campos: f.campos(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros > Estratégias
+	// CRM > Cadastros > Estratégias
 	crm_estrategias: () => {
 		const f = require('../crm/estrategia_filtros').estrategia;
 		return { nome: 'Estratégias do CRM', campos: f.campos(), permitido: f.permitido };
 	},
-	// CRM e BI > Leads
+	// CRM > Leads
 	crm_leads: () => {
 		const f = require('../crm/lead_filtros');
 		return { nome: 'Leads do CRM', campos: f.campos(), permitido: f.permitido };
 	},
-	// CRM e BI > Histórico de leads
+	// CRM > Histórico de leads
 	crm_leads_historico: () => {
 		const f = require('../crm/lead_historico_filtros');
 		return { nome: 'Histórico de leads do CRM', campos: f.campos(), permitido: f.permitido };
 	},
-	// CRM e BI > Oportunidades
+	// CRM > Oportunidades
 	crm_oportunidades: () => {
 		const f = require('../crm/oportunidade_filtros');
 		return { nome: 'Oportunidades do CRM', campos: f.campos(), permitido: f.permitido };
 	},
-	// CRM e BI > Configurações > Status de oportunidades
+	// CRM > Configurações > Status de oportunidades
 	crm_status_oportunidades: () => {
 		const f = require('../crm/estrategia_filtros').status_oportunidade;
 		return { nome: 'Status de oportunidades', campos: f.campos(), permitido: f.permitido };
@@ -1087,6 +1087,11 @@ const TELAS = {
 	gestao_vendas_modelos: () => {
 		const f = require('../../services/vendas/gestao_vendas/modelos_email_filtros');
 		return { nome: 'Modelos de e-mail', campos: f.campos(), permitido: f.permitido };
+	},
+	// Parâmetros e Configurações > Assistentes conectados
+	assistentes: () => {
+		const f = require('../parametro/assistentes_filtros');
+		return { nome: 'Assistentes conectados', campos: f.campos(), permitido: f.permitido };
 	},
 	// Parâmetros e Configurações > Tabela IBPT
 	ibpt: () => {

@@ -4,6 +4,7 @@ const db_financeiro = require('../../../databases/sq_financeiro');
 const t = require('./tabelas');
 const regras = require('./regras');
 const cat = require('./catalogo');
+const rf = require('../regras_filiais');
 
 /*
  * Leituras das regras de CFOP: listagem com o resumo de cada parte, a regra completa (com o nome de cada item das
@@ -196,8 +197,8 @@ async function bruta(codigo, tr = null, { travar = false } = {}) {
 	return { colunas: { ...c, CFOP: String(c.CFOP || '').trim() }, itens: itens.map((x) => ({ tipo: x.tipo, codigo: Number(x.codigo) })) };
 }
 
-/** Regra completa no formato da tela (o mesmo que o POST/PUT recebe), com o nome de cada item e as transações que a usam. */
-async function ler(codigo, tr = null) {
+/** Regra completa no formato da tela (o mesmo que o POST/PUT recebe), com o nome de cada item e as transações que a usam (com `filiais`, as de empresas não liberadas viram quantidade). */
+async function ler(codigo, tr = null, { filiais = null } = {}) {
 	const g = await bruta(codigo, tr);
 	if (!g) return null;
 	const c = g.colunas;
@@ -227,6 +228,7 @@ async function ler(codigo, tr = null) {
 	const itensProd = c.APLIC_PROD === 'E' ? await comNomes('P', listaProd) : [];
 	const itensServ = c.APLIC_SERV === 'E' ? await comNomes('S', listaServ) : [];
 	const usos = (await transacoesDas([Number(c.CODIGO)], tr)).get(Number(c.CODIGO)) || [];
+	const { liberadas: visiveis, ocultas } = rf.separar(usos, filiais, (x) => x.filial);
 	const tx = textos(c, { prod: itensProd.length, serv: itensServ.length, trans: usos.length });
 	return {
 		codigo: Number(c.CODIGO), cfop: c.CFOP, descricao: c.DESCRICAO || '', aplicacao: c.APLICACAO || '', ent_sai: c.ENT_SAI,
@@ -237,7 +239,8 @@ async function ler(codigo, tr = null) {
 		destinatario: { atividade: c.ATIV_DEST, contribuinte: c.CONTRIB, suframa: c.SUFR_DEST },
 		produtos: { tipo: c.APLIC_PROD, lista: listaProd, itens: itensProd, condicional },
 		servicos: { tipo: c.APLIC_SERV, lista: listaServ, itens: itensServ },
-		transacoes: usos,
+		transacoes: visiveis,
+		transacoes_ocultas: ocultas.length,
 		// Transações de outro sentido nunca escolhem esta regra (o cálculo filtra pelo ENT_SAI da transação)
 		transacoes_outro_sentido: usos.filter((x) => x.ent_sai && x.ent_sai !== c.ENT_SAI).length,
 		textos: tx,

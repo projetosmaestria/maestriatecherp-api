@@ -1,6 +1,7 @@
 const b = require('../../financeiro/baixa/banco');
 const regras = require('./regras');
 const consulta = require('./consulta');
+const rf = require('../regras_filiais');
 
 /*
  * Gravação das regras de Cofins, PIS/Pasep e CSLL (CadRegraCofins.btnGravarClick e RegrasCofins.btnExcluirClick do
@@ -22,11 +23,12 @@ const consulta = require('./consulta');
 const ROTULO_LISTA = { P: 'Produtos', S: 'Serviços', C: 'CFOP', T: 'Transações' };
 
 /** Confere os itens das listas e o fornecedor da condicional. Lança ErroBaixa(422) com o que não existe. */
-async function conferir(tr, nova) {
+async function conferir(tr, nova, ocultas = []) {
+	const jaEstava = new Set(ocultas.map((x) => `${x.codigo}/${x.filial}`));
 	const problemas = [];
 	const c = nova.colunas;
 	for (const tipo of ['P', 'S', 'C', 'T']) {
-		const itens = nova.itens.filter((x) => x.tipo === tipo);
+		const itens = nova.itens.filter((x) => x.tipo === tipo && !(tipo === 'T' && jaEstava.has(`${x.codigo}/${x.filial}`)));
 		if (!itens.length) continue;
 		const mapa = await consulta.nomes(consulta.listaDosItens(tipo, c), itens, tr);
 		const faltam = itens.filter((x) => !mapa.has(`${x.codigo}/${x.filial || 0}`));
@@ -55,14 +57,20 @@ async function conferirConflitos(tr, nova, gravada, codigo) {
 	}
 }
 
-/** Grava a regra (nova sem `codigo`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log). `transaction`: a de quem chama (simulação e regra programada). */
-async function gravar(codigo, dados, { transaction = null } = {}) {
-	const nova = regras.normalizar(dados);
+/** Regra pronta para gravar a partir do corpo da tela: { gravada, ocultas, nova }. As transações que o usuário não vê voltam para a lista. */
+async function montar(codigo, dados, { filiais = null, tr = null, travar = false } = {}) {
+	const gravada = codigo ? await consulta.bruta(codigo, tr, { travar }) : null;
+	if (codigo && !gravada) throw regras.erro(404, `Regra de Cofins, PIS/Pasep e CSLL ${codigo} não encontrada.`);
+	const ocultas = consulta.transacoesOcultas(gravada, filiais);
+	return { gravada, ocultas, nova: regras.normalizar(rf.aplicarTransacoes(dados || {}, { ocultas, filiais, erro: regras.erro, comEmpresa: false })) };
+}
+
+/** Grava a regra (nova sem `codigo`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log). `filiais`: empresas liberadas ao usuário (null = todas); as transações das outras continuam na regra. `transaction`: a de quem chama (simulação e regra programada). */
+async function gravar(codigo, dados, { filiais = null, transaction = null } = {}) {
 	return b.emTransacao(transaction, async (tr) => {
 		const e = await consulta.estrutura(tr);
-		const gravada = codigo ? await consulta.bruta(codigo, tr, { travar: true }) : null;
-		if (codigo && !gravada) throw regras.erro(404, `Regra de Cofins, PIS/Pasep e CSLL ${codigo} não encontrada.`);
-		await conferir(tr, nova);
+		const { gravada, ocultas, nova } = await montar(codigo, dados, { filiais, tr, travar: true });
+		await conferir(tr, nova, ocultas);
 		await conferirConflitos(tr, nova, gravada, codigo);
 		const antes = gravada ? await consulta.ler(codigo, tr) : null;
 		const colunas = Object.keys(nova.colunas).filter((k) => e.colunas.has(k));
@@ -89,19 +97,22 @@ async function gravar(codigo, dados, { transaction = null } = {}) {
 
 /**
  * Exclui as regras (tudo ou nada): itens, UFs e a regra. Recusa (409) as que estão gravadas em vendas, espelhos,
- * pré-notas ou orçamentos. Devolve as excluídas (para o log).
+ * pré-notas ou orçamentos e (422) as com transações de empresas não liberadas. Devolve as excluídas (para o log).
  */
-async function excluir(codigos) {
+async function excluir(codigos, { filiais = null } = {}) {
 	const lista = [...new Set(codigos.map(Number).filter((n) => n > 0))];
 	if (!lista.length) throw regras.erro(422, 'Escolha ao menos uma regra.');
 	return b.emTransacao(null, async (tr) => {
 		const e = await consulta.estrutura(tr);
 		const alvos = [];
+		const deOutras = [];
 		for (const codigo of lista) {
 			const r = await consulta.ler(codigo, tr);
 			if (!r) throw regras.erro(404, `Regra de Cofins, PIS/Pasep e CSLL ${codigo} não encontrada.`);
+			if (rf.restrito(filiais) && consulta.transacoesOcultas(await consulta.bruta(codigo, tr), filiais).length) deOutras.push(`${r.codigo} - ${r.descricao}`);
 			alvos.push(r);
 		}
+		rf.recusarExclusao(deOutras, regras.erro);
 		const emUso = await consulta.usos(lista, tr);
 		if (emUso.size) {
 			const texto = [...emUso.entries()].map(([c, usos]) => `regra ${c} (${usos.join(', ')})`).join('; ');
@@ -117,4 +128,4 @@ async function excluir(codigos) {
 	});
 }
 
-module.exports = { gravar, excluir };
+module.exports = { montar, gravar, excluir };

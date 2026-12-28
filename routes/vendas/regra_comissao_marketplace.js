@@ -23,27 +23,27 @@ router.get('/', verificarjwt, (req, res) => {
 });
 router.get('/busca/:dimensao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Regras Comissão Marketplace']
-	   #swagger.description = 'Itens para as listas de aplicação (empresas, regioes, vendedores, formas_pagamento, produtos com ?lista=C|G|M|P|S): texto, offset, limit. Devolve { total, data: [{ codigo, grupo, nome, detalhe }] }.' */
+	   #swagger.description = 'Itens para as listas de aplicação (empresas só as liberadas ao usuário, regioes, vendedores, formas_pagamento, produtos com ?lista=C|G|M|P|S): texto, offset, limit. Devolve { total, data: [{ codigo, grupo, nome, detalhe }] }.' */
 	regra.busca(req, res);
 });
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Regras Comissão Marketplace']
-	   #swagger.description = 'Regra completa: dados, validade, frete, aplicação (cada lista com os itens e nomes, produtos condicional) e o uso (itens de comissão e pedidos calculados com ela).' */
+	   #swagger.description = 'Regra completa (404 se só vale para empresas não liberadas ao usuário; aplicacao.empresas.ocultas = quantas empresas da lista não são liberadas): dados, validade, frete, aplicação (cada lista com os itens e nomes, produtos condicional) e o uso (itens de comissão e pedidos calculados com ela).' */
 	regra.read(req, res);
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Regras Comissão Marketplace']
-	   #swagger.description = 'Nova regra (mesmo formato do GET /:id): descricao, tipo_regra, ativo, perc_comissao, data_inicio, data_fim, opções, frete_por_conta, perc_rateio_frete, coparticipacao_desconto, aplicacao. Exige 695.02.' */
+	   #swagger.description = 'Nova regra (mesmo formato do GET /:id): descricao, tipo_regra, ativo, perc_comissao, data_inicio, data_fim, opções, frete_por_conta, perc_rateio_frete, coparticipacao_desconto, aplicacao. 422 com empresa não liberada ao usuário. Exige 695.02.' */
 	regra.create(req, res);
 });
 router.put('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Regras Comissão Marketplace']
-	   #swagger.description = 'Altera a regra (mesmo corpo do POST). Exige 695.03.' */
+	   #swagger.description = 'Altera a regra (mesmo corpo do POST). 404 se o usuário não vê a regra; as empresas ocultas continuam nela. Exige 695.03.' */
 	regra.update(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Regras Comissão Marketplace']
-	   #swagger.description = 'Exclui a regra e as listas. Recusa (409) a regra já usada no cálculo de comissões de pedidos. Exige 695.04.' */
+	   #swagger.description = 'Exclui a regra e as listas. Recusa (409) a regra já usada no cálculo de comissões de pedidos. 404 se o usuário não vê a regra e 422 se ela também vale para empresas não liberadas. Exige 695.04.' */
 	regra.delete(req, res);
 });
 

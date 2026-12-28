@@ -100,7 +100,7 @@ const CAMPOS = [
 	sn('GERAR_CTE', 'configuracao', 'Gerar CT-e', 'Gera o conhecimento de transporte eletrônico (só no tipo Venda).'),
 	sn('REFERENCIAR_FATURA_REFERENCIADO', 'configuracao', 'Referenciar os faturamentos referenciados', 'Ao referenciar, leva também as notas que a nota de origem referenciava.', 'S'),
 	sn('RECALCULA_TRIBUTOS_REFERENCIADO', 'configuracao', 'Recalcular os tributos dos faturamentos referenciados', 'Recalcula os impostos em vez de copiar os da nota de origem.'),
-	sn('GERAR_BI', 'configuracao', 'Gerar dados para o B.I.', 'As notas desta transação entram nos painéis e no CRM e BI como venda.'),
+	sn('GERAR_BI', 'configuracao', 'Gerar dados para o B.I.', 'As notas desta transação entram nos painéis do BI como venda.'),
 	sn('SOMAR_FRETE_DEVOLUCAO', 'configuracao', 'Somar fretes na devolução', 'Soma o frete da nota de origem na devolução.'),
 	sn('FATURAR_ENGENHARIA_PRODUTO', 'configuracao', 'Faturar a engenharia dos produtos', 'Fatura os itens da engenharia (composição) em vez do produto.'),
 	sn('IMPORTAR_XML_NFE', 'configuracao', 'Importar XML da NF-e', 'Permite importar o XML da nota do fornecedor (só no tipo Compra).'),

@@ -23,30 +23,66 @@ protocolo que esses assistentes usam para chamar ferramentas de outros sistemas.
 
 | Etapa | O que entra | Situação |
 |---|---|---|
-| 1 | Servidor e ferramentas de consulta, só no demo | feita neste ramo |
-| 2 | OAuth, autorização, permissão 1073, parâmetro, registro das consultas e tela "Assistentes conectados" | a fazer |
+| 1 | Servidor e ferramentas de consulta, só no demo | feita |
+| 2 | OAuth, autorização, permissão 1073, parâmetro, registro das consultas e tela "Assistentes conectados" | feita neste ramo |
 | 3 | Piloto no Claude: Xkey e depois um cliente | a fazer |
 | 4 | ChatGPT, wiki, novidade e liberação | a fazer |
 | 5 | Ações com confirmação | a fazer |
 
-**Não ligue `MCP_LIGADO` em produção antes da etapa 2.** Ainda não existem a autorização do usuário, o parâmetro da
-empresa, a permissão 1073 nem o registro das consultas.
+## Decisões da conexão (etapa 2)
 
-## Como funciona (etapa 1)
+1. Vale o parâmetro da empresa do CNPJ do login (ou da primeira ativa). Ligado nela, o usuário consulta todas as filiais
+   liberadas para ele.
+2. Só o Claude e o ChatGPT conectam, por uma lista fixa de endereços de retorno (`mcp/clientes.js`).
+3. A conexão vence com 30 dias sem uso ou 180 dias no total.
+4. O registro das consultas fica 180 dias; só a 1073.03 vê o de todos.
+5. Tela "Assistentes conectados" em Parâmetros e Configurações: a 1073.01 vê e cancela as próprias; a 1073.03, as de todos.
+6. O assistente para na consulta seguinte se o colaborador for bloqueado ou inativado, perder a 1073.01, ou se a empresa
+   desligar o parâmetro.
+
+## Ligar no servidor
+
+Depois do `scripts_banco/script_assistente_ia.sql` em todas as bases, no `.env` da API:
+
+| Variável | O que é |
+|---|---|
+| `MCP_LIGADO=S` | publica `/mcp` e as rotas da conexão |
+| `MCP_URL_PUBLICA` | endereço https da API visto da internet, sem caminho (ex.: `https://api.exemplo.com.br`) |
+| `MCP_URL_SAXWEB` | endereço https do SAX Web, com a subpasta se houver |
+| `TRUST_PROXY` | já existente: necessário atrás de proxy, para o IP e o limite por IP |
+
+O proxy precisa repassar para a API `/mcp`, `/mcp/oauth/*` e `/.well-known/oauth-*`. Sem os dois endereços válidos, a API
+avisa no log e deixa os assistentes desligados. Cada empresa ainda precisa ligar o parâmetro.
+
+## Conexão
+
+1. O assistente chama `/mcp`, recebe 401 e descobre os endereços em `/.well-known/`.
+2. Abre `MCP_URL_SAXWEB/assistente/autorizar` no navegador. O usuário entra com o login de sempre e autoriza.
+3. O SAX Web grava a autorização (`POST /assistentes/autorizacao`) e devolve um código, que vale 2 minutos e uma vez.
+4. O assistente troca o código em `POST /mcp/oauth/token` (com PKCE) e renova a conexão a cada hora.
+
+Nenhum código fica no banco. Usar de novo um código já trocado, ou uma renovação antiga, cancela a conexão ("Bloqueio de
+segurança"): é sinal de cópia. A penúltima renovação ainda vale 5 minutos, para o assistente que perdeu a resposta.
+
+## Como funciona
 
 | Arquivo | Papel |
 |---|---|
 | `mcp/index.js` | rota `/mcp`, autenticação, limite de 60 consultas por minuto por usuário e erros |
 | `mcp/ferramentas.js` | as 13 ferramentas e os campos que cada uma devolve |
 | `mcp/rotas.js` | as rotas que o assistente alcança, com as permissões; o que não está nela é recusado |
-| `mcp/acesso.js` | token da conexão e token interno |
+| `mcp/oauth.js` | endereços da conexão (`/.well-known/`, `/mcp/oauth/*`) e a leitura do pedido de autorização |
+| `mcp/clientes.js` | os assistentes aceitos e os endereços de retorno deles |
+| `mcp/conexoes.js` | conexões no banco, conferência a cada consulta, prazos e registro das consultas |
+| `mcp/acesso.js` | tokens da conexão e token interno |
+| `controllers/parametro/assistentes.js` | tela Assistentes conectados e a resposta da autorização |
 | `mcp/cliente_api.js` | chamada da ferramenta à própria API |
 | `mcp/limpeza.js` | tira dados bancários e documentos pessoais e mascara CPF |
 
-São dois tokens, e um não serve no lugar do outro:
+Nenhum token serve no lugar do outro:
 
-- **Token da conexão**: fica com o assistente e só vale em `/mcp`. É assinado com uma chave derivada, por isso não abre o
-  resto da API se for usado no `x-access-token`.
+- **Token da conexão** (1 hora): fica com o assistente e só vale em `/mcp`. É assinado com uma chave derivada, por isso não
+  abre o resto da API se for usado no `x-access-token`. O código da autorização e a renovação usam a mesma chave.
 - **Token interno** (`tipo: 'assistente'`, 60 segundos): criado pelo servidor a cada chamada. O `verificarjwt` só o aceita
   nas rotas de `mcp/rotas.js`, em `GET` e com a permissão da rota.
 
@@ -63,12 +99,13 @@ consulta passa pelos mesmos endpoints da tela.
 
 ## Testar no demo
 
-A API demo precisa de `MCP_LIGADO=S` e de `MCP_TOKEN_API` (o token de aplicação do demo, só em banco único):
-
 ```
 export MCP_TOKEN_API=$(node -e "require('./demo/token').tokenAplicacao().then(t=>console.log(t))" | tail -1)
-MCP_LIGADO=S MULTI_EMPRESA=N DB_HOST=127.0.0.1 DB_PORT=3307 DB_PREFIX=demo PORT=3273 node -r ./demo/sem-cron.js app.js
-node demo/token_mcp.js 1     # token de conexão do colaborador 1, vale 8 horas
+MCP_LIGADO=S MCP_CLIENTE_TESTE=S MCP_URL_PUBLICA=http://127.0.0.1:3273 MCP_URL_SAXWEB=http://localhost:8273 \
+  MULTI_EMPRESA=N DB_HOST=127.0.0.1 DB_PORT=3307 DB_PREFIX=demo PORT=3273 node -r ./demo/sem-cron.js app.js
+node demo/token_mcp.js 1     # conecta o colaborador 1 sem passar pela tela; vale 8 horas
 ```
 
-Qualquer cliente MCP conecta em `http://127.0.0.1:3273/mcp` com `Authorization: Bearer <token>`.
+`MCP_TOKEN_API` é o token de aplicação do demo, só em banco único. `MCP_CLIENTE_TESTE=S` aceita um programa deste computador
+(`http://127.0.0.1:<porta>/...`) como assistente; só funciona com `MULTI_EMPRESA=N`. A empresa precisa estar com "Permitir
+assistentes de IA" ligado. Qualquer cliente MCP conecta em `http://127.0.0.1:3273/mcp`.

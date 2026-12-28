@@ -17,7 +17,7 @@ const leadRegras = require('./lead_regras');
 const { colunasExistentes } = require('../../utils/parametros_cliente');
 
 /*
- * CRM e BI > Oportunidades (190 - CRM Lista de Oportunidades; TFRM_ConsultaOportunidade, TFRM_CadastroOportunidadeAbas
+ * CRM > Oportunidades (190 - CRM Lista de Oportunidades; TFRM_ConsultaOportunidade, TFRM_CadastroOportunidadeAbas
  * e a tela Detalhes do SAX desktop): tabela crm_oportunidade do banco principal, com os produtos
  * (crm_oportunidade_produto), os serviços (crm_oportunidade_servico), os concorrentes (crm_oportunidade_concorrencia,
  * oportunidade_concorrente.js) e as notas (crm_oportunidade_auditoria, o "histórico" do desktop).
@@ -548,7 +548,7 @@ async function montar(req, body, atual) {
 			if (!fasesEstrategia.some((f) => f.fase === pedido)) problemas.push('A fase escolhida não faz parte da estratégia.');
 			else if (pedido !== atualFase || trocouEstrategia) colunas.LIG_ID_FASE = pedido;
 		} else if (criando || trocouEstrategia || !fasesEstrategia.some((f) => f.fase === atualFase)) {
-			if (!fasesEstrategia.length) problemas.push('A estratégia escolhida não tem fases: inclua as fases em CRM e BI > Cadastros > Estratégias.');
+			if (!fasesEstrategia.length) problemas.push('A estratégia escolhida não tem fases: inclua as fases em CRM > Cadastros > Estratégias.');
 			else colunas.LIG_ID_FASE = fasesEstrategia[0].fase;
 		}
 	}
@@ -600,7 +600,7 @@ async function montar(req, body, atual) {
 		}
 	} else if (criando) {
 		colunas.STATUS_OPORTUNIDADE_ID = await primeiroStatusAberto();
-		if (!colunas.STATUS_OPORTUNIDADE_ID) problemas.push('Cadastre um status de oportunidade aberto (CRM e BI > Configurações > Status de oportunidades) ou escolha o status.');
+		if (!colunas.STATUS_OPORTUNIDADE_ID) problemas.push('Cadastre um status de oportunidade aberto (CRM > Configurações > Status de oportunidades) ou escolha o status.');
 	}
 
 	// Descrição e observação (texto simples; o RTF do desktop é mantido se não mudar)

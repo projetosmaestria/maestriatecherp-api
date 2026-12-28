@@ -1,4 +1,4 @@
-// CRM e BI > Financeiro > Cartões: 14 meses de vendas no cartão (cartao_mvtos, por SQL: a API não grava lançamento
+// BI > Financeiro > Cartões: 14 meses de vendas no cartão (cartao_mvtos, por SQL: a API não grava lançamento
 // de cartão sem título) nos cartões do Banco do Brasil e do Sicredi criados por dados/conciliadora.js — à vista,
 // parcelado (até 6x) e débito, com o que já foi recebido, o que falta receber (agenda) e alguns atrasados (crédito
 // previsto que passou sem baixa). Tudo fictício; ficam marcados pelo histórico para serem refeitos.

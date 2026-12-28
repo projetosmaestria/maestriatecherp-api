@@ -7,7 +7,7 @@ const { emUso, referenciaBloqueada } = require('../../utils/usos');
 const { rtfParaTexto, ehRtf } = require('../../utils/rtf_texto');
 
 /*
- * CRM e BI: concorrentes (193 - CRM Lista de Concorrentes; TFRM_ConsultaConcorrente e TFRM_CadastroConcorrenteNovo do
+ * CRM: concorrentes (193 - CRM Lista de Concorrentes; TFRM_ConsultaConcorrente e TFRM_CadastroConcorrenteNovo do
  * SAX desktop), tabelas crm_concorrente e crm_concorrente_endereco do banco principal.
  *
  * No SAX Web o concorrente não tem tela própria (decisão de 11/12/2026): é cadastrado e alterado pela busca da aba

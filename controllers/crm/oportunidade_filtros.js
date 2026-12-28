@@ -5,7 +5,7 @@ const filiais = require('../../utils/filiais_usuario');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 
 /*
- * Filtro avançado e colunas da grid de CRM e BI > Oportunidades (190 - CRM Lista de Oportunidades; TFRM_ConsultaOportunidade
+ * Filtro avançado e colunas da grid de CRM > Oportunidades (190 - CRM Lista de Oportunidades; TFRM_ConsultaOportunidade
  * do SAX desktop). Apelidos da listagem (controllers/crm/oportunidade.js): o = oportunidade, cli = cliente (cad_clie),
  * est = estratégia, fa = fase (cad_status), st = status da oportunidade, col = colaborador e resp = responsável (cad_vend),
  * ev = evento (crm_eventos). Mantenha CAMPOS e COLUNAS alinhados ao incluir campos no cadastro.

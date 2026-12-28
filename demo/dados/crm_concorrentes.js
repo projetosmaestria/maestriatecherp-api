@@ -1,4 +1,4 @@
-// CRM e BI: concorrentes (193) e os concorrentes das oportunidades (aba da oportunidade). Tudo fictício:
+// CRM: concorrentes (193) e os concorrentes das oportunidades (aba da oportunidade). Tudo fictício:
 //   - concorrentes pela API (com e sem endereço, um alterado para o histórico, um sem uso para a exclusão);
 //   - concorrentes nas oportunidades já geradas (as da "Venda consultiva", de crm_estrategias.js), com o valor da
 //     proposta: o concorrente em uso bloqueia a exclusão (409).

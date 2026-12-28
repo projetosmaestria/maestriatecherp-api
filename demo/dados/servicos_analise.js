@@ -1,4 +1,4 @@
-// CRM e BI > Vendas e Faturamento > Serviços: 14 meses de notas de serviço fictícias (cad_nf + mvto_servicos, por SQL)
+// BI > Vendas e Faturamento > Serviços: 14 meses de notas de serviço fictícias (cad_nf + mvto_servicos, por SQL)
 // na transação "Prestação de serviços" (Gerar BI), com grupos e serviços de uma loja de materiais de construção:
 // contratos mensais (manutenção predial, assistência e locação de equipamentos — alguns começam no meio do período
 // e um é encerrado), serviços avulsos (instalação, montagem, corte e dobra) com poucos clientes concentrando o

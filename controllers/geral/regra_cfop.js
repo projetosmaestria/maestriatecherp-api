@@ -1,5 +1,6 @@
 const helper = require('../../utils/helper.util');
 const alteracoes = require('../../services/geral/regra_alteracao');
+const filiais = require('../../utils/filiais_usuario');
 const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
@@ -122,7 +123,7 @@ module.exports.busca = async function (req, res) {
 module.exports.read = async function (req, res) {
 	if (!await permitido(req, res, 'consultar')) return;
 	try {
-		const r = await servico.ler(codigoDe(req.params.id));
+		const r = await servico.ler(codigoDe(req.params.id), null, { filiais: await filiais.permitidas(req) });
 		if (!r) return res.status(404).json({ message: 'Regra de CFOP não encontrada.' });
 		res.json({ ...r, historico_id: helper.verificarCodificarPk(r.codigo) });
 	} catch (erro) {

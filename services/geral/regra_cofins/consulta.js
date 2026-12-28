@@ -5,6 +5,7 @@ const db_financeiro = require('../../../databases/sq_financeiro');
 const t = require('./tabelas');
 const regras = require('./regras');
 const cat = require('./catalogo');
+const rf = require('../regras_filiais');
 
 /*
  * Leituras das regras de Cofins, PIS/Pasep e CSLL: estrutura do banco, listagem com o resumo de cada parte, a regra
@@ -177,12 +178,13 @@ async function nomes(lista, itens, tr = null) {
 	return new Map(linhas.map((l) => [`${Number(l.codigo)}/${Number(l.filial) || 0}`, { nome: l.nome || '', detalhe: l.detalhe || '' }]));
 }
 
-/** Busca da tela para incluir itens numa lista: texto (palavras no nome; número também no código), paginada. ?filial= nas transações. */
-async function buscar(lista, q = {}) {
+/** Busca da tela para incluir itens numa lista: texto (palavras no nome; número também no código), paginada. ?filial= nas transações. Com `filiais`, só as transações de empresas liberadas. */
+async function buscar(lista, q = {}, filiais = null) {
 	const f = FONTES()[lista];
 	if (!f) throw regras.erro(422, 'Lista inválida.');
 	const where = [f.onde || '1 = 1'];
 	const repl = {};
+	if (lista === 'T' && rf.restrito(filiais)) where.push(rf.condicaoCadastro(filiais, 'x.FILIAL'));
 	if (lista === 'T' && regras.inteiro(q.filial)) { where.push('x.FILIAL = :filial'); repl.filial = regras.inteiro(q.filial); }
 	String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 6).forEach((p, i) => {
 		repl[`t${i}`] = escaparLike(p);
@@ -215,13 +217,17 @@ async function bruta(codigo, tr = null, { travar = false } = {}) {
 	};
 }
 
-/** Regra completa no formato da tela (o mesmo que o POST/PUT recebe), com o nome de cada item. */
-async function ler(codigo, tr = null) {
+/** Transações da regra (bruta) de empresas não liberadas ao usuário (`filiais`: null = todas; ver ../regras_filiais.js). */
+const transacoesOcultas = (g, filiais) => (g && g.colunas.APLIC_TRANS === 'E' ? g.itens.filter((x) => x.tipo === 'T' && !rf.liberada(x.filial, filiais)) : []);
+
+/** Regra completa no formato da tela (o mesmo que o POST/PUT recebe), com o nome de cada item. A regra vale para todas as empresas: com `filiais`, só as transações não liberadas viram quantidade. */
+async function ler(codigo, tr = null, { filiais = null } = {}) {
 	const g = await bruta(codigo, tr);
 	if (!g) return null;
 	const c = g.colunas;
+	const ocultas = transacoesOcultas(g, filiais);
 	const comNomes = async (tipo) => {
-		const proprios = g.itens.filter((x) => x.tipo === tipo);
+		const proprios = g.itens.filter((x) => x.tipo === tipo && !ocultas.includes(x));
 		const mapa = await nomes(listaDosItens(tipo, c), proprios, tr);
 		return proprios.map((x) => {
 			const n = mapa.get(`${x.codigo}/${x.filial || 0}`);
@@ -245,7 +251,7 @@ async function ler(codigo, tr = null) {
 	const itensServ = c.APLIC_SERV === 'E' ? await comNomes('S') : [];
 	const itensCfop = c.APLIC_CFOP === 'E' ? await comNomes('C') : [];
 	const itensTrans = c.APLIC_TRANS === 'E' ? await comNomes('T') : [];
-	const tx = textos(c, { ufs: g.ufs, qtd: { prod: itensProd.length, serv: itensServ.length, cfop: itensCfop.length, trans: itensTrans.length } });
+	const tx = textos(c, { ufs: g.ufs, qtd: { prod: itensProd.length, serv: itensServ.length, cfop: itensCfop.length, trans: itensTrans.length + ocultas.length } });
 	const sn = (v, padrao = 'N') => (v === 'S' || v === 'N' ? v : padrao);
 	const contribuicao = (sufixo, incidencia) => ({
 		aliquota: b.r2(c[`ALIQ_${sufixo === 'PIS' ? 'PIS' : 'COFINS'}`]), cst: String(c[`CST_${sufixo}`] || '99'),
@@ -263,7 +269,7 @@ async function ler(codigo, tr = null) {
 		produtos: { tipo: c.APLIC_PROD, lista: t.LISTAS_PRODUTO[c.SUBAPLIC_PROD] ? c.SUBAPLIC_PROD : 'P', itens: itensProd, condicional },
 		servicos: { tipo: c.APLIC_SERV, lista: c.SUBAPLIC_SERV === 'G' ? 'G' : 'S', itens: itensServ },
 		cfop: { tipo: c.APLIC_CFOP, itens: itensCfop },
-		transacoes: { tipo: c.APLIC_TRANS, itens: itensTrans },
+		transacoes: { tipo: c.APLIC_TRANS, itens: itensTrans, ocultas: ocultas.length },
 		pis: contribuicao('PIS', c.INCIDENCIA_PIS),
 		cofins: contribuicao('COFINS', c.INCIDENCIA_COFINS),
 		csll: { aliquota: b.r2(c.ALIQ_CSLL), justificativa: c.JUST_CSLL || '' },
@@ -305,4 +311,4 @@ async function usos(codigos, tr = null) {
 	return porCodigo;
 }
 
-module.exports = { LIMITE_LISTA, OPCIONAIS, estrutura, condicoes, listar, nomes, buscar, bruta, ler, textos, usos, listaDosItens };
+module.exports = { LIMITE_LISTA, OPCIONAIS, estrutura, condicoes, listar, nomes, buscar, bruta, ler, textos, usos, listaDosItens, transacoesOcultas };

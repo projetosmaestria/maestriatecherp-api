@@ -2,6 +2,7 @@ const b = require('../../financeiro/baixa/banco');
 const t = require('./tabelas');
 const regras = require('./regras');
 const consulta = require('./consulta');
+const rf = require('../regras_filiais');
 
 /*
  * Gravação das regras de CFOP (CadRegraCFOP.SpeedButton3Click e RegrasCFOP "Excluir" do desktop), numa transação: a
@@ -45,9 +46,15 @@ async function conferir(tr, nova) {
 
 const textoTransacao = (x) => `${x.codigo} - ${x.nome} (empresa ${x.filial})`;
 const resumoTransacoes = (lista, max = 5) => `${lista.slice(0, max).map(textoTransacao).join(', ')}${lista.length > max ? ` e mais ${lista.length - max}` : ''}`;
+/** Transações que usam a regra para a mensagem: as de empresas não liberadas (`filiais`) só pela quantidade. */
+function textoUsos(usos, filiais, max = 5) {
+	const { liberadas, ocultas } = rf.separar(usos, filiais, (x) => x.filial);
+	const fora = ocultas.length === 1 ? '1 transação de empresa não liberada para você' : `${ocultas.length} transações de empresas não liberadas para você`;
+	return [liberadas.length && `transações ${resumoTransacoes(liberadas, max)}`, ocultas.length && fora].filter(Boolean).join(' e em ');
+}
 
 /** Grava a regra (nova sem `codigo`). Recusa (409) o CFOP repetido no mesmo sentido. Devolve { antes, depois } (para o log). */
-async function gravar(codigo, dados, { transaction = null } = {}) {
+async function gravar(codigo, dados, { filiais = null, transaction = null } = {}) {
 	const nova = regras.normalizar(dados);
 	const c = nova.colunas;
 	return b.emTransacao(transaction, async (tr) => {
@@ -66,8 +73,8 @@ async function gravar(codigo, dados, { transaction = null } = {}) {
 		if (gravada && gravada.colunas.ENT_SAI !== c.ENT_SAI) {
 			const usos = (await consulta.transacoesDas([Number(codigo)], tr)).get(Number(codigo)) || [];
 			if (usos.length) {
-				throw regras.erro(409, `A regra está nas transações ${resumoTransacoes(usos)}. Trocar entrada/saída faria a regra deixar de valer nelas: tire a regra dessas transações antes, ou cadastre uma regra nova para o outro sentido.`,
-					{ transacoes: usos });
+				throw regras.erro(409, `A regra está em ${textoUsos(usos, filiais)}. Trocar entrada/saída faria a regra deixar de valer nelas: tire a regra dessas transações antes, ou cadastre uma regra nova para o outro sentido.`,
+					{ transacoes: rf.separar(usos, filiais, (x) => x.filial).liberadas });
 			}
 		}
 		const antes = gravada ? await consulta.ler(codigo, tr) : null;
@@ -88,7 +95,7 @@ async function gravar(codigo, dados, { transaction = null } = {}) {
 }
 
 /** Exclui as regras (tudo ou nada) com os itens. Recusa (409) as listadas em transações. Devolve as excluídas (para o log). */
-async function excluir(codigos) {
+async function excluir(codigos, { filiais = null } = {}) {
 	const lista = [...new Set(codigos.map(Number).filter((n) => n > 0))];
 	if (!lista.length) throw regras.erro(422, 'Escolha ao menos uma regra.');
 	return b.emTransacao(null, async (tr) => {
@@ -100,7 +107,7 @@ async function excluir(codigos) {
 		}
 		const emUso = alvos.filter((r) => r.transacoes.length);
 		if (emUso.length) {
-			const texto = emUso.map((r) => `regra ${r.codigo} (transações ${resumoTransacoes(r.transacoes, 3)})`).join('; ');
+			const texto = emUso.map((r) => `regra ${r.codigo} (${textoUsos(r.transacoes, filiais, 3)})`).join('; ');
 			throw regras.erro(409, `Nenhuma regra foi excluída: ${texto}. Tire a regra das transações antes de excluir, ou só inative a regra.`,
 				{ em_uso: emUso.map((r) => r.codigo) });
 		}

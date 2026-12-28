@@ -2,6 +2,7 @@ const { limparTexto, arredondar5 } = require('./nfse_dps');
 const { tipoDaNota } = require('../../../utils/notas_debito_credito');
 const { cobrancaIniciada } = require('../datas_reforma');
 const ibptNota = require('./ibpt_nota');
+const { conferirDatas } = require('../../financeiro/rastreabilidade_nfe');
 
 /*
  * Corpo de emissão da NFC-e (modelo 65) e da NF-e (modelo 55) para o SysNF, a partir de um faturamento do SAX (cad_nf +
@@ -259,6 +260,7 @@ function montarItem(it, ctx) {
 	};
 	if (so(it.EX)) item.extipi = so(it.EX);
 	if (v.desc > 0) item.desconto = v.desc;
+	if ((it.RASTREABILIDADE || []).length) item.rastreabilidade = it.RASTREABILIDADE; // grupo rastro, um por lote
 	if (ctx.modelo === '55') {
 		if (num(it.FRETE) > 0) item.frete = r2(it.FRETE);
 		if (num(it.SEGURO) > 0) item.seguro = r2(it.SEGURO);
@@ -469,6 +471,7 @@ function conferirDados(dados) {
 		if (so(it.CEST).replace(/0/g, '') && so(it.CEST).length !== 7) e.push(`${rot}: CEST ${so(it.CEST)} inválido (são 7 dígitos; deixe em branco se o produto não tem).`);
 		if (!texto(it.CST_PIS) || !texto(it.CST_COFINS)) e.push(`${rot}: sem CST de PIS/COFINS.`);
 		if (!(num(it.QUANTIDADE) > 0)) e.push(`${rot}: quantidade inválida.`);
+		e.push(...conferirDatas(it.RASTREABILIDADE, { rotulo: rot, hoje: dados.hoje }));
 		const cst = texto(it.CST);
 		if (cst.length > 3 && !simples(dados.crt)) e.push(`${rot}: CSOSN ${cst} (Simples Nacional) em empresa de Regime Normal.`);
 		if (cst && cst.length <= 3 && simples(dados.crt)) e.push(`${rot}: CST ${cst} em empresa do Simples Nacional (use CSOSN).`);

@@ -315,42 +315,42 @@ const TELAS = {
 		const f = require('../vendas/status_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros do CRM > Mídias
+	// CRM > Cadastros do CRM > Mídias
 	crm_midias: () => {
 		const f = require('../crm/cadastros_filtros').midia;
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros do CRM > Campanhas
+	// CRM > Cadastros do CRM > Campanhas
 	crm_campanhas: () => {
 		const f = require('../crm/cadastros_filtros').campanha;
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros do CRM > Eventos
+	// CRM > Cadastros do CRM > Eventos
 	crm_eventos: () => {
 		const f = require('../crm/cadastros_filtros').evento;
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros > Estratégias
+	// CRM > Cadastros > Estratégias
 	crm_estrategias: () => {
 		const f = require('../crm/estrategia_filtros').estrategia;
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Leads
+	// CRM > Leads
 	crm_leads: () => {
 		const f = require('../crm/lead_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Histórico de leads
+	// CRM > Histórico de leads
 	crm_leads_historico: () => {
 		const f = require('../crm/lead_historico_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Oportunidades
+	// CRM > Oportunidades
 	crm_oportunidades: () => {
 		const f = require('../crm/oportunidade_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Configurações > Status de oportunidades
+	// CRM > Configurações > Status de oportunidades
 	crm_status_oportunidades: () => {
 		const f = require('../crm/estrategia_filtros').status_oportunidade;
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -1317,6 +1317,11 @@ const TELAS = {
 	// Venda e Faturamento > Gestão de Vendas > Configuração de Email (modelos de e-mail)
 	gestao_vendas_modelos: () => {
 		const f = require('../../services/vendas/gestao_vendas/modelos_email_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Parâmetros e Configurações > Assistentes conectados
+	assistentes: () => {
+		const f = require('../parametro/assistentes_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Parâmetros e Configurações > Tabela IBPT

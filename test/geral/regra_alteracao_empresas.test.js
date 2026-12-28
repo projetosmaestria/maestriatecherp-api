@@ -121,8 +121,74 @@ describe('Alterações programadas: só as das empresas liberadas', () => {
 		expect(empresas.resumo(alteracoes.definicao('ICMS'), { empresa: 0, filial: 2 })).toMatchObject({ empresa: 0 });
 	});
 
-	test('regra sem empresa (Cofins) não consulta as empresas do usuário', async () => {
-		expect(await empresas.doUsuario({ userId: 7 }, alteracoes.definicao('PIS_COFINS'))).toBeNull();
+	test('regra sem empresa nem itens de empresas (FCP) não consulta as empresas do usuário', async () => {
+		expect(await empresas.doUsuario({ userId: 7 }, alteracoes.definicao('FCP'))).toBeNull();
+	});
+});
+
+describe('Regras de todas as empresas com itens de empresas (Cofins, CFOP e ISS)', () => {
+	const DEPOIS = { codigo: 5, descricao: 'NOVA', aplic_serv: 'E', subaplic_serv: 'F', itens: [{ codigo: 1, nome: 'F1' }, { codigo: 2, nome: 'F2' }] };
+	/** `filiais`: as da lista da regra de ISS gravada. */
+	function preparar(imposto, filiais = [1, 2]) {
+		const d = alteracoes.definicao(imposto);
+		jest.spyOn(d, 'bruta').mockImplementation(async () => ({ colunas: { APLIC_SERV: 'E', SUBAPLIC_SERV: 'F' }, itens: filiais.map((codigo) => ({ tipo: 'F', codigo })) }));
+		jest.spyOn(d, 'normalizar').mockImplementation(async (dados) => dados);
+		jest.spyOn(d, 'paraLog').mockImplementation((r) => (r ? { descricao: r.descricao } : null));
+		gravar = jest.spyOn(d, 'gravar').mockResolvedValue({ antes: { ...DEPOIS, descricao: 'REGRA' }, depois: DEPOIS });
+		return d;
+	}
+
+	test.each(['PIS_COFINS', 'CFOP', 'ISS'])('%s: gravar, programar, aplicar no dia e excluir levam as empresas de quem pediu', async (imposto) => {
+		const d = preparar(imposto);
+		await alteracoes.gravar(usuario([1]), imposto, 5, { descricao: 'NOVA' });
+		expect(d.normalizar).toHaveBeenCalledWith({ descricao: 'NOVA' }, { codigo: 5, filiais: [1] });
+		expect(gravar.mock.calls[0][2]).toMatchObject({ filiais: [1] });
+		await alteracoes.gravar(supervisor, imposto, 5, { descricao: 'NOVA' });
+		expect(gravar.mock.calls[1][2]).toMatchObject({ filiais: null });
+		await alteracoes.gravar(usuario([1]), imposto, 5, { descricao: 'NOVA', vigencia_inicio: regras.hoje(new Date(Date.now() + 5 * 86400000)) });
+		const gravado = b.inserir.mock.calls[0][1];
+		expect(JSON.parse(gravado.dados)).toMatchObject({ filiais: [1], empresas: { empresa: 0 } });
+		gravar.mockClear();
+		b.consultar.mockResolvedValueOnce([{ id: 33, imposto, regra_id: 5, dados: gravado.dados, dados_antes: gravado.antes, inicio: regras.hoje(), usuario_id: 7, data: '2026-12-24' }]);
+		expect(await alteracoes.aplicar(33)).toBe('APLICADA');
+		expect(gravar).toHaveBeenCalledWith(5, { descricao: 'NOVA' }, { transaction: 'tr', filiais: [1] });
+		const rotina = jest.fn(async () => []);
+		await alteracoes.excluir(usuario([1]), imposto, [5], rotina);
+		expect(rotina).toHaveBeenCalledWith([5], { filiais: [1] });
+	});
+
+	test('ISS só de filial não liberada: 404 ao gravar, simular e excluir; Cofins e CFOP todos veem', async () => {
+		preparar('ISS', [2]);
+		const rotina = jest.fn(async () => []);
+		await expect(alteracoes.gravar(usuario([1]), 'ISS', 5, {})).rejects.toMatchObject({ status: 404 });
+		await expect(alteracoes.simular(usuario([1]), 'ISS', 5, {}, {})).rejects.toMatchObject({ status: 404 });
+		await expect(alteracoes.excluir(usuario([1]), 'ISS', [5], rotina)).rejects.toMatchObject({ status: 404 });
+		expect(gravar).not.toHaveBeenCalled();
+		expect(rotina).not.toHaveBeenCalled();
+		for (const imposto of ['PIS_COFINS', 'CFOP']) {
+			preparar(imposto);
+			expect(await alteracoes.gravar(usuario([]), imposto, 5, {})).toMatchObject({ situacao: 'APLICADA' });
+		}
+	});
+
+	test('programadas do ISS: some a só de filial não liberada; nas outras, a filial não liberada vira quantidade', async () => {
+		const de = (...filiais) => ({ empresa: 0, transacoes: [], filiais: filiais.map((codigo) => ({ codigo, nome: `F${codigo}` })) });
+		const linha = (id, depois, antes) => ({
+			id, imposto: 'ISS', regra_id: id, descricao: `R${id}`, situacao: 'PROGRAMADA', inicio: '2027-01-01', usuario_id: 9,
+			dados: JSON.stringify({ regra: {}, log: { itens: 'DEPOIS' }, empresas: depois }), dados_antes: JSON.stringify({ log: { itens: 'ANTES' }, empresas: antes }),
+		});
+		programadas = [linha(1, de(1, 2), de(1)), linha(2, de(2), de(2)), linha(3, de(), de())];
+		const { data } = await alteracoes.listar(usuario([1]), 'ISS');
+		expect(data.map((x) => x.descricao)).toEqual(['R1', 'R3']);
+		expect(data[0].alteracoes[0]).toMatchObject({ de: 'ANTES', para: '1 - F1; 1 de empresa não liberada para você' });
+		expect(JSON.stringify(data)).not.toContain('F2');
+		expect((await alteracoes.listar(supervisor, 'ISS')).data).toHaveLength(3);
+	});
+
+	test('o que a alteração do ISS guarda: as filiais da lista, só quando a aplicação é por filiais', () => {
+		const iss = alteracoes.definicao('ISS');
+		expect(empresas.resumo(iss, DEPOIS)).toEqual({ empresa: 0, filiais: [{ codigo: 1, nome: 'F1' }, { codigo: 2, nome: 'F2' }], transacoes: [] });
+		expect(empresas.resumo(iss, { ...DEPOIS, subaplic_serv: 'S' })).toMatchObject({ filiais: [] });
 	});
 });
 

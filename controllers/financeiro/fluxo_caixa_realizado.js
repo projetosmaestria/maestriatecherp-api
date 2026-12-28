@@ -6,7 +6,7 @@ const { comum } = require('../vendas/painel_vendas');
 const { filiaisDoUsuario, consultar, dataValida, iso, n, r2, P } = comum;
 
 /*
- * CRM e BI > Financeiro > Fluxo de caixa realizado (SAX Web).
+ * BI > Financeiro > Fluxo de caixa realizado (SAX Web).
  *
  *   GET /fluxo_caixa_realizado?data_inicial=&data_final=&filial=&contas=1,2&agrupar=dia|semana|mes
  *

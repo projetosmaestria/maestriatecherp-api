@@ -1,4 +1,4 @@
-/* CRM e BI > Segmentação de grade (controllers/vendas/grades_vendas.js): chave da linha e período do ano anterior. */
+/* BI > Segmentação de grade (controllers/vendas/grades_vendas.js): chave da linha e período do ano anterior. */
 jest.mock('../../databases/sq_principal', () => ({ query: jest.fn() }));
 const { lerChave, anoAnterior } = require('../../controllers/vendas/grades_vendas');
 

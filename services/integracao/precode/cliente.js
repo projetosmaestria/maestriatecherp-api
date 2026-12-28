@@ -26,17 +26,19 @@ function criarCliente({ requisitar = globalThis.fetch } = {}) {
 		}
 	}
 
-	/** GET em JSON. empresa: { filial, url, token }. */
-	async function get(empresa, caminho, { v3 = false } = {}) {
+	/** Confere a configuração da empresa, chama a Precode e trata a recusa. */
+	async function resposta(empresa, caminho, { v3 = false, aceita = 'application/json' } = {}) {
 		if (!regras.texto(empresa.url)) throw new ErroBaixa(422, `A URL de integração Precode da empresa ${empresa.filial} não está configurada (Parâmetros da empresa).`);
 		if (!regras.texto(empresa.token)) throw new ErroBaixa(422, `O token de acesso da API Precode da empresa ${empresa.filial} não está configurado (Parâmetros da empresa).`);
 		const base = v3 ? regras.urlV3(empresa.url) : empresa.url;
-		const resposta = await chamar(regras.juntarUrl(base, caminho), { Authorization: regras.texto(empresa.token), Accept: 'application/json', 'Content-Type': 'application/json' });
-		const corpo = await resposta.text();
-		if (!resposta.ok) {
-			const status = resposta.status === 404 ? 404 : 502;
-			throw new ErroBaixa(status, `Precode (empresa ${empresa.filial}): ${regras.mensagemErro(resposta.status, corpo)}`);
-		}
+		const r = await chamar(regras.juntarUrl(base, caminho), { Authorization: regras.texto(empresa.token), Accept: aceita, 'Content-Type': 'application/json' });
+		if (!r.ok) throw new ErroBaixa(r.status === 404 ? 404 : 502, `Precode (empresa ${empresa.filial}): ${regras.mensagemErro(r.status, await r.text())}`);
+		return r;
+	}
+
+	/** GET em JSON. empresa: { filial, url, token }. */
+	async function get(empresa, caminho, opcoes = {}) {
+		const corpo = await (await resposta(empresa, caminho, opcoes)).text();
 		if (!corpo.trim()) return {};
 		try {
 			return JSON.parse(corpo);
@@ -44,6 +46,9 @@ function criarCliente({ requisitar = globalThis.fetch } = {}) {
 			throw new ErroBaixa(502, `A Precode devolveu uma resposta que não é JSON (empresa ${empresa.filial}).`);
 		}
 	}
+
+	/** GET de um arquivo da API (etiqueta em PDF ou ZIP). Devolve o Buffer. */
+	const arquivo = async (empresa, caminho) => Buffer.from(await (await resposta(empresa, caminho, { aceita: '*/*' })).arrayBuffer());
 
 	/** Baixa uma imagem (foto do produto). Devolve o Buffer ou null quando falha (a foto é pulada, como no desktop). */
 	async function baixar(url) {
@@ -58,7 +63,7 @@ function criarCliente({ requisitar = globalThis.fetch } = {}) {
 		}
 	}
 
-	return { get, baixar };
+	return { get, arquivo, baixar };
 }
 
 module.exports = { criarCliente };

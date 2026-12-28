@@ -5,7 +5,7 @@ var concorrentes = require('../../controllers/crm/oportunidade_concorrente');
 var gerarPedido = require('../../controllers/crm/oportunidade_pedido');
 
 /*
- * CRM e BI > Oportunidades (190). As permissões de gravação são conferidas no controller.
+ * CRM > Oportunidades (190). As permissões de gravação são conferidas no controller.
  */
 var router = express.Router();
 

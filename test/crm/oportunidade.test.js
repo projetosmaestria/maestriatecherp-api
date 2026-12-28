@@ -1,5 +1,5 @@
 /*
- * CRM e BI > Oportunidades (controllers/crm/oportunidade.js, 190), sem banco: o sq_principal responde por um roteador
+ * CRM > Oportunidades (controllers/crm/oportunidade.js, 190), sem banco: o sq_principal responde por um roteador
  * de SQL. Cobre permissões (190.02/.03/.04/.05/.06 e as regras de colaborador e responsável .08/.09/.10), validação
  * (422 com todos os problemas, inclusive dos produtos e serviços), exclusão tudo ou nada (409), oportunidade de empresa
  * não liberada (404), fase que encerra a estratégia (término efetivo e status dos parâmetros do CRM) e a volta para

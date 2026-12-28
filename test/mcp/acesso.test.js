@@ -41,27 +41,31 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('token da conexão', () => {
-	test('volta com o usuário e a empresa', () => {
-		const empresa = { cnpj: '11222333000181', prefixo: 'x', ip: '10.0.0.1' };
-		expect(acesso.lerConexao(acesso.emitirConexao({ codigo: 7, empresa }))).toMatchObject({ codigo: 7, empresa });
+	test('leva só a conexão e o CNPJ', () => {
+		const c = acesso.lerConexao(acesso.emitirConexao({ id: 7, cnpj: '11222333000181', prefixo: 'x', ip: '10.0.0.1' }));
+		expect(c).toMatchObject({ id: 7, cnpj: '11222333000181' });
+		expect(c).not.toHaveProperty('prefixo');
 	});
 
 	test('não abre o resto da API', async () => {
-		const r = await chamar(acesso.emitirConexao({ codigo: 7 }), 'GET', '/cliente/');
+		const r = await chamar(acesso.emitirConexao({ id: 7 }), 'GET', '/cliente/');
 		expect(r).toMatchObject({ passou: false, status: 401 });
 	});
 
 	test.each([
 		['login do MaestriaTech', () => jwt.sign({ codigo: 7 }, 'segredo')],
 		['acesso interno', () => acesso.emitirInterno({ codigo: 7 })],
-		['vencido', () => acesso.emitirConexao({ codigo: 7 }, -10)],
+		['vencido', () => acesso.emitirConexao({ id: 7 }, -10)],
+		['código da autorização', () => acesso.emitirCodigo({ id: 7 })],
+		['renovação', () => acesso.emitirRenovacao({ id: 7 }, 1)],
+		['identificação do assistente', () => acesso.emitirCliente(['https://claude.ai/api/mcp/auth_callback'])],
 		['vazio', () => undefined],
 	])('recusa %s como conexão', (_, token) => {
 		expect(() => acesso.lerConexao(token())).toThrow(acesso.ErroConexao);
 	});
 
 	test('com várias empresas, exige a empresa', () => {
-		const semEmpresa = acesso.emitirConexao({ codigo: 7 });
+		const semEmpresa = acesso.emitirConexao({ id: 7 });
 		mockMulti = true;
 		expect(() => acesso.lerConexao(semEmpresa)).toThrow(acesso.ErroConexao);
 		expect(() => acesso.emitirInterno({ codigo: 7 })).toThrow(acesso.ErroConexao);
