@@ -486,6 +486,8 @@ module.exports = function (app) {
     app.use('/crm_lead', require('./routes/crm/lead'));
     // CRM > Histórico de leads (443)
     app.use('/crm_lead_historico', require('./routes/crm/lead_historico'));
+    // BI > Planejamento estratégico: painel (1078) e Metas e indicadores (1080)
+    app.use('/bi/planejamento', require('./routes/bi/planejamento'));
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));
