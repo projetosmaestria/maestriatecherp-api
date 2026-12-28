@@ -1,0 +1,9 @@
+{
+  "titulo": "CRM: painel na tela inicial do módulo",
+  "descricao": "O módulo CRM agora abre no Painel do CRM, com o que pede atenção hoje e os números do período.\nPrecisa de atenção: retornos de leads atrasados, leads vencidos, leads sem vendedor, oportunidades com o término vencido e as suas tarefas atrasadas. Clique no indicador para abrir a lista já filtrada.\nNo período: leads novos e a conversão deles, leads em aberto, valor em negociação, oportunidades novas e encerradas, com a comparação com o período anterior.\nGráficos: oportunidades e leads em aberto por fase, evolução dos últimos 6 meses e leads novos por mídia. Listas: próximas previsões de término, retornos pendentes e as suas tarefas do CRM.\nEscolha o período, a estratégia e a visão (todos ou só os seus). Cada pessoa vê os números do que as permissões dela liberam.\nOnde fica: CRM > Painel > Painel do CRM.",
+  "modulo": 6,
+  "data_inicio": "2026-12-28",
+  "data_fim": "2027-01-27",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-painel-do-crm/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
