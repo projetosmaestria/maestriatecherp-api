@@ -25,7 +25,7 @@ const cat = require('./relatorio_rateios_filtros');
  */
 
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o colaborador &gt; Permissões de Acesso &gt; Aba Financeiro';
-const AVISO_SEM_EMPRESA = 'Seu usuário não está vinculado a nenhuma empresa, por isso nenhum título aparece. Peça a um supervisor para vincular, no cadastro do seu colaborador, as empresas que você pode acessar.';
+const AVISO_SEM_EMPRESA = 'Seu usuário não tem empresa liberada, por isso nenhum título aparece. Peça a um supervisor para liberar as empresas em Cadastros > Colaboradores > Liberação de filial.';
 const LIMITE_EXPORTACAO = 100000;
 const cache = new Map();
 

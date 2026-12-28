@@ -49,7 +49,7 @@ const cat = require('./relatorio_pagamentos_filtros');
 const PERMISSAO = '386.01';
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o colaborador &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Relatório Gerencial &gt; 386 - Relatório de pagamentos';
 const VALORES = ['valor', 'desconto', 'juros', 'multa', 'valor_pago', 'total_atualizado'];
-const AVISO_SEM_EMPRESA = 'Seu usuário não está vinculado a nenhuma empresa, por isso nenhum título aparece. Peça a um supervisor para vincular, no cadastro do seu colaborador, as empresas que você pode acessar.';
+const AVISO_SEM_EMPRESA = 'Seu usuário não tem empresa liberada, por isso nenhum título aparece. Peça a um supervisor para liberar as empresas em Cadastros > Colaboradores > Liberação de filial.';
 const cache = new Map();
 
 const { PRI, PUB, FIN, consultar, n, iso, dataOu, inteiro, valida, semData, limpo, telefone, parametro, nomeEmpresa } = rt;

@@ -7,6 +7,7 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
 const { respondeuFiltroInvalido } = require('../../utils/listagem_cadastro');
 const servico = require('../../services/parametro/assistentes');
 const configuracao = require('../../services/parametro/assistente_configuracao');
+const acessoDoUsuario = require('../../services/parametro/assistente_acesso');
 const filtros = require('./assistentes_filtros');
 const conexoes = require('../../mcp/conexoes');
 const acesso = require('../../mcp/acesso');
@@ -19,6 +20,8 @@ const oauth = require('../../mcp/oauth');
  *   GET  /assistentes/filtros         catálogo do filtro avançado
  *   GET  /assistentes/:id/consultas   o que o assistente consultou (offset, limit)
  *   POST /assistentes/cancelar        { ids: [] }
+ * O próprio acesso, sem permissão (usado pela ferramenta meu_acesso do assistente):
+ *   GET  /assistentes/meu_acesso      colaborador, empresas liberadas e a situação de cada consulta
  * "Configurar IA" do colaborador (o próprio usuário, ou qualquer um com a 1073.03); só lê:
  *   GET  /assistentes/configuracao/:colaborador         endereço, assistentes e se já estão conectados
  *   GET  /assistentes/configuracao/:colaborador/teste   assistente=CLAUDE|CHATGPT: confere cada etapa da conexão
@@ -66,6 +69,8 @@ module.exports.filtros = rota('carregar os filtros', async (req, res) => {
 	// Endereço que a pessoa informa no assistente (null com os assistentes desligados neste servidor)
 	res.json({ campos, atalhos: filtros.ATALHOS, endereco: oauth.ligado() ? oauth.recurso() : null });
 });
+
+module.exports.meuAcesso = rota('carregar o seu acesso', async (req, res) => res.json(await acessoDoUsuario.meuAcesso(req)));
 
 module.exports.consultas = rota('carregar as consultas', async (req, res) => {
 	const quem = await alcance(req, res);

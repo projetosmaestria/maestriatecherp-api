@@ -69,7 +69,7 @@ test('troca o código, consulta e renova pela API do cliente', async () => {
 	expect(() => acesso.lerConexao(t.access_token)).toThrow();
 	expect(acesso.lerRemota('conexao', t.access_token).cnpj).toBe(CNPJ);
 
-	expect(ler(await enviar(t.access_token)).tools).toHaveLength(13);
+	expect(ler(await enviar(t.access_token)).tools).toHaveLength(14);
 	api.consultar.mockResolvedValue({ total: 1, data: [{ codigo: 3, nome: 'Loja' }] });
 	const r = ler(await enviar(t.access_token, 'tools/call', { name: 'buscar_clientes', arguments: { texto: 'loja' } }));
 	expect(JSON.parse(r.content[0].text)).toMatchObject({ total: 1, registros: [{ codigo: 3, nome: 'Loja' }] });
