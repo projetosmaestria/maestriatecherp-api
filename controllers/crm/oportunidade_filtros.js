@@ -167,5 +167,5 @@ async function catalogo(req, res) {
 
 module.exports = {
 	campos: CAMPOS, colunas: COLUNAS, permitido, catalogo, listas, ATALHOS, PROBABILIDADES,
-	data, nomeVend, ENCERRADA, FASE_ENCERRA, TERMINO_EFETIVO, TOTAL, TOTAL_PRODUTOS, TOTAL_SERVICOS,
+	data, nomeVend, ENCERRADA, ATRASADA, FASE_ENCERRA, TERMINO_EFETIVO, TOTAL, TOTAL_PRODUTOS, TOTAL_SERVICOS,
 };

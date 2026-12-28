@@ -11,6 +11,9 @@ const bancoEmpresa = require('../utils/banco_empresa');
  *   renovação  troca uma conexão vencida por outra. `n` é a vez: só a última emitida vale;
  *   cliente    identificação de um assistente que se registra (POST /mcp/oauth/registrar): leva os endereços de retorno.
  *
+ *   remota     conexão ou renovação de uma empresa com servidor próprio (mcp/central.js): leva dentro o acesso assinado pela
+ *              API do cliente, que é quem o confere. Vale só na API central.
+ *
  * São assinados com uma chave derivada do SECRET: o resto da API não os reconhece (nem no x-access-token), e um não serve
  * no lugar do outro (tipo). Nenhum fica guardado no banco.
  *
@@ -66,6 +69,21 @@ const lerCodigo = (token) => lerDaConexao('codigo', token);
 const lerRenovacao = (token) => lerDaConexao('renovacao', token);
 const lerCliente = (token) => ler('cliente', token).retornos || [];
 
+/** Acesso de empresa com servidor próprio. qual = conexao ou renovacao. */
+const emitirRemota = (qual, cnpj, token, segundos) => assinar(`remota_${qual}`, { cnpj, token }, segundos);
+/** { cnpj, token, vence }, ou null quando não é um acesso desses. */
+function lerRemota(qual, token) {
+	const d = jwt.decode(String(token || ''));
+	if (!d || d.tipo !== `remota_${qual}`) return null;
+	const { cnpj, token: doCliente, exp } = ler(`remota_${qual}`, token);
+	return { cnpj, token: doCliente, vence: exp };
+}
+/** CNPJ de um código, sem conferir a assinatura: só para saber qual API o confere. */
+function cnpjDoCodigo(token) {
+	const d = jwt.decode(String(token || ''));
+	return d && d.tipo === 'codigo' && typeof d.cnpj === 'string' ? d.cnpj : null;
+}
+
 /** Acesso interno do colaborador; nunca leva "restrito" nem "acessado_por". */
 function emitirInterno({ codigo, empresa }) {
 	const dados = { codigo: Number(codigo), tipo: TIPO_INTERNO };
@@ -77,5 +95,5 @@ function emitirInterno({ codigo, empresa }) {
 
 module.exports = {
 	TIPO_INTERNO, VALIDADE_CONEXAO, ErroConexao, emitirConexao, emitirCodigo, emitirRenovacao, emitirCliente, emitirInterno,
-	lerConexao, lerCodigo, lerRenovacao, lerCliente,
+	lerConexao, lerCodigo, lerRenovacao, lerCliente, emitirRemota, lerRemota, cnpjDoCodigo,
 };

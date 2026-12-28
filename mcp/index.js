@@ -4,6 +4,8 @@ const { z } = require('zod');
 const acesso = require('./acesso');
 const conexoes = require('./conexoes');
 const oauth = require('./oauth');
+const central = require('./central');
+const remoto = require('./remoto');
 const { consultar, ErroApi } = require('./cliente_api');
 const { FERRAMENTAS } = require('./ferramentas');
 const { limpar } = require('./limpeza');
@@ -15,11 +17,14 @@ const limiteTaxa = require('../utils/limite_taxa');
  * dela. Decisões e etapas em docs/mcp/decisoes.md. Só com MCP_LIGADO=S e os endereços MCP_URL_* no .env.
  *
  *   oauth.js        a conexão do assistente, autorizada pela pessoa na tela do SAX Web
+ *   enderecos.js    os endereços públicos da API e do SAX Web (.env)
  *   clientes.js     os assistentes aceitos (Claude e ChatGPT)
  *   conexoes.js     as conexões no banco, conferidas a cada chamada, e o registro das consultas
  *   acesso.js       os tokens da conexão e o acesso interno de 1 minuto
  *   ferramentas.js  o que o assistente pode perguntar
  *   rotas.js        os endpoints da API que elas usam e a permissão de cada um (conferida no verificarjwt)
+ *   central.js      empresas com servidor próprio: esta API repassa para a do cliente
+ *   remoto.js       o lado da API do cliente, sempre montado
  *   limpeza.js      o que nunca sai (dados bancários, credenciais, CPF completo)
  *
  * Sem sessão: cada requisição cria o seu servidor, com o usuário do token. Atende o protocolo de 28/07/2026 e os
@@ -70,38 +75,51 @@ function criarServidor(usuario) {
 	return servidor;
 }
 
-/** Confere o Bearer e a conexão no banco antes de qualquer coisa do protocolo: sem eles, 401 com o desafio que o assistente espera. */
-async function autenticar(req, res, next) {
+/** 401 com o desafio que o assistente espera. Na API do cliente, só a mensagem: a central responde ao assistente. */
+function recusar(res, token, mensagem, { remoto = false } = {}) {
+	if (!remoto) {
+		const metadados = `resource_metadata="${oauth.api()}/.well-known/oauth-protected-resource/mcp"`;
+		res.set('WWW-Authenticate', token ? `Bearer error="invalid_token", ${metadados}` : `Bearer ${metadados}`);
+	}
+	res.status(401).json({ message: token ? mensagem || 'Conexão inválida.' : 'Conecte o assistente ao SAX Web.' });
+}
+
+/** Confere o Bearer e a conexão no banco antes de qualquer coisa do protocolo. remoto = na API do cliente (mcp/remoto.js). */
+const autenticar = ({ remoto = false } = {}) => async (req, res, next) => {
 	const [, token] = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '') || [];
 	try {
+		// Empresa com servidor próprio: a API do cliente confere a conexão e responde
+		const doCliente = remoto ? null : acesso.lerRemota('conexao', token);
+		if (doCliente) return await central.repassar(req, res, doCliente, (mensagem) => recusar(res, token, mensagem));
 		const c = acesso.lerConexao(token);
 		const usuario = await conexoes.naEmpresa(c.cnpj, async (empresa) => {
 			const conexao = await conexoes.conferir(c.id);
-			return { codigo: conexao.codigo, conexao: conexao.id, ip: req.ip, ...(empresa ? { empresa: { cnpj: empresa.cnpj, prefixo: empresa.prefixo, ip: empresa.ip } } : {}) };
-		});
+			return {
+				codigo: conexao.codigo, conexao: conexao.id, ip: req.ip, ...(empresa ? { empresa: { cnpj: empresa.cnpj, prefixo: empresa.prefixo, ip: empresa.ip } } : {}),
+				...(remoto && req.headers['token-api-sax'] ? { tokenApi: req.headers['token-api-sax'] } : {}),
+			};
+		}, { remoto });
 		req.auth = { token, clientId: 'assistente', scopes: [], expiresAt: c.vence, extra: { usuario } };
 		next();
 	} catch (e) {
-		if (!(e instanceof acesso.ErroConexao)) {
-			console.error('[MCP] Erro ao conferir a conexão:', e && e.message ? e.message : e);
-			return res.status(e && e.status === 503 ? 503 : 500).json({ message: 'Não foi possível validar o acesso.' });
-		}
-		const metadados = `resource_metadata="${oauth.api()}/.well-known/oauth-protected-resource/mcp"`;
-		res.set('WWW-Authenticate', token ? `Bearer error="invalid_token", ${metadados}` : `Bearer ${metadados}`);
-		res.status(401).json({ message: token ? e.message : 'Conecte o assistente ao SAX Web.' });
+		if (e instanceof acesso.ErroConexao) return recusar(res, token, e.message, { remoto });
+		console.error('[MCP] Erro ao conferir a conexão:', e && e.message ? e.message : e);
+		if (!res.headersSent) res.status(e && e.status === 503 ? 503 : 500).json({ message: 'Não foi possível validar o acesso.' });
 	}
-}
+};
 
 function montar(app) {
+	const aoFalhar = (e) => console.error('[MCP]', e.message);
+	const servidor = toNodeHandler(createMcpHandler(({ authInfo }) => criarServidor(authInfo.extra.usuario), { onerror: aoFalhar }), { onerror: aoFalhar });
+	const atender = (req, res) => servidor(req, res, req.method === 'POST' ? req.body : undefined);
+	remoto.montar(app, autenticar({ remoto: true }), atender);
 	if (process.env.MCP_LIGADO !== 'S') return false;
 	if (!oauth.ligado()) {
 		console.error('[MCP] MCP_LIGADO=S sem MCP_URL_PUBLICA (https, sem caminho) e MCP_URL_SAXWEB (https) válidos: assistentes de IA desligados.');
 		return false;
 	}
-	const aoFalhar = (e) => console.error('[MCP]', e.message);
-	const atender = toNodeHandler(createMcpHandler(({ authInfo }) => criarServidor(authInfo.extra.usuario), { onerror: aoFalhar }), { onerror: aoFalhar });
 	oauth.montar(app);
-	app.all('/mcp', autenticar, (req, res) => atender(req, res, req.method === 'POST' ? req.body : undefined));
+	app.all('/mcp', autenticar(), atender);
 	return true;
 }
 
