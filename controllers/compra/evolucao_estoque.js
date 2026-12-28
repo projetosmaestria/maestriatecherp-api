@@ -5,7 +5,7 @@ const unidadesEstoque = require('../../services/estoque/unidades');
 const { semPermissao, lerFiltros, consultar, PERMISSAO_CUSTOS, PRINCIPAL, PUBLICO, num, hoje } = comum;
 
 /*
- * CRM e BI > Compras e Estoque > Evolução do estoque (SAX Web).
+ * BI > Compras e Estoque > Evolução do estoque (SAX Web).
  *
  *   GET /evolucao_estoque?ano=&mes=&filial=&setor=&marca=&grupo=&fornecedor=
  *

@@ -5,7 +5,7 @@ const dev = require('./devolucoes_bi');
 const { condicoes, consultar, iso, n, r2, pri, pub, mesAnterior, anoAnterior, comparar, comparativoAnual } = comum;
 
 /*
- * CRM e BI > Vendas e Faturamento > Serviços (SAX Web).
+ * BI > Vendas e Faturamento > Serviços (SAX Web).
  *
  *   GET /analise_servicos?data_inicial=&data_final=&filial=&escopo=&vendedor=&cliente=&servico=&grupo=&pareto=80
  *   GET /analise_servicos/opcoes?escopo=     (vendedores do escopo, serviços e grupos para os filtros)

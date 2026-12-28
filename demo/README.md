@@ -283,6 +283,9 @@ com `PORTA_SYSNF_CTE=<porta>`. Sem isso a listagem, a prévia e a lista de pend�
 NF-e pelo `sysnf_simulado.js` (`PORTA_SYSNF=<porta>`, se não for a padrão) e ganha a NF-e 88201, que está no SAX. O script mostra as chaves de teste; a situação de cada uma na SEFAZ simulada se
 define com `POST /_simular/carta`. `--limpar` desfaz.
 
+**DC-e pelo SysNF** (`demo/dados/dce.js`; faturamento > Mais ações > Declaração de conteúdo eletrônica): empresa 1 em homologação, nota 99263 pronta para
+transmitir e 99266 sem o CEP do destinatário. O `sysnf_simulado.js` não tem as rotas da DC-e: suba o SysNF de verdade com `SEFAZ_MODO=simulado` na porta 3049.
+
 **MDF-e pelo SysNF** (`demo/dados/mdfe_emissao.js`; tela Venda e Faturamento > MDF-e): a mesma filial 2 emite MDF-e rodoviário em homologação, série do modelo 58: 901 pronto (carga
 própria com duas NF-e), 902 pronto (prestador com um CT-e: CIOT, NCM, seguro e pagamento em duas parcelas), 903 com pendências, 904 rejeitado e já corrigido, 905 autorizado e 906 encerrado
 com o XML guardado, 907 autorizado sem o XML e 908 pendente. Reexecutável; rode depois do `cte_emissao.js`, que grava os documentos da filial só com "cte". Como no CT-e, a transmissão e o

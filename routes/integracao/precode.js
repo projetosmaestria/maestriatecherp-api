@@ -55,5 +55,34 @@ router.post('/importacao', verificarjwt, (req, res) => {
 	   #swagger.description = 'Cadastra o produto (009.02) ou a grade (300.02) da Precode com vínculos, custo e fotos: { empresa, codigo, tipo, confirmacoes }. 409 com confirmar quando o cadastro pede confirmação. Exige 009.02.' */
 	precode.importar(req, res);
 });
+router.get('/etiquetas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Precode']
+	   #swagger.description = 'Etiqueta de expedição da Precode de cada faturamento (notas, separadas por vírgula, até 50): se já está guardada, o formato da transportadora (PADRAO ou TERMICA) e, em <code>pendencia</code>, o que impede de buscá-la. Exige 433.01.'
+	   #swagger.parameters['notas'] = { in: 'query', type: 'string', required: true, description: 'Códigos dos faturamentos, separados por vírgula' } */
+	precode.etiquetas(req, res);
+});
+router.post('/etiquetas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Precode']
+	   #swagger.description = 'Imprime as etiquetas de expedição da Precode: usa a guardada no pedido ou busca na Precode e guarda. <code>tipo</code> pdf devolve um PDF único em base64; zpl devolve o texto das etiquetas térmicas. As notas que ficaram de fora voltam em <code>falhas</code> com o motivo. Exige 433.01.'
+	   #swagger.parameters['body'] = { in: 'body', schema: { notas: [1, 2], tipo: 'pdf' } } */
+	precode.imprimirEtiquetas(req, res);
+});
+router.get('/vinculos/:tipo/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Precode']
+	   #swagger.description = 'Configuração Precode do produto ou da grade (<code>tipo</code>) em cada empresa com a integração ativa: integrar, ativo no painel, saldo calculado ou fixo, estoque enviado, prazo adicional, tipo de estoque, códigos na Precode, centros de distribuição e, na grade, o código agrupador. Exige 433.01.' */
+	precode.vinculos(req, res);
+});
+router.put('/vinculos/:tipo/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Precode']
+	   #swagger.description = 'Grava a configuração Precode nas empresas enviadas (campo ausente mantém o valor). Mudar o ativo no painel gera a pendência de situação para o SAX desktop enviar. Na grade, <code>aplicar_produtos</code> S leva a configuração aos produtos dela. Exige 433.01. 422 com a lista dos problemas.'
+	   #swagger.parameters['body'] = { in: 'body', schema: { aplicar_produtos: 'N', empresas: [{ empresa: 1, integrar: 'S', ativo: 'S', saldo: 'CALCULADO', saldo_fixo: 0, sincronizar: 'ESTOQUE_ATUAL', prazo_adicional: 0, tipo_estoque: 'AUTOMATICO', agrupador: '', codigos: ['SKU-1'], centros: [1] }] } } */
+	precode.gravarVinculos(req, res);
+});
+router.post('/vinculos/produto/:id/estoque', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Precode']
+	   #swagger.description = 'Gera as pendências de estoque do produto na empresa, uma por setor da Precode, para o SAX desktop enviar. Exige 433.01. 409 quando não há o que enviar.'
+	   #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1 } } */
+	precode.enviarEstoque(req, res);
+});
 
 module.exports = router;

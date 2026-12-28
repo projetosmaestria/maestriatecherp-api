@@ -1,5 +1,5 @@
 /*
- * Devoluções de venda nos painéis de vendas do CRM e BI (controllers/vendas/devolucoes_bi.js): critério da
+ * Devoluções de venda nos painéis de vendas do BI (controllers/vendas/devolucoes_bi.js): critério da
  * transação, sinal das somas, ranking só com o líquido positivo e a Segmentação de grade descontando a devolução
  * (caso da Cloa: 80 unidades vendidas − 8 devolvidas = 72), sem banco.
  */

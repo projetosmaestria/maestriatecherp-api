@@ -3,7 +3,7 @@ var verificarjwt = require('../../middlewares/verificarjwt');
 var c = require('../../controllers/crm/status_oportunidade');
 
 /*
- * CRM e BI > Configurações > Status de oportunidades (1049). As permissões de gravação são conferidas no controller.
+ * CRM > Configurações > Status de oportunidades (1049). As permissões de gravação são conferidas no controller.
  */
 var router = express.Router();
 

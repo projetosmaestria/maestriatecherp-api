@@ -9,7 +9,7 @@ const tarefasCrm = require('./oportunidade_tarefas');
 const compromissosDoLead = require('./lead_compromissos');
 
 /*
- * CRM e BI > Leads, Etapa 4c (decisão 24 de docs/crm/01_leads_levantamento.md):
+ * CRM > Leads, Etapa 4c (decisão 24 de docs/crm/01_leads_levantamento.md):
  *
  * - Funil de leads (u_dashboardcrmleadpipeline.pas, 191.01): uma coluna por fase da estratégia escolhida, com a
  *   quantidade de leads e os cartões (os mais quentes primeiro, depois pelo nome). Os filtros são os da listagem de

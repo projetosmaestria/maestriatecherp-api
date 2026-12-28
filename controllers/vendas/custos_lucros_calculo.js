@@ -1,7 +1,7 @@
 /*
  * Cálculo comum de faturamento, custo e lucro dos itens de produto vendidos, usado pelos relatórios que precisam dar o
  * mesmo número: Vendas > Relatórios gerenciais > Vendas, custos e lucros (vendas_custos_lucros.js, relatório 321 do
- * desktop) e CRM e BI > Lucratividade de pedidos (lucratividade_vendas.js). Mude aqui, e não em cada relatório.
+ * desktop) e BI > Lucratividade de pedidos (lucratividade_vendas.js). Mude aqui, e não em cada relatório.
  *
  * Todas as expressões usam o item com o apelido "mp" (mvto_produtos, ou a tabela derivada com as mesmas colunas) e a
  * nota com "nf" (cad_nf). Devolução de venda com o sinal trocado: devolucoes_bi.assinado(expr).

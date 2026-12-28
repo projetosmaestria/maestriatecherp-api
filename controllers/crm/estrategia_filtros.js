@@ -5,8 +5,8 @@ const filiais = require('../../utils/filiais_usuario');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 
 /*
- * Filtro avançado e colunas da grid de CRM e BI > Cadastros > Estratégias (194, crm_estrategia + crm_estrategia_fase)
- * e CRM e BI > Configurações > Status de oportunidades (1049, status_oportunidade_crm), cadastros do CRM do SAX
+ * Filtro avançado e colunas da grid de CRM > Cadastros > Estratégias (194, crm_estrategia + crm_estrategia_fase)
+ * e CRM > Configurações > Status de oportunidades (1049, status_oportunidade_crm), cadastros do CRM do SAX
  * desktop (TFRM_ConsultaEstrategia e TFRM_ConsultaStatusOportunidadeCRM). Apelidos das listagens
  * (controllers/crm/estrategia.js e status_oportunidade.js): e = estratégia (emp = empresa), s = status de oportunidade.
  * Mantenha CAMPOS e COLUNAS alinhados ao incluir campos no cadastro.

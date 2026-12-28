@@ -12,10 +12,16 @@ const sysnf = require('../../services/fiscal/sysnf');
  */
 
 const ROTULOS = {
-	url: 'Endereço do SysNF', usa_sysnf: 'Usa o SysNF', token_aplicacao: 'Token da aplicação configurado no servidor', token_emitente: 'Token do emitente cadastrado', tipos: 'Documentos habilitados',
+	url: 'Endereço do SysNF', usa_sysnf: 'Usa o SysNF', token_aplicacao: 'Token da aplicação configurado no servidor', token_emitente: 'Token do emitente cadastrado', tipos: 'Documentos habilitados', ambiente_dce: 'Ambiente da DC-e',
 };
 
 const ehAdmin = (req) => !!(req.restrito || req.supervisor === 'S');
+
+/** Configuração que a tela recebe: a do SysNF e o ambiente da DC-e, que é próprio (parametro_dce). */
+const configuracao = async (filial) => ({ ...sysnf.parametros.publico(await sysnf.parametros.ler(filial)), ambiente_dce: await sysnf.dce.ambienteDaEmpresa(filial) });
+
+/** Sim/não dos tokens com o prefixo "possui_": o filtro de credenciais (utils/credenciais.js) tira da resposta todo campo com "token" no nome. */
+const paraTela = ({ token_aplicacao: aplicacao, token_emitente: emitente, ...c }) => ({ ...c, possui_token_aplicacao: aplicacao, possui_token_emitente: emitente });
 
 function negar(res) {
 	res.status(403).json({ message: 'Só o supervisor pode configurar a integração com o SysNF e cadastrar o emitente.' });
@@ -48,7 +54,7 @@ exports.configuracao = async (req, res) => {
 		if (!ehAdmin(req)) return negar(res);
 		const filial = await empresaDaRequisicao(req, res);
 		if (!filial) return null;
-		return res.json(sysnf.parametros.publico(await sysnf.parametros.ler(filial)));
+		return res.json(paraTela(await configuracao(filial)));
 	} catch (e) { return responderErro(res, e, 'GET /sysnf/configuracao'); }
 };
 
@@ -61,13 +67,16 @@ exports.gravarConfiguracao = async (req, res) => {
 		if (c.token !== undefined || c.token_aplicacao !== undefined) {
 			return res.status(422).json({ message: 'O token da aplicação do SysNF não é cadastrado por empresa: fica no .env do servidor (SYSNF_TOKEN).' });
 		}
-		const antes = sysnf.parametros.publico(await sysnf.parametros.ler(filial));
-		const depois = await sysnf.parametros.gravar(filial, { url: c.url, tokenEmitente: c.token_emitente, tipos: c.tipos });
+		if (c.ambiente_dce !== undefined && !sysnf.AMBIENTES.includes(c.ambiente_dce)) return res.status(422).json({ message: 'Ambiente da DC-e inválido: use homologacao ou producao.' });
+		const antes = await configuracao(filial);
+		await sysnf.parametros.gravar(filial, { url: c.url, tokenEmitente: c.token_emitente, tipos: c.tipos });
+		if (c.ambiente_dce !== undefined && c.ambiente_dce !== antes.ambiente_dce) await sysnf.dce.gravarAmbiente(filial, c.ambiente_dce);
+		const depois = await configuracao(filial);
 		await auditoria.registrar(req, {
 			tabela: 'empresas', entidade: 'Configuração do SysNF', registroId: filial, acao: 'A', antes, depois, rotulos: ROTULOS, ignorar: ['filial', 'cnpj', 'documentos'],
 			descricao: `Integração SysNF da empresa ${filial}`,
 		});
-		return res.json(depois);
+		return res.json(paraTela(depois));
 	} catch (e) { return responderErro(res, e, 'PUT /sysnf/configuracao'); }
 };
 

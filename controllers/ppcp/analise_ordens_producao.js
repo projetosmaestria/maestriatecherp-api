@@ -6,7 +6,7 @@ const {
 } = require('../../utils/analise_producao');
 
 /*
- * CRM e BI > PPCP > Ordens de produção (SAX Web): acompanhamento das OPs, como o painel "PCP > Visão Geral" do BI.
+ * BI > PPCP > Ordens de produção (SAX Web): acompanhamento das OPs, como o painel "PCP > Visão Geral" do BI.
  *
  *   GET /analise_ordens_producao?data_inicial=&data_final=&data_base=inicio|previsao&situacao=A|E&filial=&finalizadas=1
  *   GET /analise_ordens_producao/lista?(mesmos filtros)&limit=&offset=

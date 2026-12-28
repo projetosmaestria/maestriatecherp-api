@@ -1,4 +1,4 @@
-// CRM e BI > Oportunidades (190). Tudo fictício:
+// CRM > Oportunidades (190). Tudo fictício:
 //   - tipos de nota (Status marcados como "CRM: tipo de nota");
 //   - as oportunidades antigas da "Venda consultiva" (crm_estrategias.js) ganham produtos, serviços e evento pela API
 //     (histórico com alterações reais e os registros automáticos do desktop);

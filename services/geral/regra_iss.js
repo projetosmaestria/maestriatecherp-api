@@ -8,6 +8,7 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtros = require('../../controllers/geral/regra_iss_filtros');
 const t = require('./regra_iss_tabelas');
+const rf = require('./regras_filiais');
 
 /*
  * Tributações > Regras de ISS (SAX desktop: VENDAS/RegrasISSQN.pas e CadRegraISSQN.pas): regras do cadastro, sem HTTP.
@@ -196,6 +197,22 @@ function lerDados(corpo, recursos = { cidades: true }) {
 	return { dados, problemas };
 }
 
+/*
+ * Empresas (filiais) liberadas ao usuário: a regra específica por filiais só aparece com ao menos uma liberada; das
+ * outras ele vê só a quantidade (itens_ocultos) e elas continuam na regra ao gravar. `req` null = sem restrição;
+ * `filiais` = as liberadas já lidas (null = todas), como nas outras regras (regra_alteracao/empresas.js).
+ */
+const liberadasDe = (req) => (req ? filiaisUsuario.permitidas(req) : null);
+const filialDe = (x) => x.codigo;
+const filiaisDaRegra = (regra) => (regra && regra.aplic_serv === 'E' && regra.subaplic_serv === 'F' ? regra.itens : []);
+const visivel = (regra, liberadas) => !!regra && rf.listaVisivel(filiaisDaRegra(regra), liberadas, filialDe);
+const filiaisOcultas = (regra, liberadas) => rf.separar(filiaisDaRegra(regra), liberadas, filialDe).ocultas.map(filialDe);
+/** O mesmo que `visivel`, com a regra como está no banco (`bruta`). */
+const brutaVisivel = (g, liberadas) => !!g && rf.listaVisivel(g.colunas.APLIC_SERV === 'E' && g.colunas.SUBAPLIC_SERV === 'F' ? g.itens.filter((x) => x.tipo === 'F') : [], liberadas, (x) => Number(x.codigo));
+const condicaoFiliais = (liberadas) => rf.condicaoLista(liberadas, {
+	especifica: "r.APLIC_SERV = 'E' AND r.SUBAPLIC_SERV = 'F'", filial: 'fi.COD_ITEM', de: "FROM itens_regra_issqn fi WHERE fi.REGRA = r.CODIGO AND fi.TIPO = 'F'",
+});
+
 /** Itens que não existem no cadastro (serviço, grupo ou filial). */
 async function itensInexistentes(tipo, codigos, tr) {
 	if (!codigos.length) return [];
@@ -244,7 +261,8 @@ async function conflitos(dados, codigoAtual, comCidades, tr) {
 }
 
 /** Valida tudo e devolve os dados para gravar, ou lança ErroRegraIss('invalido') com a lista completa. */
-async function validar(corpo, codigoAtual = null, req = null, tr = null) {
+async function validar(corpo, codigoAtual = null, req = null, tr = null, { ocultas = [], filiais } = {}) {
+	const liberadas = filiais === undefined ? await liberadasDe(req) : filiais;
 	const banco = await estrutura();
 	const { dados, problemas } = lerDados(corpo || {}, banco);
 	if (!banco.tributacao) dados.tributacao_municipio_id = 0;
@@ -252,10 +270,13 @@ async function validar(corpo, codigoAtual = null, req = null, tr = null) {
 	if (!problemas.length) {
 		const faltando = await itensInexistentes(dados.aplic_serv === 'E' ? dados.subaplic_serv : 'S', dados.itens, tr);
 		if (faltando.length) problemas.push(`${t.TIPOS_ITEM[dados.subaplic_serv]} não encontrado(s): ${faltando.map((c) => (dados.subaplic_serv === 'F' ? c : codificar(c))).join(', ')}.`);
-		if (dados.subaplic_serv === 'F' && req && dados.itens.length) {
-			const liberadas = await filiaisUsuario.permitidas(req);
-			const negadas = liberadas === null ? [] : dados.itens.filter((f) => !liberadas.includes(f));
+		if (dados.subaplic_serv === 'F' && rf.restrito(liberadas) && dados.itens.length) {
+			const negadas = dados.itens.filter((f) => !liberadas.includes(f));
 			if (negadas.length) throw new ErroRegraIss('sem_acesso', `Você não tem acesso à(s) filial(is) ${negadas.join(', ')}. Peça a liberação em Colaboradores > Liberação de filial.`);
+		}
+		if (ocultas.length) {
+			if (dados.aplic_serv === 'E' && dados.subaplic_serv === 'F') dados.itens = [...dados.itens, ...ocultas];
+			else problemas.push(`A regra também vale para ${ocultas.length === 1 ? '1 filial não liberada' : `${ocultas.length} filiais não liberadas`} para você: mantenha a aplicação específica por filiais, ou peça a alteração a quem tem acesso a elas.`);
 		}
 		if (dados.cidades.length) {
 			const ibges = dados.cidades.map((c) => c.codigo_ibge);
@@ -276,7 +297,10 @@ async function validar(corpo, codigoAtual = null, req = null, tr = null) {
 	if (!problemas.length) {
 		const repetidas = await conflitos(dados, codigoAtual, banco.cidades, tr);
 		if (repetidas.length) {
-			const lista = repetidas.map((r) => `${r.descricao} (cód. ${r.codigo}${r.comuns.length ? `; ${r.comuns.join('; ')}` : ''})`).join(' | ');
+			// A regra que o usuário não vê entra na conferência sem ser identificada
+			const vistas = [];
+			for (const r of repetidas) if (!rf.restrito(liberadas) || visivel(await ler(codigoReal(r.codigo), tr), liberadas)) vistas.push(r);
+			const lista = !vistas.length ? 'uma regra de filial não liberada para você' : vistas.map((r) => `${r.descricao} (cód. ${r.codigo}${r.comuns.length ? `; ${r.comuns.join('; ')}` : ''})`).join(' | ');
 			problemas.push(`Já existe regra com as mesmas condições para os mesmos serviços e cidades: ${lista}.`);
 		}
 	}
@@ -329,16 +353,21 @@ async function itensDaRegra(codigo, tipo, tr) {
 	return linhas.map((l) => ({ ...l, nome: String(l.nome).trim(), detalhe: String(l.detalhe).trim(), codigo: tipo === 'F' ? Number(l.codigo) : codificar(l.codigo) }));
 }
 
-async function lerOuFalhar(codigo, tr = null) {
-	const regra = await ler(codigo, tr);
-	if (!regra) throw new ErroRegraIss('nao_encontrado', `Regra de ISS ${codigo} não encontrada.`);
-	return regra;
+/** Regra para a tela: a que o usuário (`req`) não vê é "não encontrada" e as filiais não liberadas viram itens_ocultos. */
+async function lerOuFalhar(codigo, req = null) {
+	const regra = await ler(codigo);
+	const liberadas = await liberadasDe(req);
+	if (!visivel(regra, liberadas)) throw new ErroRegraIss('nao_encontrado', `Regra de ISS ${codigo} não encontrada.`);
+	const ocultas = filiaisOcultas(regra, liberadas);
+	return { ...regra, itens: regra.itens.filter((x) => !ocultas.includes(x.codigo)), itens_ocultos: ocultas.length };
 }
 
 /** Listagem: busca (palavras na descrição, UF ou código), filtro avançado, colunas escolhidas, ordem e página. */
-async function listar(q, { permitido }) {
+async function listar(q, { permitido, req = null }) {
 	const banco = await estrutura();
 	const where = ['1 = 1'];
+	const porFilial = condicaoFiliais(await liberadasDe(req));
+	if (porFilial) where.push(porFilial);
 	const valores = {};
 	const palavras = String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 10);
 	if (palavras.length) {
@@ -457,13 +486,15 @@ async function bruta(codigo, tr = null, { travar = false } = {}) {
 /**
  * Confere e grava a regra (nova sem `codigo`) com os itens e as cidades, na mesma transação. Devolve { antes, depois }
  * no formato da tela, com `codigo` = número da regra. `transaction`: a da simulação ou a da alteração programada;
- * `req`: confere as filiais liberadas ao usuário (na alteração programada, já conferidas quando foi pedida).
+ * `filiais`: as liberadas a quem pediu (null = todas; a alteração programada guarda as dela): a regra que ele não vê é
+ * "não encontrada", ele só inclui as liberadas e as outras que a regra já tinha continuam nela. `antes` e `depois` levam todas.
  */
-async function gravar(codigo, corpo, { transaction = null, req = null } = {}) {
+async function gravar(codigo, corpo, { transaction = null, filiais = null } = {}) {
 	const banco = await estrutura();
 	const rotina = async (tr) => {
-		const atual = codigo ? await lerOuFalhar(codigo, tr) : null;
-		const dados = await validar(corpo, codigo || null, req, tr);
+		const atual = codigo ? await ler(codigo, tr) : null;
+		if (codigo && !visivel(atual, filiais)) throw new ErroRegraIss('nao_encontrado', `Regra de ISS ${codigo} não encontrada.`);
+		const dados = await validar(corpo, codigo || null, null, tr, { filiais, ocultas: filiaisOcultas(atual, filiais) });
 		const id = await gravarDados(dados, codigo, banco, tr);
 		return { antes: atual && { ...atual, codigo: Number(codigo) }, depois: { ...await ler(id, tr), codigo: Number(id) } };
 	};
@@ -490,17 +521,20 @@ async function usos(codigos) {
 
 /**
  * Exclui as regras informadas (com itens e cidades), tudo ou nada: se alguma não existir ou estiver em uso,
- * nenhuma é excluída. Devolve as regras excluídas (para o log).
+ * nenhuma é excluída, nem com alguma que também vale para filial não liberada ao usuário (`filiais`). Devolve as regras
+ * excluídas (para o log).
  */
-async function excluir(ids) {
+async function excluir(ids, { filiais: liberadas = null } = {}) {
 	const banco = await estrutura();
 	const codigos = [...new Set(String(ids).split(',').map(codigoReal).filter((c) => c > 0))];
 	if (!codigos.length) throw new ErroRegraIss('invalido', 'Informe as regras de ISS a excluir.');
 
-	const registros = (await Promise.all(codigos.map(ler))).filter(Boolean);
+	const registros = (await Promise.all(codigos.map((c) => ler(c)))).filter((r) => visivel(r, liberadas));
 	const encontrados = new Set(registros.map((r) => codigoReal(r.codigo)));
 	const faltando = codigos.filter((c) => !encontrados.has(c));
 	if (faltando.length) throw new ErroRegraIss('nao_encontrado', `Regra(s) de ISS não encontrada(s): ${faltando.map(codificar).join(', ')}. Nada foi excluído.`);
+	rf.recusarExclusaoLista(registros.filter((r) => filiaisOcultas(r, liberadas).length).map((r) => `${r.codigo} - ${r.descricao}`),
+		(status, mensagem, detalhes) => new ErroRegraIss('invalido', mensagem, detalhes));
 
 	const emUso = await usos(codigos);
 	if (emUso.size) {
@@ -622,6 +656,6 @@ async function filiais(req) {
 }
 
 module.exports = {
-	ErroRegraIss, lerDados, validar, ler: lerOuFalhar, listar, normalizar, bruta, gravar, usos, excluir,
+	ErroRegraIss, lerDados, validar, ler: lerOuFalhar, listar, normalizar, bruta, visivel: brutaVisivel, gravar, usos, excluir,
 	opcoes, buscarListaServicos, tributacoes, buscarMunicipios, buscarServicos, buscarGrupos, filiais,
 };

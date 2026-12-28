@@ -10,7 +10,7 @@ const { rtfParaTexto, ehRtf } = require('../../utils/rtf_texto');
 const filtros = require('./cadastros_filtros');
 
 /*
- * CRM e BI > Cadastros do CRM: Mídias (197), Campanhas (196) e Eventos (195), os cadastros do módulo CRM do SAX
+ * CRM > Cadastros do CRM: Mídias (197), Campanhas (196) e Eventos (195), os cadastros do módulo CRM do SAX
  * desktop (TFRM_ConsultaMidia, TFRM_ConsultaCampanhas e TFRM_ConsultaEventos), nas tabelas crm_midias, crm_campanhas
  * e crm_eventos do banco principal. As três telas têm o mesmo funcionamento; o que muda está em CADASTROS.
  *

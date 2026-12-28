@@ -15,7 +15,7 @@ const regras = require('./lead_regras');
 const tarefasCrm = require('./oportunidade_tarefas');
 
 /*
- * CRM e BI > Leads (191 - CRM Lista de Leads; untLeads.pas, claLeads.pas e u_dashboardcrmlead.pas do SAX desktop):
+ * CRM > Leads (191 - CRM Lista de Leads; untLeads.pas, claLeads.pas e u_dashboardcrmlead.pas do SAX desktop):
  * tabela crm_lead do banco principal, com os telefones (crm_lead_contato), os eventos adicionais (crm_lead_eventos) e
  * as notas e o histórico automático (crm_lead_auditoria, que o desktop também mostra). Decisões de 12/12/2026 em
  * docs/crm/01_leads_levantamento.md; regras comuns (permissões, visibilidade, convertido) em lead_regras.js.

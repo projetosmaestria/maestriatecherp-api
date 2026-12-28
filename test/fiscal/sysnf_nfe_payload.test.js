@@ -452,3 +452,21 @@ describe('reforma tributária: IBS/CBS, nota de débito e pagamentos antecipados
 		expect(p.ibsCbsNoTotal(new Date(2027, 2, 1))).toBe(true);
 	});
 });
+
+describe('rastreabilidade do item (grupo rastro)', () => {
+	const lotes = [{ lote: 'SL-2612', quantidade: 2, fabricacao: '2026-05-03', validade: '2028-05-03' }];
+	test('vai no item da NFC-e e da NF-e; sem lotes o campo não aparece', () => {
+		for (const modelo of ['65', '55']) {
+			const ctx = { modelo, ufEmpresa: 'PR', descontoExplicito: true, modeloDescricao: '' };
+			expect(p.montarItem(produto({ RASTREABILIDADE: lotes }), ctx).rastreabilidade).toEqual(lotes);
+			expect(p.montarItem(produto({ RASTREABILIDADE: [] }), ctx)).not.toHaveProperty('rastreabilidade');
+			expect(p.montarItem(produto(), ctx)).not.toHaveProperty('rastreabilidade');
+		}
+	});
+	test('datas que a SEFAZ recusa barram antes de transmitir', () => {
+		const com = (x) => p.conferirDados(dados({ hoje: '2026-12-25', itens: [produto({ RASTREABILIDADE: [{ ...lotes[0], ...x }] })] }));
+		expect(com({})).toEqual([]);
+		expect(com({ validade: '2026-05-02' })).toEqual([expect.stringMatching(/Item 1 \(produto 55\): a validade do lote SL-2612/)]);
+		expect(com({ fabricacao: '2026-12-26' })).toEqual([expect.stringMatching(/futura/)]);
+	});
+});

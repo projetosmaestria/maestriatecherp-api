@@ -9,7 +9,7 @@ const regras = require('./lead_regras');
 const filtros = require('./lead_historico_filtros');
 
 /*
- * CRM e BI > Histórico de leads (443 - Histórico de Leads; TFRM_ConsultaAuditoriaLeads,
+ * CRM > Histórico de leads (443 - Histórico de Leads; TFRM_ConsultaAuditoriaLeads,
  * u_consultaauditoriaclienteLead.pas do SAX desktop): consulta das notas e do histórico automático de todos os leads
  * (crm_lead_auditoria), com o usuário (cad_vend), o lead (crm_lead), a estratégia e a fase, o evento e a mídia.
  * Só consulta: as notas são incluídas na tela do lead (POST /crm_lead/:id/notas).

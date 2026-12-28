@@ -5,7 +5,7 @@ const helper = require('../../utils/helper.util');
 const regras = require('./lead_regras');
 
 /*
- * CRM e BI > Leads, Etapa 5 (decisão 8a de docs/crm/02_tarefas_levantamento.md): compromissos da Agenda ligados ao
+ * CRM > Leads, Etapa 5 (decisão 8a de docs/crm/02_tarefas_levantamento.md): compromissos da Agenda ligados ao
  * lead (agenda.LIG_ID_LEAD, o "Novo Compromisso" do TfrmLeads). Só leitura: o compromisso é criado e alterado na
  * própria Agenda (578), que abre já com o lead quando vem do lead.
  *

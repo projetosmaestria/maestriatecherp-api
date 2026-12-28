@@ -1,5 +1,5 @@
 /*
- * CRM e BI > Leads, etapa 4c (controllers/crm/lead_funil.js), sem banco: funil de leads (GET /crm_lead/funil, 191.01)
+ * CRM > Leads, etapa 4c (controllers/crm/lead_funil.js), sem banco: funil de leads (GET /crm_lead/funil, 191.01)
  * e relatório de leads (GET /crm_lead/relatorio, 191.17). O controller da listagem (lead.js) é simulado: as condições
  * dos filtros têm teste próprio em lead.test.js. Cobre permissão (403), estratégia obrigatória (422), estratégia de
  * empresa não liberada (404), colunas na ordem das fases com quantidade e cartões, "Fora das fases", filtro avançado

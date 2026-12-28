@@ -5,7 +5,7 @@ const dev = require('./devolucoes_bi');
 const { condicoes, consultar, iso, n, r2, pri, pub } = comum;
 
 /*
- * CRM e BI > Vendas e Faturamento > Segmentação de clientes (SAX Web).
+ * BI > Vendas e Faturamento > Segmentação de clientes (SAX Web).
  *
  *   GET /clientes_vendas?data_inicial=&data_final=&filial=&escopo=&vendedor=&pareto=80&cliente=
  *

@@ -29,7 +29,7 @@ jest.mock('../../services/fiscal/sysnf/nfe_payload', () => ({
 	}),
 }));
 
-const mockDb = { nf: {}, param: {}, empresa: {}, xml: [], xmlNfe: '', destinatario: {}, referencias: [], notaDebito: {} };
+const mockDb = { nf: {}, param: {}, empresa: {}, xml: [], xmlNfe: '', destinatario: {}, referencias: [], notaDebito: {}, itens: [], rastro: {} };
 jest.mock('../../services/fiscal/sysnf/banco', () => {
 	const norm = (s) => s.replace(/\s+/g, ' ');
 	return {
@@ -46,7 +46,10 @@ jest.mock('../../services/fiscal/sysnf/banco', () => {
 			if (/FROM teste_publico\.cad_clie C/.test(s)) return [{ ...mockDb.destinatario }];
 			if (/FROM teste_publico\.cad_forn F/.test(s)) return [];
 			if (/dados_cliente_nfce/.test(s)) return [];
-			if (/FROM teste_principal\.mvto_produtos MP/.test(s)) return [];
+			if (/FROM teste_principal\.mvto_produtos MP/.test(s)) return mockDb.itens.map((i) => ({ ...i }));
+			if (/INFORMAR_RASTREABILIDADE_VENDAS/.test(s)) { if (mockDb.rastro.erro) throw mockDb.rastro.erro; return [{ LIGADO: mockDb.rastro.ligado }]; }
+			if (/FROM teste_principal\.mvto_produtos_rastreabilidade/.test(s)) return mockDb.rastro.linhas;
+			if (/FROM teste_principal\.mvto_lotes_series M/.test(s)) return mockDb.rastro.lotes;
 			if (/FROM teste_financeiro\.ct_receb CR/.test(s)) return [];
 			if (/information_schema/.test(s)) return [{ ...mockDb.notaDebito.estrutura }];
 			if (/SELECT (T\.|NULL AS )TIPO_NOTA_DEBITO, (T\.|NULL AS )TIPO_NOTA_CREDITO FROM teste_principal\.cad_nf/.test(s)) {
@@ -815,5 +818,30 @@ describe('nota de débito de pagamento antecipado', () => {
 		});
 		mockDb.referencias = [DEBITO];
 		expect((await sysnf.nfe.carregarDados(700)).referencias).toEqual([DEBITO]);
+	});
+});
+
+describe('rastreabilidade dos itens (nota gravada, lotes do movimento e parâmetro)', () => {
+	const lote = (ITEM, x = {}) => ({ ITEM, lote: 'A', quantidade: 1, fabricacao: '2026-01-10', validade: '2027-01-10', ...x });
+	beforeEach(() => {
+		mockDb.itens = [{ ITEM: 1, PRODUTO: 5 }, { ITEM: 2, PRODUTO: 6 }, { ITEM: 3, PRODUTO: 7 }];
+		mockDb.rastro = { ligado: 'S', linhas: [lote(2, { lote: 'DIG' })], lotes: [lote(1), lote(1, { lote: 'B' }), lote(2), lote(3, { validade: null })] };
+	});
+	afterEach(() => { mockDb.itens = []; mockDb.rastro = {}; });
+	test('vários lotes, a linha gravada no lugar dos lotes e o aviso do item sem data', async () => {
+		const d = await nfe.carregarDados(700);
+		expect(d.itens.map((i) => i.RASTREABILIDADE.map((l) => l.lote))).toEqual([['A', 'B'], ['DIG'], []]);
+		expect(d.avisos).toEqual([expect.stringMatching(/Item 3 \(produto 7\) vai sem a rastreabilidade: o lote A não tem a data de validade/)]);
+		expect(d.hoje).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+	});
+	test('parâmetro desligado ou base sem a coluna: nada; outro erro do banco não é escondido', async () => {
+		mockDb.rastro.ligado = 'N';
+		let d = await nfe.carregarDados(700);
+		expect([d.avisos, d.itens.some((i) => i.RASTREABILIDADE)]).toEqual([[], false]);
+		mockDb.rastro.erro = Object.assign(new Error('coluna'), { original: { errno: 1054 } });
+		d = await nfe.carregarDados(700);
+		expect(d.avisos).toEqual([]);
+		mockDb.rastro.erro = new Error('conexão caiu');
+		await expect(nfe.carregarDados(700)).rejects.toThrow('conexão caiu');
 	});
 });

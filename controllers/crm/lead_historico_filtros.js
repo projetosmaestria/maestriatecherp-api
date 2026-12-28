@@ -5,7 +5,7 @@ const helper = require('../../utils/helper.util');
 const regras = require('./lead_regras');
 
 /*
- * Filtro avançado e colunas da grid de CRM e BI > Histórico de leads (443 - Histórico de Leads;
+ * Filtro avançado e colunas da grid de CRM > Histórico de leads (443 - Histórico de Leads;
  * TFRM_ConsultaAuditoriaLeads, u_consultaauditoriaclienteLead.pas do SAX desktop).
  * Apelidos da listagem (controllers/crm/lead_historico.js): n = registro do histórico (crm_lead_auditoria), u = usuário
  * (cad_vend), l = lead (crm_lead), est = estratégia, fa = fase e si = situação do lead (cad_status), ev = evento

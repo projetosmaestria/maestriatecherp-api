@@ -219,4 +219,4 @@ async function logDesktop(req, acao, historico) {
     }
 }
 
-module.exports = { registrar, registrarLote, diferencas, logDesktop, notaDeImpersonacao, usuarioDaAuditoria };
+module.exports = { registrar, registrarLote, diferencas, logDesktop, notaDeImpersonacao, usuarioDaAuditoria, ipDaRequisicao };

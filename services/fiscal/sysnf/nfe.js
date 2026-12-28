@@ -9,6 +9,7 @@ const { semAcentos, somenteAscii } = require('./nfse_dps');
 const { ErroDocumento, traduzir } = require('./erros');
 const carta = require('./carta_correcao');
 const { tipoDaNota } = require('../../../utils/notas_debito_credito');
+const { lotesParaNota } = require('../../financeiro/rastreabilidade_nfe');
 const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
@@ -166,6 +167,33 @@ function criar(modeloDoc) {
 		return d || null;
 	}
 
+	/**
+	 * Rastreabilidade (grupo rastro) de cada item, em it.RASTREABILIDADE, com INFORMAR_RASTREABILIDADE_VENDAS = 'S': a linha
+	 * gravada na nota ou, sem ela e na saída, os lotes do movimento. Devolve os avisos dos itens que vão sem ela.
+	 */
+	async function rastreabilidadeDosItens(f, itens, saida, t) {
+		if (!itens.length) return [];
+		let p;
+		try { [p] = await b.consultar(`SELECT INFORMAR_RASTREABILIDADE_VENDAS AS LIGADO FROM ${PRI()}.parametros LIMIT 1`, {}, t); } catch (e) {
+			if ((e.original || e.parent || e).errno === 1054) return []; // base sem a coluna
+			throw e;
+		}
+		if (texto(p && p.LIGADO).toUpperCase() !== 'S') return [];
+		const data = (c) => `IF(${c} > '1900-01-01', DATE_FORMAT(${c}, '%Y-%m-%d'), NULL)`;
+		const linhas = await b.consultar(`SELECT ITEM, TRIM(NUMERO_LOTE) AS lote, QUANTIDADE_LOTE AS quantidade, ${data('DATA_FABRICACAO')} AS fabricacao, ${data('DATA_VALIDADE')} AS validade
+			FROM ${PRI()}.mvto_produtos_rastreabilidade WHERE NOTA_FISCAL_ID = :f AND TRIM(NUMERO_LOTE) <> '' ORDER BY ITEM, ID`, { f }, t);
+		const lotes = saida ? await b.consultar(`SELECT M.ITEM, TRIM(L.LOTE) AS lote, M.QUANTIDADE AS quantidade, ${data('L.DATA_FABRIC')} AS fabricacao, ${data('L.DATA_VALID')} AS validade
+			FROM ${PRI()}.mvto_lotes_series M JOIN ${PUB()}.lotes_series L ON L.CODIGO = M.LOTE_SERIE WHERE M.TIPO = 'F' AND M.CHAVE_MVTO = :f ORDER BY M.ITEM, M.CODIGO`, { f }, t) : [];
+		const avisos = [];
+		itens.forEach((it, i) => {
+			const doItem = (x) => int(x.ITEM) === int(it.ITEM);
+			const r = lotesParaNota({ linha: linhas.find(doItem) || null, lotes: lotes.filter(doItem), rotulo: `Item ${i + 1} (produto ${it.PRODUTO})` });
+			it.RASTREABILIDADE = r.lotes;
+			if (r.aviso) avisos.push(r.aviso);
+		});
+		return avisos;
+	}
+
 	/** Tudo que o corpo de emissão precisa, lido do banco (mesmas consultas do desktop, NFe.pas). */
 	async function carregarDados(fatur, t = null) {
 		const f = int(fatur);
@@ -194,6 +222,7 @@ function criar(modeloDoc) {
 			LEFT JOIN ${PUB()}.cad_prod P ON P.CODIGO = MP.PRODUTO
 			LEFT JOIN ${PUB()}.class_fiscal CF ON CF.CODIGO = P.CLASS_FISCAL
 			WHERE MP.TIPO = 'F' AND MP.CHAVE_MVTO = :f ORDER BY MP.ITEM`, { f }, t);
+		const avisos = await rastreabilidadeDosItens(f, itens, texto(nf.ENT_SAI_TRANSACAO) !== '0', t);
 
 		// Valor aproximado dos tributos: linhas da Tabela IBPT (0 e 1 = produtos) dos NCMs da nota de venda
 		const ncms = ibptNota.ehVenda(nf) ? ibptNota.codigos(itens) : [];
@@ -221,7 +250,7 @@ function criar(modeloDoc) {
 
 		return {
 			modelo: DOC.modelo, nf, empresa, param, crt: payload.crtDaEmpresa(empresa), serieNumero: so(nf.SERIE_NUM), municipioEmpresa: mun && mun.NOME,
-			destinatario, itens, ibpt, pagamentos: titulos, duplicatas: titulos.filter((x) => int(x.AGRUP_ORIGEM) === 0), referencias, transportadora,
+			destinatario, itens, ibpt, avisos, hoje: dataBrasilia(new Date()), pagamentos: titulos, duplicatas: titulos.filter((x) => int(x.AGRUP_ORIGEM) === 0), referencias, transportadora,
 			ambiente: ambienteApi(param.AMBIENTE),
 			// Notas de débito/crédito e pagamentos antecipados (gPagAntecipado): ver notaDebitoDoFaturamento
 			notaDebito: antecipacao.notaDebito, notaCredito: antecipacao.notaCredito, pagamentosAntecipados: antecipacao.pagamentosAntecipados,
@@ -340,7 +369,7 @@ function criar(modeloDoc) {
 			({ corpo, totais } = payload.montarCorpo(dados));
 			erros.push(...payload.conferirPagamentos(corpo, DOC.modelo));
 		}
-		return { pronto: !erros.length, erros, ambiente: dados.ambiente, numero: int(dados.nf.NUMERO_NF), serie: dados.serieNumero, totais, corpo };
+		return { pronto: !erros.length, erros, avisos: dados.avisos, ambiente: dados.ambiente, numero: int(dados.nf.NUMERO_NF), serie: dados.serieNumero, totais, corpo };
 	}
 
 	/**

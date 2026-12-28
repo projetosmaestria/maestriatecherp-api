@@ -1,0 +1,9 @@
+{
+  "titulo": "Precode: etiquetas de expedição e configuração do produto",
+  "descricao": "Quem vende pela Precode agora imprime as etiquetas de expedição e configura os produtos no SAX Web.\nEtiquetas: Venda e Faturamento > Gerenciador de faturamentos. Marque as notas na grid, abra a seta ao lado de Etiquetas e escolha Etiquetas da Precode das notas marcadas. Para uma nota só, use Mais ações > Etiqueta da Precode. As etiquetas saem num PDF único; as térmicas também podem ser baixadas em ZPL.\nProdutos e grades: em Mais ações > Precode, defina por empresa se o item é integrado, se fica ativo no painel, o saldo enviado, o prazo adicional, os centros de distribuição e os códigos na Precode.\nAs opções aparecem só nas empresas com a Integração Precode ativa.\nPermissão: 433.01 (Sincronizar Dados Precode).",
+  "modulo": 1,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png"]
+}

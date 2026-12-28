@@ -10,6 +10,8 @@
  *   produtos.js         produtos da Precode (saldo e preço) ligados ou não ao SAX
  *   exportacao.js       planilha de produtos para a Precode
  *   importacao.js       produto/grade da Precode cadastrado no SAX, com vínculos, custo e fotos
+ *   etiquetas.js        etiquetas de expedição da Precode dos faturamentos
+ *   vinculos.js         configuração Precode do produto e da grade por empresa
  * A sincronização (pedidos, estoque, preços, notas) continua no SAX desktop.
  */
 const tabelas = require('./tabelas');
@@ -21,5 +23,7 @@ const meiosPagamento = require('./meios_pagamento');
 const produtos = require('./produtos');
 const exportacao = require('./exportacao');
 const importacao = require('./importacao');
+const etiquetas = require('./etiquetas');
+const vinculos = require('./vinculos');
 
-module.exports = { tabelas, regras, criarCliente, empresas, transportadoras, meiosPagamento, produtos, exportacao, importacao };
+module.exports = { tabelas, regras, criarCliente, empresas, transportadoras, meiosPagamento, produtos, exportacao, importacao, etiquetas, vinculos };

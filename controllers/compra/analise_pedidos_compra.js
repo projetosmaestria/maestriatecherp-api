@@ -4,7 +4,7 @@ const { comum } = require('../vendas/painel_vendas');
 const { filiaisDoUsuario, consultar, dataValida, iso, n, r2, pri, pub } = comum;
 
 /*
- * CRM e BI > Compras e Estoque > Pedidos de compra (SAX Web): análise dos pedidos de compra (cad_comp/pro_comp).
+ * BI > Compras e Estoque > Pedidos de compra (SAX Web): análise dos pedidos de compra (cad_comp/pro_comp).
  *
  *   GET /analise_pedidos_compra?data_inicial=&data_final=&filial=&fornecedor=&comprador=&forma=&situacoes=AI,AP,FP,FI,BM
  *

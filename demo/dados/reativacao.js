@@ -1,4 +1,4 @@
-// CRM e BI > Reativação de clientes e filtros de compra de clientes (docs/clientes/reativacao.md): clientes
+// CRM > Reativação de clientes e filtros de compra de clientes (docs/clientes/reativacao.md): clientes
 // fictícios com a última compra em cada faixa de dias (0–30, 31–90, 91–180, 181–365, mais de 365), um que nunca
 // comprou, um só com nota cancelada, um só com nota de entrada (devolução), um só com nota de data futura, um que
 // comprou só na empresa 2 (Rafael, liberado só na empresa 1, vê "sem compra"), um reativado (voltou a comprar depois

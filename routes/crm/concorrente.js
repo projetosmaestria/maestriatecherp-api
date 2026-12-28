@@ -3,7 +3,7 @@ var verificarjwt = require('../../middlewares/verificarjwt');
 var concorrente = require('../../controllers/crm/concorrente');
 
 /*
- * CRM e BI: concorrentes (/crm_concorrente, permissão 193). Sem tela própria no SAX Web: cadastrados e alterados pela
+ * CRM: concorrentes (/crm_concorrente, permissão 193). Sem tela própria no SAX Web: cadastrados e alterados pela
  * busca da aba "Concorrentes" da oportunidade. As permissões de gravação são conferidas no controller.
  */
 var router = express.Router();

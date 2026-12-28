@@ -1,5 +1,5 @@
 /*
- * CRM e BI > Leads, etapa 5 (controllers/crm/lead_compromissos.js e o bloco do relatório), sem banco: compromissos da
+ * CRM > Leads, etapa 5 (controllers/crm/lead_compromissos.js e o bloco do relatório), sem banco: compromissos da
  * Agenda ligados ao lead (GET /crm_lead/:id/compromissos, 191.01 + lead visível; 403 e 404), só a linha principal do
  * grupo (os envolvidos são cópias), próximos e anteriores, deVarios para a prévia e o relatório, e a 191.06 no
  * POST /agenda quando o compromisso vem do lead (origem=lead).

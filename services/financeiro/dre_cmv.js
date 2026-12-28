@@ -11,7 +11,7 @@ const { ErroDre, ultimoDia } = require('./dre_calculo');
  *   - quantidade convertida pela unidade padrão de entrada do produto (QUANTIDADE / FATOR_QTDE da unid_prod com
  *     PADR_ENT = 'S'; sem ela, fator 1 — o desktop deixava o item de fora);
  *   - notas das transações de venda escolhidas, pela data de saída/entrada da nota — só transações com "Gerar BI"
- *     (transacoes.GERAR_BI = 'S', a mesma marca dos painéis de vendas do CRM e BI; decisão de 25/11/2026): a lista
+ *     (transacoes.GERAR_BI = 'S', a mesma marca dos painéis de vendas do BI; decisão de 25/11/2026): a lista
  *     padrão são as de saída com a marca, e uma transação escolhida sem a marca não entra;
  *   - custo médio (CUSTO_MEDIO) ou último custo (ULT_CUSTO) gravado no item.
  * Das mesmas linhas (itens de produto das mesmas notas, menos as devoluções) sai também a variável calculada "frete"

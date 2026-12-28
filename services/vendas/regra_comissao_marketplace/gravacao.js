@@ -2,6 +2,7 @@ const b = require('../../financeiro/baixa/banco');
 const regras = require('./regras');
 const consulta = require('./consulta');
 const t = require('./tabelas');
+const rf = require('../../geral/regras_filiais');
 
 /*
  * Gravação das Regras de Comissão Marketplace (setRegracomis e btnExcluirClick do desktop), numa transação: a regra
@@ -66,14 +67,18 @@ async function gravarListas(e, id, aplicacao, tr) {
 	}
 }
 
-/** Grava a regra (nova com id 0). Devolve { id, antes, depois } no formato da tela (para o log). */
-async function gravar(id, dados) {
+/** Grava a regra (nova com id 0). Devolve { id, antes, depois } no formato da tela (para o log, com todas as empresas). `filiais`: empresas liberadas ao usuário (null = todas). */
+async function gravar(id, dados, { filiais = null } = {}) {
 	const nova = regras.normalizar(dados);
 	const e = await consulta.estrutura();
 	return b.emTransacao(null, async (tr) => {
 		const antes = id ? await consulta.ler(id, tr, { travar: true }) : null;
-		if (id && !antes) throw regras.erro(404, `Regra de comissão marketplace ${id} não encontrada.`);
+		if (id && !consulta.visivel(antes, filiais)) throw regras.erro(404, `Regra de comissão marketplace ${id} não encontrada.`);
 		await conferirItens(nova.aplicacao, tr);
+		// As empresas não liberadas que a regra já tinha continuam nela; incluir uma não liberada é recusado
+		const empresas = nova.aplicacao.empresas;
+		empresas.itens = rf.aplicarLista({ especifica: empresas.tipo === 'E', itens: empresas.itens },
+			{ ocultas: consulta.ocultas(antes, filiais), filiais, filialDe: (x) => x.codigo, rotulo: t.DIMENSAO.empresas.rotulo, nome: ['empresa não liberada', 'empresas não liberadas'], erro: regras.erro });
 		const colunas = COLUNAS(e);
 		const valores = Object.fromEntries(colunas.map((c) => [c, nova.colunas[c]]));
 		let codigo = id;
@@ -88,11 +93,12 @@ async function gravar(id, dados) {
 	});
 }
 
-/** Exclui a regra sem comissões calculadas (as listas saem junto). Devolve a regra excluída (para o log). */
-async function excluir(id) {
+/** Exclui a regra sem comissões calculadas (as listas saem junto). Devolve a regra excluída (para o log). Com `filiais`, a regra que também vale para empresa não liberada não é excluída (422). */
+async function excluir(id, { filiais = null } = {}) {
 	return b.emTransacao(null, async (tr) => {
 		const r = await consulta.ler(id, tr, { travar: true });
-		if (!r) throw regras.erro(404, `Regra de comissão marketplace ${id} não encontrada.`);
+		if (!consulta.visivel(r, filiais)) throw regras.erro(404, `Regra de comissão marketplace ${id} não encontrada.`);
+		rf.recusarExclusaoLista(consulta.ocultas(r, filiais).length ? [`${r.id} - ${r.descricao}`] : [], regras.erro);
 		if (r.uso.itens > 0) {
 			throw regras.erro(409, `A regra ${r.id} - ${r.descricao} já foi usada no cálculo da comissão de ${r.uso.pedidos} pedido(s). Excluir apagaria essas comissões junto; para ela deixar de valer, desmarque "Ativa" ou encerre a validade.`);
 		}

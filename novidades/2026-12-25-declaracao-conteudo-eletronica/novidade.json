@@ -1,0 +1,9 @@
+{
+  "titulo": "Declaração de conteúdo eletrônica (DC-e)",
+  "descricao": "Quem envia mercadoria sem nota fiscal agora transmite a DC-e à SEFAZ pelo SAX Web, sem precisar do desktop.\nOnde: Venda e Faturamento > Gerenciador de faturamentos, em Mais ações > Declaração de conteúdo eletrônica (DC-e), nas notas de saída.\nA janela mostra o que será declarado e o que falta corrigir antes de transmitir. Depois de autorizada, imprima o DACE para colar na encomenda, baixe o XML ou cancele com justificativa.\nPara usar: em Empresas > Parâmetros da empresa > Documentos fiscais (SysNF), marque DC-e e escolha o ambiente. Comece em homologação para testar.\nA DC-e é para quem não é contribuinte do ICMS; a empresa contribuinte continua emitindo NF-e.\nPermissão: 033.20 (Nota Fiscal Eletrônica).",
+  "modulo": 1,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png"]
+}

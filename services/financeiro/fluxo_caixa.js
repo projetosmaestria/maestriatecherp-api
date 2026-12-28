@@ -15,7 +15,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  *   - Pedidos (opcional): parcelas dos pedidos de venda e de compra aprovados (AI) e parcialmente faturados (FP),
  *     informativos (fora dos totais e do saldo, como o desktop);
  *   - Atrasados (opcional): o que venceu antes de hoje e continua em aberto, numa linha antes dos dias.
- * REALIZADO (regra da view fluxo_caixa_realizado do desktop, a mesma do painel do CRM e BI)
+ * REALIZADO (regra da view fluxo_caixa_realizado do desktop, a mesma do painel do BI)
  *   - Recebido: VALOR_PAGO na DATA_PGTO menos o bruto dos cartões usados na baixa (os cartões entram pela DATA_CREDITO);
  *   - Cartões creditados (BAIXADO <> 'N') pelo VALOR_BRUTO na DATA_CREDITO;
  *   - Pagos: VALOR_PAGO na DATA_PGTO;
@@ -66,7 +66,7 @@ function sqlDataPrevista(cr = 'cr', tr = 'tr') {
 
 /**
  * Normaliza os filtros da requisição. `filiais`: null = todas as liberadas; senão a lista. `contas`: as escolhidas.
- * `maxDias`: período máximo (padrão dois anos; o painel do CRM e BI aceita três).
+ * `maxDias`: período máximo (padrão dois anos; o painel do BI aceita três).
  * Lança { status, message } quando algo está errado.
  */
 function lerFiltros(q, { hoje, filiaisLiberadas, maxDias = 731 }) {

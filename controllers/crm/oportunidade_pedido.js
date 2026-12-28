@@ -11,7 +11,7 @@ const gravacao = require('../vendas/pedido_venda_gravacao');
 const { PERMISSAO: PERMISSAO_VENDA, semPermissao: semPermissaoVenda } = require('../vendas/pedido_venda').interno;
 
 /*
- * CRM e BI > Oportunidades: "Gerar orçamento", "Gerar O.S." e "Gerar contrato" (Etapa 3b das oportunidades; no desktop,
+ * CRM > Oportunidades: "Gerar orçamento", "Gerar O.S." e "Gerar contrato" (Etapa 3b das oportunidades; no desktop,
  * u_consultaoportunidade.pas GerarPedidoContrato + u_dm_oportunidade.pas GravarOrcamento).
  *
  *   POST /crm_oportunidade/:id/gerar { tipo: 1 | 3 | 4 }   1 orçamento, 3 ordem de serviço, 4 contrato

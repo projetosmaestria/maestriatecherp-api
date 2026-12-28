@@ -13,26 +13,25 @@ const helper = require('../../../utils/helper.util');
  * `documento` ('CTE', ou função da regra normalizada: a simulação recalcula CT-e em vez de notas) e `emitidos` (texto da tela sobre os documentos já emitidos).
  * Regra com empresa (empresas.js): `porEmpresa` = coluna da empresa em bruta().colunas; `carregar` devolve também
  * `visivel(bruta, filiais)`, e normalizar e gravar recebem `filiais` (as empresas liberadas a quem pede).
+ * Regra de todas as empresas com itens de empresas (Cofins: transações; CFOP: transações que a usam; ISS: filiais): `itensDeEmpresas`;
+ * normalizar, gravar e excluir também recebem `filiais`; opcionais `visivel` (sem ele, todos veem a regra) e `filiaisDaRegra(regra)` (as filiais
+ * da regra no formato da tela, para saber depois quem pode ver a alteração).
  * Regra nova aqui: acrescente também o valor no enum IMPOSTO de regra_imposto_alteracao, se faltar.
  */
 const TODAS_EMPRESAS = 'Esta regra vale para todas as empresas do sistema.';
 const EMPRESA_DA_REGRA = 'Esta regra vale para a empresa escolhida nela ou, em "Todas as empresas", para todas as do sistema.';
 const CONHECIMENTOS = 'Os conhecimentos já emitidos não mudam.';
 const porEmpresa = (servico, { paraLog, LOG }) => ({ normalizar: (dados) => servico.regras.normalizar(dados), bruta: servico.bruta, visivel: servico.visivel, gravar: servico.gravar, paraLog, log: LOG });
-// ICMS, IPI e II e IBS/CBS: a regra pronta depende também da gravada (transações que o usuário não vê)
+// ICMS, IPI e II, IBS/CBS e Cofins: a regra pronta depende também da gravada (transações que o usuário não vê)
 const comMontagem = (servico, controller) => ({ ...porEmpresa(servico, controller), normalizar: async (dados, { codigo = 0, filiais = null } = {}) => (await servico.montar(codigo, dados, { filiais })).nova });
 const DEFINICOES = {
 	PIS_COFINS: {
-		titulo: 'Regra de Cofins, PIS/Pasep e CSLL', permissao: '355', tela: 'general/cofins_rules', rota: 'regra_cofins', simula: true, alcance: TODAS_EMPRESAS,
+		titulo: 'Regra de Cofins, PIS/Pasep e CSLL', permissao: '355', tela: 'general/cofins_rules', rota: 'regra_cofins', simula: true, alcance: TODAS_EMPRESAS, itensDeEmpresas: true,
 		tabelas: { publico: ['regras_cofins', 'itens_regra_cofins', 'itens_regra_cofins_uf'] },
-		carregar: () => {
-			const servico = require('../regra_cofins');
-			const { paraLog, LOG } = require('../../../controllers/geral/regra_cofins');
-			return { normalizar: servico.regras.normalizar, bruta: servico.bruta, gravar: servico.gravar, paraLog, log: LOG };
-		},
+		carregar: () => comMontagem(require('../regra_cofins'), require('../../../controllers/geral/regra_cofins')),
 	},
 	CFOP: {
-		titulo: 'Regra de CFOP', permissao: '036', tela: 'general/cfop_rules', rota: 'regra_cfop', simula: true,
+		titulo: 'Regra de CFOP', permissao: '036', tela: 'general/cfop_rules', rota: 'regra_cfop', simula: true, itensDeEmpresas: true,
 		alcance: 'Esta regra vale nas transações que a usam, de todas as empresas do sistema.',
 		tabelas: { publico: ['regras_cfop', 'itens_regra_cfop'] }, nome: (r) => `${r.cfop} ${r.descricao}`,
 		notas: () => `EXISTS (SELECT 1 FROM ${b.PRI()}.transacoes tx WHERE tx.FILIAL = nf.FILIAL AND tx.CODIGO = nf.TRANSACAO
@@ -56,13 +55,14 @@ const DEFINICOES = {
 		},
 	},
 	ISS: {
-		titulo: 'Regra de ISS', permissao: '1020', tela: 'general/iss_rules', rota: 'regra_iss', simula: true, itens: 'S',
+		titulo: 'Regra de ISS', permissao: '1020', tela: 'general/iss_rules', rota: 'regra_iss', simula: true, itens: 'S', itensDeEmpresas: true,
 		alcance: 'Esta regra vale para todas as empresas do sistema, a não ser que a aplicação dela seja por filiais.',
 		tabelas: { publico: ['regras_issqn', 'itens_regra_issqn', 'cidades_regra_issqn'] }, codificar: helper.verificarCodificarPk,
+		filiaisDaRegra: (r) => (r.aplic_serv === 'E' && r.subaplic_serv === 'F' ? r.itens : []),
 		carregar: () => {
 			const servico = require('../regra_iss');
 			const { paraLog, LOG } = require('../../../controllers/geral/regra_iss');
-			return { normalizar: servico.normalizar, bruta: servico.bruta, gravar: servico.gravar, paraLog: (r) => (r ? paraLog(r) : null), log: LOG };
+			return { normalizar: servico.normalizar, bruta: servico.bruta, visivel: servico.visivel, gravar: servico.gravar, paraLog: (r) => (r ? paraLog(r) : null), log: LOG };
 		},
 	},
 	CONTRIB_PREV: {
