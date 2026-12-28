@@ -111,6 +111,7 @@ async function excluir(codigos, { transacao = null } = {}) {
 	const lista = [...new Set(codigos.map(Number).filter((n) => n > 0))];
 	if (!lista.length) throw regras.erro(422, 'Escolha ao menos uma expedição.');
 	return b.emTransacao(transacao, async (tr) => {
+		const e = await consulta.estrutura(tr);
 		const alvos = [];
 		for (const codigo of lista) {
 			const bruta = await consulta.bruta(codigo, tr, { travar: true });
@@ -119,6 +120,8 @@ async function excluir(codigos, { transacao = null } = {}) {
 			alvos.push(await consulta.ler(codigo, tr));
 		}
 		for (const r of alvos) {
+			// Volumes separados no desktop: a chave estrangeira impediria a exclusão
+			if (e.volumes) await b.executar(`DELETE FROM ${b.PRI()}.expedicoes_volumes WHERE EXPEDICAO_ID = :c`, { c: r.codigo }, tr);
 			await b.executar(`DELETE FROM ${b.PRI()}.fatur_exped WHERE EXPED = :c`, { c: r.codigo }, tr);
 			await b.executar(`DELETE FROM ${b.PRI()}.expedicoes WHERE CODIGO = :c`, { c: r.codigo }, tr);
 		}

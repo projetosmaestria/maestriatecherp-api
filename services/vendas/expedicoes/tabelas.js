@@ -23,6 +23,9 @@ const SITUACOES_NFE = {
 	N: 'Não transmitida', T: 'Transmitida (aguardando a SEFAZ)', R: 'Rejeitada', P: 'Pendente de transmissão', A: 'Autorizada', D: 'Denegada', C: 'Cancelada',
 };
 
+// Nome do documento no canhoto, pelo modelo da série (series.MOD_SINTEGRA)
+const DOCUMENTOS = { 55: 'NF-e', 65: 'NFC-e' };
+
 // transacoes.TIPO do combo "Tipo" da busca de notas (o desktop tinha "INDUSTRIAL." = 'I', que não existe na tabela)
 const TIPOS_TRANSACAO = { D: 'Devolução', T: 'Transferência', V: 'Venda', O: 'Outros' };
 
@@ -44,5 +47,5 @@ const INTEGRACOES = {
 };
 
 module.exports = {
-	PERMISSOES, NOMES_PERMISSOES, SITUACOES, SEPARACAO, EXPEDICAO_NOTA, SITUACOES_NFE, TIPOS_TRANSACAO, ACOES, AGRUPAMENTOS_RELATORIO, INTEGRACOES,
+	PERMISSOES, NOMES_PERMISSOES, SITUACOES, SEPARACAO, EXPEDICAO_NOTA, SITUACOES_NFE, DOCUMENTOS, TIPOS_TRANSACAO, ACOES, AGRUPAMENTOS_RELATORIO, INTEGRACOES,
 };

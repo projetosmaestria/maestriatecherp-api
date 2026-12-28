@@ -3,7 +3,7 @@
 // Sozinho: node demo/correios_simulado.js [porta]   (padrão 3101; a API usa CORREIOS_URL=http://127.0.0.1:3101)
 // Nos testes: const sim = require('./demo/correios_simulado').criar(); const porta = await sim.ouvir(0); ... sim.fechar()
 //
-// Acesso: usuário "correios-demo", senha "senha-ficticia". O PDF responde PPN-288 (ainda em preparo) na primeira busca de
+// Acesso: usuário "correios-demo", senha "senha-ficticia"; contrato 9912000001 na lista de serviços. O PDF responde PPN-288 (ainda em preparo) na primeira busca de
 // cada recibo (config.demoras). Controle: GET /_simulador/estado, POST /_simulador/reiniciar, POST /_simulador/config
 // { demoras, falharPreco, falharPostagem, semResposta }.
 const http = require('http');
@@ -11,6 +11,9 @@ const { PDFDocument, StandardFonts } = require('pdf-lib');
 
 const USUARIO = 'correios-demo';
 const SENHA = 'senha-ficticia';
+const CONTRATO = '9912000001';
+const SERVICOS = [['03220', 'SEDEX CONTRATO AG'], ['03298', 'PAC CONTRATO AG'], ['04227', 'CORREIOS MINI ENVIOS'], ['03140', 'SEDEX 12 CONTRATO AG'], ['03158', 'SEDEX 10 CONTRATO AG']]
+  .map(([codigo, descricao]) => ({ codigo, descricao }));
 const PADRAO = { demoras: 1, falharPreco: false, falharPostagem: false, semResposta: false };
 
 async function pdfDe(p) {
@@ -86,6 +89,8 @@ function criar() {
       if (config.falharPreco) return [400, { msgs: ['PRC-101: Peso acima do limite do serviço.'] }];
       return [200, { coProduto: m[1], pcFinal: (18 + Number(consulta.get('psObjeto') || 0) * 0.004).toFixed(2).replace('.', ',') }];
     }
+    m = /^\/meucontrato\/v1\/empresas\/(\d+)\/contratos\/(\d+)\/cartoes\/(\d+)\/servicos$/.exec(url);
+    if (m) return m[2] === CONTRATO ? [200, { itens: SERVICOS }] : [404, { msgs: ['MCT-010: Contrato não encontrado para o CNPJ informado.'] }];
     return [404, { msgs: ['Rota não encontrada.'] }];
   }
 
@@ -125,7 +130,7 @@ function criar() {
   };
 }
 
-module.exports = { criar, USUARIO, SENHA };
+module.exports = { criar, USUARIO, SENHA, CONTRATO };
 
 if (require.main === module) {
   const porta = Number(process.argv[2]) || 3101;

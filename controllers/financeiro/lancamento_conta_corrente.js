@@ -1,26 +1,14 @@
 const Op = require('sequelize').Op;
 const LancamentoContaCorrente = require('../../models/financeiro/lancamento_conta_corrente');
 const Sequelize = require('sequelize');
+const painel = require('../../services/vendas/painel_vendedores');
 
 module.exports.saldo = async function (req, res) {
     try {
         const { vendedor, filial, data_inicial, data_final } = req.query;
 
-        let whereClause = {};
-
-        if (vendedor && vendedor !== '-1') {
-            const arrayVendedores = vendedor.split(',').map(v => parseInt(v.trim())).filter(v => !isNaN(v));
-            if (arrayVendedores.length > 0) {
-                whereClause.usuario_vendedor_id = { [Op.in]: arrayVendedores };
-            }
-        }
-
-        if (filial) {
-            const arrayFiliais = filial.split(',').map(f => parseInt(f.trim())).filter(f => !isNaN(f));
-            if (arrayFiliais.length > 0) {
-                whereClause.empresa_id = { [Op.in]: arrayFiliais };
-            }
-        }
+        // Permissão, vendedor, departamento e empresas do Dashboard de vendedores
+        const whereClause = painel.where(await painel.escopo(req, { vendedor, filial }), 'usuario_vendedor_id', 'empresa_id');
 
         if (data_inicial && data_final) {
             whereClause.data_faturamento = {
@@ -63,6 +51,7 @@ module.exports.saldo = async function (req, res) {
             vendedores: saldosPorVendedor
         });
     } catch (error) {
+        if (painel.responder(res, error)) return;
         console.error(error);
         res.status(500).json({ error: error.message });
     }

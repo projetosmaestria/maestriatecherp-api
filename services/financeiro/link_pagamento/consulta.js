@@ -21,7 +21,7 @@ const CAMPOS = () => `L.ID AS id, TRIM(L.SLUG) AS slug, TRIM(L.APP) AS app, L.ST
 	DATE_FORMAT(L.CREATED_AT, '%Y-%m-%d %H:%i:%s') AS criado_em, L.METODO AS metodo, TRIM(L.METODO_TP_RECE) AS metodo_tp_rece, IFNULL(L.PARCELAS, 0) AS parcelas,
 	L.VALOR_LINK AS valor_link, L.VALOR_COBRADO AS valor_cobrado, L.TEXTO_QRCODE AS texto_qrcode, IFNULL(L.PIX_ID, 0) AS pix_id,
 	L.TIPO AS tipo_link, IFNULL(L.SOLICITACAO_ID, 0) AS solicitacao_id,
-	TRIM(R.DOCUMENTO) AS titulo_documento, R.VALOR AS titulo_valor, O.CODIGO AS orcamento_codigo, O.TOTAL_GERAL AS orcamento_valor,
+	TRIM(R.DOCUMENTO) AS titulo_documento, R.VALOR AS titulo_valor, O.CODIGO AS orcamento_codigo, O.TOTAL_GERAL AS orcamento_valor, O.TIPO AS orcamento_tipo,
 	TRIM(COALESCE(CR.NOME, CO.NOME)) AS cliente_nome, COALESCE(R.CLIENTE, O.CLIENTE, 0) AS cliente, COALESCE(R.FILIAL, O.FILIAL, 0) AS empresa_id,
 	${catalogo.LIQUIDACAO} AS liquidacao`;
 
@@ -44,7 +44,7 @@ function formatar(l) {
 		metodo, metodo_descricao: METODOS[metodo] || metodo, parcelas: n(l.parcelas), metodo_tp_rece: texto(l.metodo_tp_rece),
 		valor_link: l.valor_link === null ? null : b.r2(l.valor_link), valor_cobrado: l.valor_cobrado === null ? null : b.r2(l.valor_cobrado),
 		ct_receb_id: n(l.ct_receb_id), titulo_documento: texto(l.titulo_documento), titulo_valor: l.titulo_valor === null ? null : b.r2(l.titulo_valor),
-		orcamento_id: n(l.orcamento_id), orcamento_codigo: n(l.orcamento_codigo), orcamento_valor: l.orcamento_valor === null ? null : b.r2(l.orcamento_valor),
+		orcamento_id: n(l.orcamento_id), orcamento_codigo: n(l.orcamento_codigo), orcamento_os: String(l.orcamento_tipo || '') === '3', orcamento_valor: l.orcamento_valor === null ? null : b.r2(l.orcamento_valor),
 		cliente: n(l.cliente), cliente_nome: texto(l.cliente_nome), empresa_id: n(l.empresa_id),
 		liquidacao: l.liquidacao || '', liquidacao_descricao: catalogo.LIQUIDACOES[l.liquidacao] || '',
 		texto_link: textoDoLink(base),

@@ -7,6 +7,7 @@ const servico = require('../../services/vendas/acerto_ambulante');
  * como no desktop: vale o login. As regras ficam em services/vendas/acerto_ambulante.
  *
  *   GET    /acerto_ambulante/opcoes              setores ativos, despesas cadastradas e situações
+ *   GET    /acerto_ambulante/filtros             campos do filtro avançado e os filtros prontos
  *   GET    /acerto_ambulante/produtos?setor=&acerto=   produtos do setor (para o acerto novo ou ao trocar o setor)
  *   GET    /acerto_ambulante                     lista (texto, situacoes, ordem, offset, limit)
  *   GET    /acerto_ambulante/:id                 acerto completo (produtos, despesas e totais)
@@ -43,6 +44,7 @@ const rota = (contexto, executar) => async (req, res) => {
 const id = (req) => Number(req.params.id) || 0;
 
 module.exports.opcoes = rota('carregar as opções', async (req, res) => res.json(await servico.consulta.opcoes()));
+module.exports.filtros = rota('carregar o filtro avançado', async (req, res) => res.json(servico.consulta.filtros()));
 module.exports.produtos = rota('carregar os produtos do setor', async (req, res) => {
 	const produtos = await servico.consulta.produtosDoSetor(req.query.setor, req.query.acerto);
 	res.json({ data: servico.regras.calcular({ produtos }).linhas });

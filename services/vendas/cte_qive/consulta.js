@@ -77,7 +77,7 @@ async function consultarQive(consulta) {
 	}
 	const noSax = await notasNoSax(conhecimentos.map((c) => c.chave));
 	conhecimentos.forEach((c) => { c.nota_sax = noSax[c.chave] || ''; });
-	return { consulta, conhecimentos, xml, truncado, falhas, consultado_em: new Date().toISOString() };
+	return { consulta, conhecimentos, xml, truncado, falhas, consultado_em: new Date().toISOString(), base: bancoEmpresa.prefixo() };
 }
 
 /** Consulta guardada (ou nova, quando atualizar ou vencida). */
@@ -115,8 +115,8 @@ async function xmlDoConhecimento(q = {}) {
 	const chave = regras.soDigitos(q.chave);
 	if (!regras.chaveValida(chave)) throw new ErroBaixa(422, 'Chave de acesso inválida.');
 	const consulta = regras.normalizarConsulta(q);
-	const prefixo = `${bancoEmpresa.prefixo()}|${consulta.empresa}|`;
-	const guardado = memoria.procurar((v) => regras.chaveConsulta(bancoEmpresa.prefixo(), v.consulta).startsWith(prefixo) && v.xml.get(chave))
+	const daEmpresa = (v) => v.base === bancoEmpresa.prefixo() && v.consulta.empresa === consulta.empresa;
+	const guardado = memoria.procurar((v) => daEmpresa(v) && v.xml.get(chave))
 		|| (await obter(consulta)).xml.get(chave);
 	if (!guardado) throw new ErroBaixa(404, 'O conhecimento não foi encontrado na Qive para esta empresa, este tipo e este período. Clique em "Consultar a Qive" e tente de novo.');
 	return { chave, xml: descomprimir(guardado) };
@@ -146,9 +146,20 @@ async function detalhe(q = {}) {
 	return { chave, resumo: paraLista({ ...resumo, nota_sax: noSax[chave] || '' }), partes, conferencia };
 }
 
+/** Põe o faturamento do SAX nos CT-e das consultas guardadas desta base (depois de lançar), sem consultar a Qive de novo. */
+async function atualizarNoSax(chaves) {
+	const noSax = await notasNoSax(chaves);
+	memoria.procurar((v) => {
+		if (v.base === bancoEmpresa.prefixo()) {
+			v.conhecimentos.forEach((c) => { if (noSax[c.chave]) c.nota_sax = noSax[c.chave]; });
+		}
+		return null;
+	});
+}
+
 /** XML do CT-e para baixar. */
 async function xml(q = {}) {
 	return xmlDoConhecimento(q);
 }
 
-module.exports = { opcoes, listar, detalhe, xml, memoria };
+module.exports = { opcoes, listar, detalhe, xml, atualizarNoSax, memoria };

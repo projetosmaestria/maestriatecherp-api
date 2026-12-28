@@ -55,7 +55,7 @@ function pendencias({ nota, config }) {
 	const { remetente, contrato } = config;
 	if (nota.cancelada) f.push('O faturamento está cancelado.');
 	if (nota.entrada) f.push('A etiqueta dos Correios é só para nota de saída.');
-	if (!config.ativa) f.push('A integração com os Correios está desligada na empresa desta nota.');
+	if (!config.ativa) f.push('A integração com os Correios está desligada ou sem o acesso preenchido na empresa desta nota.');
 	if (!config.servico) f.push(`A transportadora da nota${nota.transportadora_nome ? ` (${nota.transportadora_nome})` : ''} não está ligada a um serviço dos Correios no cadastro da empresa.`);
 	const dono = contrato ? 'do contrato do cliente' : 'da empresa';
 	if (!config.tem_acesso) f.push(`Falta o usuário, a senha ou o cartão de postagem dos Correios ${dono}.`);
@@ -130,4 +130,4 @@ function tituloFrete({ frete, contrato, hoje }) {
 	return { valor: r2(num(frete) * (1 + num(contrato.acrescimo) / 100)), vencimento: somarDias(hoje, contrato.dias_vencimento) };
 }
 
-module.exports = { EMBALAGENS, EXIGIDAS, MEDIDAS, MAX_LOTE, digitos, r2, gramas, somarDias, somarMes, lerEmbalagem, pendencias, corpoPrePostagem, parametrosPreco, preco, tituloFrete };
+module.exports = { EMBALAGENS, EXIGIDAS, MEDIDAS, MAX_LOTE, UFS, cepValido, digitos, r2, gramas, somarDias, somarMes, lerEmbalagem, pendencias, corpoPrePostagem, parametrosPreco, preco, tituloFrete };

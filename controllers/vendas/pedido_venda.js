@@ -86,6 +86,8 @@ const TELAS = {
 	// Vendas > Controle de pedidos: os mesmos pedidos (permissões, filiais e filtros), sem os cancelados, com a etapa de
 	// entrega calculada pelas notas e pelo rastreamento (controllers/vendas/controle_pedidos.js)
 	controle: { tipos: ['1', '2', '3'], fase: SQL_FASE_PEDIDO, situacoes: ['AI', 'AP', 'FP', 'FI', 'BM'], padrao: ['AI', 'AP', 'FP', 'FI'], outros: PERMISSAO.outros_pedidos },
+	// Relatório de ordens de serviço: as duas fases (em aberto, 017.04, e as que já viraram pedido, 019.04), como o do desktop
+	os_todas: { tipos: ['3'], fase: () => '1 = 1', situacoes: ['EA', 'RE', 'AI', 'AP', 'FP', 'FI', 'BM', 'CA'], padrao: ['EA', 'RE', 'AI', 'AP', 'FP', 'FI', 'BM', 'CA'], outros: null, catalogo: 'os' },
 	// Contratos de venda (TIPO 4) nas duas fases: em aberto (017.01) e finalizados (019.01); o desktop só filtrava EA
 	contratos: { tipos: ['4'], fase: () => '1 = 1', situacoes: ['EA', 'RE', 'AI', 'AP', 'FP', 'FI', 'BM', 'CA'], padrao: ['EA', 'AI', 'AP', 'FP'], outros: null },
 };
@@ -178,7 +180,19 @@ async function filtrosDaTela(req, tela) {
 		valores.tipos = tipos.length ? tipos : ['0'];
 	}
 
-	if (tela === 'contratos') {
+	if (tela === 'os_todas') {
+		const abertas = await pode(PERMISSAO.consultar_os, req);
+		const finalizadas = await pode(PERMISSAO.consultar_pedidos_os, req);
+		if (!abertas && !finalizadas) {
+			return { erro: { negado: ['consultar ordens de serviço', PERMISSAO.consultar_os, PERMISSAO.consultar_pedidos_os] } };
+		}
+		valores.usuario = Number(req.userId) || 0;
+		const fase = (sql, outros) => `(${sql}${outros ? '' : ' AND (c.VENDEDOR = :usuario OR c.TECNICO_EXECUCAO_OS_ID = :usuario OR c.TECNICO_ORCAMENTO_OS_ID = :usuario)'})`;
+		const partes = [];
+		if (abertas) partes.push(fase(SQL_FASE_ABERTA('c'), await pode(PERMISSAO.outros_orcamentos, req)));
+		if (finalizadas) partes.push(fase(SQL_FASE_PEDIDO('c'), await pode(PERMISSAO.outros_pedidos, req)));
+		filtros.push(`(${partes.join(' OR ')})`);
+	} else if (tela === 'contratos') {
 		// Em aberto (EA, RE e CA sem data do pedido) com 017.01; finalizados (convertidos em pedido) com 019.01. Sem "ver de
 		// outros vendedores" da fase (017.13 / 019.09), só os contratos em que o usuário é o vendedor
 		const abertos = await pode(PERMISSAO.consultar_contratos, req);
@@ -211,8 +225,7 @@ async function filtrosDaTela(req, tela) {
  * visibilidade do usuário. Usada pela listagem, pela exportação dos itens e pelo relatório. Responde 403/422 e devolve
  * null quando não dá; senão { tela, t, filtros, valores, onde, juncoes, catalogoColunas, colunas }.
  */
-async function consultaDaTela(req, res) {
-	const tela = String(req.query.tela || '');
+async function consultaDaTela(req, res, tela = String(req.query.tela || '')) {
 	const base = await filtrosDaTela(req, tela);
 	if (base.erro) {
 		if (base.erro.negado) semPermissao(res, ...base.erro.negado);
@@ -229,7 +242,11 @@ async function consultaDaTela(req, res) {
 	}
 	for (const [param, coluna] of [['filial', 'c.FILIAL'], ['vendedor', 'c.VENDEDOR'], ['cliente', 'c.CLIENTE']]) {
 		const v = parseInt(helper.verificarDecodificarPk(req.query[param]), 10);
-		if (v > 0) { filtros.push(`${coluna} = :${param}`); valores[param] = v; }
+		// Relatório de OS: o campo é "Vendedor / técnico" (vendedor, técnicos da OS e os vinculados a ela, como no desktop)
+		const sql = tela === 'os_todas' && param === 'vendedor'
+			? `(c.VENDEDOR = :vendedor OR c.TECNICO_EXECUCAO_OS_ID = :vendedor OR c.TECNICO_ORCAMENTO_OS_ID = :vendedor OR EXISTS (SELECT 1 FROM ${P()}_principal.vend_orca vo WHERE vo.ORCAMENTO = c.CODIGO AND vo.VENDEDOR = :vendedor))`
+			: `${coluna} = :${param}`;
+		if (v > 0) { filtros.push(sql); valores[param] = v; }
 	}
 	// Projeto do pedido ou do serviço (como o campo "Projeto" do filtro avançado)
 	const projeto = parseInt(req.query.projeto, 10);
@@ -271,14 +288,14 @@ async function consultaDaTela(req, res) {
 	// Filtro avançado: condições com os campos do catálogo da tela (pedido_venda_filtros.js)
 	if (req.query.avancado) {
 		try {
-			const avancado = compilar(req.query.avancado, filtrosVenda.campos(tela), { permitido: await filtrosVenda.permitido(req) });
+			const avancado = compilar(req.query.avancado, filtrosVenda.campos(t.catalogo || tela), { permitido: await filtrosVenda.permitido(req) });
 			if (avancado.sql) { filtros.push(avancado.sql); Object.assign(valores, avancado.repl); }
 		} catch (erro) {
 			if (erro instanceof ErroFiltro) { res.status(422).json({ message: erro.message, erros: [erro.message] }); return null; }
 			throw erro;
 		}
 	}
-	const catalogoColunas = filtrosVenda.colunas(tela);
+	const catalogoColunas = filtrosVenda.colunas(t.catalogo || tela);
 	const colunas = req.query.colunas ? colunasGrid.colunasValidas(catalogoColunas, req.query.colunas) : [];
 
 	const onde = filtros.join(' AND ');

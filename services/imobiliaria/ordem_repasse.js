@@ -593,21 +593,11 @@ async function listar(q, { permitido, filtroFilial = '' }) {
 
 // ---------------------------------------------------------------- opções
 
-/** Parâmetro "Exigir empresa" (principal.parametros.EXIGIR_EMPRESA): com S, a tela sugere a empresa do usuário. */
-async function exigirEmpresa() {
-	try {
-		const [p] = await consultar('SELECT EXIGIR_EMPRESA e FROM parametros LIMIT 1');
-		return p && p.e === 'S' ? 'S' : 'N';
-	} catch (e) {
-		return 'N';
-	}
-}
-
 /** GET /ordem_repasse/opcoes — empresas liberadas, tipos de recebimento, centros de custo e o valor inicial das opções. */
 async function opcoes(empresas) {
-	const [tipos, centros, [garantido], exigir] = await Promise.all([
+	const [tipos, centros, [garantido]] = await Promise.all([
 		filtros.tiposRecebimento(), filtros.centrosCusto(),
-		consultar("SELECT EXISTS (SELECT 1 FROM contrato_adm WHERE ALUGUEL_GARANTIDO = 'S') tem"), exigirEmpresa(),
+		consultar("SELECT EXISTS (SELECT 1 FROM contrato_adm WHERE ALUGUEL_GARANTIDO = 'S') tem"),
 	]);
 	return {
 		empresas,
@@ -615,7 +605,6 @@ async function opcoes(empresas) {
 		centros_custo: centros,
 		// Como o desktop: com contrato de aluguel garantido, a ordem nova já vem com "Aluguel garantido"; senão, "Recebidos"
 		opcao_inicial: Number(garantido && garantido.tem) ? 'considerar_aluguel_garantido' : 'considerar_titulos',
-		exigir_empresa: exigir,
 	};
 }
 

@@ -76,3 +76,21 @@ CFOP, chave, transação e data de entrada continuam em Contábil > Espelho fisc
 ### ICMS-ST com ICMS a subtrair
 
 `VALOR_SUBST` é gravado já sem o ICMS a subtrair, no faturamento e no espelho. A correção do Contábil (`espelho_fiscal_correcao.js`) descontava `VALOR_SUBTR` de novo ao refazer o total da nota; agora usa a mesma soma da nota.
+
+## Terceira entrega: espelho da NF-e (decisões 8 a 10)
+
+Fonte no desktop: `VENDAS/ConsNF.pas` (menuGerarEspelhoXMLClick, l. 3596; menuImprimirEspelhoNFeClick, l. 5833) e `VENDAS/NFe.pas` (imprimirEspelhoNFe, l. 481; GerarEspelhoXML, l. 994).
+
+Aqui "espelho" é a **prévia da NF-e do próprio faturamento** (`cad_nf`), e não a cópia do espelho fiscal (`cad_nf_espelho`) da segunda entrega.
+
+| Assunto | Como ficou |
+|---|---|
+| Rota | `GET /sysnf/nfe/:id/espelho?formato=pdf\|xml`, com o mesmo corpo da emissão (`nfe_payload.js`) |
+| SysNF | `POST /api/v1/nfe/espelho`: não assina, não reserva o número, não grava, não usa o certificado e não chama a SEFAZ |
+| XML | Sempre em homologação (`tpAmb` 2), com o nome real do destinatário |
+| Impressão | DANFE com a faixa "ESPELHO - SEM VALOR FISCAL" em todas as páginas, sem chave nem código de barras |
+| Situação da nota | Qualquer uma; só série própria, modelo 55 |
+| Permissão | 033.20 |
+| Histórico | A geração fica no histórico do faturamento |
+
+Diferenças do desktop: ele assina o espelho com o certificado e consulta o serviço da SEFAZ antes de gerar; a impressão usa o ambiente da empresa. SysNF de versão anterior responde 409 (`sysnf_sem_espelho`): publicar o SysNF antes da API.

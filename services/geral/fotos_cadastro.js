@@ -16,8 +16,9 @@ const miniatura = sobDemanda('../compras/produto_miniatura');
 /*
  * Fotos de um cadastro gravadas como o SAX desktop grava (uma tabela por cadastro, no banco público):
  *   - fotos_clie  (CLIENTE, SEQ, DESCRICAO, FOTO) — aba Fotos de _Shared/CADCLIENTES.pas;
- *   - fotos_marca (MARCA, SEQ, DESCRICAO, FOTO)   — aba Fotos de _Shared/CADPRODMARCAS.pas.
- * Mesmas regras nos dois: JPG, PNG ou WEBP até 5 MB, convertida para JPG (o desktop lê com TJPEGImage), rotação
+ *   - fotos_marca (MARCA, SEQ, DESCRICAO, FOTO)   — aba Fotos de _Shared/CADPRODMARCAS.pas;
+ *   - fotos_grupo (GRUPO, SEQ, DESCRICAO, FOTO)   — aba Fotos de _Shared/CadProdGrupos.pas.
+ * Mesmas regras em todos: JPG, PNG ou WEBP até 5 MB, convertida para JPG (o desktop lê com TJPEGImage), rotação
  * corrigida e no máximo 1600 px; parâmetro GRAVAR_FOTO como nas fotos de produto (controllers/compra/produto_fotos.js):
  * 'I' no banco, 'C' arquivo na pasta de fotos quando a API a enxerga (senão fica no banco, com aviso na tela);
  * a mesma foto não entra duas vezes no mesmo registro (409); ao remover, a sequência é renumerada 1, 2, 3...

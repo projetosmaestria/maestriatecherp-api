@@ -279,6 +279,10 @@ filial 2 vão para o SMTP de teste em 127.0.0.1:2525 (suba um servidor falso nes
 transmitir, cancelar ou enviar carta de correção, suba o SysNF de verdade com `SEFAZ_MODO=simulado` e um certificado de teste para o CNPJ da filial 2, e gere os dados
 com `PORTA_SYSNF_CTE=<porta>`. Sem isso a listagem, a prévia e a lista de pendências funcionam; a transmissão, não.
 
+**Carta de correção pela chave** (`demo/dados/carta_correcao.js`; tela Venda e Faturamento > Faturamentos, seta ao lado de "Transmitir"): a filial 4 passa a emitir
+NF-e pelo `sysnf_simulado.js` (`PORTA_SYSNF=<porta>`, se não for a padrão) e ganha a NF-e 88201, que está no SAX. O script mostra as chaves de teste; a situação de cada uma na SEFAZ simulada se
+define com `POST /_simular/carta`. `--limpar` desfaz.
+
 **MDF-e pelo SysNF** (`demo/dados/mdfe_emissao.js`; tela Venda e Faturamento > MDF-e): a mesma filial 2 emite MDF-e rodoviário em homologação, série do modelo 58: 901 pronto (carga
 própria com duas NF-e), 902 pronto (prestador com um CT-e: CIOT, NCM, seguro e pagamento em duas parcelas), 903 com pendências, 904 rejeitado e já corrigido, 905 autorizado e 906 encerrado
 com o XML guardado, 907 autorizado sem o XML e 908 pendente. Reexecutável; rode depois do `cte_emissao.js`, que grava os documentos da filial só com "cte". Como no CT-e, a transmissão e o

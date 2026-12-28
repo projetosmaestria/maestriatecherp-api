@@ -349,7 +349,7 @@ describe('NF-e', () => {
 	});
 	test('informações complementares: observações e dados adicionais, sem repetição nem acento', () => {
 		const d = normal(); d.nf = { ...d.nf, OBSERVACOES: 'Pedido 123\nentrega às 10h', DADOS1: 'Pedido 123\nentrega às 10h', DADOS2: 'Garantia 90 dias' };
-		expect(p.montarCorpo(d).corpo.informacoes_complementares).toBe('Pedido 123 entrega as 10h | Garantia 90 dias');
+		expect(p.montarCorpo(d).corpo.informacoes_complementares).toBe('Pedido 123 entrega as 10h | Garantia 90 dias | Valor aproximado total dos tributos R$3,73 (33,91%) Total PIS R$0,17 Total COFINS R$0,76');
 	});
 	test('desconto embutido: os itens vão líquidos e sem campo de desconto', () => {
 		const d = normal({ empresa: empresa({ REGIME_TRIBUT: 'N', TIPO_DESC_TRIBUT: 'I' }), itens: [produto({ CST: '040', QUANTIDADE: 2, VALOR_UNITARIO: 5, VALOR_DESCONTO: 1, TOTAL: 10, CST_PIS: '07', CST_COFINS: '07' })], pagamentos: [{ TIPO_RECEBIMENTO: '01', VALOR: 9 }], duplicatas: [] });

@@ -17,7 +17,7 @@ Origem no SAX desktop: `_Shared/integracoes/correio/uIntegracaoCorreioAPI.pas` e
 
 ## Decisões aprovadas
 
-1. Item "Etiqueta dos Correios" em Mais ações, só com a integração ligada na empresa da nota.
+1. Item "Etiqueta dos Correios" em Mais ações, só com a integração ligada na empresa da nota (desde a segunda entrega, também com o acesso preenchido).
 2. Lote de até 50 notas, num PDF só, com a lista das que ficaram de fora e o motivo.
 3. PDF demorado (`PPN-288`): pede de novo a mesma etiqueta. O desktop criava outra pré-postagem.
 4. Outra etiqueta só por escolha do usuário, com confirmação; a anterior fica gravada.
@@ -27,7 +27,7 @@ Origem no SAX desktop: `_Shared/integracoes/correio/uIntegracaoCorreioAPI.pas` e
 8. Contrato do cliente (`integracao_cliente_correio_api`): cotação do frete e um só título a receber por nota.
 9. Declaração de conteúdo dos Correios. A DC-e fica fora: nenhuma base usa.
 10. Permissão 433.20 (Sincronizar Dados Correios).
-11. A configuração continua no cadastro da empresa do SAX desktop. A tela no SAX Web é a segunda entrega.
+11. A configuração ficou para a segunda entrega (`02_configuracao.md`).
 12. Testes no simulador. O teste real depende de um cliente com contrato.
 
 ## Comportamentos que não são óbvios

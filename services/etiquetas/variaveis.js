@@ -10,6 +10,8 @@
  * layout nunca entra em SQL.
  */
 
+const operacionais = require('./variaveis_operacionais');
+
 const ORIGENS = {
 	PEDIDO: { rotulo: 'Pedido', unidades: ['DOCUMENTO', 'VOLUME', 'ITEM', 'QUANTIDADE'] },
 	FATURAMENTO: { rotulo: 'Faturamento (nota fiscal)', unidades: ['DOCUMENTO', 'VOLUME', 'ITEM', 'QUANTIDADE'] },
@@ -24,6 +26,8 @@ const ORIGENS = {
 	GRADE: { rotulo: 'Grade (mala direta)', unidades: ['DOCUMENTO'] },
 	SERIE_LOTE: { rotulo: 'Série/lote (mala direta)', unidades: ['DOCUMENTO'] },
 	VEICULO: { rotulo: 'Veículo (mala direta)', unidades: ['DOCUMENTO'] },
+	// Ordem de serviço, recebimento, produção: services/etiquetas/variaveis_operacionais.js
+	...operacionais.ORIGENS,
 };
 
 const UNIDADES = {
@@ -482,6 +486,7 @@ const CATALOGO = {
 		...comGrupo('Textos digitados', 'extra', EXTRAS),
 		...comGrupo('Outros', 'geral', GERAL),
 	],
+	...operacionais.catalogo({ comGrupo, pessoa, ENTREGA, EMPRESA, EXTRAS, GERAL }),
 };
 
 const MAPA = Object.fromEntries(Object.entries(CATALOGO).map(([o, lista]) => [o, Object.fromEntries(lista.map((x) => [x.chave, x]))]));

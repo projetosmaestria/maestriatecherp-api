@@ -15,9 +15,14 @@ router.get('/produtos', verificarjwt, (req, res) => {
 	   #swagger.description = 'Produtos do setor com estoque e o preço da tabela padrão (setor, acerto). A contagem começa igual ao estoque.' */
 	acerto.produtos(req, res);
 });
+router.get('/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Acerto de Venda Ambulante']
+	   #swagger.description = 'Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.' */
+	acerto.filtros(req, res);
+});
 router.get('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Acerto de Venda Ambulante']
-	   #swagger.description = 'Acertos (texto: código, vendedor ou apelido; situacoes: A,I,F, padrão A; ordem, offset, limit -1 = todos).' */
+	   #swagger.description = 'Acertos (texto: código, vendedor ou apelido; situacoes: A,I,F, padrão A; avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit -1 = todos).' */
 	acerto.index(req, res);
 });
 router.get('/:id', verificarjwt, (req, res) => {

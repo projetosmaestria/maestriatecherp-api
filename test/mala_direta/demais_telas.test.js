@@ -127,7 +127,7 @@ describe('permissão: 403 com o caminho em cada rota', () => {
 	test('origem desconhecida: a mensagem lista todas', async () => {
 		const res = resposta();
 		await etiquetasCtrl.gerar({ ...req, body: { origem: 'X', registros: [{ id: 1 }] } }, res);
-		expect(res.body.message).toBe('Informe o modelo ou a origem (PEDIDO, CAIXA, FATURAMENTO, ENDERECO, CLIENTE, PRODUTO, GRADE, SERIE_LOTE ou VEICULO).');
+		expect(res.body.message).toBe('Informe o modelo ou a origem (PEDIDO, CAIXA, FATURAMENTO, ENDERECO, CLIENTE, PRODUTO, GRADE, SERIE_LOTE, VEICULO, ORDEM_SERVICO, RECEBIMENTO, ENTRADA, APONTAMENTO ou ORDEM_PRODUCAO).');
 	});
 	test('erro inesperado: 500 sem o detalhe', async () => {
 		const log = jest.spyOn(console, 'error').mockImplementation(() => {});

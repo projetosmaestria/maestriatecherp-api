@@ -9,6 +9,9 @@ const { desenharDanfe, numerarFolhas } = require('../impressao_faturamento/danfe
 const qive = require('../qive/cliente');
 const { criarMemoria } = require('../qive/memoria');
 const { empresasAtivas, cnpjDaEmpresa, formatarDoc } = require('../qive/empresas');
+const filiais = require('../../../utils/filiais_usuario');
+const { notaComAChave } = require('../../compra/xml_nota/conferencia');
+const vinculo = require('../../compra/documento_recebido/vinculo');
 const regras = require('./regras');
 const t = require('./tabelas');
 
@@ -84,7 +87,7 @@ async function consultarQive(consulta) {
 		n.fornecedor = f ? f.codigo : 0;
 		n.texto_fornecedor = f ? `${f.codigo} - ${f.nome}` : '';
 	});
-	return { consulta, notas, xml, truncado, falhas, consultado_em: new Date().toISOString() };
+	return { consulta, notas, xml, truncado, falhas, consultado_em: new Date().toISOString(), base: bancoEmpresa.prefixo() };
 }
 
 /** Consulta guardada (ou nova, quando atualizar ou vencida). */
@@ -104,6 +107,10 @@ async function listar(q = {}) {
 	const consulta = regras.normalizarConsulta(q);
 	const lista = regras.normalizarLista(q);
 	const dados = await obter(consulta, { atualizar: q.atualizar === '1' || q.atualizar === 'S' });
+	if (q.conferir_sax === '1') { // depois de lançar pela tela da nota de entrada: relê só o SAX, sem consultar a Qive de novo
+		const noSax = await notasNoSax(dados.notas.map((n) => n.chave));
+		dados.notas.forEach((n) => { n.nota_sax = noSax[n.chave] || ''; });
+	}
 	const r = regras.aplicarLista(dados.notas, lista);
 	return {
 		total: r.total, total_valor: r.total_valor, data: r.data.map(paraLista),
@@ -117,8 +124,8 @@ async function xmlDaNota(q = {}) {
 	const chave = regras.soDigitos(q.chave);
 	if (chave.length !== 44) throw new ErroBaixa(422, 'Chave de acesso inválida.');
 	const consulta = regras.normalizarConsulta(q);
-	const prefixo = `${bancoEmpresa.prefixo()}|${consulta.empresa}|`;
-	const guardado = memoria.procurar((v) => regras.chaveConsulta(bancoEmpresa.prefixo(), v.consulta).startsWith(prefixo) && v.xml.get(chave));
+	const daEmpresa = (v) => v.base === bancoEmpresa.prefixo() && v.consulta.empresa === consulta.empresa;
+	const guardado = memoria.procurar((v) => daEmpresa(v) && v.xml.get(chave));
 	if (guardado) return { chave, consulta, xml: descomprimir(guardado) };
 	const config = await qive.configuracaoAtiva(consulta.empresa);
 	const nota = await qive.buscarPorChave(config, { papel: t.TIPOS[consulta.tipo].papel, chave });
@@ -191,6 +198,18 @@ async function detalhe(q = {}) {
 	};
 }
 
+/** NF-e pronta para a tela da nota de entrada: { empresa, numero, emitente, valor, xml }. */
+async function entrada(req, q = {}) {
+	const { chave, consulta, xml } = await xmlDaNota(q);
+	if (!(await filiais.liberada(req, consulta.empresa))) throw new ErroBaixa(403, 'A empresa escolhida não está liberada para você.');
+	const lancada = await notaComAChave(chave, consulta.empresa);
+	if (lancada) throw new ErroBaixa(409, `A NF-e já foi lançada: nota nº ${lancada.NUMERO_NF} (código ${lancada.CODIGO}).`);
+	const motivo = await vinculo.motivoDaChave(chave, consulta.empresa);
+	if (motivo) throw new ErroBaixa(422, motivo);
+	const r = regras.resumirNota(chave, xml);
+	return { empresa: consulta.empresa, numero: r.numero, emitente: r.emitente, valor: r.valor, xml };
+}
+
 /** XML da nota para baixar. */
 async function xml(q = {}) {
 	const r = await xmlDaNota(q);
@@ -225,4 +244,4 @@ async function pdfDoDanfe(chave, conteudo) {
 	return pdf;
 }
 
-module.exports = { opcoes, empresasAtivas, listar, detalhe, xml, danfePdf, memoria, formatarDoc, pdfDoDanfe, fornecedoresPorDoc, conferirProdutos };
+module.exports = { opcoes, empresasAtivas, listar, detalhe, entrada, xml, danfePdf, memoria, formatarDoc, pdfDoDanfe, fornecedoresPorDoc, conferirProdutos };

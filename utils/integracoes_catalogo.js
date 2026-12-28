@@ -15,7 +15,8 @@ const bancoEmpresa = require('./banco_empresa');
  *   nivel          empresa | sistema | conta
  *   web            refeita (tem tela no SAX Web) | a_refatorar (só no desktop) | informativa (nível sistema/conta: só mostra onde fica)
  *                  | descontinuada (versão antiga sem migração automática: o aviso diz para qual passar)
- *   flag           como ler o "ligado" no desktop: lista de { tabela, coluna, valores, empresa } (tabela integracao_*) ou { empresas: coluna, valores }
+ *   flag           como ler o "ligado" no desktop: lista de { tabela, coluna, valores, empresa } (tabela integracao_*) ou { empresas: coluna, valores,
+ *                  preenchidas } (preenchidas = outras colunas da empresa que precisam ter valor)
  *   tela           rota do SAX Web (refeita / informativa com tela)
  *   caminhoDesktop caminho do menu do SAX desktop (aviso das a refatorar); nas informativas sem tela, o texto do aviso
  *   aviso          (opcional) texto próprio do aviso, quando a integração não tem tela no desktop
@@ -41,7 +42,7 @@ const BLOCOS = [
 ];
 
 const tab = (tabela, coluna = 'ATIVO', valores = ['S'], empresa = 'EMPRESA_ID') => ({ tabela, coluna, valores, empresa });
-const emp = (coluna, valores = ['S']) => ({ empresas: coluna, valores });
+const emp = (coluna, valores = ['S'], preenchidas = []) => ({ empresas: coluna, valores, preenchidas });
 const desktop = (chave, nome, bloco, descricao, cor, flag, caminho, extra = {}) => ({
     chave, nome, bloco, descricao, logo: chave, cor, nivel: 'empresa', web: 'a_refatorar', flag, caminhoDesktop: caminho, ...extra,
 });
@@ -165,7 +166,13 @@ const INTEGRACOES = [
         'Financeiro > Contas Movimento', { tela: 'financial/movement_accounts', icone: 'fa-exchange-alt' }),
 
     // Logística e fretes
-    desktop('correios', 'Correios', 'logistica', 'Etiquetas, pré-postagem, rastreio e logística reversa dos Correios.', '#00416b', [emp('CORREIO_ATIVO', [1])], CADASTRO + 'Correios'),
+    {
+        chave: 'correios', nome: 'Correios', bloco: 'logistica', logo: 'correios', cor: '#00416b', nivel: 'empresa', web: 'refeita',
+        descricao: 'Etiqueta dos Correios direto do faturamento: pré-postagem, rastreio, declaração de conteúdo e contrato próprio do cliente.',
+        // Marcada sem o acesso não conta como ligada (a opção vem marcada em muitas bases que não usam)
+        flag: [emp('CORREIO_ATIVO', [1], ['ID_CORREIO_API', 'SENHA_CORREIO_API', 'CORREIO_NUMERO_CARTAO_POSTAGEM'])], tela: 'param/integracoes/correios', icone: 'fa-box',
+        caminhoDesktop: CADASTRO + 'Correios', permissoes: ['1014.01', '315.01'],
+    },
     desktop('vipp', 'ViPP', 'logistica', 'Postagens pelo ViPP (Visual Postagem).', '#f39200', [tab('integracao_vipp', 'ATIVA'), emp('INTEGRACAO_VIPP_ATIVA')], MENU + 'ViPP'),
     desktop('intelipost', 'Intelipost', 'logistica', 'Cotação de frete e gestão de entregas Intelipost.', '#ff4f00', [tab('integracao_intelipost')], MENU + 'Intelipost'),
     desktop('frenet', 'Frenet', 'logistica', 'Cotação de frete em várias transportadoras.', '#00c389', [tab('integracao_frenet')], MENU + 'Frenet'),
@@ -299,7 +306,7 @@ async function ligadas(empresas = null, chaves = null) {
         if (chaves && !chaves.includes(i.chave)) continue;
         for (const f of i.flag || []) {
             if (f.empresas) {
-                if (cols.get('empresas') && cols.get('empresas').has(f.empresas)) deEmpresas.push([i.chave, f]);
+                if (cols.get('empresas') && [f.empresas, ...(f.preenchidas || [])].every((c) => cols.get('empresas').has(c))) deEmpresas.push([i.chave, f]);
                 continue;
             }
             const t = cols.get(f.tabela);
@@ -310,7 +317,7 @@ async function ligadas(empresas = null, chaves = null) {
     }
     for (const [chave, f] of deEmpresas) {
         partes.push(`SELECT ${literal(chave)} chave, FILIAL empresa FROM \`${P()}_principal\`.empresas
-            WHERE \`${f.empresas}\` IN (${f.valores.map(literal).join(',')})${filtroEmpresas('FILIAL')}`);
+            WHERE \`${f.empresas}\` IN (${f.valores.map(literal).join(',')})${(f.preenchidas || []).map((c) => ` AND TRIM(IFNULL(\`${c}\`, '')) <> ''`).join('')}${filtroEmpresas('FILIAL')}`);
     }
     const mapa = new Map();
     if (!partes.length) return mapa;

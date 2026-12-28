@@ -159,7 +159,16 @@ function agoraTexto(d = new Date()) {
 	return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
 }
 
+/** Observação do cliente (obs_cli): texto obrigatório, até 5.000 caracteres. */
+function observacao(corpo = {}) {
+	const texto = String(corpo.observacao || '').trim();
+	if (!texto) throw new ErroBaixa(422, 'Escreva a observação.');
+	if (texto.length > 5000) throw new ErroBaixa(422, 'A observação aceita até 5000 caracteres.');
+	return texto;
+}
+
 module.exports = {
+	observacao,
 	CANAIS_NOVOS, JANELA_ALTERACAO, LIMITE_MENSAGEM, contato, retorno, emails, celular, telefoneEmail, mensagemTelefoneEmail,
 	previsao, faixa, agoraTexto,
 };
