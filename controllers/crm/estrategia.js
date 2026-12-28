@@ -10,7 +10,7 @@ const { emUso, referenciaBloqueada } = require('../../utils/usos');
 const filtros = require('./estrategia_filtros');
 
 /*
- * CRM e BI > Cadastros > Estratégias (194 - Lista de Estratégias; TFRM_ConsultaEstrategia e TFRM_CadastroEstrategia
+ * CRM > Cadastros > Estratégias (194 - Lista de Estratégias; TFRM_ConsultaEstrategia e TFRM_CadastroEstrategia
  * do SAX desktop): tabelas crm_estrategia e crm_estrategia_fase do banco principal.
  *
  * A estratégia é a sequência de fases por onde passam os leads e as oportunidades. As fases são Status

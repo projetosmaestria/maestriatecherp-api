@@ -1,4 +1,4 @@
-// CRM e BI > Cadastros > Estratégias (194), Configurações > Status de oportunidades (1049) e os Parâmetros do CRM
+// CRM > Cadastros > Estratégias (194), Configurações > Status de oportunidades (1049) e os Parâmetros do CRM
 // (Empresas > Parâmetros da empresa > CRM). Tudo fictício:
 //   - Status marcados como fase do CRM (um encerra a estratégia, um inativo) e situações de lead, no cadastro de Status;
 //   - status de oportunidades pela API (abertos e encerrados, um alterado para o histórico);

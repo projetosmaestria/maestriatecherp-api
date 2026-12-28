@@ -1485,7 +1485,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Fluxo de caixa realizado (CRM e BI): recebido e pago pela regra da view fluxo_caixa_realizado do desktop (títulos recebidos e pagos, cartões e cheques), por dia, semana ou mês, com o saldo conciliado das contas (mv_conta) e os planos financeiros que mais receberam e pagaram. Exige 150.01; empresas liberadas para quem não é supervisor.",
+        "description": "Fluxo de caixa realizado (BI): recebido e pago pela regra da view fluxo_caixa_realizado do desktop (títulos recebidos e pagos, cartões e cheques), por dia, semana ou mês, com o saldo conciliado das contas (mv_conta) e os planos financeiros que mais receberam e pagaram. Exige 150.01; empresas liberadas para quem não é supervisor.",
         "parameters": [
           {
             "name": "data_inicial",
@@ -1626,7 +1626,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Análise do contas a receber (CRM e BI): pelo vencimento no período, valor a receber, recebido (e em dia), a vencer, vencido, provisão e inadimplência com o mesmo período um mês antes; 12 meses; posição de hoje por faixa de atraso e maiores devedores; a receber por plano financeiro, forma de pagamento e tipo de recebimento. Mesmas regras de acesso de Contas a receber (102.01, 102.14, 142.04).",
+        "description": "Análise do contas a receber (BI): pelo vencimento no período, valor a receber, recebido (e em dia), a vencer, vencido, provisão e inadimplência com o mesmo período um mês antes; 12 meses; posição de hoje por faixa de atraso e maiores devedores; a receber por plano financeiro, forma de pagamento e tipo de recebimento. Mesmas regras de acesso de Contas a receber (102.01, 102.14, 142.04).",
         "parameters": [
           {
             "name": "data_inicial",
@@ -1676,7 +1676,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Análise do contas a pagar (CRM e BI): pelo vencimento no período, valor a pagar, pago (e em dia), a vencer, vencido, provisão, juros e descontos com o mesmo período um mês antes; 12 meses; posição de hoje por faixa de atraso, próximas 8 semanas e maiores fornecedores em aberto; a pagar por plano financeiro, centro de custo, forma e tipo de pagamento. Mesmas regras de acesso de Contas a pagar (115.01; sem 115.23 só os aprovados; empresas liberadas; lista de fornecedores do colaborador).",
+        "description": "Análise do contas a pagar (BI): pelo vencimento no período, valor a pagar, pago (e em dia), a vencer, vencido, provisão, juros e descontos com o mesmo período um mês antes; 12 meses; posição de hoje por faixa de atraso, próximas 8 semanas e maiores fornecedores em aberto; a pagar por plano financeiro, centro de custo, forma e tipo de pagamento. Mesmas regras de acesso de Contas a pagar (115.01; sem 115.23 só os aprovados; empresas liberadas; lista de fornecedores do colaborador).",
         "parameters": [
           {
             "name": "data_inicial",
@@ -1726,7 +1726,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Análise dos lançamentos de cartão (CRM e BI): no período (pela data de lançamento ou de crédito), valor bruto, líquido, taxas, recebido, a receber e atrasado com o mesmo período um mês antes; 12 meses; por cartão, por conta e crédito × débito; o que falta receber nas próximas 8 semanas e os atrasados por faixa de dias. Permissão 158.01; empresas liberadas ao usuário.",
+        "description": "Análise dos lançamentos de cartão (BI): no período (pela data de lançamento ou de crédito), valor bruto, líquido, taxas, recebido, a receber e atrasado com o mesmo período um mês antes; 12 meses; por cartão, por conta e crédito × débito; o que falta receber nas próximas 8 semanas e os atrasados por faixa de dias. Permissão 158.01; empresas liberadas ao usuário.",
         "parameters": [
           {
             "name": "data_inicial",
@@ -59181,7 +59181,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Evolução do estoque (CRM e BI): saldo no fim de cada um dos 12 meses até o mês escolhido (estoque atual do setor menos os movimentos posteriores), com valor pelo custo médio e pelo último custo gravados nos movimentos (009.11), e a distribuição no mês escolhido por marca, fornecedor, setor e grupo, mais os 50 produtos de maior valor. Exige 051.01; setores restritos aos vinculados ao usuário.",
+        "description": "Evolução do estoque (BI): saldo no fim de cada um dos 12 meses até o mês escolhido (estoque atual do setor menos os movimentos posteriores), com valor pelo custo médio e pelo último custo gravados nos movimentos (009.11), e a distribuição no mês escolhido por marca, fornecedor, setor e grupo, mais os 50 produtos de maior valor. Exige 051.01; setores restritos aos vinculados ao usuário.",
         "parameters": [
           {
             "name": "ano",
@@ -59244,7 +59244,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Análise de pedidos de compra (CRM e BI): totais com o mesmo período um mês antes, evolução de 12 meses, valor por forma de pagamento, fornecedor, comprador e situação, produtos mais comprados e a lista de pedidos (até 3.000). Data da compra = data do pedido (sem ela, a de cadastro). Por padrão situações AI, AP, FP, FI e BM. Exige 027.01; empresas liberadas para quem não é supervisor.",
+        "description": "Análise de pedidos de compra (BI): totais com o mesmo período um mês antes, evolução de 12 meses, valor por forma de pagamento, fornecedor, comprador e situação, produtos mais comprados e a lista de pedidos (até 3.000). Data da compra = data do pedido (sem ela, a de cadastro). Por padrão situações AI, AP, FP, FI e BM. Exige 027.01; empresas liberadas para quem não é supervisor.",
         "parameters": [
           {
             "name": "data_inicial",
@@ -104230,7 +104230,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Lucratividade (CRM e BI): itens de produto das notas não canceladas de transações com Gerar BI, com valor bruto, desconto, líquido, custo médio, lucro, % lucro e frete rateado. Exige 394.01 e 394.04; escopo por 394.02/394.03; sem 394.05 o período é o mês atual. Devolve data, total e resumo (somas das linhas filtradas).",
+        "description": "Lucratividade (BI): itens de produto das notas não canceladas de transações com Gerar BI, com valor bruto, desconto, líquido, custo médio, lucro, % lucro e frete rateado. Exige 394.01 e 394.04; escopo por 394.02/394.03; sem 394.05 o período é o mês atual. Devolve data, total e resumo (somas das linhas filtradas).",
         "parameters": [
           {
             "name": "visao",
@@ -104769,7 +104769,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Segmentação de clientes (CRM e BI): faturamento por cliente das notas não canceladas de transações com Gerar BI, ranking com % do total, % acumulado e classe ABC (A até o percentual \"pareto\", B até 95%, C o resto), faturamento dos 12 meses até o fim do período com a média e os 10 produtos mais vendidos. Com \"cliente\", os gráficos e os dados ficam só desse cliente. Exige 394.01; escopo por 394.02/394.03; sem 394.05 o período é o mês atual.",
+        "description": "Segmentação de clientes (BI): faturamento por cliente das notas não canceladas de transações com Gerar BI, ranking com % do total, % acumulado e classe ABC (A até o percentual \"pareto\", B até 95%, C o resto), faturamento dos 12 meses até o fim do período com a média e os 10 produtos mais vendidos. Com \"cliente\", os gráficos e os dados ficam só desse cliente. Exige 394.01; escopo por 394.02/394.03; sem 394.05 o período é o mês atual.",
         "parameters": [
           {
             "name": "cliente",
@@ -104871,7 +104871,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "CRM e BI > Reativação de clientes: carteira, ativos, em risco, inativos, nunca compraram, valor que deixou de comprar, reativados no período, clientes por faixa de dias, evolução mensal (12 meses) e inativos por vendedor, UF, cidade, rede/grupo e segmento. Compra = nota de saída não cancelada até hoje, só nas empresas liberadas. Filtros: filial, vendedor, estado, cidade, rede, segmento, situacao (ativos, todos, bloqueados), avancado (filtro avançado de clientes), periodo_reativados (30, 90, 180, 365). Exige 394.01; valores com 394.04.",
+        "description": "CRM > Reativação de clientes: carteira, ativos, em risco, inativos, nunca compraram, valor que deixou de comprar, reativados no período, clientes por faixa de dias, evolução mensal (12 meses) e inativos por vendedor, UF, cidade, rede/grupo e segmento. Compra = nota de saída não cancelada até hoje, só nas empresas liberadas. Filtros: filial, vendedor, estado, cidade, rede, segmento, situacao (ativos, todos, bloqueados), avancado (filtro avançado de clientes), periodo_reativados (30, 90, 180, 365). Exige 394.01; valores com 394.04.",
         "parameters": [
           {
             "name": "periodo_reativados",
@@ -104901,7 +104901,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Vendedores do escopo do usuário (permissões 394), serviços e grupos de serviço para os filtros da análise de serviços (CRM e BI).",
+        "description": "Vendedores do escopo do usuário (permissões 394), serviços e grupos de serviço para os filtros da análise de serviços (BI).",
         "responses": {
           "200": {
             "description": "OK"
@@ -105019,7 +105019,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Segmentação de produtos (CRM e BI): valor líquido dos itens das notas não canceladas de transações com Gerar BI por produto, ranking com % do total, % acumulado e classe ABC (A até o percentual \"pareto\", B até 95%, C o resto), faturamento dos 12 meses até o fim do período com a média e os 10 clientes que mais compraram. Com \"produto\", os gráficos e os dados ficam só desse produto. Exige 394.01; escopo por 394.02/394.03; sem 394.05 o período é o mês atual.",
+        "description": "Segmentação de produtos (BI): valor líquido dos itens das notas não canceladas de transações com Gerar BI por produto, ranking com % do total, % acumulado e classe ABC (A até o percentual \"pareto\", B até 95%, C o resto), faturamento dos 12 meses até o fim do período com a média e os 10 clientes que mais compraram. Com \"produto\", os gráficos e os dados ficam só desse produto. Exige 394.01; escopo por 394.02/394.03; sem 394.05 o período é o mês atual.",
         "parameters": [
           {
             "name": "produto",
@@ -105095,7 +105095,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Segmentação de grade (CRM e BI): valor líquido dos itens das notas não canceladas de transações com Gerar BI agrupado pela grade do produto (produto sem grade entra como ele mesmo, ou fica de fora com somente_grades=S), ranking com % do total, % acumulado, classe ABC e a posição no mesmo período do ano anterior, faturamento dos 12 meses até o fim do período com a média e os 10 clientes que mais compraram. Com \"grade\" (G<código> ou P<produto>), os gráficos ficam só dela e vêm as variações mais vendidas. Exige 394.01; escopo por 394.02/394.03; sem 394.05 o período é o mês atual. Os filtros (vendedores, marcas e grupos) vêm de GET /produtos_vendas/opcoes.",
+        "description": "Segmentação de grade (BI): valor líquido dos itens das notas não canceladas de transações com Gerar BI agrupado pela grade do produto (produto sem grade entra como ele mesmo, ou fica de fora com somente_grades=S), ranking com % do total, % acumulado, classe ABC e a posição no mesmo período do ano anterior, faturamento dos 12 meses até o fim do período com a média e os 10 clientes que mais compraram. Com \"grade\" (G<código> ou P<produto>), os gráficos ficam só dela e vêm as variações mais vendidas. Exige 394.01; escopo por 394.02/394.03; sem 394.05 o período é o mês atual. Os filtros (vendedores, marcas e grupos) vêm de GET /produtos_vendas/opcoes.",
         "parameters": [
           {
             "name": "data_inicial",
@@ -105199,7 +105199,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Vendas por região (CRM e BI): faturamento, notas, ticket médio e clientes das notas não canceladas de transações com Gerar BI por estado e cidade do cliente (com a coordenada do município para o mapa) e, com \"cidade\", por bairro; cada linha com o mesmo período do mês anterior e a variação. Margem de lucro só com 394.04. Exige 394.01; escopo por 394.02/394.03; sem 394.05 o período é o mês atual.",
+        "description": "Vendas por região (BI): faturamento, notas, ticket médio e clientes das notas não canceladas de transações com Gerar BI por estado e cidade do cliente (com a coordenada do município para o mapa) e, com \"cidade\", por bairro; cada linha com o mesmo período do mês anterior e a variação. Margem de lucro só com 394.04. Exige 394.01; escopo por 394.02/394.03; sem 394.05 o período é o mês atual.",
         "parameters": [
           {
             "name": "data_inicial",
@@ -105291,7 +105291,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Cross-sell (CRM e BI): para um grupo, marca ou produto, as vendas (notas não canceladas de transações com Gerar BI) que o têm, os grupos ou marcas que aparecem junto (quantidade, % das vendas com o item e força da associação/lift) e os 20 produtos mais comprados junto. Sem \"item\", analisa o mais vendido do tipo. Exige 394.01; escopo por 394.02/394.03; sem 394.05 o período é o mês atual.",
+        "description": "Cross-sell (BI): para um grupo, marca ou produto, as vendas (notas não canceladas de transações com Gerar BI) que o têm, os grupos ou marcas que aparecem junto (quantidade, % das vendas com o item e força da associação/lift) e os 20 produtos mais comprados junto. Sem \"item\", analisa o mais vendido do tipo. Exige 394.01; escopo por 394.02/394.03; sem 394.05 o período é o mês atual.",
         "parameters": [
           {
             "name": "tipo",
@@ -108651,7 +108651,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "post": {
@@ -108668,7 +108668,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -108681,7 +108681,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -108697,7 +108697,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -108724,7 +108724,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "put": {
@@ -108755,7 +108755,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "delete": {
@@ -108774,7 +108774,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -108813,7 +108813,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "post": {
@@ -108830,7 +108830,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -108843,7 +108843,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -108870,7 +108870,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "put": {
@@ -108898,7 +108898,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "delete": {
@@ -108917,7 +108917,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -108930,7 +108930,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "post": {
@@ -108941,7 +108941,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -108962,7 +108962,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "put": {
@@ -108981,7 +108981,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "delete": {
@@ -109000,7 +109000,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109039,7 +109039,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "post": {
@@ -109056,7 +109056,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109069,7 +109069,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109085,7 +109085,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109113,7 +109113,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109149,7 +109149,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109174,7 +109174,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109210,7 +109210,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109237,7 +109237,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "put": {
@@ -109268,7 +109268,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "delete": {
@@ -109287,7 +109287,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109314,7 +109314,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109341,7 +109341,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "post": {
@@ -109387,7 +109387,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109435,7 +109435,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109462,7 +109462,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109489,7 +109489,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "put": {
@@ -109523,7 +109523,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109562,7 +109562,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "post": {
@@ -109579,7 +109579,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109592,7 +109592,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109608,7 +109608,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109648,7 +109648,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109687,7 +109687,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109747,7 +109747,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109769,7 +109769,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109815,7 +109815,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109843,7 +109843,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109859,7 +109859,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109878,7 +109878,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109905,7 +109905,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "put": {
@@ -109936,7 +109936,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "delete": {
@@ -109955,7 +109955,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -109982,7 +109982,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -110009,7 +110009,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -110036,7 +110036,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       },
       "post": {
@@ -110085,7 +110085,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -110112,7 +110112,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -110157,7 +110157,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -110184,7 +110184,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -110211,7 +110211,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -110238,7 +110238,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -110289,7 +110289,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -110327,7 +110327,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -110340,7 +110340,7 @@
           }
         },
         "tags": [
-          "CRM e BI"
+          "CRM"
         ]
       }
     },
@@ -133026,7 +133026,7 @@
       "name": "Corretor de lotes/séries"
     },
     {
-      "name": "CRM e BI"
+      "name": "CRM"
     },
     {
       "name": "Editora"

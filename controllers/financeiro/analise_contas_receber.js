@@ -6,7 +6,7 @@ const helper = require('../../utils/helper.util');
 const erroBanco = require('../../utils/erro_banco');
 
 /*
- * CRM e BI > Financeiro > Contas a receber (SAX Web): análise dos títulos a receber (ct_receb).
+ * BI > Financeiro > Contas a receber (SAX Web): análise dos títulos a receber (ct_receb).
  *
  *   GET /analise_contas_receber?data_inicial=&data_final=&filial=
  *

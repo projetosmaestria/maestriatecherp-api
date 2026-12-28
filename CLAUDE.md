@@ -246,7 +246,7 @@ Toda entrega com **tela nova, funcionalidade nova ou recurso novo** cria, no mes
 
 - Crie a pasta `novidades/<AAAA-MM-DD>-<assunto>/` (data da entrega, assunto em minúsculas com hífens) com `novidade.json` e os prints. Formato completo em `novidades/README.md`.
 - `novidade.json`: `titulo`; `descricao` (o que é, para que serve e onde fica no menu, em texto simples); `modulo`; `data_inicio` e `data_fim` (obrigatórias, `AAAA-MM-DD`); `link_wiki` (o post da wiki da tela, se houver, senão `""`); `imagens`.
-- `modulo` é o módulo do menu do SAX Web em que o modal aparece: 1 Venda e Faturamento, 2 Compra e Estoque, 3 Financeiro, 6 CRM e BI, 7 Gerenciamento de Projetos, 8 Imobiliária, 9 PPCP, 11 Parâmetros e Configurações, 0 todos.
+- `modulo` é o módulo do menu do SAX Web em que o modal aparece: 1 Venda e Faturamento, 2 Compra e Estoque, 3 Financeiro, 6 CRM, 7 Gerenciamento de Projetos, 8 Imobiliária, 9 PPCP, 11 Parâmetros e Configurações, 14 BI, 0 todos.
 - Período: aparece de `data_inicio` até `data_fim`, inclusive, e no dia seguinte ao fim já não aparece. Padrão: o dia da entrega até 30 dias depois.
 - **No mínimo 1 e no máximo 3 prints** da tela real (PNG, JPG, WebP ou GIF, até 2 MB cada), tirados no ambiente demo, sem dados de cliente. Sem print não há novidade: se não der para tirar, avise o usuário antes de entregar.
 - A API copia as pastas para a tabela `novidade` (banco público, `services/geral/novidade.js`) ao abrir cada empresa. O modal mostra só o que o usuário ainda não viu (`novidade_visualizacao`). Alterar uma pasta não volta a mostrá-la a quem já viu.

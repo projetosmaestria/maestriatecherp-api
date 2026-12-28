@@ -1,4 +1,4 @@
-// CRM e BI > Leads (191). Tudo fictício, gravado pela API (histórico com alterações reais e as linhas automáticas do
+// CRM > Leads (191). Tudo fictício, gravado pela API (histórico com alterações reais e as linhas automáticas do
 // histórico do lead que o desktop também lê):
 //   - a situação "Lead qualificado" (Status marcado como "CRM: situação do lead") e o parâmetro "Situação do lead ao
 //     encerrar a estratégia" da empresa 1;

@@ -3,7 +3,7 @@ var verificarjwt = require('../../middlewares/verificarjwt');
 var cadastros = require('../../controllers/crm/cadastros');
 
 /*
- * CRM e BI > Cadastros do CRM: /crm_midia (197), /crm_campanha (196) e /crm_evento (195).
+ * CRM > Cadastros do CRM: /crm_midia (197), /crm_campanha (196) e /crm_evento (195).
  * Mesmo conjunto de rotas para os três; as permissões de gravação são conferidas no controller.
  */
 module.exports = function (tipo) {

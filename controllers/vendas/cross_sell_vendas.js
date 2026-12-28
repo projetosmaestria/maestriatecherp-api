@@ -4,7 +4,7 @@ const { contexto } = require('./lucratividade_vendas');
 const { condicoes, consultar, n, r2, pri, pub } = comum;
 
 /*
- * CRM e BI > Vendas e Faturamento > Cross-sell (SAX Web): análise de cesta de compras.
+ * BI > Vendas e Faturamento > Cross-sell (SAX Web): análise de cesta de compras.
  *
  *   GET /cross_sell_vendas?data_inicial=&data_final=&filial=&escopo=&vendedor=&tipo=grupo|marca|produto&item=&dimensao=grupo|marca
  *

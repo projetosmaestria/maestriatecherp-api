@@ -7,7 +7,7 @@ const erroBanco = require('../../utils/erro_banco');
 const { consultar, dataValida, iso, n, r2, P } = comum;
 
 /*
- * CRM e BI > Financeiro > Contas a pagar (SAX Web): análise dos títulos a pagar (ct_pagar).
+ * BI > Financeiro > Contas a pagar (SAX Web): análise dos títulos a pagar (ct_pagar).
  *
  *   GET /analise_contas_pagar?data_inicial=&data_final=&filial=
  *

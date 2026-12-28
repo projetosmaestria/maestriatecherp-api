@@ -451,7 +451,7 @@ module.exports = function (app) {
     app.use('/resumo_faturamentos', require('./routes/vendas/resumo_faturamentos'));
     app.use('/vendas_custos_lucros', require('./routes/vendas/vendas_custos_lucros'));
     app.use('/clientes_vendas', require('./routes/vendas/clientes_vendas'));
-    // CRM e BI > Reativação de clientes (regra de compra única em utils/compras_cliente.js)
+    // CRM > Reativação de clientes (regra de compra única em utils/compras_cliente.js)
     app.use('/clientes_reativacao', require('./routes/vendas/clientes_reativacao'));
     app.use('/analise_servicos', require('./routes/vendas/analise_servicos'));
     app.use('/produtos_vendas', require('./routes/vendas/produtos_vendas'));
@@ -472,18 +472,18 @@ module.exports = function (app) {
     app.use('/expedicoes', require('./routes/vendas/expedicoes'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));
-    // CRM e BI > Cadastros do CRM: Mídias (197), Campanhas (196) e Eventos (195)
+    // CRM > Cadastros do CRM: Mídias (197), Campanhas (196) e Eventos (195)
     app.use('/crm_midia', require('./routes/crm/cadastros')('midia'));
     app.use('/crm_campanha', require('./routes/crm/cadastros')('campanha'));
     app.use('/crm_evento', require('./routes/crm/cadastros')('evento'));
-    // CRM e BI > Cadastros > Estratégias (194) e Configurações > Status de oportunidades (1049)
+    // CRM > Cadastros > Estratégias (194) e Configurações > Status de oportunidades (1049)
     app.use('/crm_estrategia', require('./routes/crm/estrategia'));
     app.use('/crm_status_oportunidade', require('./routes/crm/status_oportunidade'));
-    // CRM e BI: concorrentes (193) e oportunidades (190, com os concorrentes da oportunidade)
+    // CRM: concorrentes (193) e oportunidades (190, com os concorrentes da oportunidade)
     app.use('/crm_concorrente', require('./routes/crm/concorrente'));
     app.use('/crm_oportunidade', require('./routes/crm/oportunidade'));
     app.use('/crm_lead', require('./routes/crm/lead'));
-    // CRM e BI > Histórico de leads (443)
+    // CRM > Histórico de leads (443)
     app.use('/crm_lead_historico', require('./routes/crm/lead_historico'));
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));

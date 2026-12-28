@@ -6,7 +6,7 @@ var funil = require('../../controllers/crm/lead_funil');
 var compromissos = require('../../controllers/crm/lead_compromissos');
 
 /*
- * CRM e BI > Leads (191). As permissões são conferidas no controller; a visibilidade (191.11 leads de outros, 191.12
+ * CRM > Leads (191). As permissões são conferidas no controller; a visibilidade (191.11 leads de outros, 191.12
  * vencidos e a empresa da estratégia) vale em todos os endpoints.
  */
 var router = express.Router();

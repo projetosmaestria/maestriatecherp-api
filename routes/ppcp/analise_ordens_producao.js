@@ -3,7 +3,7 @@ var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var analise = require("../../controllers/ppcp/analise_ordens_producao");
 
-/* GET Acompanhamento das ordens de produção (CRM e BI > PPCP) */
+/* GET Acompanhamento das ordens de produção (BI > PPCP) */
 router.get('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['PPCP'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

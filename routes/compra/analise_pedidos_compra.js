@@ -7,7 +7,7 @@ var analise = require("../../controllers/compra/analise_pedidos_compra");
 router.get('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Compras'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Análise de pedidos de compra (CRM e BI): totais com o mesmo período um mês antes, evolução de 12 meses, valor por forma de pagamento, fornecedor, comprador e situação, produtos mais comprados e a lista de pedidos (até 3.000). Data da compra = data do pedido (sem ela, a de cadastro). Por padrão situações AI, AP, FP, FI e BM. Exige 027.01; empresas liberadas para quem não é supervisor.` */
+        /* #swagger.description = `Análise de pedidos de compra (BI): totais com o mesmo período um mês antes, evolução de 12 meses, valor por forma de pagamento, fornecedor, comprador e situação, produtos mais comprados e a lista de pedidos (até 3.000). Data da compra = data do pedido (sem ela, a de cadastro). Por padrão situações AI, AP, FP, FI e BM. Exige 027.01; empresas liberadas para quem não é supervisor.` */
         /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date' } */
         /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date' } */
         /* #swagger.parameters['filial'] = { in: 'query', type: 'integer' } */

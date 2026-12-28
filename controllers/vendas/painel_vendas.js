@@ -15,7 +15,7 @@ const dev = require('./devolucoes_bi');
  *   o desconto do item — TOTAL - VALOR_DESCONTO, como o relatório de venda/custo/lucro por produto do desktop —, sem
  *   serviços, frete, seguro, outras despesas e impostos; notas, ticket e clientes contam só as notas com produto.
  * Lucro = receita líquida (tudo: produtos e serviços menos descontos; produtos: os itens acima) menos o custo médio
- * dos itens (QUANTIDADE × CUSTO_MEDIO, como o CMV do DRE; em "tudo" também o dos serviços). Vendedor da nota: o principal (vend_nf com SEQ 1, o mesmo cad_nf.VEND1): a venda compartilhada entra uma vez só, para o vendedor principal, em todos os painéis de vendas do CRM e BI.
+ * dos itens (QUANTIDADE × CUSTO_MEDIO, como o CMV do DRE; em "tudo" também o dos serviços). Vendedor da nota: o principal (vend_nf com SEQ 1, o mesmo cad_nf.VEND1): a venda compartilhada entra uma vez só, para o vendedor principal, em todos os painéis de vendas do BI.
  * Cada indicador vem comparado com o mesmo período do mês anterior e do ano anterior.
  * Devoluções de venda (devolucoes_bi.js: transação D/E, na data da devolução, como o relatório Vendas/Custos/Lucros
  * do desktop): descontadas do faturado, da receita e do custo; notas, ticket e clientes contam só as notas de venda;
@@ -356,5 +356,5 @@ module.exports.painel = async function (req, res) {
 
 module.exports.PERMISSAO = PERMISSAO;
 
-// Regras compartilhadas com a Lucratividade de pedidos (CRM e BI): permissões 394, filiais liberadas e escopo
+// Regras compartilhadas com a Lucratividade de pedidos (BI): permissões 394, filiais liberadas e escopo
 module.exports.comum = { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, dataValida, iso, n, r2, pri, pub, P, mesAnterior, anoAnterior, variacao, comparar, comparativoAnual };

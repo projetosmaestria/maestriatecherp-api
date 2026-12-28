@@ -1,5 +1,5 @@
 /*
- * CRM e BI: concorrentes (controllers/crm/concorrente.js, 193) e os concorrentes da oportunidade
+ * CRM: concorrentes (controllers/crm/concorrente.js, 193) e os concorrentes da oportunidade
  * (controllers/crm/oportunidade_concorrente.js, 190.03), sem banco: o sq_principal responde por um roteador de SQL.
  * Cobre permissões, validação (422 com todos os problemas), nome repetido sem diferenciar maiúsculas, endereço
  * (tipo "Comercial" criado quando a base não tem), exclusão tudo ou nada (409), oportunidade de empresa não liberada
