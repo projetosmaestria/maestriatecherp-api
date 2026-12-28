@@ -41,6 +41,8 @@ A 715.01 é conferida pelo desktop, mas não está em permissoes_funcoes nem na 
 
 - `principal.empresas_grupos` não tem chave única nem estrangeira. A API confere a empresa e os grupos e troca a lista numa
   transação, com a linha da empresa bloqueada.
+- Com `EXIGIR_EMPRESA = 'S'`, a tela abre com a empresa do login escolhida, como o FormShow do desktop
+  (`GET /empresas_grupos/opcoes`, só se ela estiver liberada ao usuário).
 - Efeito: em Compras > Estoque e entrega futura, escolher uma empresa com grupos oferece marcá-los no filtro, como o desktop
   (u_relEstoqueEntregaFutura.cmbEmpresaChange).
 

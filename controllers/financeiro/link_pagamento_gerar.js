@@ -36,11 +36,15 @@ function alvoDoTitulo(t) {
 async function alvoDoRegistro(r) {
 	const [v] = await consultar(`SELECT TOTAL_GERAL AS total FROM ${PRI()}.cad_orca WHERE CODIGO = :c`, { c: Number(r.codigo) });
 	let impedimento = '';
-	if (!['1', '2'].includes(String(r.tipo))) impedimento = 'O link de pagamento é só para orçamentos e pedidos.';
+	const os = String(r.tipo) === '3';
+	if (!['1', '2', '3'].includes(String(r.tipo))) impedimento = 'O link de pagamento é só para orçamentos, ordens de serviço e pedidos.';
 	else if (r.situacao === 'CA') impedimento = 'Registro cancelado não tem link de pagamento.';
-	else if (r.situacao === 'RE') impedimento = 'Orçamento reprovado não tem link de pagamento.';
+	else if (r.situacao === 'RE') impedimento = `${os ? 'Ordem de serviço reprovada' : 'Orçamento reprovado'} não tem link de pagamento.`;
+	// O faturamento já gerou as parcelas: um link do registro cobraria o cliente duas vezes
+	else if (['FI', 'BM'].includes(r.situacao)) impedimento = `Este registro já foi ${r.situacao === 'FI' ? 'faturado' : 'baixado'}. Para cobrar o cliente, gere o link pelo título em Financeiro > Recebimentos.`;
 	return {
 		origem: 'ORCAMENTO', codigo: Number(r.codigo), empresa: Number(r.filial), cliente: Number(r.cliente), documento: `ORCAMENTO ${Number(r.codigo)}`,
+		nome: `${os ? 'OS' : ['EA', 'RE'].includes(r.situacao) ? 'orçamento' : 'pedido'} ${Number(r.codigo)}`,
 		valor: Number(v && v.total) || 0, tipo_recebimento: 0, impedimento,
 	};
 }

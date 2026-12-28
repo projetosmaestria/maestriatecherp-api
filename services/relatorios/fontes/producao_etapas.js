@@ -76,10 +76,11 @@ module.exports = {
 	inicial: { colunas: ['ordem', 'produto', 'etapa', 'celula', 'situacao', 'previsto', 'realizado'], totais: [{ campo: 'previsto', funcao: 'soma' }, { campo: 'realizado', funcao: 'soma' }] },
 	datas: DATAS, opcoes: {},
 	condicoes: () => ['p.CODIGO > 0'],
-	de: () => `${PROD()}.operacao_producao op
+	de: (precisa = new Set()) => `${PROD()}.operacao_producao op
 	JOIN ${PROD()}.producoes p ON p.CODIGO = op.PRODUCAO
 	${comBanco(S.JOIN_APONTAMENTO)}
-	${prod.JUNCAO_PRODUTO()}`,
+	${prod.JUNCAO_PRODUTO()}
+	${prod.juncoes(precisa)}`,
 	campos, filtros, camposDaEtapa,
 	listas: (req) => prod.listasDaTela(req, tela.catalogo, filtros()),
 	acesso: prod.acesso('400.01'),

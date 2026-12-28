@@ -8,6 +8,7 @@ const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const listagem = require('../../utils/listagem_cadastro');
 const integracoes = require('../../services/geral/cadastro_integracoes');
 const filtrosGrupo = require('./grupo_filtros');
+const fotosGrupo = require('./grupo_fotos');
 const { lerDias } = require('../../services/compras/tempo_compra');
 
 // Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 011 - Grupos
@@ -39,7 +40,6 @@ const USOS = () => [
 	{ nome: 'regra(s) de desconto', sql: 'SELECT COUNT(*) qtd FROM regras_desconto WHERE GRUPO_ID = :codigo' },
 	{ nome: 'padronizado(s)', sql: 'SELECT COUNT(*) qtd FROM cad_padr WHERE GRUPO_ID = :codigo' },
 	{ nome: 'balanço(s)', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.balancos WHERE GRUPO = :codigo` },
-	{ nome: 'foto(s) do grupo', sql: 'SELECT COUNT(*) qtd FROM fotos_grupo WHERE GRUPO = :codigo' },
 	// Roteiro de produção do grupo (PPCP, scripts_banco/script_roteiro_grupo.sql; sem a coluna, o uso é ignorado)
 	{ nome: 'roteiro(s) de produção do grupo', sql: `SELECT COUNT(*) qtd FROM ${bancoEmpresa.banco('producao')}.operacoes WHERE COD_PRODUTO = 0 AND GRUPO_ID = :codigo` },
 	{ nome: 'vínculo(s) de integração (VTEX/Plug4Market)', sql: 'SELECT (SELECT COUNT(*) FROM categoria_grupo_vtex_ids WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM categoria_grupo_p4m_ids WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM grupo_vtex_filial WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM grupo_plug4market_filial WHERE GRUPO_ID = :codigo) qtd' },
@@ -239,7 +239,13 @@ module.exports.delete = async function (req, res) {
 		// Código de cada grupo na Mercos (lido antes de excluir): a exclusão também vai para a integração
 		// (código de cada empresa ativa: services/integracao/mercos/codigos.js)
 		const mercos = await require('../../services/integracao/mercos/enfileirar').codigosNaMercos('GRUPO_PRODUTO', codigos);
-		await Grupo.destroy({ where: { codigo: { [Op.in]: codigos } } });
+		// Fotos do grupo saem junto, antes do cad_pgru (fotos_grupo tem chave estrangeira sem cascata)
+		const limpezas = [];
+		await Grupo.sequelize.transaction(async (transaction) => {
+			for (const codigo of codigos) limpezas.push(await fotosGrupo.removerDoGrupo(Number(codigo), transaction));
+			await Grupo.destroy({ where: { codigo: { [Op.in]: codigos } }, transaction });
+		});
+		limpezas.forEach((limpar) => limpar());
 		for (const grupo of grupos) await auditoria.registrar(req, { ...LOG, registroId: grupo.get('codigo'), acao: 'E', antes: paraLog(grupo), descricao: grupo.nome });
 		await require('../../services/integracao/mercos/enfileirar').aoExcluir('GRUPO_PRODUTO', mercos);
 		res.json({ message: `${grupos.length} grupo(s) removido(s).` });

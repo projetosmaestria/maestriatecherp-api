@@ -3,6 +3,8 @@ const { compilar, sqlComValores } = require('../../../utils/filtro_avancado');
 const db_financeiro = require('../../../databases/sq_financeiro');
 const regras = require('./regras');
 const cat = require('./catalogo');
+const rf = require('../../geral/regras_filiais');
+const bancoEmpresa = require('../../../utils/banco_empresa');
 
 /*
  * Leituras das regras de comissão: listagem com o resumo de cada dimensão, a regra completa (com o nome de cada item
@@ -14,6 +16,42 @@ const LIMITE_EXPORTACAO = 20000;
 const PRI = () => b.PRI();
 const PUB = () => b.PUB();
 const FIN = () => b.FIN();
+
+/*
+ * Empresas liberadas ao usuário (`filiais`: null = todas): as listas de transações, empresas e séries são de empresas.
+ * A regra aparece quando cada uma dessas listas é geral ou tem algum item de empresa liberada.
+ */
+const POR_FILIAL = {
+	transacoes: { filialDe: (x) => x.aux, coluna: 'i.AUX', nome: ['transação de empresa não liberada', 'transações de empresas não liberadas'] },
+	empresas: { filialDe: (x) => x.codigo, coluna: 'i.COD_ITEM', nome: ['empresa não liberada', 'empresas não liberadas'] },
+	series: { filialDe: (x) => x.aux, coluna: 'i.AUX', nome: ['série de empresa não liberada', 'séries de empresas não liberadas'] },
+};
+const DIMENSOES_FILIAL = regras.DIMENSOES.filter((d) => POR_FILIAL[d.chave]);
+
+// Há banco de cliente sem a coluna da aplicação por empresa: nele nenhuma regra é por empresa
+const cacheColuna = bancoEmpresa.porEmpresa(() => ({ promessa: null }));
+function temEmpresas() {
+	const c = cacheColuna();
+	if (!c.promessa) {
+		c.promessa = b.consultar(`SHOW COLUMNS FROM ${PRI()}.regras_comis LIKE 'APLICACAO_EMPRESAS'`).then((l) => l.length > 0)
+			.catch((e) => { c.promessa = null; throw e; });
+	}
+	return c.promessa;
+}
+
+/** Condição SQL das regras que o usuário vê ('' = todas). */
+function condicaoFiliais(filiais, { empresas = true } = {}) {
+	return DIMENSOES_FILIAL.filter((d) => empresas || d.chave !== 'empresas').map((d) => rf.condicaoLista(filiais, {
+		especifica: `IFNULL(r.${d.coluna}, 'G') = 'E'`, filial: POR_FILIAL[d.chave].coluna,
+		de: `FROM ${PRI()}.itens_regra_comis i WHERE i.REGRA = r.CODIGO AND i.TIPO = '${d.item}'`,
+	})).filter(Boolean).join(' AND ');
+}
+
+const itensDa = (g, d) => (g.colunas[d.coluna] === 'E' ? g.itens.filter((x) => x.tipo === d.item) : []);
+/** A regra gravada (bruta) é vista pelo usuário? Mesma regra de condicaoFiliais. */
+const visivel = (g, filiais) => !!g && DIMENSOES_FILIAL.every((d) => rf.listaVisivel(itensDa(g, d), filiais, POR_FILIAL[d.chave].filialDe));
+/** Itens da regra gravada em empresas não liberadas: { transacoes: [], empresas: [], series: [] }. */
+const ocultas = (g, filiais) => Object.fromEntries(DIMENSOES_FILIAL.map((d) => [d.chave, g ? rf.separar(itensDa(g, d), filiais, POR_FILIAL[d.chave].filialDe).ocultas : []]));
 
 function condicoes(q) {
 	const where = ['1 = 1'];
@@ -66,8 +104,9 @@ function resumoDimensao(dim, l, qtd) {
 }
 
 /** Listagem: { total, data }. */
-async function listar(q, { extras = [] } = {}) {
+async function listar(q, { extras = [], filiais = null } = {}) {
 	const cond = condicoes(q);
+	if (rf.restrito(filiais)) cond.where += ` AND ${condicaoFiliais(filiais, { empresas: await temEmpresas() })}`;
 	const catalogo = cat.colunas();
 	const [contagem] = await b.consultar(`SELECT COUNT(*) AS total FROM ${PRI()}.regras_comis r WHERE ${cond.where}`, cond.repl);
 	const total = Number(contagem.total);
@@ -140,11 +179,13 @@ async function nomes(dimensao, lista, itens, t = null) {
 	return new Map(linhas.map((l) => [`${Number(l.codigo)}/${Number(l.aux) || 0}`, { nome: l.nome || '', detalhe: l.detalhe || '' }]));
 }
 
-/** Busca da tela para incluir itens numa lista: texto (palavras no nome; número também no código), paginada. */
-async function buscar(dimensao, lista, q = {}) {
+/** Busca da tela para incluir itens numa lista: texto (palavras no nome; número também no código), paginada. Com `filiais`, só o que é de empresa liberada. */
+async function buscar(dimensao, lista, q = {}, filiais = null) {
 	const f = fonte(dimensao, lista);
 	if (!f) throw regras.erro(422, 'Lista inválida.');
 	const where = ['1 = 1'];
+	const porFilial = POR_FILIAL[dimensao] ? rf.condicaoCadastro(filiais, 'x.FILIAL') : '';
+	if (porFilial) where.push(porFilial);
 	const repl = {};
 	String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 6).forEach((p, i) => {
 		repl[`t${i}`] = `%${p}%`;
@@ -172,15 +213,20 @@ async function bruta(codigo, t = null, { travar = false } = {}) {
 	};
 }
 
-/** Regra completa no formato da tela (o mesmo que o POST/PUT recebe), com o nome de cada item. */
-async function ler(codigo, t = null) {
+/**
+ * Regra completa no formato da tela (o mesmo que o POST/PUT recebe), com o nome de cada item. Com `filiais`, a regra que
+ * o usuário não vê volta null (404) e os itens de empresas não liberadas viram só a quantidade (`ocultas` da lista).
+ */
+async function ler(codigo, t = null, { filiais = null } = {}) {
 	const g = await bruta(codigo, t);
-	if (!g) return null;
+	if (!g || !visivel(g, filiais)) return null;
+	const semAcesso = ocultas(g, filiais);
 	const c = g.colunas;
 	const aplicacao = {};
 	for (const d of regras.DIMENSOES) {
 		const lista = d.sub ? c[d.sub] : '';
-		const proprios = g.itens.filter((x) => x.tipo === d.item);
+		const fora = semAcesso[d.chave] || [];
+		const proprios = g.itens.filter((x) => x.tipo === d.item && !fora.includes(x));
 		const mapa = c[d.coluna] === 'E' ? await nomes(d.chave, lista, proprios, t) : new Map();
 		aplicacao[d.chave] = {
 			tipo: c[d.coluna], lista,
@@ -188,6 +234,7 @@ async function ler(codigo, t = null) {
 				const n = mapa.get(`${x.codigo}/${x.aux}`) || mapa.get(`${x.codigo}/0`);
 				return { codigo: x.codigo, aux: x.aux, nome: n ? n.nome : '(não encontrado)', detalhe: n ? n.detalhe : '' };
 			}) : [],
+			...(POR_FILIAL[d.chave] ? { ocultas: fora.length } : {}),
 		};
 	}
 	aplicacao.clientes.condicional = { dominio: c.DOMINIO, pessoa: c.PESSOA, consumidor_final: c.CONSUM_FINAL, atividade: c.ATIV_EMPR };
@@ -221,4 +268,4 @@ async function ler(codigo, t = null) {
 	};
 }
 
-module.exports = { LIMITE_LISTA, condicoes, listar, nomes, buscar, fonte, bruta, ler, textoCondicoes };
+module.exports = { LIMITE_LISTA, POR_FILIAL, DIMENSOES_FILIAL, condicaoFiliais, visivel, ocultas, condicoes, listar, nomes, buscar, fonte, bruta, ler, textoCondicoes };

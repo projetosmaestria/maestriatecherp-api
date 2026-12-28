@@ -18,6 +18,35 @@ router.get('/contexto', verificarjwt, (req, res) => {
 	grupo.contexto(req, res);
 });
 
+/* Fotos do grupo (controllers/geral/grupo_fotos.js; gravam na hora) */
+const fotos = require("../../controllers/geral/grupo_fotos");
+router.get('/:id/fotos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Geral']
+	   #swagger.description = 'Fotos do grupo de produtos, sem o conteúdo: { itens: [{ codigo, seq, descricao, tamanho, arquivo }], situacao } (situacao diz onde as fotos ficam gravadas). Exige 011.01.' */
+	fotos.fotos(req, res);
+});
+router.post('/:id/fotos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Geral']
+	   #swagger.consumes = ['multipart/form-data']
+	   #swagger.description = 'Inclui uma foto no grupo (campos foto e descricao): JPG, PNG ou WEBP até 5 MB, gravada em JPG. 409 com a foto repetida, 422 com o arquivo inválido. Exige 011.03.' */
+	fotos.fotoIncluir(req, res);
+});
+router.get('/:id/fotos/:foto', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Geral']
+	   #swagger.description = 'Imagem de uma foto do grupo (JPG). <code>?largura=</code> devolve a miniatura. Exige 011.01.' */
+	fotos.foto(req, res);
+});
+router.put('/:id/fotos/:foto', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Geral']
+	   #swagger.description = 'Altera a descrição de uma foto do grupo ({ descricao }, até 50 caracteres). Exige 011.03.' */
+	fotos.fotoAlterar(req, res);
+});
+router.delete('/:id/fotos/:foto', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Geral']
+	   #swagger.description = 'Remove uma foto do grupo e renumera as demais. Exige 011.03.' */
+	fotos.fotoRemover(req, res);
+});
+
 /* GET grupo */
 router.get('/:id', verificarjwt, (req, res) => {
 	grupo.read(req, res);

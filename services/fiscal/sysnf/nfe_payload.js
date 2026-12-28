@@ -1,6 +1,8 @@
 const { limparTexto, arredondar5 } = require('./nfse_dps');
 const { tipoDaNota } = require('../../../utils/notas_debito_credito');
 const { cobrancaIniciada } = require('../datas_reforma');
+const ibptNota = require('./ibpt_nota');
+const { conferirDatas } = require('../../financeiro/rastreabilidade_nfe');
 
 /*
  * Corpo de emissão da NFC-e (modelo 65) e da NF-e (modelo 55) para o SysNF, a partir de um faturamento do SAX (cad_nf +
@@ -235,7 +237,13 @@ function montarItem(it, ctx) {
 	if (texto(it.CBENEF_PROD)) tributos.cbenef = texto(it.CBENEF_PROD);
 	const ibsCbs = ctx.modelo === '55' ? montarIbsCbs(it) : null;
 	if (ibsCbs) tributos.ibs_cbs = ibsCbs;
-	tributos.total_tributos = r2(num(icms.vICMS) + num(icms.vICMSST) + (ipi && ipi.vIPI ? ipi.vIPI : 0) + num(pis.vPIS) + num(cofins.vCOFINS));
+	// Valor aproximado dos tributos (vTotTrib): Tabela IBPT ou, com o NCM fora dela, a soma dos impostos; só na venda
+	if (ctx.venda) {
+		const impostos = num(icms.vICMS) + num(ipi && ipi.vIPI) + num(pis.vPIS) + num(cofins.vCOFINS) + (ctx.modelo === '55' ? num(icms.vFCP) : 0);
+		const aprox = ibptNota.doItem(it, ctx.ibpt.get(ibptNota.chave(it.NCM, it.EX)), impostos);
+		tributos.total_tributos = aprox.valor;
+		if (aprox.ibpt) ctx.usouIbpt = true;
+	} else tributos.total_tributos = 0;
 
 	const gtin = texto(it.PRODUTO_SEM_GTIN) === 'S' ? '' : so(it.NUM_FABRICANTE);
 	const item = {
@@ -252,6 +260,7 @@ function montarItem(it, ctx) {
 	};
 	if (so(it.EX)) item.extipi = so(it.EX);
 	if (v.desc > 0) item.desconto = v.desc;
+	if ((it.RASTREABILIDADE || []).length) item.rastreabilidade = it.RASTREABILIDADE; // grupo rastro, um por lote
 	if (ctx.modelo === '55') {
 		if (num(it.FRETE) > 0) item.frete = r2(it.FRETE);
 		if (num(it.SEGURO) > 0) item.seguro = r2(it.SEGURO);
@@ -395,9 +404,9 @@ function montarTransporte(dados) {
 	return t;
 }
 
-/** Informações complementares: observações do faturamento e os dados adicionais 1 a 5, como o desktop (infCpl), sem acentos. */
-function informacoesComplementares(nf) {
-	const partes = [nf.OBSERVACOES, nf.DADOS1, nf.DADOS2, nf.DADOS3, nf.DADOS4, nf.DADOS5].map((p) => String(p ?? '').replace(/\r?\n/g, ' ').trim()).filter(Boolean);
+/** Informações complementares: observações do faturamento, dados adicionais 1 a 5 e total dos tributos, como o desktop (infCpl), sem acentos. */
+function informacoesComplementares(nf, tributos = '') {
+	const partes = [nf.OBSERVACOES, nf.DADOS1, nf.DADOS2, nf.DADOS3, nf.DADOS4, nf.DADOS5, tributos].map((p) => String(p ?? '').replace(/\r?\n/g, ' ').trim()).filter(Boolean);
 	return limparTexto([...new Set(partes)].join(' | '), 5000);
 }
 
@@ -462,6 +471,7 @@ function conferirDados(dados) {
 		if (so(it.CEST).replace(/0/g, '') && so(it.CEST).length !== 7) e.push(`${rot}: CEST ${so(it.CEST)} inválido (são 7 dígitos; deixe em branco se o produto não tem).`);
 		if (!texto(it.CST_PIS) || !texto(it.CST_COFINS)) e.push(`${rot}: sem CST de PIS/COFINS.`);
 		if (!(num(it.QUANTIDADE) > 0)) e.push(`${rot}: quantidade inválida.`);
+		e.push(...conferirDatas(it.RASTREABILIDADE, { rotulo: rot, hoje: dados.hoje }));
 		const cst = texto(it.CST);
 		if (cst.length > 3 && !simples(dados.crt)) e.push(`${rot}: CSOSN ${cst} (Simples Nacional) em empresa de Regime Normal.`);
 		if (cst && cst.length <= 3 && simples(dados.crt)) e.push(`${rot}: CST ${cst} em empresa do Simples Nacional (use CSOSN).`);
@@ -496,7 +506,7 @@ function corpoEmpresa(dados) {
 
 /**
  * Corpo de emissão. dados: { modelo: '55'|'65', nf, empresa, param, crt, serieNumero, destinatario, itens, pagamentos, duplicatas,
- * transportadora, referencias, municipioEmpresa }.
+ * transportadora, referencias, municipioEmpresa, ibpt (linhas da Tabela IBPT dos NCMs dos itens) }.
  */
 function montarCorpo(dados) {
 	const modelo = dados.modelo;
@@ -504,6 +514,7 @@ function montarCorpo(dados) {
 	const ctx = {
 		modelo, ufEmpresa: texto(dados.empresa.ESTADO).toUpperCase(), interestadual: modelo === '55' && !!ufDest && ufDest !== texto(dados.empresa.ESTADO).toUpperCase(),
 		descontoExplicito: texto(dados.empresa.TIPO_DESC_TRIBUT) === 'E', modeloDescricao: dados.param && dados.param.DESCRICAO_PROD,
+		venda: ibptNota.ehVenda(dados.nf), ibpt: ibptNota.indexar(dados.ibpt), usouIbpt: false,
 	};
 	const itens = dados.itens.map((it) => montarItem(it, ctx));
 	const t = totais(itens, modelo);
@@ -539,7 +550,11 @@ function montarCorpo(dados) {
 	const cobranca = montarCobranca(dados);
 	if (cobranca) corpo.cobranca = cobranca;
 	corpo.pagamentos = montarPagamentos(dados, t.total);
-	const compl = informacoesComplementares(dados.nf);
+	const soma = (f) => r2(itens.reduce((a, i) => a + num(f(i.tributos)), 0));
+	const compl = informacoesComplementares(dados.nf, ibptNota.observacao({
+		empresa: dados.empresa, consumidorFinal: dados.destinatario && dados.destinatario.consumidor_final, totalNota: t.total, usouIbpt: ctx.usouIbpt,
+		tributos: soma((x) => x.total_tributos), pis: soma((x) => x.pis.vPIS), cofins: soma((x) => x.cofins.vCOFINS),
+	}));
 	if (compl) corpo.informacoes_complementares = compl;
 	return { corpo, totais: t };
 }

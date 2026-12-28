@@ -1,0 +1,9 @@
+{
+  "titulo": "Faturamentos: carta de correção pela chave de acesso",
+  "descricao": "Agora dá para enviar a carta de correção de uma NF-e da sua empresa que não está no SAX, como a nota emitida em outro sistema.\nInforme a chave de acesso e o texto da correção. O SAX Web confere na SEFAZ se a nota está autorizada e mostra as cartas que ela já tem.\nA carta nova substitui as anteriores: repita nela tudo o que ainda deve valer.\nA janela também mostra as cartas já enviadas e imprime cada uma em PDF. Isso vale ainda para a carta das notas que estão no SAX.\nA opção aparece para as empresas que emitem NF-e pelo SysNF. É precisa a permissão 033.20, em 033 - Gerenciador de faturamentos.\nOnde fica: Venda e Faturamento > Faturamento > Faturamentos, na seta ao lado de \"Transmitir\".",
+  "modulo": 1,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png"]
+}

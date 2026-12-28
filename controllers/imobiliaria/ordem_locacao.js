@@ -5,6 +5,7 @@ const ordens = require('../../services/imobiliaria/ordem_locacao');
 const faturamento = require('../../services/imobiliaria/ordem_locacao_faturamento');
 const estorno = require('../../services/imobiliaria/ordem_locacao_estorno');
 const relatorio = require('../../services/imobiliaria/ordem_locacao_relatorio');
+const { empresaInicial } = require('../../services/imobiliaria/empresa_inicial');
 const filtrosOrdem = require('./ordem_locacao_filtros');
 
 /*
@@ -119,10 +120,11 @@ module.exports.index = consulta('carregar as ordens de aluguel',
 /** GET /ordem_locacao/filtros — catálogo do filtro avançado. */
 module.exports.filtros = (req, res) => filtrosOrdem.catalogo(req, res);
 
-/** GET /ordem_locacao/opcoes — empresas liberadas, tipos de recebimento e parâmetros de cada empresa. */
+/** GET /ordem_locacao/opcoes — empresas liberadas (e a inicial), tipos de recebimento e parâmetros de cada empresa. */
 module.exports.opcoes = async function (req, res) {
 	try {
-		res.json(await ordens.opcoes(await filtrosOrdem.empresasLiberadas(req)));
+		const empresas = await filtrosOrdem.empresasLiberadas(req);
+		res.json({ ...(await ordens.opcoes(empresas)), ...(await empresaInicial(empresas)) });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar as opções da tela');
 	}

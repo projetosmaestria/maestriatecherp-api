@@ -1,0 +1,9 @@
+{
+  "titulo": "Gestão de Vendas: observações do cliente",
+  "descricao": "No Dashboard da Gestão de Vendas, o menu de ações do cliente agora tem \"Observações\": veja o que já foi anotado sobre o cliente, com data, hora e quem anotou, grave uma observação nova ou exclua uma antiga, sem sair da carteira.\nPermissões, em Clientes (001 - Cadastro): Consultar observações (001.10), Inserir observações (001.19) e Excluir observações (001.20).\nOnde fica: Venda e Faturamento > Gestão de Vendas > Dashboard > menu de ações do cliente.",
+  "modulo": 1,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-dashboard-da-gestao-de-vendas/",
+  "imagens": ["1.png", "2.png"]
+}

@@ -1,0 +1,12 @@
+{
+  "titulo": "Qive: lance os fretes e as notas direto no SAX Web",
+  "descricao": "As telas da Qive agora têm o botão \"Faturar selecionados\".\nConhecimentos de transporte: marque vários CT-e e lance todos de uma vez. O SAX confere cada um, mostra o que falta no cadastro e gera a nota de frete e a conta a pagar da transportadora.\nNotas fiscais: marque as notas e abra cada uma na tela da nota de entrada, já com o XML carregado.\nPara lançar é preciso a permissão 032.01 (Entradas > Acessar).\nOnde fica: Venda e Faturamento > Fiscal e integrações > Integrações.",
+  "modulo": 1,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conhecimentos-de-transporte-qive/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

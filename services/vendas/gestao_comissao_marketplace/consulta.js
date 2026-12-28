@@ -3,6 +3,8 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
 const { inteiro, r2 } = require('../../../utils/valores');
 const regras = require('./regras');
 const calculo = require('./calculo');
+const catalogo = require('./catalogo');
+const filtroLista = require('../filtro_lista');
 const t = require('./tabelas');
 
 /*
@@ -85,13 +87,17 @@ function ordem(q) {
 	return ORDEM_DESKTOP;
 }
 
+/** Campos do filtro avançado que este banco tem. */
+const camposFiltro = (e) => catalogo.campos((coluna) => e.pedido.has(coluna));
+
 /** Lista: { total, totais: { quantidade, base, comissao }, data }. limit -1 = até 20.000 (exportação). */
 async function listar(q = {}, { filiais = '' } = {}) {
 	const e = await estrutura();
 	const f = regras.normalizarFiltros(q);
-	const { sql, params } = regras.condicoes(f, { filiais });
+	const { sql, params } = filtroLista.aplicar(regras.condicoes(f, { filiais }), q.avancado, camposFiltro(e));
 	const [cont] = await b.consultar(`SELECT COUNT(*) AS n, COALESCE(SUM(cm.VALOR_BASE_CALCULO), 0) AS base, COALESCE(SUM(cm.VALOR_COMISSAO), 0) AS comissao
 		${fonte(e)} WHERE ${sql}`, params);
+	if (filtroLista.somenteTotal(q)) return { total: Number(cont.n) };
 	const pedido = Number(q.limit);
 	const limite = pedido === -1 ? 20000 : Math.min(Math.max(pedido || 50, 1), 500);
 	const linhas = await b.consultar(`SELECT ${colunas(e)} ${fonte(e)} WHERE ${sql} ORDER BY ${ordem(q)}
@@ -164,15 +170,26 @@ async function pedido(codigoOuInterno, { filiais = '', tr = null } = {}) {
 	};
 }
 
-/** Empresas liberadas ao usuário, tipos, APIs, origens, períodos e os tipos de lançamento manuais. */
-async function opcoes({ filiais = '' } = {}) {
+/** Empresas liberadas ao usuário: [{ codigo, texto }]. */
+async function empresasLiberadas({ filiais = '' } = {}) {
 	const empresas = await b.consultar(`SELECT FILIAL AS codigo, TRIM(NOME_REDUZ) AS nome, TRIM(RAZAO_SOCIAL) AS razao FROM ${b.PRI()}.empresas
 		WHERE FILIAL > 0${filiais.replace(/co\.FILIAL/g, 'FILIAL')} ORDER BY FILIAL`);
+	return empresas.map((x) => ({ codigo: Number(x.codigo), texto: `${String(x.codigo).padStart(3, '0')} - ${x.nome || x.razao || ''}` }));
+}
+
+/** Catálogo do filtro avançado para a tela. */
+async function filtros(usuario = {}) {
+	const [e, empresas] = await Promise.all([estrutura(), empresasLiberadas(usuario)]);
+	return filtroLista.paraTela(camposFiltro(e), catalogo.opcoes(empresas), catalogo.ATALHOS);
+}
+
+/** Empresas liberadas ao usuário, tipos, APIs, origens, períodos e os tipos de lançamento manuais. */
+async function opcoes(usuario = {}) {
 	return {
-		empresas: empresas.map((x) => ({ codigo: Number(x.codigo), texto: `${String(x.codigo).padStart(3, '0')} - ${x.nome || x.razao || ''}` })),
+		empresas: await empresasLiberadas(usuario),
 		tipos: t.TIPOS, apis: t.APIS, origens: t.ORIGENS, periodos: Object.fromEntries(Object.entries(t.PERIODOS).map(([k, p]) => [k, p.rotulo])),
 		tipos_manuais: await tiposManuais(), limite_recalculo: t.LIMITE_RECALCULO, maximo_dias_recalculo: t.MAXIMO_DIAS_RECALCULO,
 	};
 }
 
-module.exports = { estrutura, fonte, colunas, paraTela, listar, ler, itensDoLancamento, tiposManuais, tipoLancamento, pedido, opcoes };
+module.exports = { estrutura, fonte, colunas, paraTela, listar, ler, itensDoLancamento, tiposManuais, tipoLancamento, pedido, opcoes, filtros };

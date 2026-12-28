@@ -15,6 +15,16 @@ router.get('/controlePedidos', verificarjwt, (req, res) => {
 
 /* GET dashboard pedidos */
 router.get('/dashboard', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Resumo dos pedidos do Dashboard de vendedores: quantidade, valor, itens vendidos e positivação, no total e por vendedor.<br><br>Mesmas travas do Dashboard de vendedores: 721.01 (ou 393.06) para acessar; sem 017.83, 017.13 ou 001.18 só o próprio vendedor; sem 017.83 só o departamento do usuário; só as empresas liberadas.` */
+	/* #swagger.parameters['vendedor'] = { in: 'query', type: 'string', description: 'Código do vendedor ou lista separada por vírgula; -1 não traz nenhum.', example: '12,34' } */
+	/* #swagger.parameters['filial'] = { in: 'query', type: 'string', description: 'Código da empresa ou lista separada por vírgula.', example: '1' } */
+	/* #swagger.parameters['mes'] = { in: 'query', type: 'integer', description: 'Mês do cadastro do pedido (com ano).', example: 12 } */
+	/* #swagger.parameters['ano'] = { in: 'query', type: 'integer', description: 'Ano do cadastro do pedido (com mes).', example: 2026 } */
+	/* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Usada sem mes e ano.', example: '2026-12-01' } */
+	/* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Usada sem mes e ano.', example: '2026-12-31' } */
+	/* #swagger.responses[403] = { description: 'Sem permissão ou empresa não liberada' } */
 	pedido.dashboard(req, res);
 });
 

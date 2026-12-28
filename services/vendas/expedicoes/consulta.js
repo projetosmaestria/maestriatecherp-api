@@ -40,7 +40,8 @@ const limpo = (v) => String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g
 const cacheEstrutura = bancoEmpresa.porEmpresa(() => ({ promessa: null }));
 async function lerEstrutura(tr) {
 	const linhas = await b.consultar(`SELECT TABLE_SCHEMA AS banco, TABLE_NAME AS tabela, COLUMN_NAME AS coluna FROM information_schema.COLUMNS
-		WHERE (TABLE_SCHEMA = :pri AND (TABLE_NAME IN ('expedicoes', 'fatur_exped', 'prod_fatur_exped', 'codigo_rastreamento', 'historico_codigo_rastreamento', 'mvto_produtos')
+		WHERE (TABLE_SCHEMA = :pri AND (TABLE_NAME IN ('expedicoes', 'fatur_exped', 'prod_fatur_exped', 'codigo_rastreamento', 'historico_codigo_rastreamento', 'mvto_produtos',
+				'expedicoes_volumes', 'caixa_separacao', 'pedidos_nf')
 			OR (TABLE_NAME = 'parametros' AND COLUMN_NAME IN ('SEPARAR_CAIXAS_EXPEDICAO', 'CALCULAR_PESO_CARACTERISTICA', 'CALCULAR_VOLUME_CARACTERISTICA'))
 			OR (TABLE_NAME = 'empresas' AND COLUMN_NAME IN ('INTEGRACAO_PRECODE', 'SINCRONIZAR_NOTA_FISCAL_PRECODE', 'INTEGRAR_EXPEDICAO_PRECODE'))))
 		OR (TABLE_SCHEMA = :pub AND TABLE_NAME = 'cad_clie' AND COLUMN_NAME IN ('HORA_INICIO_JANELA_ENTREGA', 'HORA_TERMINO_JANELA_ENTREGA'))`,
@@ -51,7 +52,7 @@ async function lerEstrutura(tr) {
 	return {
 		colunas: expedicoes, sequencia: de('fatur_exped').has('SEQUENCIA'), parametros: [...de('parametros')], rastreio: de('codigo_rastreamento').size > 0,
 		historicoRastreio: de('historico_codigo_rastreamento').size > 0, mvto: de('mvto_produtos'), janela: de('cad_clie').size === 2,
-		precode: de('empresas').size === 3,
+		precode: de('empresas').size === 3, volumes: de('expedicoes_volumes').size > 0, caixas: de('caixa_separacao').size > 0 && de('pedidos_nf').size > 0,
 	};
 }
 /** Estrutura do banco (lida uma vez por empresa). */
@@ -360,8 +361,21 @@ async function rastreiosDas(notas, tr = null) {
 }
 
 /**
+ * Caixas da separação (caixa_separacao, criadas na separação com leitor do SAX desktop) dos pedidos das notas da
+ * expedição: { total, pendentes }. Pendente = ainda não conferida em "Separar caixas" do desktop. Sem caixa nenhuma não há o
+ * que separar, e a entrega fica liberada (o desktop a bloqueava para sempre).
+ */
+async function caixasDa(codigo, tr = null) {
+	if (!(await estrutura(tr)).caixas) return { total: 0, pendentes: 0 };
+	const [r] = await b.consultar(`SELECT COUNT(*) AS total, SUM(IFNULL(cs.QTDE_SEPARADA, 0) < 1) AS pendentes FROM ${PRI()}.caixa_separacao cs
+		WHERE cs.ORCAMENTO > 0 AND cs.ORCAMENTO IN (SELECT p.PEDIDO FROM ${PRI()}.fatur_exped fe JOIN ${PRI()}.pedidos_nf p ON p.NF = fe.FATUR AND p.COMP_VEND <> 'C'
+			WHERE fe.EXPED = :c)`, { c: Number(codigo) || 0 }, tr);
+	return { total: Number(r.total) || 0, pendentes: Number(r.pendentes) || 0 };
+}
+
+/**
  * Notas da entrega (TForm_ExpedicoesPendentes do desktop): as que já têm a entrega informada no rastreio e as pendentes.
- * Devolve { expedicao, entregues, pendentes, separar_caixas }.
+ * Devolve { expedicao, entregues, pendentes, separar_caixas, caixas } (separar_caixas: há caixa por separar e o parâmetro exige).
  */
 async function entrega(codigo) {
 	const x = await ler(codigo);
@@ -371,11 +385,12 @@ async function entrega(codigo) {
 		const r = rastreios.get(n.codigo);
 		return { ...n, entrega: r ? r.entrega : '', codigo_rastreio: r ? r.cod_rastreio : '' };
 	});
-	const par = await parametros();
+	const exige = (await parametros()).separar_caixas;
+	const caixas = exige ? await caixasDa(x.codigo) : { total: 0, pendentes: 0 };
 	return {
 		expedicao: { codigo: x.codigo, situacao: x.situacao, texto_responsavel: x.texto_responsavel, texto_transportadora: x.texto_transportadora, separacao: x.separacao },
 		entregues: notas.filter((n) => n.entrega), pendentes: notas.filter((n) => !n.entrega),
-		separar_caixas: par.separar_caixas && x.separacao !== 'I',
+		separar_caixas: caixas.pendentes > 0, caixas: { exige, ...caixas },
 	};
 }
 
@@ -412,6 +427,37 @@ async function impressao(codigo) {
 	});
 	const enderecoTransp = transp ? [transp.endereco, transp.numero ? `nº ${transp.numero}` : '', [transp.cidade, transp.uf].filter(Boolean).join('/')].filter(Boolean).join(', ') : '';
 	return { expedicao: { ...x, notas: undefined, endereco_transportadora: enderecoTransp }, notas };
+}
+
+/**
+ * Canhotos das notas da expedição, na ordem de entrega (Visualizar/imprimir > Canhotos das NFs do desktop, canhoto.fr3):
+ * o emitente (empresa da nota), o destinatário, o número, a série, a emissão e o valor. Notas canceladas não entram.
+ */
+async function canhotos(codigo) {
+	const x = await ler(codigo);
+	if (!x) return null;
+	const linhas = x.notas.length ? await b.consultar(`SELECT N.CODIGO AS codigo, N.NUMERO_NF AS numero, TRIM(S.NOME) AS serie, TRIM(S.SERIE) AS serie_fiscal, S.MOD_SINTEGRA AS modelo, N.CANCELADA AS cancelada,
+			TRIM(N.ENDERECO_CLI_FOR) AS endereco, TRIM(N.NUMERO_CLI_FOR) AS numero_endereco, TRIM(N.BAIRRO_CLI_FOR) AS bairro, TRIM(N.CIDADE_CLI_FOR) AS cidade, TRIM(N.ESTADO_CLI_FOR) AS uf,
+			TRIM(E.RAZAO_SOCIAL) AS emitente, TRIM(E.CNPJ) AS cnpj
+		FROM ${PRI()}.cad_nf N LEFT JOIN ${PRI()}.series S ON S.FILIAL = N.FILIAL AND S.CODIGO = N.SERIE LEFT JOIN ${PRI()}.empresas E ON E.FILIAL = N.FILIAL
+		WHERE N.CODIGO IN (:notas)`, { notas: x.notas.map((n) => n.codigo) }) : [];
+	const porNota = new Map(linhas.map((l) => [Number(l.codigo), l]));
+	const validas = x.notas.filter((n) => n.situacao_nfe !== 'C' && (porNota.get(n.codigo) || {}).cancelada !== 'S');
+	return {
+		expedicao: { codigo: x.codigo, texto_responsavel: x.texto_responsavel, texto_transportadora: x.texto_transportadora }, canceladas: x.notas.length - validas.length,
+		notas: validas.map((n) => {
+			const l = porNota.get(n.codigo) || {};
+			const documento = t.DOCUMENTOS[String(l.modelo || '').trim()];
+			return {
+				codigo: n.codigo, numero: String(Number(l.numero) || 0).padStart(9, '0'), documento: documento || 'Nota fiscal',
+				// Na NF-e e na NFC-e, a série do DANFE (3 dígitos); nas outras, o nome da série
+				serie: documento ? String(Number(l.serie_fiscal) || 0).padStart(3, '0') : limpo(l.serie),
+				emitente: limpo(l.emitente), cnpj: limpo(l.cnpj), destinatario: limpo(n.cliente.replace(/^\d+ - /, '')),
+				endereco: [[limpo(l.endereco), limpo(l.numero_endereco)].filter(Boolean).join(', '), limpo(l.bairro), [limpo(l.cidade), limpo(l.uf)].filter(Boolean).join('/')].filter(Boolean).join(' - '),
+				emissao: n.emissao, total: n.total, pedido: n.pedido,
+			};
+		}),
+	};
 }
 
 /**
@@ -461,6 +507,6 @@ async function relatorio(q = {}, filiaisNota = '') {
 }
 
 module.exports = {
-	LIMITE_LISTA, estrutura, parametros, opcoes, condicoes, listar, bruta, ler, notasDa, totaisDas, notasDisponiveis, veiculos, rastreiosDas, entrega,
-	impressao, relatorio, notaDe, resumo, numeroNota,
+	LIMITE_LISTA, estrutura, parametros, opcoes, condicoes, listar, bruta, ler, notasDa, totaisDas, notasDisponiveis, veiculos, rastreiosDas, caixasDa, entrega,
+	impressao, canhotos, relatorio, notaDe, resumo, numeroNota,
 };

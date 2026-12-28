@@ -22,6 +22,10 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * também para o produto que não controla lote. Sem a quantidade, vale a do item (o desktop, na ação "para todos os
  * produtos", repetia a mesma quantidade em todos). Conferido por `lerDigitado`, com o parâmetro ligado.
  * A linha some junto com a nota (chave estrangeira ON DELETE CASCADE em cad_nf).
+ *
+ * NF-e e NFC-e emitidas pelo SysNF (25/12/2026, docs/fiscal/rastreabilidade_nfe_nfce.md): o corpo da nota leva a linha
+ * gravada ou, sem ela, TODOS os lotes do item (mvto_lotes_series), por `lotesParaNota`. Por isso o item de vários lotes
+ * só gera aviso quando a nota não sai pelo SysNF.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -56,6 +60,46 @@ function montarRastro({ lotes = [], quantidade = 0, rotulo = 'O item' } = {}) {
 		return { linha: null, aviso: `${rotulo}: o lote ${numeroLote} não tem ${falta} no cadastro e a NF-e exige as duas datas no rastro; ${comoInformar}.` };
 	}
 	return { linha: { numeroLote, quantidade: Math.round((Number(quantidade) || 0) * 1000) / 1000, fabricacao, validade }, aviso: '' };
+}
+
+/**
+ * Rastreabilidade do item no corpo da nota do SysNF. Pura.
+ *   linha: a gravada em mvto_produtos_rastreabilidade { lote, quantidade, fabricacao, validade } (vale no lugar dos lotes)
+ *   lotes: os do movimento do item [{ lote, quantidade (na unidade do documento), fabricacao, validade }]
+ * Devolve { lotes: [{ lote, quantidade, fabricacao, validade }], aviso }. Faltando dado em um lote, o item vai sem a
+ * rastreabilidade (nada é inventado nem enviado pela metade). Série sem número de lote não é lote.
+ */
+function lotesParaNota({ linha = null, lotes = [], rotulo = 'O item' } = {}) {
+	const origem = linha ? [linha] : (lotes || []).filter((l) => String(l.lote || '').trim());
+	if (!origem.length) return { lotes: [], aviso: '' };
+	const sem = (motivo) => ({ lotes: [], aviso: `${rotulo} vai sem a rastreabilidade: ${motivo}.` });
+	if (!linha && origem.length !== lotes.length) return sem('há série sem número de lote junto com lotes numerados');
+	const juntos = new Map();
+	for (const l of origem) {
+		const r = { lote: String(l.lote || '').trim(), quantidade: Number(l.quantidade) || 0, fabricacao: dataIso(l.fabricacao), validade: dataIso(l.validade) };
+		if (!r.lote) return sem('falta o número do lote');
+		if (r.lote.length > 20) return sem(`o lote ${r.lote} tem mais de 20 caracteres`);
+		const falta = [!r.fabricacao && 'fabricação', !r.validade && 'validade'].filter(Boolean).join(' e ');
+		if (falta) return sem(`o lote ${r.lote} não tem a data de ${falta}`);
+		// Séries do mesmo lote somam num lote só
+		const chave = `${r.lote.toLowerCase()}|${r.fabricacao}|${r.validade}`;
+		if (juntos.has(chave)) juntos.get(chave).quantidade += r.quantidade; else juntos.set(chave, r);
+	}
+	const lista = [...juntos.values()].map((r) => ({ ...r, quantidade: Math.round(r.quantidade * 1000) / 1000 }));
+	const vazio = lista.find((r) => !(r.quantidade > 0));
+	if (vazio) return sem(`a quantidade do lote ${vazio.lote} é menor que 0,001`);
+	if (lista.length > 500) return sem(`são ${lista.length} lotes e a nota aceita até 500`);
+	return { lotes: lista, aviso: '' };
+}
+
+/** Datas que a SEFAZ recusa (rejeições 870 e 877). hoje: AAAA-MM-DD. Pura. */
+function conferirDatas(lotes, { rotulo = 'Item', hoje } = {}) {
+	const erros = [];
+	for (const l of lotes || []) {
+		if (l.validade < l.fabricacao) erros.push(`${rotulo}: a validade do lote ${l.lote} é anterior à fabricação. Corrija as datas do lote.`);
+		if (hoje && l.fabricacao > hoje) erros.push(`${rotulo}: a data de fabricação do lote ${l.lote} é futura. Corrija as datas do lote.`);
+	}
+	return erros;
 }
 
 const PARAMETRO_DESLIGADO = 'a rastreabilidade da NF-e só é informada com "Informar rastreabilidade nas vendas" ligado em Parâmetros do sistema > Lotes e séries';
@@ -136,9 +180,27 @@ async function gravarDoItem({ nota, item, entSai, quantidade, lotes, rotulo, dig
 	const porId = new Map(cadastro.map((c) => [Number(c.CODIGO), c]));
 	const lista = ids.map((id) => porId.get(id)).filter(Boolean).map((c) => ({ lote: c.LOTE, serie: c.SERIE, fabricacao: c.FABRIC, validade: c.VALID }));
 	const { linha, aviso } = montarRastro({ lotes: lista, quantidade, rotulo: rotulo || `O item ${item} (quantidade ${qtd(quantidade)})` });
-	if (!linha) return { gravado: false, aviso };
+	if (!linha) {
+		// Vários lotes completos: pelo SysNF a nota leva todos (a tabela guarda só um por item, por causa do desktop)
+		const completos = aviso && lista.length > 1 && lotesParaNota({ lotes: lista.map((l) => ({ ...l, quantidade: 1 })) }).lotes.length > 0;
+		return { gravado: false, aviso: completos && (await saiPeloSysnf(nota, transaction)) ? '' : aviso };
+	}
 	await inserir({ nota, item, linha }, transaction);
 	return { gravado: true, aviso: '' };
+}
+
+/** A nota é de uma série NF-e/NFC-e que a empresa emite pelo SysNF? (cache na transação; base sem as colunas = não) */
+async function saiPeloSysnf(nota, transaction) {
+	const estado = transaction.__rastroNfe || (transaction.__rastroNfe = {});
+	if (!estado.sysnf) estado.sysnf = new Map();
+	if (estado.sysnf.has(nota)) return estado.sysnf.get(nota);
+	const [l] = await transaction.sequelize.query(`SELECT TRIM(S.MODELO) MODELO, TRIM(E.SYSNF_URL) URL, E.SYSNF_TIPOS TIPOS
+		FROM ${P()}_principal.cad_nf N JOIN ${P()}_principal.series S ON S.CODIGO = N.SERIE JOIN ${P()}_principal.empresas E ON E.FILIAL = N.FILIAL
+		WHERE N.CODIGO = :nota`, { type: QueryTypes.SELECT, replacements: { nota: Number(nota) }, transaction }).catch(() => [null]);
+	const tipo = { 55: 'nfe', 65: 'nfce' }[l && l.MODELO];
+	const sim = !!(tipo && l.URL && String(l.TIPOS || '').toLowerCase().split(/[,;\s]+/).includes(tipo));
+	estado.sysnf.set(nota, sim);
+	return sim;
 }
 
 async function inserir({ nota, item, linha }, transaction) {
@@ -159,4 +221,4 @@ async function daNota(nota) {
 	return new Map(linhas.map((l) => [Number(l.ITEM), { lote: l.LOTE || '', quantidade: Number(l.QUANTIDADE_LOTE) || 0, fabricacao: l.FABRICACAO, validade: l.VALIDADE }]));
 }
 
-module.exports = { montarRastro, daNota, lerDigitado, descrever, gravarDoItem, ativo };
+module.exports = { montarRastro, lotesParaNota, conferirDatas, daNota, lerDigitado, descrever, gravarDoItem, ativo };

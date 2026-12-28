@@ -8,7 +8,7 @@
  *                impressão/roteirização e relatório
  *   gravacao.js  gravar (expedição + notas na ordem de entrega) e excluir (transação)
  *   entrega.js   entregar (rastreio, integrações, quantidades expedidas e estoque) e voltar a aguardar
- * Continuam no SAX desktop: separar caixas, separar volumes, canhotos, recuperar XML, Skyhub e os relatórios
+ * Continuam no SAX desktop: separar caixas, separar volumes, Skyhub e os relatórios
  * personalizados (FastReport). A tela antiga general/expedition (entregas do responsável, API /expedicao) não muda.
  */
 const tabelas = require('./tabelas');
@@ -20,6 +20,6 @@ const entrega = require('./entrega');
 
 module.exports = {
 	tabelas, regras, catalogo, estrutura: consulta.estrutura, opcoes: consulta.opcoes, listar: consulta.listar, ler: consulta.ler,
-	notasDisponiveis: consulta.notasDisponiveis, veiculos: consulta.veiculos, entregaPrevia: consulta.entrega, impressao: consulta.impressao,
+	notasDisponiveis: consulta.notasDisponiveis, veiculos: consulta.veiculos, entregaPrevia: consulta.entrega, impressao: consulta.impressao, canhotos: consulta.canhotos,
 	relatorio: consulta.relatorio, gravar: gravacao.gravar, excluir: gravacao.excluir, entregar: entrega.entregar, aguardar: entrega.aguardar,
 };

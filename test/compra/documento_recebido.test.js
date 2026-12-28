@@ -155,6 +155,16 @@ describe('CT-e', () => {
 		expect(r.lancados).toBe(1);
 		expect(r.resultados.map((x) => x.ok)).toEqual([false, true, false]);
 	});
+	test('documento de fora (Qive): usa o XML e a chave dele, trava a série e liga o documento recebido, se houver', async () => {
+		const deFora = (extra = {}) => async () => [doc({ id: CHAVE, chave: CHAVE, externo: true, xml: xmlCte({ toma: '0' }), ...extra })];
+		const r = await cte.lancar({ userId: 9 }, { ids: [CHAVE], dados: DADOS, confirmados: [CHAVE] }, deFora());
+		expect(r).toMatchObject({ lancados: 1, resultados: [{ id: CHAVE, ok: true, nota: 900 }] });
+		expect(xmlDoDocumento).not.toHaveBeenCalled();
+		expect(mockConsultar.mock.calls.some(([sql]) => /pri\.series WHERE CODIGO = :serie FOR UPDATE/.test(sql))).toBe(true);
+		expect(mockSql.executar.mock.calls.some(([sql, v]) => /UPDATE pri\.nfe_destinadas/.test(sql) && v.chave === CHAVE && v.nota === 900)).toBe(true);
+		const comMotivo = await cte.lancar({ userId: 9 }, { ids: [CHAVE], dados: DADOS }, deFora({ motivo: 'O CT-e não está autorizado pela SEFAZ.' }));
+		expect(comMotivo.resultados[0]).toMatchObject({ ok: false, mensagem: expect.stringMatching(/não está autorizado/) });
+	});
 	test('lançado por outro usuário no meio do caminho: não grava a segunda nota', async () => {
 		const antes = mockConsultar.getMockImplementation();
 		mockConsultar.mockImplementation(async (sql, ...a) => (/FOR UPDATE/.test(sql) ? [{ nota: 88 }] : antes(sql, ...a)));

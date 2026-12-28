@@ -108,3 +108,68 @@ describe('gravarDoItem', () => {
 		expect(t.inserts).toEqual([]);
 	});
 });
+
+describe('lotesParaNota (corpo da NF-e/NFC-e do SysNF)', () => {
+	const { lotesParaNota, conferirDatas } = require('../../services/financeiro/rastreabilidade_nfe');
+	const l = (x = {}) => ({ lote: 'A', quantidade: '2.0000000', fabricacao: '2026-01-10', validade: '2027-01-10', ...x });
+
+	test('todos os lotes do item, com a quantidade de cada um', () => {
+		expect(lotesParaNota({ lotes: [l(), l({ lote: 'B', quantidade: 0.33349 })] })).toEqual({ aviso: '',
+			lotes: [l({ quantidade: 2 }), l({ lote: 'B', quantidade: 0.333 })] });
+	});
+	test('séries do mesmo lote somam', () => {
+		expect(lotesParaNota({ lotes: [l({ quantidade: 1 }), l({ lote: 'a ', quantidade: 1 })] }).lotes).toEqual([l({ quantidade: 2 })]);
+	});
+	test('a linha gravada na nota vale no lugar dos lotes', () => {
+		expect(lotesParaNota({ linha: l({ lote: 'DIG' }), lotes: [l(), l({ lote: 'B' })] }).lotes).toEqual([l({ lote: 'DIG', quantidade: 2 })]);
+	});
+	test('sem lote ou só série: nada e sem aviso', () => {
+		expect(lotesParaNota({})).toEqual({ lotes: [], aviso: '' });
+		expect(lotesParaNota({ lotes: [l({ lote: '' })] })).toEqual({ lotes: [], aviso: '' });
+	});
+	test('faltando dado em um lote, o item inteiro vai sem e avisa', () => {
+		const casos = [[l({ validade: null }), /lote A não tem a data de validade/], [l({ fabricacao: '', validade: '' }), /fabricação e validade/],
+			[l({ lote: '' }), /série sem número de lote/], [l({ lote: 'X'.repeat(21) }), /mais de 20/], [l({ quantidade: 0.0004 }), /menor que 0,001/]];
+		for (const [ruim, msg] of casos) {
+			const r = lotesParaNota({ lotes: [l({ lote: 'OK' }), ruim], rotulo: 'Item 1' });
+			expect(r.lotes).toEqual([]);
+			expect(r.aviso).toMatch(/^Item 1 vai sem a rastreabilidade/);
+			expect(r.aviso).toMatch(msg);
+		}
+		expect(lotesParaNota({ lotes: Array.from({ length: 501 }, (_, i) => l({ lote: `L${i}` })) }).aviso).toMatch(/até 500/);
+	});
+	test('datas recusadas pela SEFAZ (870 e 877)', () => {
+		expect(conferirDatas([l(), l({ validade: '2026-01-10' })], { hoje: '2026-01-10' })).toEqual([]);
+		expect(conferirDatas([l({ validade: '2026-01-09' })], { rotulo: 'Item 1', hoje: '2026-12-25' })).toEqual([expect.stringMatching(/^Item 1: a validade do lote A é anterior/)]);
+		expect(conferirDatas([l({ fabricacao: '2026-12-26', validade: '2027-12-26' })], { hoje: '2026-12-25' })).toEqual([expect.stringMatching(/futura/)]);
+		expect(conferirDatas(undefined)).toEqual([]);
+	});
+});
+
+describe('aviso de vários lotes ao gravar', () => {
+	const lotes = [{ CODIGO: 7, LOTE: 'A', SERIE: '', FABRIC: '2026-01-10', VALID: '2027-01-10' }, { CODIGO: 8, LOTE: 'B', SERIE: '', FABRIC: '2026-01-10', VALID: '2027-01-10' }];
+	const gravar = async (nota, cadastro = lotes) => {
+		const consultas = [];
+		const query = jest.fn(async (sql) => {
+			consultas.push(sql);
+			if (/INFORMAR_RASTREABILIDADE_VENDAS/.test(sql)) return [{ v: 'S' }];
+			if (/lotes_series/.test(sql)) return cadastro;
+			if (/SYSNF_URL/.test(sql)) { if (nota === 'erro') throw new Error('sem a coluna'); return [nota]; }
+			throw new Error(`não prevista: ${sql}`);
+		});
+		const r = await gravarDoItem({ nota: 10, item: 1, entSai: 'S', quantidade: 2, lotes: [{ lote_serie: 7 }, { lote_serie: 8 }] }, { transaction: { sequelize: { query } } });
+		return { ...r, sysnf: consultas.filter((s) => /SYSNF_URL/.test(s)).length };
+	};
+	test('nota que sai pelo SysNF: sem aviso (a nota leva todos)', async () => {
+		expect(await gravar({ MODELO: '65', URL: 'https://x', TIPOS: 'nfse,nfce' })).toEqual({ gravado: false, aviso: '', sysnf: 1 });
+	});
+	test('fora do SysNF, ou base sem as colunas: mantém o aviso', async () => {
+		for (const nota of [{ MODELO: '55', URL: 'https://x', TIPOS: 'nfce' }, { MODELO: '65', URL: '', TIPOS: 'nfce' }, 'erro']) {
+			expect((await gravar(nota)).aviso).toMatch(/saiu de 2 lotes/);
+		}
+	});
+	test('lote sem data: avisa também no SysNF', async () => {
+		const r = await gravar({ MODELO: '65', URL: 'https://x', TIPOS: 'nfce' }, [lotes[0], { ...lotes[1], VALID: null }]);
+		expect(r.aviso).not.toBe('');
+	});
+});

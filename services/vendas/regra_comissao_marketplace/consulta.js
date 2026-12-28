@@ -1,7 +1,10 @@
 const b = require('../../financeiro/baixa/banco');
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const regras = require('./regras');
+const catalogo = require('./catalogo');
+const filtroLista = require('../filtro_lista');
 const t = require('./tabelas');
+const rf = require('../../geral/regras_filiais');
 
 /*
  * Leituras das Regras de Comissão Marketplace: a estrutura das tabelas neste banco (lida uma vez por empresa), a lista
@@ -56,11 +59,13 @@ const FONTES = () => {
 };
 const fonte = (dimensao, lista) => (FONTES()[dimensao] || {})[lista || ''];
 
-/** Busca da tela para incluir itens numa lista: palavras no nome (número também no código), paginada. */
-async function buscar(dimensao, lista, q = {}) {
+/** Busca da tela para incluir itens numa lista: palavras no nome (número também no código), paginada. Com `filiais`, só as empresas liberadas. */
+async function buscar(dimensao, lista, q = {}, filiais = null) {
 	const f = fonte(dimensao, lista);
 	if (!f) throw regras.erro(422, 'Lista inválida.');
 	const where = ['1 = 1'];
+	const porFilial = dimensao === 'empresas' ? rf.condicaoCadastro(filiais, 'x.FILIAL') : '';
+	if (porFilial) where.push(porFilial);
 	const params = {};
 	regras.texto(q.texto).split(/\s+/).filter(Boolean).slice(0, 6).forEach((p, i) => {
 		params[`t${i}`] = `%${p.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -84,6 +89,20 @@ async function existentes(dimensao, lista, itens, tr = null) {
 		{ cods: [...new Set(itens.map((x) => x.codigo))] }, tr);
 	return new Set(linhas.map((l) => `${Number(l.codigo)}/${Number(l.grupo) || 0}`));
 }
+
+/*
+ * Empresas liberadas ao usuário (`filiais`: null = todas): a regra aparece quando é geral ou tem ao menos uma empresa
+ * liberada na lista; das outras ele vê só a quantidade (aplicacao.empresas.ocultas).
+ */
+const TABELA_EMPRESAS = t.DIMENSAO.empresas.listas[''];
+const condicaoFiliais = (filiais) => rf.condicaoLista(filiais, {
+	especifica: `IFNULL(a.${t.DIMENSAO.empresas.coluna}, 'G') = 'E'`, filial: `fe.${TABELA_EMPRESAS.campo}`, de: `FROM ${b.PRI()}.${TABELA_EMPRESAS.tabela} fe WHERE fe.REGRA_ID = a.ID`,
+});
+const empresaDe = (x) => x.codigo;
+/** A regra lida (completa) é vista pelo usuário? */
+const visivel = (r, filiais) => !!r && rf.listaVisivel(r.aplicacao.empresas.itens, filiais, empresaDe);
+/** Empresas da regra (completa) não liberadas ao usuário. */
+const ocultas = (r, filiais) => (r ? rf.separar(r.aplicacao.empresas.itens, filiais, empresaDe).ocultas : []);
 
 const FROM = () => `FROM ${b.PRI()}.regra_comis_marketplace a`;
 function colunasRegra(e) {
@@ -147,12 +166,19 @@ async function contarItens(ids, tr = null) {
 	return qtd;
 }
 
+/** Campos do filtro avançado que este banco tem. */
+const camposFiltro = (e) => catalogo.campos({ PRI: b.PRI(), PUB: b.PUB() }, (coluna) => e.regra_comis_marketplace.has(coluna));
+/** Catálogo do filtro avançado para a tela. */
+const filtros = async () => filtroLista.paraTela(camposFiltro(await estrutura()), catalogo.opcoes(), catalogo.ATALHOS);
+
 /** Lista: { total, data } com o resumo de cada aplicação. limit -1 = todas (exportação). */
-async function listar(q = {}) {
+async function listar(q = {}, { filiais = null } = {}) {
 	const e = await estrutura();
 	const data = hoje();
-	const { sql, params } = regras.condicoesBusca(q, data);
+	const { sql: busca, params } = filtroLista.aplicar(regras.condicoesBusca(q, data), q.avancado, camposFiltro(e));
+	const sql = [busca, condicaoFiliais(filiais)].filter(Boolean).join(' AND ');
 	const [cont] = await b.consultar(`SELECT COUNT(*) AS n ${FROM()} WHERE ${sql}`, params);
+	if (filtroLista.somenteTotal(q)) return { total: Number(cont.n) };
 	const pedido = Number(q.limit);
 	const limite = pedido === -1 ? 5000 : Math.min(Math.max(pedido || 50, 1), 500);
 	const linhas = await b.consultar(`SELECT ${colunasRegra(e)} ${FROM()} WHERE ${sql} ORDER BY ${ordem(q)}
@@ -197,8 +223,8 @@ async function uso(id, tr = null) {
 	return { itens: Number(r.itens) || 0, pedidos: Number(r.pedidos) || 0 };
 }
 
-/** Regra completa (aplicação com os itens e os nomes, uso), ou null. `travar` = FOR UPDATE (gravação). */
-async function ler(id, tr = null, { travar = false } = {}) {
+/** Regra completa (aplicação com os itens e os nomes, uso), ou null. `travar` = FOR UPDATE (gravação). `filiais`: a que o usuário não vê volta null. */
+async function ler(id, tr = null, { travar = false, filiais = null } = {}) {
 	const e = await estrutura();
 	const [l] = await b.consultar(`SELECT ${colunasRegra(e)} ${FROM()} WHERE a.ID = :id AND a.ID > 0 ${travar ? 'FOR UPDATE' : ''}`, { id: Number(id) || 0 }, tr);
 	if (!l) return null;
@@ -209,6 +235,9 @@ async function ler(id, tr = null, { travar = false } = {}) {
 		const lista = dim.sub ? (dim.listas[l[dim.sub]] ? l[dim.sub] : '') : '';
 		r.aplicacao[dim.chave] = { tipo, lista, itens: tipo === 'E' && dim.listas[lista] ? await itensGravados(e, dim, lista, r.id, tr) : [] };
 	}
+	if (!visivel(r, filiais)) return null;
+	const empresas = rf.separar(r.aplicacao.empresas.itens, filiais, empresaDe);
+	Object.assign(r.aplicacao.empresas, { itens: empresas.liberadas, ocultas: empresas.ocultas.length });
 	const cond = Object.fromEntries(Object.entries(t.CONDICIONAL).map(([k, c]) => [k, Number(l[c]) || 0]));
 	if (r.aplicacao.produtos.tipo === 'C') {
 		const [n] = await b.consultar(`SELECT (SELECT TRIM(NOME) FROM ${b.PUB()}.cad_pgru WHERE CODIGO = :g) AS grupo,
@@ -235,4 +264,4 @@ function opcoes() {
 	};
 }
 
-module.exports = { estrutura, coluna, fonte, buscar, existentes, listar, ler, uso, opcoes, contarItens };
+module.exports = { condicaoFiliais, visivel, ocultas, estrutura, coluna, fonte, buscar, existentes, listar, ler, uso, opcoes, filtros, contarItens };

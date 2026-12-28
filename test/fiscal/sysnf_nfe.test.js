@@ -29,7 +29,7 @@ jest.mock('../../services/fiscal/sysnf/nfe_payload', () => ({
 	}),
 }));
 
-const mockDb = { nf: {}, param: {}, empresa: {}, xml: [], xmlNfe: '', destinatario: {}, referencias: [], notaDebito: {} };
+const mockDb = { nf: {}, param: {}, empresa: {}, xml: [], xmlNfe: '', destinatario: {}, referencias: [], notaDebito: {}, itens: [], rastro: {} };
 jest.mock('../../services/fiscal/sysnf/banco', () => {
 	const norm = (s) => s.replace(/\s+/g, ' ');
 	return {
@@ -46,7 +46,10 @@ jest.mock('../../services/fiscal/sysnf/banco', () => {
 			if (/FROM teste_publico\.cad_clie C/.test(s)) return [{ ...mockDb.destinatario }];
 			if (/FROM teste_publico\.cad_forn F/.test(s)) return [];
 			if (/dados_cliente_nfce/.test(s)) return [];
-			if (/FROM teste_principal\.mvto_produtos MP/.test(s)) return [];
+			if (/FROM teste_principal\.mvto_produtos MP/.test(s)) return mockDb.itens.map((i) => ({ ...i }));
+			if (/INFORMAR_RASTREABILIDADE_VENDAS/.test(s)) { if (mockDb.rastro.erro) throw mockDb.rastro.erro; return [{ LIGADO: mockDb.rastro.ligado }]; }
+			if (/FROM teste_principal\.mvto_produtos_rastreabilidade/.test(s)) return mockDb.rastro.linhas;
+			if (/FROM teste_principal\.mvto_lotes_series M/.test(s)) return mockDb.rastro.lotes;
 			if (/FROM teste_financeiro\.ct_receb CR/.test(s)) return [];
 			if (/information_schema/.test(s)) return [{ ...mockDb.notaDebito.estrutura }];
 			if (/SELECT (T\.|NULL AS )TIPO_NOTA_DEBITO, (T\.|NULL AS )TIPO_NOTA_CREDITO FROM teste_principal\.cad_nf/.test(s)) {
@@ -407,6 +410,50 @@ describe('prévia', () => {
 	});
 });
 
+describe('espelho', () => {
+	const pdf = respostaHttp(200, undefined, { tipo: 'application/pdf', buffer: Buffer.from('%PDF-1.7 x') });
+	const xml = respostaHttp(200, undefined, { tipo: 'application/xml', buffer: Buffer.from('<NFe xmlns="x"></NFe>') });
+
+	test('PDF e XML com o corpo da emissão, sem travar nem gravar, em qualquer situação', async () => {
+		for (const situacao of ['N', 'R', 'P', 'A', 'C']) {
+			mockDb.nf.SITUACAO_NFE = situacao;
+			const http = rotas([['POST', /\/api\/v1\/nfe\/espelho\?formato=pdf&orientacao=paisagem$/, pdf], ['POST', /\/api\/v1\/nfe\/espelho\?formato=xml$/, xml]]);
+			const r = await nfe.espelho(700, { formato: 'pdf', orientacao: 'paisagem', http, env: ENV });
+			expect(r).toMatchObject({ nome: 'Espelho_NFe_1_1034.pdf', numero: 1034 });
+			expect(corpoDe(http)).toMatchObject({ numero: 1034, modelo_teste: '55' });
+			expect((await nfe.espelho(700, { formato: 'xml', http, env: ENV })).nome).toBe('Espelho_NFe_1_1034.xml');
+			expect(mockDb.nf.SITUACAO_NFE).toBe(situacao);
+		}
+		expect(banco.executar).not.toHaveBeenCalled();
+	});
+
+	test('recusas antes de chamar o SysNF', async () => {
+		const http = jest.fn();
+		const op = { http, env: ENV };
+		await expect(nfe.espelho(700, { ...op, formato: 'html' })).rejects.toMatchObject({ status: 422 });
+		mockPayload.erros = ['Item 1: NCM ausente.'];
+		await expect(nfe.espelho(700, op)).rejects.toMatchObject({ status: 422, erros: ['Item 1: NCM ausente.'] });
+		mockPayload.erros = [];
+		mockDb.nf.ORIGEM = 'T';
+		await expect(nfe.espelho(700, op)).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/terceiros/) });
+		mockDb.nf.ORIGEM = 'P';
+		await expect(nfe.espelho(700, { http, env: {} })).rejects.toMatchObject({ status: 503 });
+		mockDb.empresa.SYSNF_TIPOS = 'nfse';
+		await expect(nfe.espelho(700, op)).rejects.toMatchObject({ status: 409 });
+		nfceNota();
+		await expect(nfce.espelho(700, op)).rejects.toMatchObject({ status: 422 });
+		expect(http).not.toHaveBeenCalled();
+	});
+
+	test('SysNF sem a rota, erro de dados e resposta que não é o arquivo', async () => {
+		const com = (resposta, formato = 'pdf') => nfe.espelho(700, { formato, http: rotas([['POST', /espelho/, resposta]]), env: ENV });
+		await expect(com(respostaHttp(405, undefined))).rejects.toMatchObject({ status: 409, codigo: 'sysnf_sem_espelho' });
+		await expect(com(respostaHttp(422, { sucesso: false, codigo: 'tributos_invalidos', erro: 'Dados da NF-e inválidos.', erros: ['Item 1: CFOP 1102.', { mensagem: 'Item 2: CST.' }] }))).rejects.toMatchObject({ status: 422, codigo: 'tributos_invalidos', message: 'Dados da NF-e inválidos. Item 1: CFOP 1102. Item 2: CST.' });
+		await expect(com(respostaHttp(200, undefined, { tipo: 'application/pdf', buffer: Buffer.from('<html>') }))).rejects.toMatchObject({ status: 502 });
+		await expect(com(respostaHttp(200, undefined, { tipo: 'application/xml', buffer: Buffer.from('<erro/>') }), 'xml')).rejects.toMatchObject({ status: 502 });
+	});
+});
+
 describe('consultar', () => {
 	const sefazNfe = (cstat, situacao, extra = {}) => ['GET', /\/api\/v1\/nfe\/\d{44}\?sefaz=1$/, respostaHttp(200, { situacao, protocolo: '141', sefaz: { cStat: cstat, situacao, xMotivo: 'motivo' }, ...extra })];
 
@@ -632,6 +679,20 @@ describe('parte HTTP', () => {
 		expect(auditoria.registrar).not.toHaveBeenCalled();
 	});
 
+	test('espelho: sem permissão 403; gera o arquivo e registra no histórico', async () => {
+		helper.verificarPermissao.mockResolvedValueOnce(false);
+		const negado = resposta();
+		await ctrlNota.nfe.espelho(req(), negado);
+		expect(negado.statusCode).toBe(403);
+		const servico = { nome: 'NF-e', chave: 'nfe', espelho: jest.fn(async (c, { formato }) => ({ buffer: Buffer.from('x'), nome: `e.${formato}`, numero: 1034, formato })) };
+		for (const [query, tipo, texto] of [[{}, 'application/pdf', 'Impresso'], [{ formato: 'xml' }, 'application/xml; charset=utf-8', 'XML gerado']]) {
+			const res = resposta();
+			await ctrlNota.controller(servico).espelho(req({ query }), res);
+			expect(res.cabecalhos['Content-Type']).toBe(tipo);
+			expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ registroId: 700, depois: { espelho: texto } }));
+		}
+	});
+
 	test('emitir com sucesso: 201 e auditoria da NF-e (SysNF)', async () => {
 		const servico = {
 			nome: 'NF-e', chave: 'nfe',
@@ -757,5 +818,30 @@ describe('nota de débito de pagamento antecipado', () => {
 		});
 		mockDb.referencias = [DEBITO];
 		expect((await sysnf.nfe.carregarDados(700)).referencias).toEqual([DEBITO]);
+	});
+});
+
+describe('rastreabilidade dos itens (nota gravada, lotes do movimento e parâmetro)', () => {
+	const lote = (ITEM, x = {}) => ({ ITEM, lote: 'A', quantidade: 1, fabricacao: '2026-01-10', validade: '2027-01-10', ...x });
+	beforeEach(() => {
+		mockDb.itens = [{ ITEM: 1, PRODUTO: 5 }, { ITEM: 2, PRODUTO: 6 }, { ITEM: 3, PRODUTO: 7 }];
+		mockDb.rastro = { ligado: 'S', linhas: [lote(2, { lote: 'DIG' })], lotes: [lote(1), lote(1, { lote: 'B' }), lote(2), lote(3, { validade: null })] };
+	});
+	afterEach(() => { mockDb.itens = []; mockDb.rastro = {}; });
+	test('vários lotes, a linha gravada no lugar dos lotes e o aviso do item sem data', async () => {
+		const d = await nfe.carregarDados(700);
+		expect(d.itens.map((i) => i.RASTREABILIDADE.map((l) => l.lote))).toEqual([['A', 'B'], ['DIG'], []]);
+		expect(d.avisos).toEqual([expect.stringMatching(/Item 3 \(produto 7\) vai sem a rastreabilidade: o lote A não tem a data de validade/)]);
+		expect(d.hoje).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+	});
+	test('parâmetro desligado ou base sem a coluna: nada; outro erro do banco não é escondido', async () => {
+		mockDb.rastro.ligado = 'N';
+		let d = await nfe.carregarDados(700);
+		expect([d.avisos, d.itens.some((i) => i.RASTREABILIDADE)]).toEqual([[], false]);
+		mockDb.rastro.erro = Object.assign(new Error('coluna'), { original: { errno: 1054 } });
+		d = await nfe.carregarDados(700);
+		expect(d.avisos).toEqual([]);
+		mockDb.rastro.erro = new Error('conexão caiu');
+		await expect(nfe.carregarDados(700)).rejects.toThrow('conexão caiu');
 	});
 });

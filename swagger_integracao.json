@@ -112,9 +112,55 @@
     "/grupo/": {
       "get": {
         "description": "Permissão do usuário de integração: <b>011.01</b>.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query"
+          },
+          {
+            "name": "data_final",
+            "in": "query"
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "colunas)",
+            "in": "query"
+          }
+        ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -155,8 +201,8 @@
       "get": {
         "description": "Permissão do usuário de integração: <b>011.01</b>.",
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         },
         "tags": [
@@ -182,6 +228,156 @@
           "Grupos de produtos"
         ],
         "summary": "Consultar - Grupos de produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/grupo/{id}/fotos": {
+      "get": {
+        "tags": [
+          "Grupos de produtos"
+        ],
+        "description": "Fotos do grupo de produtos, sem o conteúdo: { itens: [{ codigo, seq, descricao, tamanho, arquivo }], situacao } (situacao diz onde as fotos ficam gravadas). Exige 011.01.<br><br>Permissão do usuário de integração: <b>011.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Grupos de produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Grupos de produtos"
+        ],
+        "description": "Inclui uma foto no grupo (campos foto e descricao): JPG, PNG ou WEBP até 5 MB, gravada em JPG. 409 com a foto repetida, 422 com o arquivo inválido. Exige 011.03.<br><br>Permissão do usuário de integração: <b>011.02</b>.",
+        "consumes": [
+          "multipart/form-data"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Grupos de produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/grupo/{id}/fotos/{foto}": {
+      "get": {
+        "tags": [
+          "Grupos de produtos"
+        ],
+        "description": "Imagem de uma foto do grupo (JPG). <code>?largura=</code> devolve a miniatura. Exige 011.01.<br><br>Permissão do usuário de integração: <b>011.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Grupos de produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Grupos de produtos"
+        ],
+        "description": "Altera a descrição de uma foto do grupo ({ descricao }, até 50 caracteres). Exige 011.03.<br><br>Permissão do usuário de integração: <b>011.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Grupos de produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Grupos de produtos"
+        ],
+        "description": "Remove uma foto do grupo e renumera as demais. Exige 011.03.<br><br>Permissão do usuário de integração: <b>011.04</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Excluir - Grupos de produtos",
         "security": [
           {
             "apiKeyAuth": []
@@ -1811,6 +2007,184 @@
           "Clientes"
         ],
         "summary": "Alterar - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/correios": {
+      "get": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Contrato próprio do cliente com os Correios: acesso (a senha nunca é devolvida, vem só <code>acesso_configurado</code>), remetente e dados do título a receber do frete. Traz também o endereço do cadastro e as empresas liberadas. Exige 433.110.<br><br>Permissão do usuário de integração: <b>001.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Grava o contrato do cliente com os Correios (433.110). Senha vazia mantém a atual; campo que não vem também. Ativo, a etiqueta das notas do cliente sai por ele. <code>empresa</code> 0 = o título fica na empresa da nota. Responde 422 com a lista dos campos a revisar.<br><br>Permissão do usuário de integração: <b>001.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ativo": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "usuario": {
+                  "type": "string",
+                  "example": "usuario"
+                },
+                "senha": {
+                  "type": "string",
+                  "example": ""
+                },
+                "cartao": {
+                  "type": "string",
+                  "example": "0000000001"
+                },
+                "remetente": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "Nome"
+                    },
+                    "cep": {
+                      "type": "string",
+                      "example": "87013000"
+                    },
+                    "logradouro": {
+                      "type": "string",
+                      "example": "Rua"
+                    },
+                    "numero": {
+                      "type": "string",
+                      "example": "10"
+                    },
+                    "complemento": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "bairro": {
+                      "type": "string",
+                      "example": "Centro"
+                    },
+                    "cidade": {
+                      "type": "string",
+                      "example": "Cidade"
+                    },
+                    "uf": {
+                      "type": "string",
+                      "example": "PR"
+                    }
+                  }
+                },
+                "gerar": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "acrescimo": {
+                  "type": "number",
+                  "example": 10
+                },
+                "dias": {
+                  "type": "number",
+                  "example": 7
+                },
+                "tipo": {
+                  "type": "number",
+                  "example": 1
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 1
+                },
+                "centro": {
+                  "type": "number",
+                  "example": 1
+                },
+                "projeto": {
+                  "type": "number",
+                  "example": 0
+                },
+                "atividade": {
+                  "type": "number",
+                  "example": 0
+                },
+                "empresa": {
+                  "type": "number",
+                  "example": 0
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/correios/testar": {
+      "post": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Confere o acesso do contrato do cliente nos Correios, sem criar etiqueta nem gravar (433.110). Os campos do corpo (usuario, senha, cartao) substituem os gravados no teste. Responde { ok, validade } ou { ok: false, motivo }.<br><br>Permissão do usuário de integração: <b>001.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Clientes",
         "security": [
           {
             "apiKeyAuth": []
@@ -9321,6 +9695,243 @@
         ]
       }
     },
+    "/empresa/{id}/integracao_correios": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração dos Correios da empresa: acesso, remetente, transportadoras ligadas a serviços, embalagens e opções (1014.01 ou 315.01). A senha nunca é devolvida: vem só <code>acesso_configurado</code>. <code>avisos</code> traz o que ainda falta para a etiqueta sair.<br><br>Permissão do usuário de integração: <b>315.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com os Correios (1014.03 ou, na transição, 315.03). Senha vazia mantém a atual; campo que não vem também. <code>transportadoras</code> e <code>embalagens</code>, quando vêm, são a lista completa (o que não está nela é retirado).<br> \t Para ligar: usuário, senha e cartão de postagem. Só uma embalagem pode ser a padrão. Responde 422 com a lista dos campos a revisar.<br><br>Permissão do usuário de integração: <b>315.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ativo": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "usuario": {
+                  "type": "string",
+                  "example": "usuario"
+                },
+                "senha": {
+                  "type": "string",
+                  "example": ""
+                },
+                "cartao": {
+                  "type": "string",
+                  "example": "0000000001"
+                },
+                "contrato": {
+                  "type": "string",
+                  "example": "9900000001"
+                },
+                "remetente": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "Nome"
+                    },
+                    "cep": {
+                      "type": "string",
+                      "example": "87013000"
+                    },
+                    "logradouro": {
+                      "type": "string",
+                      "example": "Rua"
+                    },
+                    "numero": {
+                      "type": "string",
+                      "example": "10"
+                    },
+                    "complemento": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "bairro": {
+                      "type": "string",
+                      "example": "Centro"
+                    },
+                    "cidade": {
+                      "type": "string",
+                      "example": "Cidade"
+                    },
+                    "uf": {
+                      "type": "string",
+                      "example": "PR"
+                    }
+                  }
+                },
+                "plp_automatica": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "informar_diametro": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "transportadoras": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "transportadora": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "servico": {
+                        "type": "string",
+                        "example": "03298"
+                      },
+                      "adicional": {
+                        "type": "string",
+                        "example": "000"
+                      },
+                      "declarar": {
+                        "type": "string",
+                        "example": "N"
+                      }
+                    }
+                  }
+                },
+                "embalagens": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tipo": {
+                        "type": "string",
+                        "example": "002"
+                      },
+                      "altura": {
+                        "type": "number",
+                        "example": 16
+                      },
+                      "largura": {
+                        "type": "number",
+                        "example": 24
+                      },
+                      "comprimento": {
+                        "type": "number",
+                        "example": 32
+                      },
+                      "diametro": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "padrao": {
+                        "type": "string",
+                        "example": "S"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_correios/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa o acesso aos Correios (1014.06 ou, na transição, 315.03): só pede o token, sem criar etiqueta nem gravar. Os campos do corpo (usuario, senha, cartao) substituem os gravados no teste. Responde { ok, validade } ou { ok: false, motivo }.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_correios/servicos": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Serviços do cartão de postagem no contrato da empresa, lidos dos Correios (1014.06 ou, na transição, 315.03). Não grava nada. Os campos do corpo (usuario, senha, cartao, contrato) substituem os gravados. Responde { ok, servicos: [{ codigo, descricao }] } ou { ok: false, motivo }.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/empresa/{id}/integracao_xkey_pagamentos": {
       "get": {
         "tags": [
@@ -16101,56 +16712,73 @@
     },
     "/pedido/dashboard": {
       "get": {
-        "description": "Permissão do usuário de integração: <b>019.03</b>.",
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Resumo dos pedidos do Dashboard de vendedores: quantidade, valor, itens vendidos e positivação, no total e por vendedor.<br><br>Mesmas travas do Dashboard de vendedores: 721.01 (ou 393.06) para acessar; sem 017.83, 017.13 ou 001.18 só o próprio vendedor; sem 017.83 só o departamento do usuário; só as empresas liberadas.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "vendedor",
             "in": "query",
-            "type": "string"
+            "type": "string",
+            "description": "Código do vendedor ou lista separada por vírgula; -1 não traz nenhum.",
+            "example": "12,34"
           },
           {
             "name": "filial",
             "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "data_inicial",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "data_final",
-            "in": "query",
-            "type": "string"
+            "type": "string",
+            "description": "Código da empresa ou lista separada por vírgula.",
+            "example": "1"
           },
           {
             "name": "mes",
             "in": "query",
-            "type": "string"
+            "type": "integer",
+            "description": "Mês do cadastro do pedido (com ano).",
+            "example": 12
           },
           {
             "name": "ano",
             "in": "query",
-            "type": "string"
+            "type": "integer",
+            "description": "Ano do cadastro do pedido (com mes).",
+            "example": 2026
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "format": "date",
+            "description": "Usada sem mes e ano.",
+            "example": "2026-12-01"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "format": "date",
+            "description": "Usada sem mes e ano.",
+            "example": "2026-12-31"
           }
         ],
         "responses": {
           "200": {
             "description": "OK"
           },
+          "403": {
+            "description": "Sem permissão ou empresa não liberada"
+          },
           "500": {
             "description": "Internal Server Error"
           }
         },
-        "tags": [
-          "Pedidos de venda"
-        ],
-        "summary": "Consultar - Pedidos de venda",
         "security": [
           {
             "apiKeyAuth": []
           }
-        ]
+        ],
+        "summary": "Consultar - Pedidos de venda"
       }
     },
     "/pedido/produtoscliente": {
@@ -16788,7 +17416,7 @@
         "tags": [
           "Notas fiscais"
         ],
-        "description": "Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, token_aplicacao (configurado no .env do servidor ou não), token_emitente (cadastrado ou não), tipos, documentos }. Supervisor ou acesso restrito.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "description": "Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, possui_token_aplicacao (configurado no .env do servidor ou não), possui_token_emitente (cadastrado ou não), tipos, documentos, ambiente_dce (homologacao ou producao) }. Supervisor ou acesso restrito.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
         "parameters": [
           {
             "name": "filial",
@@ -16798,8 +17426,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "summary": "Consultar - Notas fiscais",
@@ -16904,7 +17532,7 @@
         "tags": [
           "Notas fiscais"
         ],
-        "description": "Confere o faturamento para a NFC-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "description": "Confere o faturamento para a NFC-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, avisos (itens que vão sem a rastreabilidade), ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
         "parameters": [
           {
             "name": "id",
@@ -16985,7 +17613,7 @@
         "tags": [
           "Notas fiscais"
         ],
-        "description": "Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "description": "Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, avisos (itens que vão sem a rastreabilidade), ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
         "parameters": [
           {
             "name": "id",
@@ -17005,6 +17633,113 @@
             "apiKeyAuth": []
           }
         ]
+      }
+    },
+    "/sysnf/nfe/{id}/espelho": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "Espelho da NF-e para conferência, com os dados atuais do faturamento: DANFE em PDF com a faixa ESPELHO - SEM VALOR FISCAL (padrão) ou o XML sem assinatura, sempre em homologação. Não emite, não usa o número e não fala com a SEFAZ; vale em qualquer situação da nota. Só nota de série própria, modelo 55. A geração fica no histórico. Exige 033.20 (403); cadastro incompleto: 422 com a lista de erros; empresa sem o SysNF ou SysNF sem este recurso: 409.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "pdf",
+              "xml"
+            ],
+            "description": "pdf (padrão) ou xml"
+          },
+          {
+            "name": "orientacao",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "retrato",
+              "paisagem"
+            ],
+            "description": "Só no PDF"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
+    "/sysnf/nfe/{id}/cce": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "Cartas de correção da NF-e do faturamento: as da SEFAZ, lidas pelo SysNF, e a guardada no SAX.\r \t Devolve { chave, serie, numero, emissao, situacao, situacao_texto, ambiente, cartas: [{ sequencia, correcao, cortada, protocolo, data, ambiente }], proxima_sequencia, impedimento, aviso, limites }. Sem resposta da SEFAZ, volta só a guardada, com o motivo em aviso. Só consulta. Exige 033.20.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
+    "/sysnf/nfe/{id}/cce/pdf": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "Carta de correção da NF-e do faturamento em PDF. Sem sequencia, a última. 404 sem carta; 409 quando não há o texto completo dela. Exige 033.20.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "sequencia",
+            "in": "query",
+            "type": "integer",
+            "description": "Sequência da carta (1 a 20)"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
       }
     },
     "/sysnf/nfe/{id}/pdf": {
@@ -17059,6 +17794,198 @@
             "apiKeyAuth": []
           }
         ]
+      }
+    },
+    "/sysnf/carta_correcao/disponivel": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "Diz se alguma empresa liberada para o usuário emite NF-e pelo SysNF: { disponivel }. Só leitura.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
+    "/sysnf/carta_correcao": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "Confere a chave de acesso antes da carta de correção. Só consulta.\r \t Devolve { chave, cnpj, serie, numero, emissao, filial, empresa, nota, situacao, situacao_texto, ambiente, autorizada_em, cartas, proxima_sequencia, impedimento, aviso, limites }. Se a nota está no SAX, volta só até nota: { codigo, numero, visivel }, e a carta é enviada por POST /sysnf/nfe/:id/cce.\r \t 422 chave inválida ou que não é de NF-e; 404 emitente fora das empresas liberadas ou chave que a SEFAZ não tem; 409 empresa sem SysNF ou SysNF desatualizado; 503 SEFAZ sem resposta. Exige 033.20.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Chave de acesso, 44 números"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
+    "/sysnf/carta_correcao/pdf": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "Carta de correção em PDF, pela chave de acesso. Sem sequencia, a última. 404 sem carta; 409 quando a nota está no SAX ou não há o texto completo. Exige 033.20.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Chave de acesso, 44 números"
+          },
+          {
+            "name": "sequencia",
+            "in": "query",
+            "type": "integer",
+            "description": "Sequência da carta (1 a 20)"
+          }
+        ],
+        "responses": {
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
+    "/sysnf/dce/{id}/situacao": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "Situação da DC-e do faturamento, sem consultar a SEFAZ: { codigo, filial, numero_nf, habilitada, aviso, situacao (N não transmitida, P pendente, A autorizada, R rejeitada, C cancelada), situacao_texto, chave_acesso, protocolo, ambiente, autorizada_em, cancelada_em, protocolo_cancelamento, motivo, acoes: { transmitir, consultar, imprimir, xml, cancelar } }.\r \t Exige 033.20 (403); faturamento que o usuário não enxerga: 404.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
+    "/sysnf/dce/{id}/previa": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "Confere o faturamento para a DC-e SEM enviar nada: { pronto, pendencias, avisos, ambiente, numero, serie, destinatario, itens: [{ descricao, quantidade, total }], total }.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
+    "/sysnf/dce/{id}/pdf": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "DACE (documento auxiliar) em PDF da DC-e autorizada ou cancelada, inclusive a transmitida pelo SAX desktop.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
+      }
+    },
+    "/sysnf/dce/{id}/xml": {
+      "get": {
+        "tags": [
+          "Notas fiscais"
+        ],
+        "description": "XML (dceProc) da DC-e autorizada ou cancelada.<br><br>Permissão do usuário de integração: <b>031.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Notas fiscais"
       }
     },
     "/sysnf/sefaz/situacao": {
@@ -17244,7 +18171,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Relatório personalizado de orçamentos, OS e pedidos (botão Imprimir da consulta do SAX desktop, TFRM_RelatorioOrcamentos): os mesmos filtros e a visibilidade da listagem (<code>tela</code>, <code>situacao</code>, <code>texto</code>, <code>filial</code>, <code>vendedor</code>, <code>cliente</code>, <code>status</code>, <code>data_tipo</code>/<code>data_inicio</code>/<code>data_fim</code>, <code>avancado</code>, <code>codigos</code>) mais <code>produto</code>, <code>grupo</code>, <code>transportadora</code>, <code>centro_custo</code>, <code>tipo_pedido</code>, <code>destacados</code>=S, <code>pronta_entrega</code>=S e <code>itens</code>=faturados|nao_faturados|separados|nao_separados. Opções: <code>tipo</code>=analitico|sintetico, <code>agrupar</code>=nenhum|cliente|status|empresa|vendedor|tipo_pedido, <code>exibir_produtos</code>=S, <code>exibir_servicos</code>=S, <code>margem</code>=S (custo médio gravado nos itens × quantidade; exige 017.42, 019.23 em pedidos), <code>exibir_nome</code>=razao|fantasia|razao_fantasia|fantasia_razao, <code>data_exibir</code>=validade|previsao|aprovacao, <code>ordem</code>=codigo|data|cliente|vendedor|total, <code>somente_total</code>=1. Exige 017.08 (019.07 em pedidos); sem 017.47 (019.26) só os registros do próprio usuário. Até 20.000 registros (422 acima). Resposta: { total, opcoes, grupos, totais, data, margem, sem_custo }.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Relatório personalizado de orçamentos, OS e pedidos (botão Imprimir da consulta do SAX desktop, TFRM_RelatorioOrcamentos): os mesmos filtros e a visibilidade da listagem (<code>tela</code>, <code>situacao</code>, <code>texto</code>, <code>filial</code>, <code>vendedor</code>, <code>cliente</code>, <code>status</code>, <code>data_tipo</code>/<code>data_inicio</code>/<code>data_fim</code>, <code>avancado</code>, <code>codigos</code>) mais <code>produto</code>, <code>grupo</code>, <code>transportadora</code>, <code>centro_custo</code>, <code>tipo_pedido</code>, <code>destacados</code>=S, <code>pronta_entrega</code>=S e <code>itens</code>=faturados|nao_faturados|separados|nao_separados. Opções: <code>tipo</code>=analitico|sintetico, <code>agrupar</code>=nenhum|cliente|status|empresa|vendedor|tipo_pedido|estado|tipo_os (só com <code>tela</code>=os), <code>exibir_produtos</code>=S, <code>exibir_servicos</code>=S, <code>margem</code>=S (custo médio gravado nos itens × quantidade; exige 017.42, 019.23 em pedidos), <code>exibir_nome</code>=razao|fantasia|razao_fantasia|fantasia_razao, <code>data_exibir</code>=validade|previsao|aprovacao, <code>ordem</code>=codigo|data|cliente|vendedor|total, <code>somente_total</code>=1. Exige 017.08 (019.07 em pedidos); sem 017.47 (019.26) só os registros do próprio usuário. Com <code>tela</code>=os entram as ordens em aberto (017.04) e as que já viraram pedido (019.04), com o técnico e o tipo de OS de cada uma; quem tem a 019.04 precisa também da 019.26 e da 019.23 para outros vendedores e para a margem. Até 20.000 registros (422 acima). Resposta: { total, opcoes, grupos, totais, data, margem, sem_custo }.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "default": {
             "description": ""
@@ -17709,7 +18636,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Dados para gerar o link de pagamento do orçamento/pedido (XKEY Pagamentos ou PIX Sicredi), no mesmo formato de <code>GET /contas_receber/:id/link_pagamento</code>. Formas, parcelas e validade vêm do tipo de recebimento do crédito escolhido na integração. Exige 1027.07 (Links de pagamento > Gerar link) e a consulta do registro.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",

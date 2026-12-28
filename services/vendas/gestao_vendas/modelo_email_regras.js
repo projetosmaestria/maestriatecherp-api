@@ -69,10 +69,13 @@ function semValor(texto) {
 	return [...new Set([...String(texto ?? '').matchAll(RE_TAG)].map((m) => m[1]).filter((c) => !conhecidas.has(c)))];
 }
 
+/** Quantas tags o texto tem (cada ocorrência conta). */
+const quantidade = (texto) => [...String(texto ?? '').matchAll(RE_TAG)].length;
+
 /** Valores de exemplo para a prévia (como o Visualizar do desktop). */
 const EXEMPLO = {
 	empresa: { razao_social: 'RAZÃO SOCIAL DA EMPRESA', cnpj: '00.000.000/0000-00', inscricao: '000.000.000.000', endereco: 'RUA DA EMPRESA', numero: '100', bairro: 'BAIRRO', cidade: 'CIDADE', uf: 'UF', cep: '00000-000' },
 	cliente: { nome: 'RAZÃO SOCIAL DO CLIENTE', cpf: '000.000.000-00', rg: '00.000.000-0', endereco: 'RUA DO CLIENTE', bairro: 'BAIRRO', cidade: 'CIDADE', uf: 'UF', cep: '00000-000', telefone: '(00) 0000-0000', email: 'cliente@exemplo.com.br' },
 };
 
-module.exports = { escapar, desfazerEscape, paraCp1252, deCp1252, TAGS, tag, valores, aplicar, semValor, porExtenso, EXEMPLO, RE_TAG };
+module.exports = { escapar, desfazerEscape, paraCp1252, deCp1252, TAGS, tag, valores, aplicar, semValor, quantidade, porExtenso, EXEMPLO, RE_TAG };

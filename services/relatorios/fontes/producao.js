@@ -40,13 +40,24 @@ const ultimaEtapa = (barras) => `IF((p.CODIGO, ${barras}) IN (SELECT ua.PRODUCAO
 const apontadoPorOrdem = (parcial = false) => `(SELECT ua.PRODUCAO, SUM(ud.PRODUZIDO) QTDE FROM ${PROD()}.apontamento_detalhe ud
 	JOIN ${PROD()}.apontamento ua ON ua.COD_BARRAS = ud.LIG_ID_OPERACAO ${DA_ULTIMA()}${parcial ? " WHERE ud.ENCERRAMENTO_PARCIAL = 'S'" : ''} GROUP BY ua.PRODUCAO)`;
 
+/**
+ * Projetos (obras) por ordem, o mesmo texto da coluna da tela (PROJETOS de ordens_producao_filtros.js). Junção opcional,
+ * resolvida uma vez só: na tela o projeto é procurado linha a linha, o que nas etapas levava cerca de 10 s.
+ */
+const doPedido = (coluna) => `SELECT pp.PRODUCAO, o.${coluna} ID FROM ${PROD()}.ped_prod pp JOIN ${c.PRI()}.cad_orca o ON o.CODIGO = pp.PEDIDO WHERE o.${coluna} > 0`;
+const JUNCAO_PROJETOS = () => `LEFT JOIN (SELECT x.PRODUCAO, GROUP_CONCAT(DISTINCT TRIM(pj.DESCRICAO) ORDER BY pj.DESCRICAO SEPARATOR ', ') TEXTO
+	FROM (${doPedido('ID_PROJETO')} UNION ${doPedido('PROJETO_SERVICO_ID')}) x JOIN ${c.PUB()}.projeto pj ON pj.ID_PROJETO = x.ID
+	GROUP BY x.PRODUCAO) prj ON prj.PRODUCAO = p.CODIGO`;
+/** As junções opcionais pedidas pelos campos do relatório. */
+const juncoes = (precisa, extras = {}) => Object.entries({ projetos: JUNCAO_PROJETOS, ...extras })
+	.filter(([k]) => [...precisa].flat().includes(k)).map(([, sql]) => sql()).join('\n	');
+
 /** Campos da ordem, do produto e do pedido de origem que valem nas três fontes. */
 function camposDaOrdem() {
 	const o = 'Ordem';
 	const p = 'Produto';
 	const v = 'Pedidos de origem';
 	const { PEDIDOS, CLIENTES, VENDEDORES } = ordens.sql;
-	const daTela = ordens.colunas();
 	return {
 		ordem: { rotulo: 'Número da ordem', grupo: o, tipo: 'numero', sql: 'p.CODIGO', distintos: 'Ordens' },
 		cod_producao: c.texto('Código da produção', o, c.limpo('p.COD_PRODUCAO'), { vazio: 'Sem código' }),
@@ -68,7 +79,7 @@ function camposDaOrdem() {
 		pedidos: c.texto('Pedidos de origem', v, comBanco(PEDIDOS()), { agrupa: false }),
 		clientes: c.texto('Clientes', v, comBanco(CLIENTES()), { vazio: 'Sem pedido' }),
 		vendedores: c.texto('Vendedores', v, comBanco(VENDEDORES()), { vazio: 'Sem pedido' }),
-		projetos: c.texto('Projetos (obras)', v, comBanco(daTela.projetos.sql), { vazio: 'Sem projeto' }),
+		projetos: c.texto('Projetos (obras)', v, 'prj.TEXTO', { vazio: 'Sem projeto', precisa: 'projetos' }),
 	};
 }
 
@@ -94,4 +105,4 @@ async function listasDaTela(req, catalogo, filtros, extras = {}) {
 
 const JUNCAO_PRODUTO = () => `LEFT JOIN ${c.PUB()}.cad_prod pr ON pr.CODIGO = p.PRODUTO`;
 
-module.exports = { CUSTOS, PROD, comBanco, filtrosDaTela, ultimaEtapa, apontadoPorOrdem, camposDaOrdem, acesso, listasDaTela, JUNCAO_PRODUTO };
+module.exports = { CUSTOS, PROD, comBanco, filtrosDaTela, ultimaEtapa, apontadoPorOrdem, camposDaOrdem, acesso, listasDaTela, JUNCAO_PRODUTO, juncoes };

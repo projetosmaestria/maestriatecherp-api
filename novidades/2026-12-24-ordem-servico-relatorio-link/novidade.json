@@ -1,0 +1,9 @@
+{
+  "titulo": "Ordens de serviço: relatório e link de pagamento",
+  "descricao": "As ordens de serviço ganharam um relatório próprio, em PDF, Excel ou CSV. Ele traz as que estão em aberto e também as que já viraram pedido, com o técnico e o tipo de OS.\nDá para agrupar por tipo de OS, estado do cliente, vendedor, status e outros, com subtotais, e exibir os produtos, os serviços e a margem.\nTambém ficou possível gerar o link de pagamento direto da ordem de serviço, para o valor total ou só uma parte.\nQuando o orçamento, a OS ou o pedido já foi faturado por completo, o link passa a ser gerado pelo título, em Financeiro > Recebimentos, para o cliente não ser cobrado duas vezes.\nSão precisas as permissões 017.08 para o relatório e 1027.07 para gerar o link. O link aparece só nas empresas com o serviço de pagamento ligado.\nOnde fica: Venda e Faturamento > Vendas > Ordens de serviço, nos menus \"Exportar\" e \"Mais ações\".",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-servico/",
+  "imagens": ["1.png", "2.png"]
+}

@@ -85,7 +85,7 @@ router.get('/filiais', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Geral'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Retorna a regra de ISS com os itens (serviços, grupos ou filiais) e as cidades.` */
+    /* #swagger.description = `Retorna a regra de ISS com os itens (serviços, grupos ou filiais) e as cidades. Na aplicação por filiais vêm só as liberadas ao usuário (itens_ocultos = quantas são as outras).` */
     regra.read(req, res);
 });
 
@@ -93,7 +93,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Geral'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Altera a regra de ISS (regra, itens e cidades na mesma transação). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Responsável tomador = reter ISS. Não aceita outra regra com as mesmas condições para os mesmos serviços e cidades. Exige a permissão 1020.03.` */
+    /* #swagger.description = `Altera a regra de ISS (regra, itens e cidades na mesma transação). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Responsável tomador = reter ISS. Não aceita outra regra com as mesmas condições para os mesmos serviços e cidades. As filiais ocultas continuam na regra. Exige a permissão 1020.03.` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { descricao: 'PR 2%', tipo_trans: 'V', uf_emit: 'PR', regime_emit: 'N', aplic_serv: 'E', subaplic_serv: 'S', itens: ['12'], aplicacao_cidade: 'ESPECIFICA', cidades: [{ codigo_ibge: '4113700', codigo_servico_municipio: '', codigo_beneficio_municipio: '' }], aliq_issqn: '2.00', resp_retencao_iss: 'T', item_lista_servico: 52, tributacao_municipio_id: 0, situacao_iss_londrina: 'TP' } } */
     regra.update(req, res);
 });

@@ -301,6 +301,34 @@
         "security": []
       }
     },
+    "/auth/registro_acesso": {
+      "post": {
+        "tags": [
+          "Autenticação"
+        ],
+        "description": "Grava no log do sistema (o mesmo do desktop) a entrada do usuário logado no SAX Web, com data, hora e IP. Corpo: { troca: true } quando a entrada foi pela troca de empresa do cabeçalho. Chamado pelo SAX Web logo depois do login. Responde { ok: true }; uma falha ao gravar o log não é devolvida.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "troca": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": []
+      }
+    },
     "/auth/modulos": {
       "get": {
         "description": "",
@@ -2378,9 +2406,55 @@
     "/grupo/": {
       "get": {
         "description": "",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query"
+          },
+          {
+            "name": "data_final",
+            "in": "query"
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "colunas)",
+            "in": "query"
+          }
+        ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -2409,8 +2483,8 @@
       "get": {
         "description": "",
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         },
         "tags": [
@@ -2429,6 +2503,126 @@
         "tags": [
           "Geral"
         ]
+      }
+    },
+    "/grupo/{id}/fotos": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Fotos do grupo de produtos, sem o conteúdo: { itens: [{ codigo, seq, descricao, tamanho, arquivo }], situacao } (situacao diz onde as fotos ficam gravadas). Exige 011.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Inclui uma foto no grupo (campos foto e descricao): JPG, PNG ou WEBP até 5 MB, gravada em JPG. 409 com a foto repetida, 422 com o arquivo inválido. Exige 011.03.",
+        "consumes": [
+          "multipart/form-data"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/grupo/{id}/fotos/{foto}": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Imagem de uma foto do grupo (JPG). <code>?largura=</code> devolve a miniatura. Exige 011.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Altera a descrição de uma foto do grupo ({ descricao }, até 50 caracteres). Exige 011.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Remove uma foto do grupo e renumera as demais. Exige 011.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "foto",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/grupo/{id}": {
@@ -4189,6 +4383,166 @@
         "tags": [
           "Geral"
         ]
+      }
+    },
+    "/cliente/{id}/correios": {
+      "get": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Contrato próprio do cliente com os Correios: acesso (a senha nunca é devolvida, vem só <code>acesso_configurado</code>), remetente e dados do título a receber do frete. Traz também o endereço do cadastro e as empresas liberadas. Exige 433.110.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Grava o contrato do cliente com os Correios (433.110). Senha vazia mantém a atual; campo que não vem também. Ativo, a etiqueta das notas do cliente sai por ele. <code>empresa</code> 0 = o título fica na empresa da nota. Responde 422 com a lista dos campos a revisar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ativo": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "usuario": {
+                  "type": "string",
+                  "example": "usuario"
+                },
+                "senha": {
+                  "type": "string",
+                  "example": ""
+                },
+                "cartao": {
+                  "type": "string",
+                  "example": "0000000001"
+                },
+                "remetente": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "Nome"
+                    },
+                    "cep": {
+                      "type": "string",
+                      "example": "87013000"
+                    },
+                    "logradouro": {
+                      "type": "string",
+                      "example": "Rua"
+                    },
+                    "numero": {
+                      "type": "string",
+                      "example": "10"
+                    },
+                    "complemento": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "bairro": {
+                      "type": "string",
+                      "example": "Centro"
+                    },
+                    "cidade": {
+                      "type": "string",
+                      "example": "Cidade"
+                    },
+                    "uf": {
+                      "type": "string",
+                      "example": "PR"
+                    }
+                  }
+                },
+                "gerar": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "acrescimo": {
+                  "type": "number",
+                  "example": 10
+                },
+                "dias": {
+                  "type": "number",
+                  "example": 7
+                },
+                "tipo": {
+                  "type": "number",
+                  "example": 1
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 1
+                },
+                "centro": {
+                  "type": "number",
+                  "example": 1
+                },
+                "projeto": {
+                  "type": "number",
+                  "example": 0
+                },
+                "atividade": {
+                  "type": "number",
+                  "example": 0
+                },
+                "empresa": {
+                  "type": "number",
+                  "example": 0
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/cliente/{id}/correios/testar": {
+      "post": {
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Confere o acesso do contrato do cliente nos Correios, sem criar etiqueta nem gravar (433.110). Os campos do corpo (usuario, senha, cartao) substituem os gravados no teste. Responde { ok, validade } ou { ok: false, motivo }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/cliente/{id}/promessas": {
@@ -11875,106 +12229,93 @@
         ]
       }
     },
-    "/tagliari_planilha/planilha/{filename}": {
-      "get": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "filename",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Geral"
-        ]
-      }
-    },
-    "/tagliari_planilha/planilha/{filename}/{subregiao_id?}": {
-      "get": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "filename",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "subregiao_id?",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Geral"
-        ]
-      }
-    },
-    "/tagliari_planilha/planilha": {
-      "post": {
-        "description": "",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "tags": [
-          "Geral"
-        ]
-      }
-    },
-    "/tagliari_planilha/meses": {
-      "get": {
-        "description": "",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "Geral"
-        ]
-      }
-    },
     "/tagliari_planilha/": {
       "get": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "supervisor",
-            "in": "query",
-            "type": "string"
-          }
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
         ],
+        "description": "Veículos emplacados (1075.01). Quem não é supervisor vê só os das sub-regiões em que é o vendedor. Filtros: texto (chassi, placa, \t produto, modelo, proprietário, documento, cidade), mes_de e mes_ate (AAAA-MM), situacao (0 pendente, 1 vendido, 2 perdido), subregiao, \t estado, chassis (separados por vírgula), avancado, colunas, ordem, offset, limit, somente_total=1. Devolve { total, situacoes, data }.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/tagliari_planilha/filtros": {
+      "get": {
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Catálogo do filtro avançado e filtros prontos (1075.01).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/tagliari_planilha/opcoes": {
+      "get": {
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Listas da tela: meses importados, estados, sub-regiões, situações e motivos (1075.01).",
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
           }
-        },
+        }
+      }
+    },
+    "/tagliari_planilha/importacao/previa": {
+      "post": {
         "tags": [
-          "Geral"
-        ]
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Confere a planilha sem gravar , até 20.000 linhas. \t Devolve { colunas, totais, meses, produtos_sem_subgrupo, linhas: [{ linha, chassi, resultado (novo, existe, erro), problemas, avisos }] }.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/tagliari_planilha/importacao": {
+      "post": {
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Grava os emplacamentos novos da planilha (1075.02; mesmo corpo da prévia e { arquivo }). O chassi já gravado não é alterado.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/tagliari_planilha/lote": {
+      "put": {
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Altera o acompanhamento de vários emplacamentos, tudo ou nada , até 1.000. Só muda o que vier no corpo.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/tagliari_planilha/{id}": {
       "get": {
-        "description": "",
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Emplacamento completo pelo chassi (1075.01).",
         "parameters": [
           {
             "name": "id",
@@ -11984,16 +12325,16 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
-        },
-        "tags": [
-          "Geral"
-        ]
+        }
       },
       "put": {
-        "description": "",
+        "tags": [
+          "Tagliari - Planilhas de emplacamento"
+        ],
+        "description": "Altera o acompanhamento do emplacamento .",
         "parameters": [
           {
             "name": "id",
@@ -12003,16 +12344,10 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
-        },
-        "tags": [
-          "Geral"
-        ]
+        }
       }
     },
     "/veiculos/": {
@@ -13952,7 +14287,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Altera a regra de ISS (regra, itens e cidades na mesma transação). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Responsável tomador = reter ISS. Não aceita outra regra com as mesmas condições para os mesmos serviços e cidades. Exige a permissão 1020.03.",
+        "description": "Altera a regra de ISS (regra, itens e cidades na mesma transação). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Responsável tomador = reter ISS. Não aceita outra regra com as mesmas condições para os mesmos serviços e cidades. As filiais ocultas continuam na regra. Exige a permissão 1020.03.",
         "parameters": [
           {
             "name": "id",
@@ -14696,7 +15031,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id, mais vigencia_inicio AAAA-MM-DD, vazio = hoje, e simulacao = comprovante de POST /regra_imposto/PIS_COFINS/simular, \t obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. Exige 355.02.",
+        "description": "Nova regra (mesmo formato do GET /:id, mais vigencia_inicio AAAA-MM-DD, vazio = hoje, e simulacao = comprovante de POST /regra_imposto/PIS_COFINS/simular, \t obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. 422 com transação de empresa não liberada ao usuário. Exige 355.02.",
         "responses": {
           "default": {
             "description": ""
@@ -14722,7 +15057,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos de produtos, Z padronizados, S serviços, GS grupos de serviços, CF regras de CFOP, T transações com ?filial=, F fornecedores): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
+        "description": "Busca de itens para as listas (P produtos, C classificações fiscais, G grupos de produtos, Z padronizados, S serviços, GS grupos de serviços, CF regras de CFOP, T transações com ?filial=, só das empresas liberadas, F fornecedores): texto, offset, limit. Devolve { total, data: [{ codigo, filial, nome, detalhe }] }.",
         "parameters": [
           {
             "name": "lista",
@@ -14743,7 +15078,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Regra completa: transação, emitente, destinatário (UFs), produtos, serviços, CFOP, transações, PIS, Cofins e CSLL. Exige 355.01.",
+        "description": "Regra completa: transação, emitente, destinatário (UFs), produtos, serviços, CFOP, transações (transacoes.ocultas = quantas são de empresas não liberadas ao usuário), PIS, Cofins e CSLL. Exige 355.01.",
         "parameters": [
           {
             "name": "id",
@@ -14762,7 +15097,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Exige 355.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. As transações ocultas continuam na regra. Exige 355.03.",
         "parameters": [
           {
             "name": "id",
@@ -14781,7 +15116,7 @@
         "tags": [
           "Tributações - Regras de Cofins, PIS/Pasep e CSLL"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) regra gravada em vendas, espelhos, pré-notas ou orçamentos. Exige 355.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as UFs. Recusa (409) regra gravada em vendas, espelhos, pré-notas ou orçamentos. 422 com transações de empresas não liberadas ao usuário. Exige 355.04.",
         "parameters": [
           {
             "name": "id",
@@ -15199,7 +15534,7 @@
         "tags": [
           "Tributações - Regras de CFOP"
         ],
-        "description": "Regra completa: CFOP, entrada/saída, condições, produtos (com a lista ou as condições), serviços e as transações que a usam. Exige 036.01.",
+        "description": "Regra completa: CFOP, entrada/saída, condições, produtos (com a lista ou as condições), serviços e as transações que a usam (só as das empresas liberadas ao usuário; transacoes_ocultas = quantas são das outras). Exige 036.01.",
         "parameters": [
           {
             "name": "id",
@@ -17522,7 +17857,7 @@
         "tags": [
           "Vendas - Notas Fiscais Qive"
         ],
-        "description": "NF-e da Qive, como o desktop: empresa, de/ate (entrada na Qive, AAAA-MM-DD; padrão os últimos 10 dias), \t tipo (recebidas|emitidas|transportador|autorizadas), somente_cnpj (S/N, padrão S). A consulta fica guardada por 10 minutos: \t texto, situacao_sax (todas|fora_sax|no_sax), ordem, offset e limit (-1 = todas) trabalham sobre ela; atualizar=1 consulta a Qive de \t novo. Cada nota vem com a nota lançada no SAX (mesma chave) e o fornecedor do emitente. Até 2.000 notas. Exige 433.109.",
+        "description": "NF-e da Qive, como o desktop: empresa, de/ate (entrada na Qive, AAAA-MM-DD; padrão os últimos 10 dias), \t tipo (recebidas|emitidas|transportador|autorizadas), somente_cnpj (S/N, padrão S). A consulta fica guardada por 10 minutos: \t texto, situacao_sax (todas|fora_sax|no_sax), ordem, offset e limit (-1 = todas) trabalham sobre ela; atualizar=1 consulta a Qive de \t novo; conferir_sax=1 relê só as notas já lançadas no SAX. Cada nota vem com a nota lançada no SAX (mesma chave) e o fornecedor do emitente. Até 2.000 notas. Exige 433.109.",
         "responses": {
           "default": {
             "description": ""
@@ -17562,6 +17897,19 @@
           "Vendas - Notas Fiscais Qive"
         ],
         "description": "DANFE da nota em PDF (empresa, tipo, chave). Exige 433.109.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/notas_qive/entrada": {
+      "get": {
+        "tags": [
+          "Vendas - Notas Fiscais Qive"
+        ],
+        "description": "NF-e (empresa, tipo, chave) para a tela da nota de entrada: número, emitente, valor e XML. 409 se já foi lançada na empresa. Exige 433.109 e 032.01.",
         "responses": {
           "default": {
             "description": ""
@@ -19460,6 +19808,173 @@
         }
       }
     },
+    "/cte_qive/lancar/conferir": {
+      "post": {
+        "tags": [
+          "Vendas - Conhecimentos de Transporte Qive"
+        ],
+        "description": "Confere os CT-e antes de lançar, sem gravar: transações de frete da empresa e, de cada CT-e, o que será lançado, os erros e os avisos. \t Corpo: ids (chaves de acesso, até 50), consulta (empresa, tipo, de, ate, somente_cnpj) e dados. Exige 433.115 e 032.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    "41261244556677000188570010000005001123456780"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "consulta": {
+                  "type": "object",
+                  "properties": {
+                    "empresa": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "tipo": {
+                      "type": "string",
+                      "example": "tomador"
+                    },
+                    "de": {
+                      "type": "string",
+                      "example": "2026-12-01"
+                    },
+                    "ate": {
+                      "type": "string",
+                      "example": "2026-12-25"
+                    },
+                    "somente_cnpj": {
+                      "type": "string",
+                      "example": "S"
+                    }
+                  }
+                },
+                "dados": {
+                  "type": "object",
+                  "properties": {
+                    "transacao": {
+                      "type": "number",
+                      "example": 10
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/cte_qive/lancar": {
+      "post": {
+        "tags": [
+          "Vendas - Conhecimentos de Transporte Qive"
+        ],
+        "description": "Lança cada CT-e como nota de frete (nota, conta a pagar e ligação com as NF-e transportadas). O que tem problema fica de fora e não impede os outros. \t confirmados: chaves dos CT-e pagos por outro tomador que o usuário confirmou. Dados inválidos: 422 e nada é gravado. Exige 433.115 e 032.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    "41261244556677000188570010000005001123456780"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "consulta": {
+                  "type": "object",
+                  "properties": {
+                    "empresa": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "tipo": {
+                      "type": "string",
+                      "example": "tomador"
+                    },
+                    "de": {
+                      "type": "string",
+                      "example": "2026-12-01"
+                    },
+                    "ate": {
+                      "type": "string",
+                      "example": "2026-12-25"
+                    },
+                    "somente_cnpj": {
+                      "type": "string",
+                      "example": "S"
+                    }
+                  }
+                },
+                "dados": {
+                  "type": "object",
+                  "properties": {
+                    "transacao": {
+                      "type": "number",
+                      "example": 10
+                    },
+                    "serie": {
+                      "type": "number",
+                      "example": 5
+                    },
+                    "plano": {
+                      "type": "number",
+                      "example": 13
+                    },
+                    "centro_custo": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "tipo_pagamento": {
+                      "type": "number",
+                      "example": 2
+                    },
+                    "entrada": {
+                      "type": "string",
+                      "example": "2026-12-25"
+                    },
+                    "vencimento": {
+                      "type": "string",
+                      "example": "2027-01-10"
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "example": "1.353"
+                    }
+                  }
+                },
+                "confirmados": {
+                  "type": "array",
+                  "example": [],
+                  "items": {}
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/precode/transportadoras": {
       "get": {
         "tags": [
@@ -19579,6 +20094,225 @@
           "Integração Precode"
         ],
         "description": "Cadastra o produto (009.02) ou a grade (300.02) da Precode com vínculos, custo e fotos: { empresa, codigo, tipo, confirmacoes }. 409 com confirmar quando o cadastro pede confirmação. Exige 009.02.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/precode/etiquetas": {
+      "get": {
+        "tags": [
+          "Integração Precode"
+        ],
+        "description": "Etiqueta de expedição da Precode de cada faturamento (notas, separadas por vírgula, até 50): se já está guardada, o formato da transportadora (PADRAO ou TERMICA) e, em <code>pendencia</code>, o que impede de buscá-la. Exige 433.01.",
+        "parameters": [
+          {
+            "name": "notas",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Códigos dos faturamentos, separados por vírgula"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Integração Precode"
+        ],
+        "description": "Imprime as etiquetas de expedição da Precode: usa a guardada no pedido ou busca na Precode e guarda. <code>tipo</code> pdf devolve um PDF único em base64; zpl devolve o texto das etiquetas térmicas. As notas que ficaram de fora voltam em <code>falhas</code> com o motivo. Exige 433.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notas": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "tipo": {
+                  "type": "string",
+                  "example": "pdf"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/precode/vinculos/{tipo}/{id}": {
+      "get": {
+        "tags": [
+          "Integração Precode"
+        ],
+        "description": "Configuração Precode do produto ou da grade (<code>tipo</code>) em cada empresa com a integração ativa: integrar, ativo no painel, saldo calculado ou fixo, estoque enviado, prazo adicional, tipo de estoque, códigos na Precode, centros de distribuição e, na grade, o código agrupador. Exige 433.01.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integração Precode"
+        ],
+        "description": "Grava a configuração Precode nas empresas enviadas (campo ausente mantém o valor). Mudar o ativo no painel gera a pendência de situação para o SAX desktop enviar. Na grade, <code>aplicar_produtos</code> S leva a configuração aos produtos dela. Exige 433.01. 422 com a lista dos problemas.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "aplicar_produtos": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "empresas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "empresa": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "integrar": {
+                        "type": "string",
+                        "example": "S"
+                      },
+                      "ativo": {
+                        "type": "string",
+                        "example": "S"
+                      },
+                      "saldo": {
+                        "type": "string",
+                        "example": "CALCULADO"
+                      },
+                      "saldo_fixo": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "sincronizar": {
+                        "type": "string",
+                        "example": "ESTOQUE_ATUAL"
+                      },
+                      "prazo_adicional": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "tipo_estoque": {
+                        "type": "string",
+                        "example": "AUTOMATICO"
+                      },
+                      "agrupador": {
+                        "type": "string",
+                        "example": ""
+                      },
+                      "codigos": {
+                        "type": "array",
+                        "example": [
+                          "SKU-1"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "centros": {
+                        "type": "array",
+                        "example": [
+                          1
+                        ],
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/precode/vinculos/produto/{id}/estoque": {
+      "post": {
+        "tags": [
+          "Integração Precode"
+        ],
+        "description": "Gera as pendências de estoque do produto na empresa, uma por setor da Precode, para o SAX desktop enviar. Exige 433.01. 409 quando não há o que enviar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                }
+              }
+            }
+          }
+        ],
         "responses": {
           "default": {
             "description": ""
@@ -21049,57 +21783,119 @@
     },
     "/gestao_vendas/modelos/opcoes": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Empresas liberadas, tags, destinatários, formatos e permissões da tela Configuração de Email. Exige 484.01.",
         "responses": {
           "default": {
             "description": ""
           }
-        },
+        }
+      }
+    },
+    "/gestao_vendas/modelos/filtros": {
+      "get": {
         "tags": [
-          "Vendas"
-        ]
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Catálogo do filtro avançado dos modelos de e-mail. Exige 484.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/gestao_vendas/modelos/previa": {
       "post": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Texto do modelo com as tags trocadas por dados de exemplo e as tags que não têm valor no envio. Exige 484.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "configuracao": {
+                  "type": "string",
+                  "example": "Olá, »C1[000]"
+                }
+              }
+            }
+          }
+        ],
         "responses": {
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       }
     },
     "/gestao_vendas/modelos": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Modelos de e-mail das empresas liberadas. Exige 484.01. Aceita texto (descrição ou código), destinatario (C = clientes, F = fornecedores), empresa, avancado (JSON; 422 se inválido), colunas=a,b, ordem, offset, limit (-1 = todos) e somente_total=1.",
         "responses": {
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       },
       "post": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Inclui um modelo de e-mail. destinatario: C ou F; formato: M (texto) ou H (HTML). Exige 484.02; 422 com os problemas.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "Boas-vindas"
+                },
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                },
+                "destinatario": {
+                  "type": "string",
+                  "example": "C"
+                },
+                "formato": {
+                  "type": "string",
+                  "example": "M"
+                },
+                "configuracao": {
+                  "type": "string",
+                  "example": "Olá, »C1[000]"
+                }
+              }
+            }
+          }
+        ],
         "responses": {
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       }
     },
     "/gestao_vendas/modelos/{id}": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Modelo de e-mail com o texto e as tags sem valor no envio. Exige 484.01; 404 se for de empresa não liberada.",
         "parameters": [
           {
             "name": "id",
@@ -21112,32 +21908,61 @@
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       },
       "put": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Altera o modelo de e-mail. Exige 484.03.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "Boas-vindas"
+                },
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                },
+                "destinatario": {
+                  "type": "string",
+                  "example": "C"
+                },
+                "formato": {
+                  "type": "string",
+                  "example": "M"
+                },
+                "configuracao": {
+                  "type": "string",
+                  "example": "Olá, »C1[000]"
+                }
+              }
+            }
           }
         ],
         "responses": {
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       },
       "delete": {
-        "description": "",
+        "tags": [
+          "Vendas - Configuração de Email"
+        ],
+        "description": "Exclui um ou vários modelos (códigos separados por vírgula), tudo ou nada. Exige 484.04; 409 quando algum dos códigos não existe ou é de empresa não liberada: nenhum é excluído.",
         "parameters": [
           {
             "name": "id",
@@ -21150,10 +21975,7 @@
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       }
     },
     "/gestao_vendas/email/opcoes": {
@@ -21341,6 +22163,92 @@
           },
           {
             "name": "contato",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Vendas"
+        ]
+      }
+    },
+    "/gestao_vendas/dashboard/cliente/{id}/observacoes": {
+      "get": {
+        "description": "Observações do cliente, da mais recente para a mais antiga, 50 por vez (permissão 001.10). O cliente precisa estar na carteira de um vendedor que o usuário vê (404 se não). <b>proximo</b> é o offset da página seguinte (null no fim).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Primeiro registro da página (padrão 0)"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Vendas"
+        ]
+      },
+      "post": {
+        "description": "Grava uma observação do cliente com o usuário logado (permissão 001.19). 422 sem texto ou com mais de 5.000 caracteres.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "observacao": {
+                  "type": "string",
+                  "example": "Prefere receber a visita à tarde"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Vendas"
+        ]
+      }
+    },
+    "/gestao_vendas/dashboard/cliente/{id}/observacoes/{observacao}": {
+      "delete": {
+        "description": "Exclui uma observação do cliente (permissão 001.20). 404 se a observação for de outro cliente.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "observacao",
             "in": "path",
             "required": true,
             "type": "string"
@@ -22593,12 +23501,37 @@
         }
       }
     },
+    "/acerto_ambulante/filtros": {
+      "get": {
+        "tags": [
+          "Vendas - Acerto de Venda Ambulante"
+        ],
+        "description": "Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.",
+        "parameters": [
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "acerto",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/acerto_ambulante/": {
       "get": {
         "tags": [
           "Vendas - Acerto de Venda Ambulante"
         ],
-        "description": "Acertos (texto: código, vendedor ou apelido; situacoes: A,I,F, padrão A; ordem, offset, limit -1 = todos).",
+        "description": "Acertos (texto: código, vendedor ou apelido; situacoes: A,I,F, padrão A; avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit -1 = todos).",
         "responses": {
           "default": {
             "description": ""
@@ -22797,12 +23730,25 @@
         }
       }
     },
+    "/tipo_lancamento_comissao/filtros": {
+      "get": {
+        "tags": [
+          "Vendas - Tipos de Lançamento de Comissão Marketplace"
+        ],
+        "description": "Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/tipo_lancamento_comissao/": {
       "get": {
         "tags": [
           "Vendas - Tipos de Lançamento de Comissão Marketplace"
         ],
-        "description": "Tipos de lançamento (texto, ativo S/N, forma_lancamento, layout, ordem, offset, limit -1 = todos).",
+        "description": "Tipos de lançamento (texto, ativo S/N, forma_lancamento, layout, avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit -1 = todos).",
         "responses": {
           "default": {
             "description": ""
@@ -22893,12 +23839,25 @@
         }
       }
     },
+    "/regra_comissao_marketplace/filtros": {
+      "get": {
+        "tags": [
+          "Vendas - Regras Comissão Marketplace"
+        ],
+        "description": "Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/regra_comissao_marketplace/": {
       "get": {
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Regras com o resumo de cada aplicação. Filtros: texto (descrição; número também no código), tipo_regra (PRODUTO|FRETE), \t situacao (vigente|futura|vencida|inativa|ativa), aplic_produto (N|G|C|E), ordem, offset, limit (-1 = todas). Ordem padrão do desktop: a mais nova primeiro.",
+        "description": "Regras com o resumo de cada aplicação. Filtros: texto (descrição; número também no código), tipo_regra (PRODUTO|FRETE), \t situacao (vigente|futura|vencida|inativa|ativa), aplic_produto (N|G|C|E), avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit (-1 = todas). Ordem padrão do desktop: a mais nova primeiro.",
         "responses": {
           "default": {
             "description": ""
@@ -22909,7 +23868,7 @@
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id): descricao, tipo_regra, ativo, perc_comissao, data_inicio, data_fim, opções, frete_por_conta, perc_rateio_frete, coparticipacao_desconto, aplicacao. Exige 695.02.",
+        "description": "Nova regra (mesmo formato do GET /:id): descricao, tipo_regra, ativo, perc_comissao, data_inicio, data_fim, opções, frete_por_conta, perc_rateio_frete, coparticipacao_desconto, aplicacao. 422 com empresa não liberada ao usuário. Exige 695.02.",
         "responses": {
           "default": {
             "description": ""
@@ -22922,7 +23881,7 @@
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Itens para as listas de aplicação (empresas, regioes, vendedores, formas_pagamento, produtos com ?lista=C|G|M|P|S): texto, offset, limit. Devolve { total, data: [{ codigo, grupo, nome, detalhe }] }.",
+        "description": "Itens para as listas de aplicação (empresas só as liberadas ao usuário, regioes, vendedores, formas_pagamento, produtos com ?lista=C|G|M|P|S): texto, offset, limit. Devolve { total, data: [{ codigo, grupo, nome, detalhe }] }.",
         "parameters": [
           {
             "name": "dimensao",
@@ -22943,7 +23902,7 @@
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Regra completa: dados, validade, frete, aplicação (cada lista com os itens e nomes, produtos condicional) e o uso (itens de comissão e pedidos calculados com ela).",
+        "description": "Regra completa (404 se só vale para empresas não liberadas ao usuário; aplicacao.empresas.ocultas = quantas empresas da lista não são liberadas): dados, validade, frete, aplicação (cada lista com os itens e nomes, produtos condicional) e o uso (itens de comissão e pedidos calculados com ela).",
         "parameters": [
           {
             "name": "id",
@@ -22962,7 +23921,7 @@
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 695.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 404 se o usuário não vê a regra; as empresas ocultas continuam nela. Exige 695.03.",
         "parameters": [
           {
             "name": "id",
@@ -22981,7 +23940,7 @@
         "tags": [
           "Vendas - Regras Comissão Marketplace"
         ],
-        "description": "Exclui a regra e as listas. Recusa (409) a regra já usada no cálculo de comissões de pedidos. Exige 695.04.",
+        "description": "Exclui a regra e as listas. Recusa (409) a regra já usada no cálculo de comissões de pedidos. 404 se o usuário não vê a regra e 422 se ela também vale para empresas não liberadas. Exige 695.04.",
         "parameters": [
           {
             "name": "id",
@@ -23010,12 +23969,25 @@
         }
       }
     },
+    "/gestao_comissao_marketplace/filtros": {
+      "get": {
+        "tags": [
+          "Vendas - Gerenciador de Comissão Marketplace"
+        ],
+        "description": "Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/gestao_comissao_marketplace/": {
       "get": {
         "tags": [
           "Vendas - Gerenciador de Comissão Marketplace"
         ],
-        "description": "Comissões: empresa (código ou sem), pedido (código ou interno), vendedor, tipo, api, origem (regra|manual|conciliacao), períodos <cadastro|pedido|liberacao|pagamento|cancelamento>_de/_ate, ordem, offset, limit (-1 = todas). Devolve { total, totais, data }.",
+        "description": "Comissões: empresa (código ou sem), pedido (código ou interno), vendedor, tipo, api, origem (regra|manual|conciliacao), períodos <cadastro|pedido|liberacao|pagamento|cancelamento>_de/_ate, avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit (-1 = todas). Devolve { total, totais, data }.",
         "responses": {
           "default": {
             "description": ""
@@ -35241,6 +36213,13 @@
             "example": "12,34"
           },
           {
+            "name": "painel",
+            "in": "query",
+            "type": "string",
+            "description": "Envie vendedores para aplicar as travas do Dashboard de vendedores (721.01 ou 393.06; só o próprio vendedor ou o departamento, conforme 017.83, 017.13 e 001.18).",
+            "example": "vendedores"
+          },
+          {
             "name": "cli_for",
             "in": "query",
             "type": "string",
@@ -44701,14 +45680,58 @@
     },
     "/lancamento_conta_corrente/saldo": {
       "get": {
-        "description": "",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        },
         "tags": [
           "Financeiro"
+        ],
+        "description": "Saldo da conta corrente dos vendedores (créditos menos débitos), no total e por vendedor, usado no Dashboard de vendedores.<br><br>Mesmas travas do Dashboard de vendedores: 721.01 (ou 393.06) para acessar; sem 017.83, 017.13 ou 001.18 só o próprio vendedor; sem 017.83 só o departamento do usuário; só as empresas liberadas.",
+        "parameters": [
+          {
+            "name": "vendedor",
+            "in": "query",
+            "type": "string",
+            "description": "Código do vendedor ou lista separada por vírgula; -1 não traz nenhum.",
+            "example": "12,34"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "string",
+            "description": "Código da empresa ou lista separada por vírgula.",
+            "example": "1"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "format": "date",
+            "description": "Data do faturamento a partir de.",
+            "example": "2026-12-01"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "format": "date",
+            "description": "Data do faturamento até.",
+            "example": "2026-12-31"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Sem permissão ou empresa não liberada"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
         ]
       }
     },
@@ -52658,6 +53681,219 @@
         }
       }
     },
+    "/empresa/{id}/integracao_correios": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração dos Correios da empresa: acesso, remetente, transportadoras ligadas a serviços, embalagens e opções (1014.01 ou 315.01). A senha nunca é devolvida: vem só <code>acesso_configurado</code>. <code>avisos</code> traz o que ainda falta para a etiqueta sair.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com os Correios (1014.03 ou, na transição, 315.03). Senha vazia mantém a atual; campo que não vem também. <code>transportadoras</code> e <code>embalagens</code>, quando vêm, são a lista completa (o que não está nela é retirado).<br> \t Para ligar: usuário, senha e cartão de postagem. Só uma embalagem pode ser a padrão. Responde 422 com a lista dos campos a revisar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ativo": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "usuario": {
+                  "type": "string",
+                  "example": "usuario"
+                },
+                "senha": {
+                  "type": "string",
+                  "example": ""
+                },
+                "cartao": {
+                  "type": "string",
+                  "example": "0000000001"
+                },
+                "contrato": {
+                  "type": "string",
+                  "example": "9900000001"
+                },
+                "remetente": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "Nome"
+                    },
+                    "cep": {
+                      "type": "string",
+                      "example": "87013000"
+                    },
+                    "logradouro": {
+                      "type": "string",
+                      "example": "Rua"
+                    },
+                    "numero": {
+                      "type": "string",
+                      "example": "10"
+                    },
+                    "complemento": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "bairro": {
+                      "type": "string",
+                      "example": "Centro"
+                    },
+                    "cidade": {
+                      "type": "string",
+                      "example": "Cidade"
+                    },
+                    "uf": {
+                      "type": "string",
+                      "example": "PR"
+                    }
+                  }
+                },
+                "plp_automatica": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "informar_diametro": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "transportadoras": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "transportadora": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "servico": {
+                        "type": "string",
+                        "example": "03298"
+                      },
+                      "adicional": {
+                        "type": "string",
+                        "example": "000"
+                      },
+                      "declarar": {
+                        "type": "string",
+                        "example": "N"
+                      }
+                    }
+                  }
+                },
+                "embalagens": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tipo": {
+                        "type": "string",
+                        "example": "002"
+                      },
+                      "altura": {
+                        "type": "number",
+                        "example": 16
+                      },
+                      "largura": {
+                        "type": "number",
+                        "example": 24
+                      },
+                      "comprimento": {
+                        "type": "number",
+                        "example": 32
+                      },
+                      "diametro": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "padrao": {
+                        "type": "string",
+                        "example": "S"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_correios/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa o acesso aos Correios (1014.06 ou, na transição, 315.03): só pede o token, sem criar etiqueta nem gravar. Os campos do corpo (usuario, senha, cartao) substituem os gravados no teste. Responde { ok, validade } ou { ok: false, motivo }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/empresa/{id}/integracao_correios/servicos": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Serviços do cartão de postagem no contrato da empresa, lidos dos Correios (1014.06 ou, na transição, 315.03). Não grava nada. Os campos do corpo (usuario, senha, cartao, contrato) substituem os gravados. Responde { ok, servicos: [{ codigo, descricao }] } ou { ok: false, motivo }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/empresa/{id}/integracao_xkey_pagamentos": {
       "get": {
         "tags": [
@@ -54161,6 +55397,202 @@
         }
       }
     },
+    "/assistentes/": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Assistentes de IA (Claude, ChatGPT) conectados ao SAX Web. Com a permissão 1073.01, só os do próprio usuário; com a 1073.03, os de todos (todos = true); sem nenhuma, 403. Aceita texto (colaborador ou assistente), situacao (ATIVA, CANCELADA ou VENCIDA), avancado (JSON), colunas=a,b, ordem, offset, limit e somente_total=1.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/assistentes/filtros": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Catálogo do filtro avançado de Assistentes conectados. Exige 1073.01 ou 1073.03.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/assistentes/{id}/consultas": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Consultas feitas por um assistente nos últimos 180 dias: data, ferramenta, filtros, resultado (SUCESSO, RECUSADA, ERRO) e quantidade de registros, sem o conteúdo da resposta. 404 quando a conexão é de outro colaborador e o usuário não tem a 1073.03. Aceita offset e limit (até 100).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/assistentes/cancelar": {
+      "post": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Cancela as conexões (até 200): o assistente para na consulta seguinte. As próprias com a 1073.01, as de todos com a 1073.03; se alguma não existir ou for de outro colaborador, 404 e nenhuma é cancelada. Devolve canceladas (as que estavam ativas).",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    1
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/assistentes/pedido": {
+      "post": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Tela de autorização: confere o pedido do assistente (parâmetros OAuth recebidos na URL) sem gravar. Devolve assistente { nome, empresa } e impedimento (motivo para o usuário não poder autorizar, ou null), ou recusa (endereço para devolver o erro ao assistente). 422 quando o programa não é aceito; 409 quando os assistentes estão desligados no servidor.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "pedido": {
+                  "type": "object",
+                  "properties": {
+                    "client_id": {
+                      "type": "string",
+                      "example": "https://claude.ai/oauth/mcp-oauth-client-metadata"
+                    },
+                    "redirect_uri": {
+                      "type": "string",
+                      "example": "https://claude.ai/api/mcp/auth_callback"
+                    },
+                    "response_type": {
+                      "type": "string",
+                      "example": "code"
+                    },
+                    "code_challenge": {
+                      "type": "string",
+                      "example": "desafio S256"
+                    },
+                    "code_challenge_method": {
+                      "type": "string",
+                      "example": "S256"
+                    },
+                    "state": {
+                      "type": "string",
+                      "example": "abc"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/assistentes/autorizacao": {
+      "post": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Resposta do usuário na tela de autorização. autorizar = S grava a conexão e devolve em retorno o endereço do assistente com o código (2 minutos, um uso); N devolve o endereço com access_denied. 403 sem a permissão 1073.01, com o parâmetro \"Permitir assistentes de IA\" desligado, no Acesso restrito, no \"Acessar como\" e no acesso de contador.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "pedido": {
+                  "type": "object",
+                  "properties": {
+                    "client_id": {
+                      "type": "string",
+                      "example": "https://claude.ai/oauth/mcp-oauth-client-metadata"
+                    },
+                    "redirect_uri": {
+                      "type": "string",
+                      "example": "https://claude.ai/api/mcp/auth_callback"
+                    },
+                    "response_type": {
+                      "type": "string",
+                      "example": "code"
+                    },
+                    "code_challenge": {
+                      "type": "string",
+                      "example": "desafio S256"
+                    },
+                    "code_challenge_method": {
+                      "type": "string",
+                      "example": "S256"
+                    },
+                    "state": {
+                      "type": "string",
+                      "example": "abc"
+                    }
+                  }
+                },
+                "autorizar": {
+                  "type": "string",
+                  "example": "S"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/ibpt/": {
       "get": {
         "tags": [
@@ -54351,6 +55783,22 @@
           },
           "404": {
             "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/empresas_grupos/opcoes": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Empresa que a tela já traz escolhida: a do login com \"Exigir a empresa nos cadastros\" em Sim, se estiver liberada ao usuário; senão 0.",
+        "responses": {
+          "200": {
+            "description": "OK"
           },
           "500": {
             "description": "Internal Server Error"
@@ -67901,7 +69349,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra com condições equivalentes às de outra. Exige 360.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Recusa (409) a regra com condições equivalentes às de outra. 422 com empresa, transação ou série de empresa não liberada ao usuário. Exige 360.02.",
         "responses": {
           "default": {
             "description": ""
@@ -67927,7 +69375,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Busca de itens para as listas de aplicação (dimensão e lista como em /filtros): texto, offset, limit. Devolve { total, data: [{ codigo, aux, nome, detalhe }] }.",
+        "description": "Busca de itens para as listas de aplicação (dimensão e lista como em /filtros; empresas, transações e séries só das empresas liberadas ao usuário): texto, offset, limit. Devolve { total, data: [{ codigo, aux, nome, detalhe }] }.",
         "parameters": [
           {
             "name": "dimensao",
@@ -67953,7 +69401,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Regra completa: comissão, cálculo, faixas, aplicação (cada dimensão com os itens e nomes) e condições. Exige 360.01.",
+        "description": "Regra completa (404 se todas as empresas, transações ou séries dela são de empresas não liberadas ao usuário): comissão, cálculo, faixas, aplicação (cada dimensão com os itens e nomes; em empresas, transacoes e series, ocultas = quantos itens são de empresas não liberadas) e condições. Exige 360.01.",
         "parameters": [
           {
             "name": "id",
@@ -67972,7 +69420,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). Exige 360.03.",
+        "description": "Altera a regra (mesmo corpo do POST). 404 se o usuário não vê a regra; os itens ocultos continuam nela. Exige 360.03.",
         "parameters": [
           {
             "name": "id",
@@ -67991,7 +69439,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as faixas. Exige 360.04.",
+        "description": "Exclui as regras (códigos separados por vírgula, tudo ou nada), com os itens e as faixas. 404 com regra que o usuário não vê e 422 com itens de empresas não liberadas. Exige 360.04.",
         "parameters": [
           {
             "name": "id",
@@ -69923,7 +71371,7 @@
         "tags": [
           "Etiquetas"
         ],
-        "description": "Variáveis da origem (PEDIDO, FATURAMENTO, CAIXA) por grupo, com exemplo; restritas sem permissão vêm com bloqueado e mensagem.",
+        "description": "Variáveis da origem (PEDIDO, FATURAMENTO, CAIXA, ENDERECO, CLIENTE, PRODUTO, GRADE, SERIE_LOTE, VEICULO, ORDEM_SERVICO, RECEBIMENTO, ENTRADA, APONTAMENTO, ORDEM_PRODUCAO) por grupo, com exemplo; restritas sem permissão vêm com bloqueado e mensagem.",
         "parameters": [
           {
             "name": "origem",
@@ -70205,7 +71653,7 @@
         "tags": [
           "Etiquetas"
         ],
-        "description": "PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. Mala direta de produtos (origem PRODUTO): uma linha por registro (o mesmo produto pode repetir), com id (produto), copias, quantidade, dados_adicionais, tabela, unidade, lote, referencia e documento: { origem: ORCAMENTO | PEDIDO | FATURAMENTO | LOTE_MONTAGEM, id, item } (tabela, unidade e referência da linha de documento vêm do item), setor (local do produto) e filial; até 2.000 linhas. Mala direta de grades (GRADE) e de séries/lotes (SERIE_LOTE): uma linha por registro, com id (grade ou série/lote), copias, quantidade, dados_adicionais e documento: { origem, id, item }; mala direta de veículos (VEICULO): id do veículo e copias. O modelo do DANFE simplificado marca a nota como impressa. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.",
+        "description": "PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. Mala direta de produtos (origem PRODUTO): uma linha por registro (o mesmo produto pode repetir), com id (produto), copias, quantidade, dados_adicionais, tabela, unidade, lote, referencia e documento: { origem: ORCAMENTO | PEDIDO | FATURAMENTO | LOTE_MONTAGEM, id, item } (tabela, unidade e referência da linha de documento vêm do item), setor (local do produto) e filial; até 2.000 linhas. Mala direta de grades (GRADE) e de séries/lotes (SERIE_LOTE): uma linha por registro, com id (grade ou série/lote), copias, quantidade, dados_adicionais e documento: { origem, id, item }; mala direta de veículos (VEICULO): id do veículo e copias. Ordem de serviço (ORDEM_SERVICO, 017.27), título a receber (RECEBIMENTO, 151.01), entrada e apontamento da operação e ordem de produção (ENTRADA, APONTAMENTO e ORDEM_PRODUCAO, 400.08): id do registro e copias; registro de empresa não liberada ou sem acesso não é encontrado. O modelo do DANFE simplificado marca a nota como impressa. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.",
         "responses": {
           "default": {
             "description": ""
@@ -70244,7 +71692,7 @@
         "tags": [
           "Etiquetas"
         ],
-        "description": "Documentos para a tela de geração: ids=1,2,3, setor (local do produto), incluir_faturadas=S (caixas). Itens, volumes e caixas.",
+        "description": "Documentos para a tela de geração: ids=1,2,3, setor (local do produto), incluir_faturadas=S (caixas). Itens, volumes e caixas; ordem de serviço, recebimento, entrada, apontamento e ordem de produção trazem o resumo do registro.",
         "parameters": [
           {
             "name": "origem",
@@ -94727,8 +96175,8 @@
         ],
         "description": "Empresas liberadas, a empresa inicial (a do login com \"Exigir a empresa nos cadastros\", como o desktop) e o catálogo da tela: serviços padrão, grupos de contas contábeis e opções, com os rótulos e as explicações. Exige a permissão 460.01.",
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         },
         "security": [
@@ -97810,49 +99258,72 @@
     },
     "/pedido/dashboard": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Resumo dos pedidos do Dashboard de vendedores: quantidade, valor, itens vendidos e positivação, no total e por vendedor.<br><br>Mesmas travas do Dashboard de vendedores: 721.01 (ou 393.06) para acessar; sem 017.83, 017.13 ou 001.18 só o próprio vendedor; sem 017.83 só o departamento do usuário; só as empresas liberadas.",
         "parameters": [
           {
             "name": "vendedor",
             "in": "query",
-            "type": "string"
+            "type": "string",
+            "description": "Código do vendedor ou lista separada por vírgula; -1 não traz nenhum.",
+            "example": "12,34"
           },
           {
             "name": "filial",
             "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "data_inicial",
-            "in": "query",
-            "type": "string"
-          },
-          {
-            "name": "data_final",
-            "in": "query",
-            "type": "string"
+            "type": "string",
+            "description": "Código da empresa ou lista separada por vírgula.",
+            "example": "1"
           },
           {
             "name": "mes",
             "in": "query",
-            "type": "string"
+            "type": "integer",
+            "description": "Mês do cadastro do pedido (com ano).",
+            "example": 12
           },
           {
             "name": "ano",
             "in": "query",
-            "type": "string"
+            "type": "integer",
+            "description": "Ano do cadastro do pedido (com mes).",
+            "example": 2026
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "format": "date",
+            "description": "Usada sem mes e ano.",
+            "example": "2026-12-01"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "format": "date",
+            "description": "Usada sem mes e ano.",
+            "example": "2026-12-31"
           }
         ],
         "responses": {
           "200": {
             "description": "OK"
           },
+          "403": {
+            "description": "Sem permissão ou empresa não liberada"
+          },
           "500": {
             "description": "Internal Server Error"
           }
         },
-        "tags": [
-          "Vendas"
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
         ]
       }
     },
@@ -100598,7 +102069,7 @@
         "tags": [
           "Fiscal - Integração SysNF"
         ],
-        "description": "Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, token_aplicacao (configurado no .env do servidor ou não), token_emitente (cadastrado ou não), tipos, documentos }. Supervisor ou acesso restrito.",
+        "description": "Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, possui_token_aplicacao (configurado no .env do servidor ou não), possui_token_emitente (cadastrado ou não), tipos, documentos, ambiente_dce (homologacao ou producao) }. Supervisor ou acesso restrito.",
         "parameters": [
           {
             "name": "filial",
@@ -100608,8 +102079,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         }
       },
@@ -100617,7 +102088,7 @@
         "tags": [
           "Fiscal - Integração SysNF"
         ],
-        "description": "{ url, token, token_emitente, tipos } (campo não enviado não muda; texto vazio apaga; tipos: lista ou texto &quot;nfse,nfce,nfe&quot;). A url precisa ser https. Os tokens nunca voltam. 422 com a mensagem. Supervisor ou acesso restrito.",
+        "description": "{ url, token_emitente, tipos, ambiente_dce } (campo não enviado não muda; texto vazio apaga; tipos: lista ou texto &quot;nfse,nfce,nfe,cte,mdfe,dce&quot;; ambiente_dce: homologacao ou producao). A url precisa ser https. Os tokens nunca voltam. 422 com a mensagem. Supervisor ou acesso restrito.",
         "parameters": [
           {
             "name": "filial",
@@ -100635,6 +102106,9 @@
                   "example": "any"
                 },
                 "token_aplireq": {
+                  "example": "any"
+                },
+                "ambiente_dreq": {
                   "example": "any"
                 },
                 "url": {
@@ -100856,7 +102330,7 @@
         "tags": [
           "Fiscal - Integração SysNF"
         ],
-        "description": "Confere o faturamento para a NFC-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.",
+        "description": "Confere o faturamento para a NFC-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, avisos (itens que vão sem a rastreabilidade), ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.",
         "parameters": [
           {
             "name": "id",
@@ -100982,7 +102456,7 @@
         "tags": [
           "Fiscal - Integração SysNF"
         ],
-        "description": "Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.",
+        "description": "Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, avisos (itens que vão sem a rastreabilidade), ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.",
         "parameters": [
           {
             "name": "id",
@@ -100996,6 +102470,53 @@
             "description": ""
           }
         }
+      }
+    },
+    "/sysnf/nfe/{id}/espelho": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Espelho da NF-e para conferência, com os dados atuais do faturamento: DANFE em PDF com a faixa ESPELHO - SEM VALOR FISCAL (padrão) ou o XML sem assinatura, sempre em homologação. Não emite, não usa o número e não fala com a SEFAZ; vale em qualquer situação da nota. Só nota de série própria, modelo 55. A geração fica no histórico. Exige 033.20 (403); cadastro incompleto: 422 com a lista de erros; empresa sem o SysNF ou SysNF sem este recurso: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "pdf",
+              "xml"
+            ],
+            "description": "pdf (padrão) ou xml"
+          },
+          {
+            "name": "orientacao",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "retrato",
+              "paisagem"
+            ],
+            "description": "Só no PDF"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/sysnf/nfe/{id}/emitir": {
@@ -101080,6 +102601,64 @@
             "description": ""
           }
         }
+      },
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Cartas de correção da NF-e do faturamento: as da SEFAZ, lidas pelo SysNF, e a guardada no SAX.\r \t Devolve { chave, serie, numero, emissao, situacao, situacao_texto, ambiente, cartas: [{ sequencia, correcao, cortada, protocolo, data, ambiente }], proxima_sequencia, impedimento, aviso, limites }. Sem resposta da SEFAZ, volta só a guardada, com o motivo em aviso. Só consulta. Exige 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/nfe/{id}/cce/pdf": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Carta de correção da NF-e do faturamento em PDF. Sem sequencia, a última. 404 sem carta; 409 quando não há o texto completo dela. Exige 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "sequencia",
+            "in": "query",
+            "type": "integer",
+            "description": "Sequência da carta (1 a 20)"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/sysnf/nfe/{id}/pdf": {
@@ -101122,6 +102701,316 @@
             "description": ""
           }
         }
+      }
+    },
+    "/sysnf/carta_correcao/disponivel": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Diz se alguma empresa liberada para o usuário emite NF-e pelo SysNF: { disponivel }. Só leitura.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/carta_correcao": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Confere a chave de acesso antes da carta de correção. Só consulta.\r \t Devolve { chave, cnpj, serie, numero, emissao, filial, empresa, nota, situacao, situacao_texto, ambiente, autorizada_em, cartas, proxima_sequencia, impedimento, aviso, limites }. Se a nota está no SAX, volta só até nota: { codigo, numero, visivel }, e a carta é enviada por POST /sysnf/nfe/:id/cce.\r \t 422 chave inválida ou que não é de NF-e; 404 emitente fora das empresas liberadas ou chave que a SEFAZ não tem; 409 empresa sem SysNF ou SysNF desatualizado; 503 SEFAZ sem resposta. Exige 033.20.",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Chave de acesso, 44 números"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Envia a carta de correção (evento 110110) de uma NF-e que não está no SAX e a guarda. A situação e a sequência são conferidas na SEFAZ de novo.\r \t 201 com { mensagem, guardada, chave, filial, numero, serie, sequencia, protocolo, ambiente, correcao }. 409 nota no SAX, cancelada, com 20 cartas ou envio sem confirmação da SEFAZ (codigo sem_confirmacao: confira a chave antes de repetir); 422 dados inválidos ou recusa da SEFAZ. Exige 033.20.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "chave": {
+                  "type": "string",
+                  "example": "41261211222333000181550010000004501123456781"
+                },
+                "correcao": {
+                  "type": "string",
+                  "example": "Endereco de entrega: Rua das Flores, 100"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/carta_correcao/pdf": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Carta de correção em PDF, pela chave de acesso. Sem sequencia, a última. 404 sem carta; 409 quando a nota está no SAX ou não há o texto completo. Exige 033.20.",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Chave de acesso, 44 números"
+          },
+          {
+            "name": "sequencia",
+            "in": "query",
+            "type": "integer",
+            "description": "Sequência da carta (1 a 20)"
+          }
+        ],
+        "responses": {
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/situacao": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Situação da DC-e do faturamento, sem consultar a SEFAZ: { codigo, filial, numero_nf, habilitada, aviso, situacao (N não transmitida, P pendente, A autorizada, R rejeitada, C cancelada), situacao_texto, chave_acesso, protocolo, ambiente, autorizada_em, cancelada_em, protocolo_cancelamento, motivo, acoes: { transmitir, consultar, imprimir, xml, cancelar } }.\r \t Exige 033.20 (403); faturamento que o usuário não enxerga: 404.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/previa": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Confere o faturamento para a DC-e SEM enviar nada: { pronto, pendencias, avisos, ambiente, numero, serie, destinatario, itens: [{ descricao, quantidade, total }], total }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/emitir": {
+      "post": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Transmite a DC-e do faturamento como emissor próprio (201 com { situacao: 'A', chave_acesso, protocolo, ambiente, xml_gravado }). Só saída, de série própria e não cancelada; envio pelos Correios.   409: já autorizada, cancelada, pendente ou empresa sem DC-e; 422: cadastro incompleto ou rejeitada (situacao R); 504: sem resposta conclusiva (situacao P: use /consultar, nunca transmita de novo).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/consultar": {
+      "post": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Consulta a DC-e na SEFAZ e acerta a situação: { situacao, situacao_sefaz, atualizado, mensagem, chave_acesso, protocolo, cstat, motivo }. DC-e transmitida pelo SAX desktop: 404 (fora_do_sysnf).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/cancelar": {
+      "post": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "Cancela a DC-e autorizada, até 24 horas depois da autorização: { justificativa: 15 a 255 caracteres }. Só o documento: o faturamento não muda. 504 = sem resposta conclusiva, repetir é seguro.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/pdf": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "DACE (documento auxiliar) em PDF da DC-e autorizada ou cancelada, inclusive a transmitida pelo SAX desktop.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/sysnf/dce/{id}/xml": {
+      "get": {
+        "tags": [
+          "Fiscal - Integração SysNF"
+        ],
+        "description": "XML (dceProc) da DC-e autorizada ou cancelada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/sysnf/sefaz/situacao": {
@@ -101391,7 +103280,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Relatório personalizado de orçamentos, OS e pedidos (botão Imprimir da consulta do SAX desktop, TFRM_RelatorioOrcamentos): os mesmos filtros e a visibilidade da listagem (<code>tela</code>, <code>situacao</code>, <code>texto</code>, <code>filial</code>, <code>vendedor</code>, <code>cliente</code>, <code>status</code>, <code>data_tipo</code>/<code>data_inicio</code>/<code>data_fim</code>, <code>avancado</code>, <code>codigos</code>) mais <code>produto</code>, <code>grupo</code>, <code>transportadora</code>, <code>centro_custo</code>, <code>tipo_pedido</code>, <code>destacados</code>=S, <code>pronta_entrega</code>=S e <code>itens</code>=faturados|nao_faturados|separados|nao_separados. Opções: <code>tipo</code>=analitico|sintetico, <code>agrupar</code>=nenhum|cliente|status|empresa|vendedor|tipo_pedido, <code>exibir_produtos</code>=S, <code>exibir_servicos</code>=S, <code>margem</code>=S (custo médio gravado nos itens × quantidade; exige 017.42, 019.23 em pedidos), <code>exibir_nome</code>=razao|fantasia|razao_fantasia|fantasia_razao, <code>data_exibir</code>=validade|previsao|aprovacao, <code>ordem</code>=codigo|data|cliente|vendedor|total, <code>somente_total</code>=1. Exige 017.08 (019.07 em pedidos); sem 017.47 (019.26) só os registros do próprio usuário. Até 20.000 registros (422 acima). Resposta: { total, opcoes, grupos, totais, data, margem, sem_custo }.",
+        "description": "Relatório personalizado de orçamentos, OS e pedidos (botão Imprimir da consulta do SAX desktop, TFRM_RelatorioOrcamentos): os mesmos filtros e a visibilidade da listagem (<code>tela</code>, <code>situacao</code>, <code>texto</code>, <code>filial</code>, <code>vendedor</code>, <code>cliente</code>, <code>status</code>, <code>data_tipo</code>/<code>data_inicio</code>/<code>data_fim</code>, <code>avancado</code>, <code>codigos</code>) mais <code>produto</code>, <code>grupo</code>, <code>transportadora</code>, <code>centro_custo</code>, <code>tipo_pedido</code>, <code>destacados</code>=S, <code>pronta_entrega</code>=S e <code>itens</code>=faturados|nao_faturados|separados|nao_separados. Opções: <code>tipo</code>=analitico|sintetico, <code>agrupar</code>=nenhum|cliente|status|empresa|vendedor|tipo_pedido|estado|tipo_os (só com <code>tela</code>=os), <code>exibir_produtos</code>=S, <code>exibir_servicos</code>=S, <code>margem</code>=S (custo médio gravado nos itens × quantidade; exige 017.42, 019.23 em pedidos), <code>exibir_nome</code>=razao|fantasia|razao_fantasia|fantasia_razao, <code>data_exibir</code>=validade|previsao|aprovacao, <code>ordem</code>=codigo|data|cliente|vendedor|total, <code>somente_total</code>=1. Exige 017.08 (019.07 em pedidos); sem 017.47 (019.26) só os registros do próprio usuário. Com <code>tela</code>=os entram as ordens em aberto (017.04) e as que já viraram pedido (019.04), com o técnico e o tipo de OS de cada uma; quem tem a 019.04 precisa também da 019.26 e da 019.23 para outros vendedores e para a margem. Até 20.000 registros (422 acima). Resposta: { total, opcoes, grupos, totais, data, margem, sem_custo }.",
         "responses": {
           "default": {
             "description": ""
@@ -102379,7 +104268,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Dados para gerar o link de pagamento do orçamento/pedido (XKEY Pagamentos ou PIX Sicredi), no mesmo formato de <code>GET /contas_receber/:id/link_pagamento</code>. Formas, parcelas e validade vêm do tipo de recebimento do crédito escolhido na integração. Exige 1027.07 (Links de pagamento > Gerar link) e a consulta do registro.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -102398,7 +104287,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null1",
+        "description": "Gera o link de pagamento do orçamento, da ordem de serviço ou do pedido. <code>valor</code> é o total cobrado (vazio = total do registro). O título nasce já baixado quando o pagamento é confirmado. Só orçamentos, ordens de serviço e pedidos; 409 para cancelado, reprovado, faturado por completo ou baixado (nesses, o link sai pelo título em Recebimentos); 409 se já houver link aguardando. Exige 1027.07.",
         "parameters": [
           {
             "name": "id",
@@ -108360,6 +110249,27 @@
           "Vendas - Expedição"
         ],
         "description": "Dados do romaneio e da planilha de roteirização: a expedição e as notas na ordem de entrega, com endereço, telefone, observações e janela de entrega. Exige 356.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/expedicoes/{id}/canhotos": {
+      "get": {
+        "tags": [
+          "Vendas - Expedição"
+        ],
+        "description": "Dados dos canhotos das notas não canceladas da expedição, na ordem de entrega: emitente, destinatário, número, série, emissão e valor. Exige 356.05.",
         "parameters": [
           {
             "name": "id",
@@ -132993,6 +134903,9 @@
       "name": "Cadastros - Tipos de veículo"
     },
     {
+      "name": "Clientes"
+    },
+    {
       "name": "Compra"
     },
     {
@@ -133293,6 +135206,9 @@
       "name": "Shopping"
     },
     {
+      "name": "Tagliari - Planilhas de emplacamento"
+    },
+    {
       "name": "Textos dos documentos da empresa"
     },
     {
@@ -133357,6 +135273,9 @@
     },
     {
       "name": "Vendas - Colaboradores"
+    },
+    {
+      "name": "Vendas - Configuração de Email"
     },
     {
       "name": "Vendas - Conhecimentos de Transporte Qive"

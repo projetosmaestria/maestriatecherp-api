@@ -1,0 +1,9 @@
+{
+  "titulo": "NF-e com o valor dos tributos pela Tabela IBPT",
+  "descricao": "Nas notas de venda emitidas pelo SAX Web, o valor aproximado dos tributos (NF-e e NFC-e) agora é calculado pela Tabela IBPT, como no SAX desktop.\nNa NF-e, o total aparece nas observações, com o percentual sobre a nota. Se o NCM do produto não estiver na tabela, vale a soma dos impostos do item.\nVocê escolhe se o total aparece só para consumidor final ou se sai zerado.\nMantenha a tabela em dia: Parâmetros e Configurações > Parâmetros > Tabela IBPT.\nOnde fica a configuração: Parâmetros e Configurações > Empresas > Parâmetros da empresa, aba Regras das telas, bloco Faturamentos: tributos aproximados (IBPT).",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-tabela-ibpt/",
+  "imagens": ["1.png"]
+}

@@ -30,6 +30,7 @@ const filiais = require('../../utils/filiais_usuario');
 const banco = require('../../services/fiscal/sysnf/banco');
 const sysnf = require('../../services/fiscal/sysnf');
 const ctrl = require('../../controllers/fiscal/sysnf');
+const credenciais = require('../../utils/credenciais');
 const { requisitar, ErroSysnf } = sysnf.cliente;
 
 const LIBERADO = { SYSNF_LIBERADO: 'S' };
@@ -323,7 +324,8 @@ describe('parte HTTP', () => {
 		const res = resposta();
 		await ctrl.configuracao(req(), res);
 		expect(res.statusCode).toBe(200);
-		expect(res.corpo).toMatchObject({ usa_sysnf: true, token_aplicacao: true, token_emitente: true });
+		// Como a API responde: com o filtro que tira as credenciais do JSON
+		expect(JSON.parse(JSON.stringify(res.corpo, credenciais.replacer))).toMatchObject({ usa_sysnf: true, possui_token_aplicacao: true, possui_token_emitente: true });
 		expect(JSON.stringify(res.corpo)).not.toMatch(/SEGREDO/);
 	});
 

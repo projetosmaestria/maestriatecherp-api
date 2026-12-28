@@ -7,6 +7,7 @@ var integracaoProjuris = require("../../controllers/parametro/integracao_projuri
 var integracaoBalanca = require("../../controllers/parametro/integracao_balanca");
 var integracaoD4sign = require("../../controllers/parametro/integracao_d4sign");
 var integracaoDatafrete = require("../../controllers/parametro/integracao_datafrete");
+var integracaoCorreios = require("../../controllers/parametro/integracao_correios");
 var integracaoQive = require("../../controllers/parametro/integracao_qive");
 var integracaoNextop = require("../../controllers/parametro/integracao_nextop");
 var integracaoXkeyPagamentos = require("../../controllers/parametro/integracao_xkey_pagamentos");
@@ -178,6 +179,30 @@ router.post('/:id/integracao_datafrete/testar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Testa a Datafrete (1014.06 ou, na transição, 315.03) simulando o frete de uma caixa de 1 kg da empresa para o próprio CEP. Não grava nada. Campos do corpo (url, token, ordem) substituem os gravados no teste. Responde { ok, opcoes, transportadoras } ou { ok: false, motivo }.' */
 	integracaoDatafrete.testar(req, res);
+});
+
+/* Integração com os Correios (Parâmetros e Configurações > Integrações > Correios) */
+router.get('/:id/integracao_correios', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração dos Correios da empresa: acesso, remetente, transportadoras ligadas a serviços, embalagens e opções (1014.01 ou 315.01). A senha nunca é devolvida: vem só <code>acesso_configurado</code>. <code>avisos</code> traz o que ainda falta para a etiqueta sair.' */
+	integracaoCorreios.obter(req, res);
+});
+router.put('/:id/integracao_correios', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = `Grava a integração com os Correios (1014.03 ou, na transição, 315.03). Senha vazia mantém a atual; campo que não vem também. <code>transportadoras</code> e <code>embalagens</code>, quando vêm, são a lista completa (o que não está nela é retirado).<br>
+	   Para ligar: usuário, senha e cartão de postagem. Só uma embalagem pode ser a padrão. Responde 422 com a lista dos campos a revisar.`
+	   #swagger.parameters['body'] = { in: 'body', required: true, schema: { ativo: 'S', usuario: 'usuario', senha: '', cartao: '0000000001', contrato: '9900000001', remetente: { nome: 'Nome', cep: '87013000', logradouro: 'Rua', numero: '10', complemento: '', bairro: 'Centro', cidade: 'Cidade', uf: 'PR' }, plp_automatica: 'N', informar_diametro: 'N', transportadoras: [{ transportadora: 1, servico: '03298', adicional: '000', declarar: 'N' }], embalagens: [{ tipo: '002', altura: 16, largura: 24, comprimento: 32, diametro: 0, padrao: 'S' }] } } */
+	integracaoCorreios.salvar(req, res);
+});
+router.post('/:id/integracao_correios/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa o acesso aos Correios (1014.06 ou, na transição, 315.03): só pede o token, sem criar etiqueta nem gravar. Os campos do corpo (usuario, senha, cartao) substituem os gravados no teste. Responde { ok, validade } ou { ok: false, motivo }.' */
+	integracaoCorreios.testar(req, res);
+});
+router.post('/:id/integracao_correios/servicos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Serviços do cartão de postagem no contrato da empresa, lidos dos Correios (1014.06 ou, na transição, 315.03). Não grava nada. Os campos do corpo (usuario, senha, cartao, contrato) substituem os gravados. Responde { ok, servicos: [{ codigo, descricao }] } ou { ok: false, motivo }.' */
+	integracaoCorreios.servicos(req, res);
 });
 
 /* Integração com o XKEY Pagamentos (Parâmetros e Configurações > Integrações > XKEY Pagamentos) */

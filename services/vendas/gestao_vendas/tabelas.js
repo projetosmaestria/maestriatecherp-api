@@ -16,10 +16,12 @@ const PERMISSOES = {
 	// Dashboard: 483.01 = acessar; 478.01 = escolher outro vendedor; 017.83 = vendedores de outros departamentos;
 	// 394.04 = valores do faturamento do vendedor e total comprado (Dashboard de Vendas > Visualizar valores financeiros)
 	// Ações (etapa 2): 482.01/.02/.04 = consultar, incluir e excluir contatos efetuados; 482.09/.10 = ver e lançar nos
-	// clientes de outros vendedores (482.10 também para o retorno de cliente de outro vendedor); 479.09 = telefone/e-mail
+	// clientes de outros vendedores (482.10 também para o retorno de cliente de outro vendedor); 479.09 = telefone/e-mail;
+	// 001.10/.19/.20 = consultar, inserir e excluir observações do cliente (cadastro de clientes)
 	dashboard: {
 		acessar: '483.01', vendedores: '478.01', outros_departamentos: '017.83', valores: '394.04',
 		contatos: '482.01', contatos_novo: '482.02', contatos_excluir: '482.04', contatos_outros_ver: '482.09', contatos_outros: '482.10', telefone_email: '479.09',
+		observacoes: '001.10', observacoes_novo: '001.19', observacoes_excluir: '001.20',
 	},
 };
 const NOMES_PERMISSOES = {
@@ -32,6 +34,7 @@ const NOMES_PERMISSOES = {
 	'482.01': 'Consultar', '482.02': 'Novo', '482.04': 'Excluir',
 	'482.05': 'Relatórios', '482.09': 'Visualizar Contatos do Cliente de Outros Vendedores', '482.10': 'Alterar/Efetuar Contatos do Cliente de Outros Vendedores',
 	'479.09': 'Altera email do cliente',
+	'001.10': 'Consultar observações', '001.19': 'Inserir observações', '001.20': 'Excluir observações',
 	'483.01': 'Consultar', '478.01': 'Consultar', '017.83': 'Ver Contratos/Orçamentos/O.S. de todos vendedores/tecnicos e Departametos',
 	'394.04': 'Visualizar valores financeiros',
 };
@@ -39,7 +42,7 @@ const CAMINHOS = {
 	catalogos: '479 - GESTAO VENDAS: Catalogos', lotes: '480 - GESTAO VENDAS: Catalogos - Lotes', frotas: '481 - GESTAO VENDAS: Frotas',
 	modelos: '484 - GESTAO VENDAS: Configuração Modelo Email', email: '477 - GESTAO VENDAS: Clientes',
 	contatos: '482 - GESTAO VENDAS: Contatos efetuados',
-	dashboard: '483 - Dashboard de Gestão Vendas',
+	dashboard: '483 - Dashboard de Gestão Vendas', clientes: 'Cadastros &gt; Clientes &gt; 001 - Cadastro',
 };
 
 /** Canal do contato (cad_clie_auditoria.STATUS; o radio "Canal Utilizado" do desktop). Os demais STATUS são automáticos. */
