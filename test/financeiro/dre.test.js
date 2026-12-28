@@ -297,8 +297,8 @@ describe('DRE: variável calculada com lista própria de transações', () => {
 	test('lista própria: a devolução só abate quando a nota devolvida é de uma transação da lista', () => {
 		const sql = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 5 }], filiaisLista: null, descontarDevolucoes: true, exigirMarca: false, devolucaoPelaOrigem: true });
 		expect(sql).toMatch(/LEFT JOIN cad_nf NO ON NO\.CODIGO = CN\.NF_DEVOLVIDA AND CN\.NF_DEVOLVIDA > 0/);
-		expect(sql).toMatch(/AND \(NO\.FILIAL, NO\.TRANSACAO\) IN \(\(1, 5\)\)\)/);
-		expect(sql).toMatch(/NO\.CODIGO IS NULL\), CN\.CODIGO, NULL\)\) AS NOTAS_DEVOLUCAO_SEM_ORIGEM/);
+		expect(sql).toMatch(/AND \(CN\.FILIAL, CN\.TRANSACAO\) NOT IN \(\(1, 5\)\) AND \(NO\.FILIAL, NO\.TRANSACAO\) IN \(\(1, 5\)\)\)/);
+		expect(sql).toMatch(/NOT IN \(\(1, 5\)\) AND NO\.CODIGO IS NULL\), CN\.CODIGO, NULL\)\) AS NOTAS_DEVOLUCAO_SEM_ORIGEM/);
 		// Sem lista própria (Gerar BI): as devoluções sem nota de origem e as de venda considerada com "Gerar BI";
 		// a de venda que não entra (ex.: venda entre lojas sem a marca) fica de fora (chamado 52519)
 		const padrao = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 5 }], filiaisLista: null, descontarDevolucoes: true }).replace(/\s+/g, ' ');
@@ -314,10 +314,16 @@ describe('DRE: variável calculada com lista própria de transações', () => {
 		expect(bancoPrincipal.query).not.toHaveBeenCalled();
 	});
 
-	test('opções da lista: saídas de venda, prestação, devolução (de compra) e outra, com o nome da empresa', async () => {
+	test('opções da lista: saídas de venda, prestação, devolução (de compra) e outra e a devolução de venda (entrada), com o nome da empresa', async () => {
 		await cmv.transacoesParaEscolha([1, 3]);
 		const sql = bancoPrincipal.query.mock.calls[0][0];
-		expect(sql).toMatch(/T\.ENT_SAI = 'S' AND T\.TIPO IN \('V', 'P', 'D', 'O'\)/);
+		expect(sql).toMatch(/\(\(T\.ENT_SAI = 'S' AND T\.TIPO IN \('V', 'P', 'D', 'O'\)\) OR \(T\.ENT_SAI = 'E' AND T\.TIPO = 'D'\)\)/);
+		expect(cmv.podeEntrarNaLista({ tipo: 'D', ent_sai: 'E' })).toBe(true);
+		expect(cmv.podeEntrarNaLista({ tipo: 'V', ent_sai: 'E' })).toBe(false);
+		expect(cmv.podeEntrarNaLista({ tipo: 'O', ent_sai: 'S' })).toBe(true);
+		expect(cmv.nomeDoTipo({ tipo: 'D', ent_sai: 'E' })).toBe('Devolução de venda');
+		expect(cmv.nomeDoTipo({ tipo: 'D', ent_sai: 'S' })).toBe('Devolução de compra');
+		expect(cmv.nomeDoTipo({ tipo: 'V', ent_sai: 'S' })).toBe('Venda');
 		expect(sql).toMatch(/T\.FILIAL IN \(1,3\)/);
 		expect(sql).not.toMatch(/GERAR_BI = 'S'/);
 	});
@@ -325,9 +331,35 @@ describe('DRE: variável calculada com lista própria de transações', () => {
 	test('lista própria com devolução de compra: soma as notas dela (lado de saída) e não a trata como devolução de venda', () => {
 		const opcoes = { transacoes: [{ filial: 1, codigo: 3 }], filiaisLista: null, descontarDevolucoes: true, exigirMarca: false, devolucaoPelaOrigem: true };
 		const sql = cmv.sqlCmv(opcoes);
-		expect(sql).toMatch(/\(CN\.FILIAL, CN\.TRANSACAO\) IN \(\(1, 3\)\) AND IF\(MP\.ENT_SAI = 'X', T\.ENT_SAI, MP\.ENT_SAI\) = 'S'\), MP\.TOTAL/);
+		expect(sql).toMatch(/\(CN\.FILIAL, CN\.TRANSACAO\) IN \(\(1, 3\)\) AND \(IF\(MP\.ENT_SAI = 'X', T\.ENT_SAI, MP\.ENT_SAI\) = 'S' OR \(T\.TIPO = 'D' AND IF\(MP\.ENT_SAI = 'X', T\.ENT_SAI, MP\.ENT_SAI\) = 'E'\)\)\), MP\.TOTAL/);
 		expect(sql).toMatch(/T\.TIPO = 'D' AND IF\(MP\.ENT_SAI = 'X', T\.ENT_SAI, MP\.ENT_SAI\) = 'E'/);
-		expect(cmv.sqlServicos(opcoes)).toMatch(/IN \(\(1, 3\)\) AND T\.ENT_SAI = 'S'/);
+		expect(cmv.sqlServicos(opcoes)).toMatch(/IN \(\(1, 3\)\) AND \(T\.ENT_SAI = 'S' OR \(T\.TIPO = 'D' AND T\.ENT_SAI = 'E'\)\)/);
+	});
+
+	test('lista própria com devolução de venda: soma as notas dela e não as abate de novo pela venda de origem', () => {
+		const opcoes = { transacoes: [{ filial: 1, codigo: 5 }, { filial: 1, codigo: 9 }], filiaisLista: null, descontarDevolucoes: true, exigirMarca: false, devolucaoPelaOrigem: true };
+		const sql = cmv.sqlCmv(opcoes).replace(/\s+/g, ' ');
+		const lado = "IF(MP.ENT_SAI = 'X', T.ENT_SAI, MP.ENT_SAI)";
+		const devolucao = `(T.TIPO = 'D' AND ${lado} = 'E')`;
+		// Soma (como venda): a nota da transação escolhida, de saída ou de devolução de entrada
+		expect(sql).toContain(`SUM(IF(((CN.FILIAL, CN.TRANSACAO) IN ((1, 5), (1, 9)) AND (${lado} = 'S' OR ${devolucao})), MP.TOTAL - IFNULL(MP.VALOR_DESCONTO, 0), 0)) AS VENDAS_FATURAMENTO`);
+		// Abatimento pela origem e contagem das sem origem: só as devoluções de transação fora da lista
+		expect(sql).toContain(`SUM(IF((${devolucao} AND (CN.FILIAL, CN.TRANSACAO) NOT IN ((1, 5), (1, 9)) AND (NO.FILIAL, NO.TRANSACAO) IN ((1, 5), (1, 9))), MP.TOTAL - IFNULL(MP.VALOR_DESCONTO, 0), 0)) AS DEVOLUCOES_FATURAMENTO`);
+		expect(sql).toContain(`(${devolucao} AND (CN.FILIAL, CN.TRANSACAO) NOT IN ((1, 5), (1, 9)) AND NO.CODIGO IS NULL)`);
+		// Sem lista própria ("Gerar BI"): só as saídas somam
+		const padrao = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 9 }], filiaisLista: null, descontarDevolucoes: true });
+		expect(padrao).toMatch(/IN \(\(1, 9\)\) AND T\.GERAR_BI = 'S' AND IF\(MP\.ENT_SAI = 'X', T\.ENT_SAI, MP\.ENT_SAI\) = 'S'\)/);
+	});
+
+	test('devolução de venda em duas variáveis: conta as notas abatidas numa lista e somadas na outra', async () => {
+		bancoPrincipal.query.mockResolvedValue([{ notas: '3' }]);
+		const n = await cmv.devolucoesRepetidas({ vendas: [{ filial: 1, codigo: 5 }], devolucoes: [{ filial: 1, codigo: 9 }], filiaisLista: [1], inicio: '2026-01-01', fim: '2026-01-31' });
+		expect(n).toBe(3);
+		const sql = bancoPrincipal.query.mock.calls[0][0].replace(/\s+/g, ' ');
+		expect(sql).toContain("T.TIPO = 'D' AND T.ENT_SAI = 'E' AND (CN.FILIAL, CN.TRANSACAO) IN ((1, 9)) AND (CN.FILIAL, CN.TRANSACAO) NOT IN ((1, 5)) AND (NO.FILIAL, NO.TRANSACAO) IN ((1, 5)) AND CN.FILIAL IN (1)");
+		bancoPrincipal.query.mockClear();
+		expect(await cmv.devolucoesRepetidas({ vendas: [], devolucoes: [{ filial: 1, codigo: 9 }], filiaisLista: null, inicio: '2026-01-01', fim: '2026-01-31' })).toBe(0);
+		expect(bancoPrincipal.query).not.toHaveBeenCalled();
 	});
 
 	test('lista só de devolução de compra: não avisa das devoluções de venda sem a nota de origem', async () => {

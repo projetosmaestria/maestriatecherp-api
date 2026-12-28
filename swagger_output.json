@@ -50522,7 +50522,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Transações de saída de venda, prestação, devolução de compra ou outra (com ou sem \"Gerar BI\", ativas e inativas) das empresas liberadas ao usuário: opções da lista própria de transações da variável calculada.",
+        "description": "Transações de saída de venda, prestação, devolução de compra ou outra e as de devolução de venda, que são de entrada (com ou sem \"Gerar BI\", ativas e inativas), das empresas liberadas ao usuário: opções da lista própria de transações da variável calculada. Cada uma traz ent_sai (E/S) e tipo_nome (\"Devolução de venda\" ou \"Devolução de compra\" no tipo D).",
         "responses": {
           "200": {
             "description": "OK"

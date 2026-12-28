@@ -379,6 +379,7 @@ async function apurar(req, codigo, query) {
 	const custo = calculadas.some((b) => !comListaPropria(b)) ? await cmv.calcular(req, filtros) : null;
 	const custosLista = new Map();
 	const listas = [];
+	const paresDaLista = new Map(); // variável → { chave, pares } da lista própria
 	for (const b of calculadas.filter(comListaPropria)) {
 		const transacoes = b.variavel_transacoes || [];
 		const chave = transacoes.map((t) => `${t.filial}:${t.codigo}`).sort().join(',');
@@ -386,6 +387,7 @@ async function apurar(req, codigo, query) {
 		b.chave_lista = chave;
 		if (!listas.some((l) => l.variavel === b.variavel_id)) {
 			const r = custosLista.get(chave);
+			paresDaLista.set(b.variavel_id, { chave, pares: transacoes });
 			listas.push({ variavel: b.variavel_id, nome: b.variavel_nome, calculo: calculoDe(b), transacoes: r.transacoes, totais: r.totais, devolucoes_sem_origem: r.devolucoes_sem_origem || 0 });
 		}
 		const vazia = `A variável "${b.variavel_nome}" usa uma lista própria de transações, mas a lista está vazia; ela fica zerada.`;
@@ -394,7 +396,20 @@ async function apurar(req, codigo, query) {
 	// Devoluções sem a nota de venda de origem: as variáveis com lista própria não sabem a qual venda pertencem
 	const semOrigem = Math.max(0, ...listas.map((l) => l.devolucoes_sem_origem));
 	if (semOrigem && filtros.descontarDevolucoes) {
-		avisos.push(`${semOrigem} nota(s) de devolução do período não indicam a nota de venda devolvida e não foram abatidas nas variáveis com lista própria de transações (${listas.map((l) => l.nome).join(', ')}). Para abater, faça a devolução a partir da nota de venda.`);
+		avisos.push(`${semOrigem} nota(s) de devolução do período não indicam a nota de venda devolvida e não foram abatidas nas variáveis com lista própria de transações (${listas.map((l) => l.nome).join(', ')}). Para abater, faça a devolução a partir da nota de venda ou use uma variável com a transação de devolução de venda na lista, subtraindo no modelo.`);
+	}
+	// A mesma devolução de venda em duas variáveis do mesmo cálculo: abatida numa (pela nota de venda de origem) e
+	// somada na outra (a transação de devolução foi escolhida nela)
+	if (filtros.descontarDevolucoes) {
+		const datas = { inicio: `${filtros.periodos[0]}-01`, fim: calculo.ultimoDia(filtros.periodos[filtros.periodos.length - 1]) };
+		for (const a of listas) {
+			for (const b of listas) {
+				const [la, lb] = [paresDaLista.get(a.variavel), paresDaLista.get(b.variavel)];
+				if (a === b || la.chave === lb.chave || a.calculo !== b.calculo) continue;
+				const notas = await cmv.devolucoesRepetidas({ vendas: la.pares, devolucoes: lb.pares, filiaisLista: lista, ...datas });
+				if (notas) avisos.push(`${notas} nota(s) de devolução de venda do período entraram em duas variáveis: foram abatidas em "${a.nome}" (pela nota de venda de origem) e somadas em "${b.nome}" (pela transação de devolução). Se "${b.nome}" entra subtraindo no modelo, a devolução é descontada duas vezes: desmarque "Abater devoluções de venda" nas opções do DRE ou deixe a devolução em uma só das variáveis.`);
+			}
+		}
 	}
 	const digitados = await valoresDigitados(modelo.codigo, filtros.periodos, filtros.filial);
 
