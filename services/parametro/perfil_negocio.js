@@ -65,9 +65,10 @@ function colunasDe(opcao) {
 	return { PERFIL_NEGOCIO: o, SISTEMA: { SERVICOS_TECNICOS: 'O', EDUCACAO: 'E' }[o] || 'P' };
 }
 
+// A coluna do perfil existe nesta base? (requer na hora: parametros_cliente carrega o catálogo, que carrega este arquivo)
 async function existe() {
-	const [l] = await consultar(`SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'empresas' AND COLUMN_NAME = 'PERFIL_NEGOCIO'`, { banco: String(PRI) });
-	return !!l && Number(l.n) > 0;
+	const colunas = await require('../../utils/parametros_cliente').colunasExistentes('empresas', ['PERFIL_NEGOCIO']);
+	return colunas.includes('PERFIL_NEGOCIO');
 }
 
 /** Leitura para a tela: função (filial) => { TIPO_SISTEMA }, só quando o catálogo pedido tem o parâmetro. */

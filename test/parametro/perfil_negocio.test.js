@@ -59,7 +59,7 @@ test('gravar monta um UPDATE só da empresa, com as duas colunas', async () => {
 });
 
 test('a leitura devolve a opção da tela por empresa', async () => {
-	principal.query.mockImplementation(async (sql) => (/information_schema/.test(sql) ? [{ n: 1 }] : [{ filial: 1, sistema: 'L', perfil: 'VAREJO' }, { filial: 2, sistema: 'P', perfil: null }]));
+	principal.query.mockImplementation(async (sql) => (/information_schema/.test(sql) ? [{ c: 'PERFIL_NEGOCIO' }] : [{ filial: 1, sistema: 'L', perfil: 'VAREJO' }, { filial: 2, sistema: 'P', perfil: null }]));
 	const de = await perfil.ler(CAT, [1, 2]);
 	expect(de(1)).toEqual({ TIPO_SISTEMA: 'VAREJO_LIVRARIA' });
 	expect(de(2)).toEqual({ TIPO_SISTEMA: '' });
