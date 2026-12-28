@@ -112448,7 +112448,10 @@
     },
     "/parametros_sistema/empresa/{filial}": {
       "get": {
-        "description": "",
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Parâmetros da empresa por assunto (Empresas > Parâmetros da empresa > Regras das telas), com os valores gravados. <code>filial_login</code> = empresa cujos parâmetros valem neste login; <code>assistente_endereco</code> = endereço para conectar o Claude ou o ChatGPT, ou null com os assistentes de IA desligados neste servidor. Empresa inexistente ou não liberada ao usuário: 404.",
         "parameters": [
           {
             "name": "filial",
@@ -112467,10 +112470,7 @@
           "500": {
             "description": "Internal Server Error"
           }
-        },
-        "tags": [
-          "Parâmetro"
-        ]
+        }
       },
       "put": {
         "description": "",
@@ -112538,7 +112538,10 @@
     },
     "/parametros_clientes/empresa/{filial}": {
       "get": {
-        "description": "",
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Parâmetros da empresa por assunto (Empresas > Parâmetros da empresa > Regras das telas), com os valores gravados. <code>filial_login</code> = empresa cujos parâmetros valem neste login; <code>assistente_endereco</code> = endereço para conectar o Claude ou o ChatGPT, ou null com os assistentes de IA desligados neste servidor. Empresa inexistente ou não liberada ao usuário: 404.",
         "parameters": [
           {
             "name": "filial",
@@ -112557,10 +112560,7 @@
           "500": {
             "description": "Internal Server Error"
           }
-        },
-        "tags": [
-          "Parâmetro"
-        ]
+        }
       },
       "put": {
         "description": "",

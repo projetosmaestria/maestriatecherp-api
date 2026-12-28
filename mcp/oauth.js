@@ -2,6 +2,7 @@ const express = require('express');
 const acesso = require('./acesso');
 const clientes = require('./clientes');
 const conexoes = require('./conexoes');
+const { api, saxweb, recurso, ligado } = require('./enderecos');
 const limiteTaxa = require('../utils/limite_taxa');
 
 /*
@@ -13,25 +14,9 @@ const limiteTaxa = require('../utils/limite_taxa');
  *      autorização por POST /assistentes/autorizacao (controllers/parametro/assistentes.js);
  *   4. troca o código em POST /mcp/oauth/token e depois renova a cada hora.
  *
- * Endereços no .env: MCP_URL_PUBLICA (esta API vista pela internet) e MCP_URL_SAXWEB (o SAX Web).
+ * Endereços (MCP_URL_PUBLICA e MCP_URL_SAXWEB, no .env): enderecos.js.
  */
 const ESCOPO = 'consultar';
-
-/** Endereço https (ou http neste computador), sem barra no fim; null se não servir. */
-function endereco(valor, { comCaminho }) {
-	try {
-		const u = new URL(String(valor || '').trim());
-		const local = ['localhost', '127.0.0.1'].includes(u.hostname);
-		if ((u.protocol !== 'https:' && !(local && u.protocol === 'http:')) || u.search || u.hash || u.username) return null;
-		if (!comCaminho && u.pathname !== '/') return null;
-		return `${u.origin}${u.pathname}`.replace(/\/+$/, '');
-	} catch (e) { return null; }
-}
-
-const api = () => endereco(process.env.MCP_URL_PUBLICA, { comCaminho: false });
-const saxweb = () => endereco(process.env.MCP_URL_SAXWEB, { comCaminho: true });
-const recurso = () => `${api()}/mcp`;
-const ligado = () => process.env.MCP_LIGADO === 'S' && !!api() && !!saxweb();
 
 /** `resource` do pedido: o deste servidor, ou nenhum. */
 const recursoValido = (valor) => !valor || String(valor).replace(/\/+$/, '') === recurso();
