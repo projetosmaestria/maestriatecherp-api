@@ -306,7 +306,7 @@ describe('rotas: permissão de cada gravação', () => {
 		expect(helper.verificarPermissao).toHaveBeenCalledWith(codigo, 7);
 		expect(res.status).toHaveBeenCalledWith(403);
 		const { message } = res.json.mock.calls[0][0];
-		expect(message).toContain(`Aba CRM &gt; Cadastro &gt; 1080 - Metas e indicadores &gt; Marcar ${funcao} (${codigo})`);
+		expect(message).toContain(`Aba CRM e BI &gt; Cadastro &gt; 1080 - Metas e indicadores &gt; Marcar ${funcao} (${codigo})`);
 		expect(principal.query).not.toHaveBeenCalled();
 		expect(principal.transaction).not.toHaveBeenCalled();
 		expect(auditoria.registrarLote).not.toHaveBeenCalled();

@@ -252,7 +252,7 @@ describe('rota do painel', () => {
 		await controller.painel({ userId: 7, query: { filial: '1' } }, res);
 		expect(helper.verificarPermissao).toHaveBeenCalledWith('1078.01', 7);
 		expect(res.status).toHaveBeenCalledWith(403);
-		expect(res.json.mock.calls[0][0].message).toMatch(/Aba CRM &gt; Cadastro &gt; 1078 - Planejamento estratégico &gt; Marcar Consultar \(1078\.01\)/);
+		expect(res.json.mock.calls[0][0].message).toMatch(/Aba CRM e BI &gt; Cadastro &gt; 1078 - Planejamento estratégico &gt; Marcar Consultar \(1078\.01\)/);
 		expect(principal.query).not.toHaveBeenCalled();
 		expect(calcular).not.toHaveBeenCalled();
 	});
