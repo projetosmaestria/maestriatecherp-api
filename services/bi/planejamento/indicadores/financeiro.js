@@ -55,10 +55,11 @@ async function geracaoCaixa(ctx) {
 	return n(a.recebido) + n(a.cartoes) - n(a.pago);
 }
 
-/** Carteira a receber em aberto no fim do período: total e o que estava vencido há mais de 30 dias. */
+/** Carteira a receber em aberto no fim do período: total, o que estava vencido e o vencido há mais de 30 dias. */
 function carteiraReceber(ctx) {
 	return umaVez(ctx, 'financeiro|carteira_receber', () => um(ctx, `
 		SELECT IFNULL(SUM(cr.VALOR), 0) AS carteira,
+		       IFNULL(SUM(IF(cr.VENCIMENTO > '1900-01-01' AND cr.VENCIMENTO < :corte, cr.VALOR, 0)), 0) AS vencido_total,
 		       IFNULL(SUM(IF(cr.VENCIMENTO > '1900-01-01' AND cr.VENCIMENTO < :limite, cr.VALOR, 0)), 0) AS vencido
 		  FROM ${ctx.banco('financeiro')}.ct_receb cr
 		 WHERE cr.FILIAL = :filial AND cr.CODIGO <> 0 AND IFNULL(cr.AGRUP_DESTINO, 0) = 0 AND ${ABERTO_NO_CORTE('cr')}`,
@@ -70,9 +71,14 @@ async function inadimplencia30(ctx) {
 	return percentual(a.vencido, a.carteira);
 }
 
-async function inadimplenciaFaturado(ctx) {
-	const [a, f] = await Promise.all([carteiraReceber(ctx), faturamento(ctx)]);
-	return f.faturado > 0 ? percentual(a.vencido, f.faturado) : null;
+/**
+ * Inadimplência do perfil de assinatura: o vencido em aberto sobre tudo o que há a receber em aberto, no fim do
+ * período. A chave continua "inadimplencia_carteira" (a conta antiga, vencido ÷ faturado no período, passava de
+ * 7.000% numa carteira com atrasos antigos e pouco faturamento no mês).
+ */
+async function inadimplenciaCarteira(ctx) {
+	const a = await carteiraReceber(ctx);
+	return percentual(a.vencido_total, a.carteira);
 }
 
 /**
@@ -178,10 +184,10 @@ module.exports = [
 		calculo: inadimplencia30,
 	},
 	{
-		chave: 'inadimplencia_faturado', nome: 'Inadimplência', unidade: 'percentual', sentido: 'MENOR', perspectiva: 'FINANCEIRA', area: 'Financeiro',
-		origem: 'Contas a receber vencidas e notas faturadas',
-		formula: 'Vencido há mais de 30 dias no fim do período ÷ faturado no período',
-		calculo: inadimplenciaFaturado,
+		chave: 'inadimplencia_carteira', nome: 'Inadimplência', unidade: 'percentual', sentido: 'MENOR', perspectiva: 'FINANCEIRA', area: 'Financeiro',
+		origem: 'Contas a receber em aberto no fim do período, vencidas e a vencer',
+		formula: 'Valor vencido em aberto ÷ total a receber em aberto, no último dia do período',
+		calculo: inadimplenciaCarteira,
 	},
 	{
 		chave: 'prazo_medio_pagamento', nome: 'Prazo médio de pagamento', unidade: 'dias', sentido: 'MAIOR', perspectiva: 'FINANCEIRA', area: 'Suprimentos',

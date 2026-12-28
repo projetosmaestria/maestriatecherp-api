@@ -23,7 +23,7 @@ module.exports = montar([
 	[G, 'retorno_cac', { margem_ebitda: 20 }],
 	[G, 'receita_media_por_conta', { receita_recorrente_mensal: 30, ltv_sobre_cac: 30 }],
 	[G, 'margem_bruta_servico', { margem_ebitda: 50 }],
-	[G, 'inadimplencia_faturado', { margem_ebitda: 20, churn_receita: 20 }],
+	[G, 'inadimplencia_carteira', { margem_ebitda: 20, churn_receita: 20 }],
 	[S, 'conversao_oportunidades', { mrr_novo: 50, custo_aquisicao_cliente: 30 }],
 	[S, 'ciclo_venda', { custo_aquisicao_cliente: 30, mrr_novo: 20 }],
 	[S, 'oportunidades_qualificadas', { mrr_novo: 40 }],
@@ -37,6 +37,6 @@ module.exports = montar([
 	[O, 'tempo_primeira_resposta', { chamados_no_prazo: 50, contas_em_risco: 20 }],
 	[O, 'chamados_reabertos', { chamados_no_prazo: 30, custo_atendimento_por_conta: 40 }],
 	[O, 'horas_implantacao_por_cliente', { prazo_implantacao: 60 }],
-	[O, 'faturas_emitidas_na_data', { inadimplencia_faturado: 40 }],
+	[O, 'faturas_emitidas_na_data', { inadimplencia_carteira: 40 }],
 	[O, 'contas_risco_com_contato', { contas_em_risco: 60 }],
 ], { clientes: 'retencao_liquida_receita', gerencia: 'margem_bruta_servico' });
