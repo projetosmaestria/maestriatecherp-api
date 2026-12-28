@@ -15,7 +15,8 @@ protocolo que esses assistentes usam para chamar ferramentas de outros sistemas.
 6. Primeira versão só de consulta: 13 ferramentas, até 50 registros por vez e sempre o total.
 7. CPF mascarado. Dados bancários, senhas, tokens e cadastro de colaboradores ficam fora.
 8. Tabela de conexões por empresa e registro de cada consulta (quem, quando, ferramenta e filtros, sem o conteúdo).
-9. Clientes com servidor próprio (`url_node`) ficam fora da primeira versão.
+9. Clientes com servidor próprio (`url_node`) conectam pela API central, que repassa para a API deles (28/12/2026; antes ficavam
+   fora). Ver "Empresa com servidor próprio".
 10. Ações só na etapa 5 e com confirmação: criar solicitação de compra, aprovar ou reprovar orçamento de compra e marcar
     aviso como lido. Sem exclusões e sem financeiro.
 
@@ -40,7 +41,11 @@ protocolo que esses assistentes usam para chamar ferramentas de outros sistemas.
 6. O assistente para na consulta seguinte se o colaborador for bloqueado ou inativado, perder a 1073.01, ou se a empresa
    desligar o parâmetro.
 7. O endereço para colar no assistente aparece em Parâmetros da empresa, abaixo de "Permitir assistentes de IA" ligado
-   (`assistente_endereco` de `GET /parametros_sistema/empresa/:filial`), e no botão "Como conectar" de Assistentes conectados.
+   (`assistente_endereco` de `GET /parametros_sistema/empresa/:filial`).
+8. "Configurar IA" em Colaboradores > Mais ações e em Assistentes conectados: escolha do assistente, passo a passo para
+   copiar e teste da conexão por etapas (servidor, empresa, colaborador, conexão, consulta de teste e última pergunta). Cada
+   um abre a própria; a de outro colaborador exige a 1073.03. Quem autoriza é sempre o próprio colaborador. O teste não
+   mostra o conteúdo da consulta nem entra no registro.
 
 ## Ligar no servidor
 
@@ -66,6 +71,25 @@ avisa no log e deixa os assistentes desligados. Cada empresa ainda precisa ligar
 Nenhum código fica no banco. Usar de novo um código já trocado, ou uma renovação antiga, cancela a conexão ("Bloqueio de
 segurança"): é sinal de cópia. A penúltima renovação ainda vale 5 minutos, para o assistente que perdeu a resposta.
 
+## Empresa com servidor próprio
+
+O assistente usa sempre o endereço da API central. O cliente não configura nada no `.env` nem abre porta nova: a central chama
+a API dele pelo `url_node` da Xkey, como já faz no login pela conta Xkey.
+
+1. O usuário entra no SAX Web e autoriza. A central confere o pedido (`POST /mcp/central/pedido`), a API do cliente confere o
+   usuário e grava a conexão no banco dela (`/assistentes/pedido` e `/assistentes/autorizacao` com `central: true`), e a central
+   monta a volta ao assistente (`POST /mcp/central/retorno`).
+2. A central repassa a troca do código, a renovação e o cancelamento para `/mcp/remoto/token` e `/mcp/remoto/cancelar`.
+3. Cada consulta em `/mcp` vai para `<url_node>/mcp/remoto`. Permissões, limite por usuário e registro são da API do cliente.
+
+A API do cliente assina e confere os próprios acessos. A central os guarda dentro de um acesso assinado por ela, só para saber
+para onde repassar, e nunca lê o banco do cliente. O endereço chamado vem sempre da Xkey. O IP registrado na consulta é o da
+central. Se o servidor do cliente estiver desligado, o assistente recebe esse aviso como resposta.
+
+O cliente precisa de: API na versão com `/mcp/remoto` (com `npm install`), banco atualizado (`script_assistente_ia.sql`) e o
+parâmetro "Permitir assistentes de IA" ligado. `POST /mcp/central/situacao` diz se a API dele responde e está na versão certa; o
+Configurar IA mostra o resultado.
+
 ## Como funciona
 
 | Arquivo | Papel |
@@ -75,10 +99,13 @@ segurança"): é sinal de cópia. A penúltima renovação ainda vale 5 minutos,
 | `mcp/rotas.js` | as rotas que o assistente alcança, com as permissões; o que não está nela é recusado |
 | `mcp/oauth.js` | endereços da conexão (`/.well-known/`, `/mcp/oauth/*`) e a leitura do pedido de autorização |
 | `mcp/enderecos.js` | os endereços públicos da API e do SAX Web, do `.env` |
+| `mcp/central.js` | repasse para a API da empresa com servidor próprio e as rotas da tela de autorização |
+| `mcp/remoto.js` | o lado da API do cliente: `/mcp/remoto`, sempre montado |
 | `mcp/clientes.js` | os assistentes aceitos e os endereços de retorno deles |
 | `mcp/conexoes.js` | conexões no banco, conferência a cada consulta, prazos e registro das consultas |
 | `mcp/acesso.js` | tokens da conexão e token interno |
 | `controllers/parametro/assistentes.js` | tela Assistentes conectados e a resposta da autorização |
+| `services/parametro/assistente_configuracao.js` | Configurar IA: situação do colaborador e teste da conexão |
 | `mcp/cliente_api.js` | chamada da ferramenta à própria API |
 | `mcp/limpeza.js` | tira dados bancários e documentos pessoais e mascara CPF |
 

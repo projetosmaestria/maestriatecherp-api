@@ -92,3 +92,26 @@ test('programa desconhecido: 422; servidor desligado ou base sem o script: 409',
 	process.env.MCP_LIGADO = '';
 	expect((await chamar('pedido', { body: { pedido } })).status).toBe(409);
 });
+
+describe('empresa com servidor próprio (pela API central)', () => {
+	const corpo = (d = {}) => ({ pedido: { ...pedido, client_id: 'identificacao-da-central', resource: 'https://central.exemplo.com.br/mcp' }, central: true, cnpj: '11.222.333/0001-81', autorizar: 'S', ...d });
+	beforeEach(() => { delete process.env.MCP_LIGADO; });
+
+	test('autoriza sem o MCP ligado aqui e devolve só o código, com o CNPJ', async () => {
+		expect((await chamar('pedido', { body: corpo() })).corpo).toMatchObject({ assistente: { nome: 'Claude' }, impedimento: null });
+		const r = await chamar('autorizacao', { body: corpo() });
+		expect(Object.keys(r.corpo)).toEqual(['codigo']);
+		expect(acesso.lerCodigo(r.corpo.codigo)).toMatchObject({ id: 9, cnpj: '11222333000181' });
+		expect(auditoria.registrar).toHaveBeenCalledTimes(1);
+	});
+
+	test('sem permissão, sem CNPJ ou com outro programa: nada é gravado', async () => {
+		conexoes.impedimento.mockResolvedValueOnce('motivo');
+		expect((await chamar('autorizacao', { body: corpo() })).status).toBe(403);
+		expect((await chamar('autorizacao', { body: corpo(), restrito: true })).status).toBe(403);
+		expect((await chamar('autorizacao', { body: corpo({ cnpj: '' }) })).status).toBe(422);
+		expect((await chamar('autorizacao', { body: corpo({ pedido: { ...pedido, redirect_uri: 'https://mau.com' } }) })).status).toBe(422);
+		expect((await chamar('autorizacao', { body: corpo({ pedido: { ...pedido, code_challenge_method: 'plain' } }) })).status).toBe(422);
+		expect(conexoes.autorizar).not.toHaveBeenCalled();
+	});
+});

@@ -33,7 +33,7 @@ const MSG = {
 	RESTRITO: 'O Acesso restrito e o "Acessar como" não conectam assistentes. Entre com o usuário que vai usar o assistente.',
 	CONTADOR: 'O acesso de contador e o usuário de integração não conectam assistentes de IA.',
 	CANCELADA: 'Esta conexão foi cancelada ou venceu. Conecte o assistente de novo.',
-	SERVIDOR_PROPRIO: 'Os assistentes de IA ainda não estão disponíveis para empresas com servidor próprio.',
+	SERVIDOR_PROPRIO: 'A empresa mudou de servidor. Conecte o assistente de novo.',
 };
 
 const consultar = (sql, replacements = {}, banco = principal) => banco.query(sql, { replacements, type: QueryTypes.SELECT });
@@ -53,11 +53,14 @@ const emMinutos = (minutos) => texto(new Date(Date.now() + minutos * 60000));
 const NO_PRAZO = "(c.VALIDADE > :agora AND COALESCE(c.ULTIMO_USO, c.DATA_AUTORIZACAO) > :sem_uso)";
 const prazo = () => ({ agora: agora(), sem_uso: emDias(-DIAS_SEM_USO) });
 
-/** Executa com o banco da empresa do CNPJ (várias empresas) ou no banco único. */
-async function naEmpresa(cnpj, executar) {
+/**
+ * Executa com o banco da empresa do CNPJ (várias empresas) ou no banco único. remoto = esta é a API do cliente, chamada pela
+ * central (mcp/remoto.js): a empresa com url_node é daqui.
+ */
+async function naEmpresa(cnpj, executar, { remoto = false } = {}) {
 	if (!bancoEmpresa.multiEmpresa()) return contexto.executar({}, () => executar(null));
 	const empresa = await empresas.localizar(cnpj);
-	if (empresa.urlApi) throw new acesso.ErroConexao(MSG.SERVIDOR_PROPRIO);
+	if (empresa.urlApi && !remoto) throw new acesso.ErroConexao(MSG.SERVIDOR_PROPRIO);
 	return contexto.executar({ empresa }, () => executar(empresa));
 }
 
