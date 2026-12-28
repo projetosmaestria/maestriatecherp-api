@@ -15,6 +15,7 @@ const limiteTaxa = require('../utils/limite_taxa');
  * dela. Decisões e etapas em docs/mcp/decisoes.md. Só com MCP_LIGADO=S e os endereços MCP_URL_* no .env.
  *
  *   oauth.js        a conexão do assistente, autorizada pela pessoa na tela do SAX Web
+ *   enderecos.js    os endereços públicos da API e do SAX Web (.env)
  *   clientes.js     os assistentes aceitos (Claude e ChatGPT)
  *   conexoes.js     as conexões no banco, conferidas a cada chamada, e o registro das consultas
  *   acesso.js       os tokens da conexão e o acesso interno de 1 minuto

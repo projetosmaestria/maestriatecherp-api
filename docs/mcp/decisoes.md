@@ -39,6 +39,8 @@ protocolo que esses assistentes usam para chamar ferramentas de outros sistemas.
 5. Tela "Assistentes conectados" em Parâmetros e Configurações: a 1073.01 vê e cancela as próprias; a 1073.03, as de todos.
 6. O assistente para na consulta seguinte se o colaborador for bloqueado ou inativado, perder a 1073.01, ou se a empresa
    desligar o parâmetro.
+7. O endereço para colar no assistente aparece em Parâmetros da empresa, abaixo de "Permitir assistentes de IA" ligado
+   (`assistente_endereco` de `GET /parametros_sistema/empresa/:filial`), e no botão "Como conectar" de Assistentes conectados.
 
 ## Ligar no servidor
 
@@ -72,6 +74,7 @@ segurança"): é sinal de cópia. A penúltima renovação ainda vale 5 minutos,
 | `mcp/ferramentas.js` | as 13 ferramentas e os campos que cada uma devolve |
 | `mcp/rotas.js` | as rotas que o assistente alcança, com as permissões; o que não está nela é recusado |
 | `mcp/oauth.js` | endereços da conexão (`/.well-known/`, `/mcp/oauth/*`) e a leitura do pedido de autorização |
+| `mcp/enderecos.js` | os endereços públicos da API e do SAX Web, do `.env` |
 | `mcp/clientes.js` | os assistentes aceitos e os endereços de retorno deles |
 | `mcp/conexoes.js` | conexões no banco, conferência a cada consulta, prazos e registro das consultas |
 | `mcp/acesso.js` | tokens da conexão e token interno |

@@ -3,6 +3,7 @@ const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const parametrosCliente = require('../../utils/parametros_cliente');
+const assistente = require('../../mcp/enderecos');
 const { ASSUNTOS, todos, UFS_BRASIL, problemasDeComissao } = require('../../utils/parametros_catalogo');
 const parametrosWeb = require('../../utils/parametros_web');
 const parametrosRanque = require('../../utils/parametros_ranque');
@@ -509,6 +510,8 @@ module.exports.empresa = async function (req, res) {
 			assuntos: await pedagogicoParametros.comOpcoes(await pedagogicoParametros.semAssuntoSeAusente(await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTipoRecebimento(await parametrosCadastro.comOpcoes(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), filial, web(filial)), filial, web(filial)), { ...linha, ...web(filial) }), filial, web(filial))), web(filial)),
 			filial: linha.filial, nome: linha.nome || linha.razao_social,
 			valores: semSegredos(cat, normalizar(cat, { ...linha, ...web(filial) })), filial_login: login ? login.filial : null,
+			// Endereço que a pessoa cola no Claude ou no ChatGPT (null: assistentes de IA desligados neste servidor)
+			assistente_endereco: assistente.ligado() ? assistente.recurso() : null,
 		});
 	} catch (erro) {
 		console.error('Parâmetros da empresa:', erro);
