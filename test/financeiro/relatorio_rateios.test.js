@@ -126,7 +126,7 @@ describe('condições', () => {
 	test('usuário sem empresa: aviso', async () => {
 		filiais.permitidas.mockResolvedValue([]);
 		const r = await chamar();
-		expect(r.corpo.aviso).toMatch(/nenhuma empresa/);
+		expect(r.corpo.aviso).toMatch(/Liberação de filial/);
 		expect(da('ct_pagar').sql).toContain('FILIAL IN (-1)');
 	});
 });

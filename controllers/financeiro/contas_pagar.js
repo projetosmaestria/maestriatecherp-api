@@ -244,7 +244,7 @@ async function situacoesAlcada(codigos) {
 }
 
 // Usuário que não é supervisor só vê os títulos das empresas vinculadas a ele no cadastro do colaborador
-const AVISO_SEM_EMPRESA = "Seu usuário não está vinculado a nenhuma empresa, por isso nenhum título aparece. Peça a um supervisor para vincular, no cadastro do seu colaborador, as empresas que você pode acessar.";
+const AVISO_SEM_EMPRESA = "Seu usuário não tem empresa liberada, por isso nenhum título aparece. Peça a um supervisor para liberar as empresas em Cadastros > Colaboradores > Liberação de filial.";
 
 // Situação do título, como a consulta do desktop (PAGAR.pas, ExibirDados)
 const SEM_DATA = (coluna) => `(${coluna} IS NULL OR ${coluna} <= '1900-01-01')`;

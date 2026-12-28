@@ -1,7 +1,7 @@
 /*
  * O que sai para o assistente de IA. Cada ferramenta escolhe os campos (escolher); depois tudo passa por limpar(), a
- * segunda barreira: tira dados bancários, credenciais e documentos pessoais que venham dentro de um bloco, mascara CPF e
- * corta textos longos.
+ * segunda barreira: tira a formatação das telas (<br>, <b>), dados bancários, credenciais e documentos pessoais que venham
+ * dentro de um bloco, mascara CPF e corta textos longos.
  */
 const TEXTO_MAXIMO = 500;
 const PROIBIDOS = /^(banco|agencia|conta|titular|rg|chave_pix|pix|linha_digitavel|boleto_banco|obs_bancaria|obs_pessoal|data_nasc|senha\w*|\w*token\w*|\w*secret\w*|certificado\w*)$/i;
@@ -15,8 +15,16 @@ function documento(v) {
 	return digitos.length === 11 ? `***.***.${digitos.slice(6, 9)}-**` : String(v).trim();
 }
 
+// Só as marcas de formatação das telas: "de < 5 a > 3" é texto
+const MARCAS = /<\/?(?:b|strong|i|em|u|small|p|div|span|font|a|ul|ol|li)(?:\s[^<>]*)?>/gi;
+/** Texto das telas sem as marcas de formatação. */
+const semMarcas = (t) => t.replace(/<br\s*\/?>/gi, ' ').replace(MARCAS, '')
+	.replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+/** O mesmo, em uma linha (mensagens da API). */
+const semHtml = (t) => semMarcas(String(t || '')).replace(/\s+/g, ' ').trim();
+
 function texto(v) {
-	const t = v.replace(CPF_NO_TEXTO, '***.***.$1-**').trim();
+	const t = semMarcas(v).replace(CPF_NO_TEXTO, '***.***.$1-**').trim();
 	return t.length > TEXTO_MAXIMO ? `${t.slice(0, TEXTO_MAXIMO)}...` : t;
 }
 
@@ -38,4 +46,4 @@ function limpar(v) {
 
 const escolher = (objeto, campos) => Object.fromEntries(campos.filter((c) => objeto && objeto[c] !== undefined).map((c) => [c, objeto[c]]));
 
-module.exports = { limpar, escolher, documento };
+module.exports = { limpar, escolher, documento, semHtml };

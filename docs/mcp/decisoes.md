@@ -8,11 +8,11 @@ protocolo que esses assistentes usam para chamar ferramentas de outros sistemas.
 1. O servidor fica dentro da API, na rota `/mcp`, e responde usando os endpoints que já existem.
 2. A conexão é pessoal, por OAuth, autorizada na tela de login do SAX Web. Acesso restrito, "Acessar como", contador e
    usuário de integração não conectam.
-3. Permissão nova 1073: `.01` Conectar assistente, `.02` Ações pelo assistente, `.03` Ver e cancelar conexões de todos.
+3. Permissão nova 1073: `.01` Conectar assistente, `.02` Ações pelo assistente (reservada para a etapa 5: marcar hoje não muda nada), `.03` Ver e cancelar conexões de todos.
 4. Parâmetro por empresa "Permitir assistentes de IA", desligado por padrão, com o aviso de que os dados consultados vão
    para o provedor do assistente.
 5. Lista própria de rotas, cada uma com a permissão da tela.
-6. Primeira versão só de consulta: 13 ferramentas, até 50 registros por vez e sempre o total.
+6. Primeira versão só de consulta: 14 ferramentas, até 50 registros por vez e sempre o total.
 7. CPF mascarado. Dados bancários, senhas, tokens e cadastro de colaboradores ficam fora.
 8. Tabela de conexões por empresa e registro de cada consulta (quem, quando, ferramenta e filtros, sem o conteúdo).
 9. Clientes com servidor próprio (`url_node`) conectam pela API central, que repassa para a API deles (28/12/2026; antes ficavam
@@ -95,7 +95,7 @@ Configurar IA mostra o resultado.
 | Arquivo | Papel |
 |---|---|
 | `mcp/index.js` | rota `/mcp`, autenticação, limite de 60 consultas por minuto por usuário e erros |
-| `mcp/ferramentas.js` | as 13 ferramentas e os campos que cada uma devolve |
+| `mcp/ferramentas.js` | as 14 ferramentas e os campos que cada uma devolve |
 | `mcp/rotas.js` | as rotas que o assistente alcança, com as permissões; o que não está nela é recusado |
 | `mcp/oauth.js` | endereços da conexão (`/.well-known/`, `/mcp/oauth/*`) e a leitura do pedido de autorização |
 | `mcp/enderecos.js` | os endereços públicos da API e do SAX Web, do `.env` |
@@ -107,7 +107,9 @@ Configurar IA mostra o resultado.
 | `controllers/parametro/assistentes.js` | tela Assistentes conectados e a resposta da autorização |
 | `services/parametro/assistente_configuracao.js` | Configurar IA: situação do colaborador e teste da conexão |
 | `mcp/cliente_api.js` | chamada da ferramenta à própria API |
-| `mcp/limpeza.js` | tira dados bancários e documentos pessoais e mascara CPF |
+| `mcp/permissoes.js` | o caminho de cada permissão e o formato do aviso de restrição |
+| `services/parametro/assistente_acesso.js` | o que o usuário deixa de ver em cada consulta e a ferramenta meu_acesso |
+| `mcp/limpeza.js` | tira a formatação das telas, dados bancários e documentos pessoais e mascara CPF |
 
 Nenhum token serve no lugar do outro:
 
@@ -120,9 +122,24 @@ A permissão é conferida na lista porque `GET /cliente`, `/fornecedor` e `/prod
 de busca de outras telas). Filiais liberadas, carteira do vendedor e restrições de fornecedor (na lista e no detalhe pelo código) continuam valendo, porque a
 consulta passa pelos mesmos endpoints da tela.
 
+**Centro de custo** (28/12/2026): só aparece para quem tem a 146.01. Sem ela, o faturamento por centro de custo é recusado e o
+detalhe dos títulos sai sem ele, com o aviso em `restricoes`. Vale só no assistente: nas telas, o Resumo de
+faturamentos (342.01) e os títulos (102.01 e 115.01) continuam mostrando. A regra fica em `mcp/rotas.js` (`dados`) e é conferida
+no `verificarjwt`.
+
+**Restrições** (28/12/2026, do relatório de teste do suporte): nenhuma consulta devolve um resultado parcial como se fosse
+completo. Quando a permissão, a empresa, o vendedor, a origem do título, o setor ou a lista de fornecedores deixa algo de fora, a
+resposta leva `restricoes` [{ dado, motivo, permissao, como_liberar, nada_aparece }], o mesmo formato em todas as ferramentas. Com
+`nada_aparece`, sai sem total nem somas, para o assistente não responder "R$ 0,00" a quem só não pode ver. O `verificarjwt`
+acrescenta o campo, só para o assistente, pela `area` da rota. Para ver todos os títulos a receber, o usuário precisa da 102.01,
+141.07, 154.01, 102.14 e 102.39, sem a 142.04 (que esconde os recebidos); a pagar, da 115.01, 143.07 e 162.01 (e da 115.23 onde há
+aprovação).
+
 ## Ferramenta nova
 
-1. Inclua a rota em `mcp/rotas.js`, com o código da permissão de consultar da tela.
+1. Inclua a rota em `mcp/rotas.js`, com o código da permissão de consultar da tela. Se ela devolver centro de custo, use
+   `CENTRO_NO_TITULO` ou uma regra igual. Se a tela esconder registros conforme o usuário, informe a `area` e escreva o aviso em
+   `services/parametro/assistente_acesso.js`; inclua a consulta em `CONSULTAS` e o caminho da permissão em `mcp/permissoes.js`.
 2. Inclua a ferramenta em `mcp/ferramentas.js`, listando os campos devolvidos. Nunca devolva a resposta inteira do endpoint.
 3. Confira a resposta no demo: CPF, dados bancários e anotações internas não podem aparecer.
 4. Acrescente o teste em `test/mcp/ferramentas.test.js`.

@@ -14,6 +14,11 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	   #swagger.description = 'Catálogo do filtro avançado de Assistentes conectados. Exige 1073.01 ou 1073.03.' */
 	assistentes.filtros(req, res);
 });
+router.get('/meu_acesso', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Parâmetros']
+	   #swagger.description = 'O acesso do próprio usuário nas consultas do assistente de IA: colaborador { codigo, nome, supervisor }, empresas liberadas [{ codigo, nome }] e consultas [{ consulta, tipo, permissao, liberada, como_liberar, restricoes [{ dado, motivo, permissao, como_liberar, nada_aparece }] }]. Só o do próprio usuário; não exige permissão.' */
+	assistentes.meuAcesso(req, res);
+});
 router.get('/configuracao/:colaborador', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros']
 	   #swagger.description = 'Configurar IA (Cadastros > Colaboradores > Mais ações): endereço para conectar (null com os assistentes desligados no servidor), assistentes [{ chave, nome, empresa, conectado }] e colaborador { codigo, nome, proprio } (proprio = quem abriu pode autorizar). O próprio usuário sempre consulta o dele; de outro colaborador exige a permissão 1073.03 (403). 404 quando o colaborador não existe.' */

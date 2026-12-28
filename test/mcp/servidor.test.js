@@ -65,7 +65,7 @@ test('sem token ou com token inválido: 401 com WWW-Authenticate', async () => {
 
 test('lista as ferramentas, todas marcadas como só leitura', async () => {
 	const { tools } = ler(await enviar(subir(), 'tools/list', {}));
-	expect(tools).toHaveLength(13);
+	expect(tools).toHaveLength(14);
 	for (const t of tools) expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
 });
 
