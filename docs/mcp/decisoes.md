@@ -117,7 +117,7 @@ Nenhum token serve no lugar do outro:
   nas rotas de `mcp/rotas.js`, em `GET` e com a permissão da rota.
 
 A permissão é conferida na lista porque `GET /cliente`, `/fornecedor` e `/produto` não a exigem na API (servem aos modais
-de busca de outras telas). Filiais liberadas, carteira do vendedor e restrições de fornecedor continuam valendo, porque a
+de busca de outras telas). Filiais liberadas, carteira do vendedor e restrições de fornecedor (na lista e no detalhe pelo código) continuam valendo, porque a
 consulta passa pelos mesmos endpoints da tela.
 
 ## Ferramenta nova

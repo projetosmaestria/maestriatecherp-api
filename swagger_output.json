@@ -3694,7 +3694,10 @@
     },
     "/cliente/": {
       "get": {
-        "description": "",
+        "tags": [
+          "Clientes"
+        ],
+        "description": "Listagem de clientes. O vendedor sem a permissão 001.18 recebe só os clientes vinculados a ele; supervisor, quem não é vendedor e quem tem a 001.18 recebem todos (meus=1 traz só os próprios).",
         "parameters": [
           {
             "name": "user",
@@ -3725,6 +3728,12 @@
             "name": "colunas_extra",
             "in": "query",
             "type": "string"
+          },
+          {
+            "name": "meus",
+            "in": "query",
+            "type": "string",
+            "description": "1 = só os clientes em que o usuário é o vendedor"
           }
         ],
         "responses": {
@@ -3737,10 +3746,7 @@
           "500": {
             "description": "Internal Server Error"
           }
-        },
-        "tags": [
-          "Geral"
-        ]
+        }
       },
       "post": {
         "description": "",
@@ -61805,7 +61811,10 @@
     },
     "/fornecedor/{id}/resumo": {
       "get": {
-        "description": "",
+        "tags": [
+          "Fornecedores"
+        ],
+        "description": "Prévia do fornecedor: identificação, contato, pagamento, compras, contas a pagar e crédito. 403 quando o tipo do fornecedor não está liberado ao usuário (002.12 a 002.18) ou ele está fora da lista de fornecedores do colaborador; vale também para crédito, compras, vinculados, contatos e saldos.",
         "parameters": [
           {
             "name": "id",
@@ -61818,10 +61827,7 @@
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Compra"
-        ]
+        }
       }
     },
     "/fornecedor/{id}/credito": {

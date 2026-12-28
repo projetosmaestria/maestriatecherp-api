@@ -10,6 +10,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const filtrosFornecedor = require('./fornecedor_filtros');
 const publico = require('../../databases/sq_publico');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
+const { tiposPermitidos } = require('../../utils/fornecedor_visivel');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const { QueryTypes } = require('sequelize');
 const contatos = require('./fornecedor_contatos');
@@ -23,17 +24,6 @@ const PERMISSAO_NOVO = '002.02';
 const PERMISSAO_ALTERAR = '002.03';
 const PERMISSAO_EXCLUIR = '002.04';
 const PERMISSAO_CONTATOS = '002.06'; // o desktop conferia a 002.05 (Relatórios) por engano
-
-// "Visual. forn. tipo ...": tipos de atividade (ATIV_EMPR) que o colaborador pode ver
-const PERMISSOES_TIPO = {
-	'002.12': ['D'],           // Distribuidora
-	'002.13': ['I'],           // Indústria
-	'002.14': ['O'],           // O.N.G.
-	'002.15': ['M', 'E', 'F'], // Governamental (municipal, estadual, federal)
-	'002.16': ['P'],           // Prestadora de serviços
-	'002.17': ['R'],           // Revendedora
-	'002.18': ['U'],           // (Outro)
-};
 
 // Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
 const LOG = {
@@ -154,16 +144,6 @@ function semPermissao(res, acao, funcao) {
 	return res.status(403).json({
 		message: `Você não tem permissão para ${acao} fornecedores.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`
 	});
-}
-
-// Supervisor vê todos os tipos (retorna null = sem restrição)
-async function tiposPermitidos(req) {
-	if (req.supervisor === 'S') return null;
-
-	const concedidas = await Permissoes.findAll({
-		where: { colaborador: req.userId, operacoes: { [Op.in]: Object.keys(PERMISSOES_TIPO) } }
-	});
-	return concedidas.reduce((tipos, p) => tipos.concat(PERMISSOES_TIPO[p.operacoes] || []), []);
 }
 
 /** GET /fornecedor/filtros — catálogo do filtro avançado da listagem. */

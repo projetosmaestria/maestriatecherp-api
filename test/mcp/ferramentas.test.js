@@ -35,6 +35,12 @@ test('lista: total, página e se há mais; o limite não passa de 50', async () 
 	expect(() => ler('contas_a_receber', { outro: 1 })).toThrow();
 });
 
+test('clientes: "meus clientes" pede só os do usuário', async () => {
+	const { chamadas } = await executar('buscar_clientes', { somente_meus: true }, { total: 0, data: [] });
+	expect(chamadas[0].parametros.meus).toBe('1');
+	expect((await executar('buscar_clientes', {}, { total: 0, data: [] })).chamadas[0].parametros.meus).toBe('');
+});
+
 test('fornecedor: banco, PIX e anotações da listagem não saem; CPF mascarado e CNPJ inteiro', async () => {
 	const base = { razao_social: 'A', banco: '748', agencia: '1', conta: '2', chave_pix: 'x', titular: 'T', observacoes: 'interna' };
 	const { r } = await executar('buscar_fornecedores', {}, { total: 2, data: [{ ...base, codigo: 1, cnpj: '533.361.473-36' }, { ...base, codigo: 2, cnpj: '10.773.792/0001-90' }] });

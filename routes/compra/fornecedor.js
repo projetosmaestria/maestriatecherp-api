@@ -23,7 +23,11 @@ router.get('/parametros', verificarjwt, (req, res) => {
 /* GET fornecedor */
 /* Prévia e "Mais ações" da listagem (controllers/compra/fornecedor_acoes.js) */
 const acoes = require('../../controllers/compra/fornecedor_acoes');
-router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
+router.get('/:id/resumo', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Fornecedores']
+	// #swagger.description = 'Prévia do fornecedor: identificação, contato, pagamento, compras, contas a pagar e crédito. 403 quando o tipo do fornecedor não está liberado ao usuário (002.12 a 002.18) ou ele está fora da lista de fornecedores do colaborador; vale também para crédito, compras, vinculados, contatos e saldos.'
+	acoes.resumo(req, res);
+});
 router.get('/:id/credito', verificarjwt, (req, res) => acoes.credito(req, res));
 router.get('/:id/compras', verificarjwt, (req, res) => acoes.compras(req, res));
 router.get('/:id/vinculados', verificarjwt, (req, res) => acoes.vinculados(req, res));
