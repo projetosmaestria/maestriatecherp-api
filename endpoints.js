@@ -485,6 +485,8 @@ module.exports = function (app) {
     app.use('/crm_lead', require('./routes/crm/lead'));
     // CRM > Histórico de leads (443)
     app.use('/crm_lead_historico', require('./routes/crm/lead_historico'));
+    // CRM > Painel do CRM (tela inicial do módulo CRM)
+    app.use('/crm_painel', require('./routes/crm/painel'));
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));
