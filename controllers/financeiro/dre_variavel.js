@@ -155,7 +155,8 @@ async function validar(corpo, atual = null, req = null) {
 }
 
 /**
- * Lista própria da variável: pelo menos uma transação, cada uma existente e de saída de venda, prestação, devolução ou outra.
+ * Lista própria da variável: pelo menos uma transação, cada uma existente e de saída de venda, prestação, devolução (de
+ * compra) ou outra, ou de devolução de venda (entrada).
  * Só as empresas liberadas ao usuário podem ser escolhidas; as já gravadas de empresas não liberadas ficam.
  */
 async function validarTransacoes(lista, atual, req, problemas) {
@@ -184,7 +185,7 @@ async function validarTransacoes(lista, atual, req, problemas) {
 		aConferir.forEach((p) => {
 			const t = achadas.find((a) => Number(a.filial) === p.filial && Number(a.codigo) === p.codigo);
 			if (!t) ruins.push(`${p.codigo} (empresa ${p.filial}): não existe`);
-			else if (t.ent_sai !== 'S' || !cmv.TIPOS_DA_LISTA[t.tipo]) ruins.push(`${p.codigo} - ${t.nome} (empresa ${p.filial}): só valem transações de saída de venda, prestação, devolução de compra ou outra`);
+			else if (!cmv.podeEntrarNaLista(t)) ruins.push(`${p.codigo} - ${t.nome} (empresa ${p.filial}): só valem transações de saída de venda, prestação, devolução de compra ou outra e as de devolução de venda`);
 		});
 		if (ruins.length) problemas.push(`Transações que não podem entrar na variável: ${ruins.join('; ')}.`);
 	}
@@ -241,14 +242,15 @@ module.exports.calculaveis = async function (req, res) {
 
 /**
  * GET /dre_variavel/transacoes — opções da lista própria da variável calculada: transações de saída de venda,
- * prestação, devolução de compra ou outra das empresas liberadas ao usuário (com ou sem "Gerar BI", ativas e inativas).
+ * prestação, devolução de compra ou outra e as de devolução de venda (entrada) das empresas liberadas ao usuário (com
+ * ou sem "Gerar BI", ativas e inativas).
  */
 module.exports.transacoesParaEscolha = async function (req, res) {
 	try {
 		const lista = await cmv.transacoesParaEscolha(await filiais.permitidas(req));
 		res.json(lista.map((t) => ({
 			valor: `${t.filial}:${t.codigo}`, filial: Number(t.filial), codigo: Number(t.codigo), nome: t.nome, empresa: t.empresa,
-			tipo: t.tipo, tipo_nome: cmv.TIPOS_DA_LISTA[t.tipo] || t.tipo, ativa: t.ativa === 'N' ? 'N' : 'S', gerar_bi: t.gerar_bi === 'S' ? 'S' : 'N',
+			tipo: t.tipo, ent_sai: t.ent_sai === 'E' ? 'E' : 'S', tipo_nome: cmv.nomeDoTipo(t), ativa: t.ativa === 'N' ? 'N' : 'S', gerar_bi: t.gerar_bi === 'S' ? 'S' : 'N',
 		})));
 	} catch (erro) {
 		responderErro(res, erro, 'listar as transações');
