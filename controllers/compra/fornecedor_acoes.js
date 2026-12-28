@@ -3,6 +3,7 @@ const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
+const { motivoOculto } = require('../../utils/fornecedor_visivel');
 const estoqueUnidades = require('../../services/estoque/unidades');
 const saldosTerceiros = require('../../services/estoque/saldos_terceiros');
 const contatosFornecedor = require('./fornecedor_contatos');
@@ -20,6 +21,7 @@ const modulos = require('../../utils/modulos_cliente');
  *   GET /fornecedor/:id/saldos        002.11  movimentos de saldo/R.M.A. de produtos do fornecedor (mvto_saldos)
  *   (o agrupamento na chamada de capital, do módulo Shopping, é gravado em PUT /fornecedor/:id/chamada-capital, fornecedor.js)
  *
+ * Todas só para os fornecedores que o usuário vê na listagem (utils/fornecedor_visivel.js; 403 nos demais).
  * Os números de movimento (notas, contas a pagar) seguem as empresas liberadas para o usuário (utils/filiais_usuario.js).
  */
 
@@ -49,12 +51,19 @@ const PERMISSOES = {
 const aviso = (p) => `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; ${p.caminho}</small>`;
 const pode = (req, p) => req.supervisor === 'S' || helper.verificarPermissao(p.codigo, req.userId);
 
-/** Fornecedor da rota (ou null com 404 enviado). */
+/** O usuário vê este fornecedor? Senão, responde 403. */
+async function visivel(req, res, f) {
+	const motivo = await motivoOculto(req, f);
+	if (motivo) res.status(403).json({ message: motivo });
+	return !motivo;
+}
+
+/** Fornecedor da rota (ou null com 404 ou 403 enviado). */
 async function fornecedorDaRota(req, res) {
 	const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
-	const [f] = await consultar('SELECT CODIGO codigo, TRIM(RAZAO_SOCIAL) razao_social, TRIM(NOME_FANTASIA) nome_fantasia FROM cad_forn WHERE CODIGO = :codigo', { codigo });
+	const [f] = await consultar('SELECT CODIGO codigo, TRIM(RAZAO_SOCIAL) razao_social, TRIM(NOME_FANTASIA) nome_fantasia, ATIV_EMPR ativ_empr FROM cad_forn WHERE CODIGO = :codigo', { codigo });
 	if (!f) { res.status(404).json({ message: 'Fornecedor não encontrado.' }); return null; }
-	return f;
+	return (await visivel(req, res, f)) ? f : null;
 }
 
 async function exigir(req, res, p) {
@@ -89,6 +98,7 @@ module.exports.resumo = async function (req, res) {
 			  LEFT JOIN cad_forn t ON t.CODIGO = f.TRANSPORTADORA AND f.TRANSPORTADORA > 0
 			 WHERE f.CODIGO = :codigo`, { codigo });
 		if (!f) return res.status(404).json({ message: 'Fornecedor não encontrado.' });
+		if (!(await visivel(req, res, f))) return;
 
 		const [contato] = await consultar(`SELECT TRIM(NOME) nome, TRIM(TELEFONE) telefone, TRIM(CELULAR) celular, TRIM(EMAIL) email, TRIM(SETOR) setor
 			FROM for_cont WHERE FORNECEDOR = :codigo ORDER BY SEQUENCIA, CODIGO LIMIT 1`, { codigo }).catch(() => []);

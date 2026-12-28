@@ -5,6 +5,9 @@ var cliente = require("../../controllers/geral/cliente");
 
 /* GET clientes */
 router.get('/', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Clientes']
+	   #swagger.description = 'Listagem de clientes. O vendedor sem a permissão 001.18 recebe só os clientes vinculados a ele; supervisor, quem não é vendedor e quem tem a 001.18 recebem todos (meus=1 traz só os próprios).'
+	   #swagger.parameters['meus'] = { in: 'query', type: 'string', description: '1 = só os clientes em que o usuário é o vendedor' } */
 	cliente.index(req, res);
 });
 

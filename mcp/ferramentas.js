@@ -35,10 +35,10 @@ const nomeEmpresa = (f) => (f && typeof f === 'object' ? f.nome_fantasia || f.no
 const LISTAS = [
 	{
 		nome: 'buscar_clientes', titulo: 'Clientes',
-		descricao: 'Procura clientes por nome, nome fantasia, CPF/CNPJ, cidade ou código. Use para descobrir o código do cliente antes de consultar o detalhe ou os títulos dele.',
-		entrada: { texto: busca('Nome, documento, cidade ou código.'), estado: z.string().regex(/^[A-Z]{2}$/).optional().describe('UF.'), incluir_inativos: z.boolean().default(false), ...PAGINA },
+		descricao: 'Procura clientes por nome, nome fantasia, CPF/CNPJ, cidade ou código. Use para descobrir o código do cliente antes de consultar o detalhe ou os títulos dele. Se a pessoa falar dos clientes dela ("meus clientes", "minha carteira", "que clientes eu tenho"), use somente_meus.',
+		entrada: { texto: busca('Nome, documento, cidade ou código.'), estado: z.string().regex(/^[A-Z]{2}$/).optional().describe('UF.'), somente_meus: z.boolean().default(false).describe('Só os clientes em que o usuário é o vendedor.'), incluir_inativos: z.boolean().default(false), ...PAGINA },
 		async executar(consultar, a) {
-			const r = await consultar('/cliente', { texto: a.texto, estado: a.estado, ativo: a.incluir_inativos ? '' : 'S', ordem: ordem('nome'), ...paginar(a) });
+			const r = await consultar('/cliente', { meus: a.somente_meus ? '1' : '', texto: a.texto, estado: a.estado, ativo: a.incluir_inativos ? '' : 'S', ordem: ordem('nome'), ...paginar(a) });
 			return lista(r, a, (c) => escolher(c, ['codigo', 'nome', 'apelido', 'doc', 'cidade', 'estado', 'telefone', 'celular', 'email', 'vendedor_nome', 'rede_grupo_nome', 'ativo', 'bloqueado']));
 		},
 	},
