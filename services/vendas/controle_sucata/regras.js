@@ -147,6 +147,28 @@ function saldoCorrido(saldoAnterior, linhas) {
 	return { saldos, ...Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, r2(v)])), final: saldo };
 }
 
+/**
+ * Relatório por cliente (chamado 52350): as linhas já vêm na ordem do nome do cliente e da data; cada cliente tem o
+ * seu saldo anterior e o seu saldo corrido. `anteriores` é um Map código do cliente → saldo anterior.
+ * Devolve { saldos (um por linha, na ordem recebida), grupos: [{ cliente, nome, linhas, saldo_anterior, totais }] }.
+ */
+function saldoPorCliente(linhas, anteriores = new Map()) {
+	const grupos = [];
+	const saldos = [];
+	let inicio = 0;
+	while (inicio < linhas.length) {
+		const cliente = Number(linhas[inicio].cliente) || 0;
+		let fim = inicio;
+		while (fim < linhas.length && (Number(linhas[fim].cliente) || 0) === cliente) fim += 1;
+		const anterior = r2(anteriores.get(cliente) || 0);
+		const { saldos: doCliente, final, ...totais } = saldoCorrido(anterior, linhas.slice(inicio, fim));
+		saldos.push(...doCliente);
+		grupos.push({ cliente, nome: linhas[inicio].cliente_nome || '', linhas: fim - inicio, saldo_anterior: anterior, ...totais, saldo_final: final });
+		inicio = fim;
+	}
+	return { saldos, grupos };
+}
+
 const ehDireto = (l) => l.tipo_documento === t.LANCAMENTO_DIRETO;
 
 /**
@@ -231,6 +253,6 @@ function direcao(q = {}) {
 }
 
 module.exports = {
-	normalizarFiltros, condicaoFiliais, filialLiberada, condicoes, condicoesSaldoAnterior, ordem, efeito, saldoCorrido, situacao, motivoRecusa, normalizarLancamento,
+	normalizarFiltros, condicaoFiliais, filialLiberada, condicoes, condicoesSaldoAnterior, ordem, efeito, saldoCorrido, saldoPorCliente, situacao, motivoRecusa, normalizarLancamento,
 	codigos, direcao, erro, ehDireto, dataIso,
 };
