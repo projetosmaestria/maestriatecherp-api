@@ -11,7 +11,7 @@ const configuracao = require('../../services/bi/planejamento/configuracao');
  * Empresa não liberada ao usuário (Colaboradores > Liberação de filial) responde 404.
  */
 
-const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba CRM &gt; Cadastro &gt; ';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba CRM e BI &gt; Cadastro &gt; ';
 const PERMISSOES = {
 	'1078.01': ['consultar o painel do planejamento estratégico', '1078 - Planejamento estratégico', 'Consultar'],
 	'1080.01': ['consultar as metas e os indicadores', '1080 - Metas e indicadores', 'Consultar'],
