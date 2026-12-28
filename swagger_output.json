@@ -55423,6 +55423,80 @@
         }
       }
     },
+    "/assistentes/configuracao/{colaborador}": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Configurar IA (Cadastros > Colaboradores > Mais ações): endereço para conectar (null com os assistentes desligados no servidor), assistentes [{ chave, nome, empresa, conectado }] e colaborador { codigo, nome, proprio } (proprio = quem abriu pode autorizar). O próprio usuário sempre consulta o dele; de outro colaborador exige a permissão 1073.03 (403). 404 quando o colaborador não existe.",
+        "parameters": [
+          {
+            "name": "colaborador",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "token-api-sax",
+            "in": "header",
+            "type": "string"
+          },
+          {
+            "name": "central",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "assistente",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/assistentes/configuracao/{colaborador}/teste": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Testa a conexão do assistente de IA do colaborador, sem gravar: servidor, empresa, colaborador, conexão, consulta de teste e última pergunta. Devolve itens [{ chave, titulo, situacao, texto }], com situacao OK, FALHA ou PENDENTE, e pronto (tudo OK). Mesmo acesso da configuração (403 e 404); 422 com assistente inválido. Com central=1 (empresa com servidor próprio) não confere o servidor: a tela usa POST /mcp/central/situacao da API central.",
+        "parameters": [
+          {
+            "name": "colaborador",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "assistente",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "CLAUDE ou CHATGPT"
+          },
+          {
+            "name": "central",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "1 na empresa com servidor próprio"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/assistentes/{id}/consultas": {
       "get": {
         "tags": [
@@ -55488,7 +55562,7 @@
         "tags": [
           "Parâmetros"
         ],
-        "description": "Tela de autorização: confere o pedido do assistente (parâmetros OAuth recebidos na URL) sem gravar. Devolve assistente { nome, empresa } e impedimento (motivo para o usuário não poder autorizar, ou null), ou recusa (endereço para devolver o erro ao assistente). 422 quando o programa não é aceito; 409 quando os assistentes estão desligados no servidor.",
+        "description": "Tela de autorização: confere o pedido do assistente (parâmetros OAuth recebidos na URL) sem gravar. Devolve assistente { nome, empresa } e impedimento (motivo para o usuário não poder autorizar, ou null), ou recusa (endereço para devolver o erro ao assistente). 422 quando o programa não é aceito; 409 quando os assistentes estão desligados no servidor. Com central = true (empresa com servidor próprio), a API central já conferiu o pedido e esta não precisa estar ligada.",
         "parameters": [
           {
             "name": "body",
@@ -55541,7 +55615,7 @@
         "tags": [
           "Parâmetros"
         ],
-        "description": "Resposta do usuário na tela de autorização. autorizar = S grava a conexão e devolve em retorno o endereço do assistente com o código (2 minutos, um uso); N devolve o endereço com access_denied. 403 sem a permissão 1073.01, com o parâmetro \"Permitir assistentes de IA\" desligado, no Acesso restrito, no \"Acessar como\" e no acesso de contador.",
+        "description": "Resposta do usuário na tela de autorização. autorizar = S grava a conexão e devolve em retorno o endereço do assistente com o código (2 minutos, um uso); N devolve o endereço com access_denied. 403 sem a permissão 1073.01, com o parâmetro \"Permitir assistentes de IA\" desligado, no Acesso restrito, no \"Acessar como\" e no acesso de contador. Com central = true e cnpj (empresa com servidor próprio), devolve só codigo, e o retorno é montado por POST /mcp/central/retorno da API central.",
         "parameters": [
           {
             "name": "body",
@@ -112254,6 +112328,42 @@
         ]
       }
     },
+    "/crm_painel/": {
+      "get": {
+        "description": "Painel do CRM (tela inicial do módulo): leads (novos e variação sobre o período anterior, taxa de conversão, abertos, vencidos, quentes, sem vendedor, retornos de hoje e atrasados, por mídia e por fase), oportunidades (abertas e valor, atrasadas, novas, encerradas por status, por fase, por colaborador, por probabilidade e as próximas previsões de término), as tarefas abertas do CRM do usuário e a evolução dos últimos 6 meses. Cada bloco segue a permissão e a visibilidade da tela de origem (191.01, 191.11 e 191.12 nos leads; 190.01 nas oportunidades; empresa da estratégia nos dois); sem a permissão o bloco volta <code>{ bloqueado: true, mensagem }</code>.",
+        "parameters": [
+          {
+            "name": "periodo",
+            "in": "query",
+            "description": "Dias do período: 7, 30 (padrão), 90, 180 ou 365.",
+            "type": "integer"
+          },
+          {
+            "name": "estrategia",
+            "in": "query",
+            "description": "Código da estratégia (só as de empresas liberadas ao usuário).",
+            "type": "integer"
+          },
+          {
+            "name": "pessoa",
+            "in": "query",
+            "description": "<code>eu</code>: só os leads e as oportunidades do próprio usuário.",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM"
+        ]
+      }
+    },
     "/nfe/{nota}/{tipo}": {
       "get": {
         "description": "",
@@ -134874,42 +134984,6 @@
         },
         "tags": [
           "Geral"
-        ]
-      }
-    },
-    "/crm_painel/": {
-      "get": {
-        "description": "Painel do CRM (tela inicial do módulo): leads (novos e variação sobre o período anterior, taxa de conversão, abertos, vencidos, quentes, sem vendedor, retornos de hoje e atrasados, por mídia e por fase), oportunidades (abertas e valor, atrasadas, novas, encerradas por status, por fase, por colaborador, por probabilidade e as próximas previsões de término), as tarefas abertas do CRM do usuário e a evolução dos últimos 6 meses. Cada bloco segue a permissão e a visibilidade da tela de origem (191.01, 191.11 e 191.12 nos leads; 190.01 nas oportunidades; empresa da estratégia nos dois); sem a permissão o bloco volta <code>{ bloqueado: true, mensagem }</code>.",
-        "parameters": [
-          {
-            "name": "periodo",
-            "in": "query",
-            "description": "Dias do período: 7, 30 (padrão), 90, 180 ou 365.",
-            "type": "integer"
-          },
-          {
-            "name": "estrategia",
-            "in": "query",
-            "description": "Código da estratégia (só as de empresas liberadas ao usuário).",
-            "type": "integer"
-          },
-          {
-            "name": "pessoa",
-            "in": "query",
-            "description": "<code>eu</code>: só os leads e as oportunidades do próprio usuário.",
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "tags": [
-          "CRM"
         ]
       }
     }
