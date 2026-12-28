@@ -87,6 +87,8 @@
         // Google Agenda: só com GOOGLE_AGENDA_AGENDADO=S (services/vendas/agenda/google/cron.js: a cada 5 min)
         require('./services/vendas/agenda/google/cron').iniciarCron();
         require('./services/compras/avaliacao_fornecedor/cron').iniciarCron();
+        // BI > Planejamento estratégico: foto diária dos indicadores, às 02:20 (services/bi/planejamento/cron.js)
+        require('./services/bi/planejamento/cron').iniciarCron();
         // Cartões corporativos: compras pelos títulos com o tipo de pagamento do cartão (services/financeiro/cartao_corporativo/cron.js)
         require('./services/financeiro/cartao_corporativo/cron').iniciarCron();
         // ProJuris: só com PROJURIS_AGENDADO=S (services/financeiro/projuris/cron.js)

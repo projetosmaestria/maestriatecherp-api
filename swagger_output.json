@@ -134992,6 +134992,211 @@
           "Geral"
         ]
       }
+    },
+    "/bi/planejamento/painel": {
+      "get": {
+        "tags": [
+          "BI - Planejamento estratégico"
+        ],
+        "summary": "Painel dos indicadores do planejamento estratégico",
+        "description": "Indicadores que a empresa acompanha, do modelo do seu tipo de sistema (perfil de negócio), por nível de gestão: valor da competência, meta, atingimento em % (maior é melhor: valor ÷ meta; menor é melhor: meta ÷ valor), situação (NA_META a partir de 100%, ATENCAO a partir de 90%, FORA_DA_META, SEM_META, SEM_DADOS ou PENDENTE quando o indicador ainda não tem cálculo), responsável, pesos de influência (o da empresa ou o padrão do modelo) e o histórico de 12 meses. O mês atual é calculado na hora, do dia 1 até hoje; os meses anteriores vêm da última foto diária do mês, e o mês anterior sem foto é calculado uma vez e gravado. Empresa sem tipo de sistema, ou com um tipo que ainda não tem modelo de indicadores, responde 200 com perfil nulo ou perfil_disponivel falso e sem indicadores. Respostas: 403 sem a permissão, 404 empresa não encontrada ou não liberada para o usuário, 422 empresa ou competência inválida. Exige a permissão 1078.01.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Código da empresa"
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "type": "string",
+            "description": "Mês no formato AAAA-MM (padrão: o mês atual)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/bi/planejamento/configuracao": {
+      "get": {
+        "tags": [
+          "BI - Planejamento estratégico"
+        ],
+        "summary": "Metas e indicadores: configuração da empresa",
+        "description": "Todos os indicadores do modelo do tipo de sistema da empresa, inclusive os que ela não acompanha: ativo (S ou N), responsável, metas de cada mês do ano e os pesos de influência (o atual e o padrão do modelo). Empresa sem tipo de sistema, ou com um tipo ainda sem modelo, responde 200 sem indicadores. Respostas: 403 sem a permissão, 404 empresa não encontrada ou não liberada para o usuário, 422 empresa ou ano inválido. Exige a permissão 1080.01.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Código da empresa"
+          },
+          {
+            "name": "ano",
+            "in": "query",
+            "type": "integer",
+            "description": "Ano das metas (padrão: o ano atual)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/bi/planejamento/configuracao/indicadores": {
+      "put": {
+        "tags": [
+          "BI - Planejamento estratégico"
+        ],
+        "summary": "Metas e indicadores: indicadores acompanhados e responsáveis",
+        "description": "Grava quais indicadores a empresa acompanha e quem responde por cada um. Só os indicadores enviados mudam; campo omitido fica como está e responsavel_id nulo tira o responsável. Tudo é conferido antes de gravar: indicador fora do modelo do tipo de sistema da empresa, valor de ativo diferente de S ou N e responsável que não existe ou está inativo no cadastro de colaboradores respondem 422 com a lista completa em erros, e nada é gravado. Grava numa transação, registra o log de alterações por indicador e devolve a configuração atualizada (a mesma resposta da consulta; ano opcional no corpo). Respostas: 403 sem a permissão, 404 empresa não encontrada ou não liberada para o usuário, 422. Exige a permissão 1080.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "indicadores": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "chave": {
+                        "type": "string",
+                        "example": "receita_liquida"
+                      },
+                      "ativo": {
+                        "type": "string",
+                        "example": "S"
+                      },
+                      "responsavel_id": {
+                        "type": "number",
+                        "example": 2
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/bi/planejamento/configuracao/metas": {
+      "put": {
+        "tags": [
+          "BI - Planejamento estratégico"
+        ],
+        "summary": "Metas e indicadores: metas por mês",
+        "description": "Grava a meta de cada indicador por mês (competencia no formato AAAA-MM); valor nulo apaga a meta. Tudo é conferido antes de gravar: indicador fora do modelo do tipo de sistema da empresa, competência inválida, meta repetida na lista e valor que não é número respondem 422 com a lista completa em erros, e nada é gravado. Grava numa transação, registra o log de alterações por indicador e devolve a configuração atualizada do ano da primeira meta enviada (ou do ano informado no corpo). Respostas: 403 sem a permissão, 404 empresa não encontrada ou não liberada para o usuário, 422. Exige a permissão 1080.03.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "metas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "chave": {
+                        "type": "string",
+                        "example": "receita_liquida"
+                      },
+                      "competencia": {
+                        "type": "string",
+                        "example": "2026-12"
+                      },
+                      "valor": {
+                        "type": "number",
+                        "example": 250000
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/bi/planejamento/configuracao/pesos": {
+      "put": {
+        "tags": [
+          "BI - Planejamento estratégico"
+        ],
+        "summary": "Metas e indicadores: pesos de influência",
+        "description": "Grava o peso (de 0 a 100) com que um indicador influencia outro, só para as ligações que existem no modelo do tipo de sistema da empresa; peso nulo, ou igual ao do modelo, volta ao padrão. Tudo é conferido antes de gravar: indicador fora do modelo, ligação que não existe, ligação repetida na lista e peso fora de 0 a 100 respondem 422 com a lista completa em erros, e nada é gravado. Grava numa transação, registra o log de alterações por indicador de origem e devolve a configuração atualizada (ano opcional no corpo). Respostas: 403 sem a permissão, 404 empresa não encontrada ou não liberada para o usuário, 422. Exige a permissão 1080.04.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "pesos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "origem": {
+                        "type": "string",
+                        "example": "entrada_pedidos"
+                      },
+                      "destino": {
+                        "type": "string",
+                        "example": "receita_liquida"
+                      },
+                      "peso": {
+                        "type": "number",
+                        "example": 60
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "security": [
@@ -135014,6 +135219,9 @@
     },
     {
       "name": "Balanços"
+    },
+    {
+      "name": "BI - Planejamento estratégico"
     },
     {
       "name": "Cadastros - Tipos de veículo"

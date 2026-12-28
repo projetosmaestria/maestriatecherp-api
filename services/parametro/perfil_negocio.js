@@ -1,5 +1,7 @@
 const { QueryTypes } = require('sequelize');
-const principal = require('../../databases/sq_principal');
+// A conexão é pedida na hora do uso: o catálogo de parâmetros carrega este arquivo, e quem só lê o catálogo (testes de
+// outras telas, com o banco simulado em parte) não pode depender dela
+const principal = { query: (...args) => require('../../databases/sq_principal').query(...args) };
 const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
