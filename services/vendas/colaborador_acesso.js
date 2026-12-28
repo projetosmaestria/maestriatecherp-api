@@ -5,6 +5,7 @@ const parametrosCliente = require('../../utils/parametros_cliente');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const { temColuna } = require('../ppcp/roteiro');
+const acessoContador = require('../geral/acesso_contador');
 
 /*
  * Regras de acesso dos colaboradores, iguais às do SAX desktop (u_login.pas, uUsuarioUtils.pas, ALTERARSENHA.pas),
@@ -143,6 +144,7 @@ async function verificarLogin(apelido, senha, origem = '') {
 	if (sim(usuario.bloqueado)) {
 		return { ok: false, mensagem: 'Este usuário está bloqueado no cadastro de colaboradores. Procure um supervisor.' };
 	}
+	if ((await acessoContador.lerAgora(usuario.codigo)).contador) return { ok: false, mensagem: acessoContador.MSG_LOGIN };
 	const motivo = motivoTroca(usuario, digitada, p);
 	if (motivo) {
 		return {
@@ -195,6 +197,7 @@ async function trocarSenhaVencida(req, { usuario: apelido, senha_atual: atual, s
 	if (!usuario) return { ok: false, status: 422, mensagem: await registrarSenhaErrada(alvo, p), campo: 'senha_atual' };
 	if (sim(usuario.bloqueado)) return { ok: false, status: 423, mensagem: 'Este usuário está bloqueado no cadastro de colaboradores. Procure um supervisor.' };
 	if (String(usuario.apelido).toUpperCase() === 'XKEYSTI') return { ok: false, status: 403, mensagem: 'A senha do usuário MaestriaTech não é alterada por aqui.' };
+	if ((await acessoContador.lerAgora(usuario.codigo)).contador) return { ok: false, status: 403, mensagem: acessoContador.MSG_LOGIN };
 
 	if (confirmacao !== undefined && String(confirmacao) !== String(nova ?? '')) return { ok: false, status: 422, mensagem: 'A confirmação não confere com a senha nova.', campo: 'confirmacao' };
 	const fraca = validarNova(nova, p);
@@ -228,6 +231,7 @@ async function definirSenha(req, codigo, nova, trocarNoProximo = false) {
 	const u = await porCodigo(codigo);
 	if (!u) return { ok: false, status: 404, mensagem: 'Colaborador não encontrado.' };
 	if (String(u.apelido).toUpperCase() === 'XKEYSTI') return { ok: false, status: 403, mensagem: 'A senha do usuário MaestriaTech não é alterada pelo MaestriaTech.' };
+	if ((await acessoContador.lerAgora(u.codigo)).contador) return { ok: false, status: 422, mensagem: 'O contador entra só pela conta MaestriaTech e não usa senha do MaestriaTech.' };
 	const fraca = validarNova(nova, p);
 	if (fraca) return { ok: false, status: 422, mensagem: fraca };
 	const exigir = !!trocarNoProximo && (await temMarcaTroca());

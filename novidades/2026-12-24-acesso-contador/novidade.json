@@ -1,0 +1,9 @@
+{
+  "titulo": "Acesso do contador",
+  "descricao": "Agora dá para liberar o SAX Web para o contador da empresa, com acesso só às telas fiscais e contábeis: livros, apurações, XML em lote, SPED, regras de tributação e CBS.\nO contador entra com o e-mail e a senha da conta Xkey dele. A senha do SAX é desativada, e ele nunca é supervisor.\nVocê escolhe até quando o acesso vale. Os supervisores recebem um aviso 15 dias antes do fim do prazo.\nHá dois grupos de permissões prontos: \"Contador (consulta)\", que não altera nada nas regras nem gera o SPED, e \"Contador (fiscal)\", que também cadastra e altera regras de tributação e gera o SPED.\nPara usar: cadastre o contador em Colaboradores, vincule o usuário Xkey dele e escolha \"Acesso do contador\". Depois aplique um dos grupos em Permissões de acesso e confira a Liberação de filial.\nSó um supervisor libera o acesso.\nOnde fica: Cadastros gerais > Colaboradores, no menu \"Mais ações\" do colaborador.",
+  "modulo": 4,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-colaboradores/",
+  "imagens": ["1.png", "2.png"]
+}

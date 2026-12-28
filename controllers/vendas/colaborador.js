@@ -13,6 +13,7 @@ const ColaboradoresService = require('../../services/vendas/colaboradores');
 const cadastro = require('../../services/vendas/colaborador_cadastro');
 const acesso = require('../../services/vendas/colaborador_acesso');
 const senhas = require('../../utils/senha_sax');
+const acessoContador = require('../../services/geral/acesso_contador');
 const projuris = require('../../utils/projuris_campo');
 const colaboradorXkey = require('../../services/vendas/colaborador_xkey');
 
@@ -95,7 +96,9 @@ module.exports.index = async function (req, res) {
 		}
 		const colab = await ColaboradoresService.list(params);
 		if (params.somente_total) return res.json({ total: colab.total });
-		res.json({ ...colab, data: (colab.data || []).map((c) => paraResposta(c, { rh: true })) });
+		const linhas = (colab.data || []).map((c) => paraResposta(c, { rh: true }));
+		const contadores = await acessoContador.contadores(linhas.map((c) => Number(c.codigo)));
+		res.json({ ...colab, data: linhas.map((c) => (contadores.has(Number(c.codigo)) ? { ...c, contador: 'S' } : c)) });
 	} catch (erro) {
 		console.error('Erro ao listar colaboradores:', erro);
 		res.status(500).send({ message: 'Erro ao listar os colaboradores.' });
@@ -157,6 +160,9 @@ async function prepararGravacao(req, corpo, antes) {
 	// Usuário de integração da API: não entra no sistema (o token é a credencial dele)
 	if (antes && antes.integracao === 'S' && dados.acesso === 'S') {
 		return { status: 422, message: 'Este é um usuário de integração da API: ele não recebe acesso ao sistema. A integração entra pelo token (Parâmetros > Parâmetros da API).', erros: [] };
+	}
+	if (antes && dados.supervisor === 'S' && (await acessoContador.lerAgora(antes.codigo)).contador) {
+		return { status: 422, message: 'Este colaborador é contador e não pode ser supervisor. Tire antes o acesso do contador em Mais ações.', erros: [] };
 	}
 	if (antes && String(antes.codigo) === String(req.userId)) {
 		if (dados.ativo === 'N' || dados.acesso === 'N' || dados.bloqueado === 'S') {

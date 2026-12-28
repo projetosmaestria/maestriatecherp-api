@@ -7,6 +7,9 @@ const filiais = require('../../utils/filiais_usuario');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const acesso = require('../../services/vendas/colaborador_acesso');
 const cadastro = require('../../services/vendas/colaborador_cadastro');
+const crypto = require('crypto');
+const senhas = require('../../utils/senha_sax');
+const acessoContador = require('../../services/geral/acesso_contador');
 const { mensagemPermissao } = require('./colaborador');
 
 /*
@@ -88,6 +91,8 @@ module.exports.resumo = async function (req, res) {
 				GROUP BY uf.LIG_ID_FILIAL ORDER BY MIN(COALESCE(uf.PRIORIDADE, 999)), uf.LIG_ID_FILIAL`, { codigo });
 			const [ultimo] = await consultar(`SELECT DATE_FORMAT(MAX(TIMESTAMP(DATA, HORA)), '%Y-%m-%d %H:%i') quando FROM ${X()}.log WHERE APELIDO = :apelido`, { apelido: c.apelido }).catch(() => [{}]);
 			r.acesso_info = { permissoes: Number(perm.qtd) || 0, empresas, ultimo_acesso: (ultimo && ultimo.quando) || null, ...(await acesso.situacao(codigo)) };
+			const contador = await acessoContador.lerAgora(codigo);
+			if (contador.contador) r.acesso_info.contador = { valido_ate: contador.valido_ate, vencido: acessoContador.vencido(contador) };
 		} else {
 			r.acesso_info = { bloqueado: true, mensagem: 'Somente um supervisor vê as permissões, as empresas liberadas e a situação da senha do colaborador.' };
 		}
@@ -486,6 +491,71 @@ module.exports.excluirHistorico = async function (req, res) {
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { historico: h.mensagem }, depois: { historico: '' }, rotulos: { historico: 'Histórico excluído' }, descricao: nomeLog(c) });
 		res.json({ message: 'Histórico excluído.' });
 	} catch (erro) { falha(res, erro, 'excluir o histórico'); }
+};
+
+// ---------- Acesso do contador (docs/contador/01_decisoes.md) ----------
+
+/* GET /colaborador/:id/acesso_contador: { disponivel, contador, valido_ate, vencido, supervisor, xkey_vinculado } */
+module.exports.lerAcessoContador = async function (req, res) {
+	if (!exigirSupervisor(req, res, 'consultar o acesso do contador')) return;
+	try {
+		const codigo = codigoDe(req);
+		const c = await colaborador(codigo);
+		if (!c) return res.status(404).json({ message: 'Colaborador não encontrado.' });
+		const atual = await acessoContador.lerAgora(codigo);
+		if (!atual.disponivel) return res.json({ disponivel: false, message: acessoContador.MSG_SEM_COLUNA });
+		res.json({ ...atual, vencido: acessoContador.vencido(atual), supervisor: helper.ehSupervisor(c.supervisor), xkey_vinculado: await temUsuarioXkey(codigo) });
+	} catch (erro) { falha(res, erro, 'consultar o acesso do contador'); }
+};
+
+async function temUsuarioXkey(codigo) {
+	if (!(await colaboradorXkey.disponivel())) return false;
+	return (await colaboradorXkey.vinculos()).some((v) => Number(v.codigo) === codigo);
+}
+
+/*
+ * PUT /colaborador/:id/acesso_contador { contador: S|N, valido_ate: AAAA-MM-DD | null }: só supervisor ou acesso
+ * restrito. Ao virar contador, a senha do SAX passa a uma aleatória que ninguém conhece (a senha em branco do cadastro
+ * novo deixaria criar uma no primeiro acesso, e a antiga continuaria valendo no desktop).
+ */
+module.exports.gravarAcessoContador = async function (req, res) {
+	if (!exigirSupervisor(req, res, 'alterar o acesso do contador')) return;
+	try {
+		const codigo = codigoDe(req);
+		const c = await colaborador(codigo);
+		if (!c) return res.status(404).json({ message: 'Colaborador não encontrado.' });
+		const antes = await acessoContador.lerAgora(codigo);
+		if (!antes.disponivel) return res.status(409).json({ message: acessoContador.MSG_SEM_COLUNA });
+
+		const corpo = req.body || {};
+		if (!['S', 'N'].includes(corpo.contador)) return res.status(422).json({ message: 'Informe se o colaborador é contador (S ou N).' });
+		const contador = corpo.contador === 'S';
+		const validoAte = contador ? acessoContador.dataInformada(corpo.valido_ate) : null;
+		const erros = [];
+		if (validoAte === undefined) erros.push('Acesso até: data inválida.');
+		else if (validoAte && validoAte < acessoContador.hoje() && validoAte !== antes.valido_ate) erros.push('Acesso até: a data já passou.');
+		if (contador) {
+			if (String(c.apelido || '').trim().toUpperCase() === 'XKEYSTI') erros.push('O usuário XKEYSTI é do suporte do sistema e não pode ser contador.');
+			if (codigo === Number(req.userId)) erros.push('Você não pode transformar o seu próprio usuário em contador.');
+			if (helper.ehSupervisor(c.supervisor)) erros.push('Supervisor: desmarque no cadastro antes. O contador não pode ser supervisor.');
+			if (!(await temUsuarioXkey(codigo))) erros.push('Usuário MaestriaTech: vincule antes em Mais ações > Usuário MaestriaTech. É por ele que o contador entra.');
+		}
+		if (erros.length) return res.status(422).json({ message: `Não foi possível gravar o acesso do contador. ${erros.join(' ')}`, erros });
+
+		const novo = contador && !antes.contador;
+		await executar(`UPDATE cad_vend SET TIPO_ACESSO = :tipo, ACESSO_VALIDO_ATE = :ate${novo ? ', SENHA = :senha, ULT_SENHA = CURDATE()' : ''} WHERE CODIGO = :codigo`,
+			{ tipo: contador ? 'CONTADOR' : 'INTERNO', ate: validoAte, codigo, ...(novo ? { senha: senhas.sha256(crypto.randomBytes(32).toString('hex')) } : {}) });
+		acessoContador.esquecer(codigo);
+		const paraLog = (a) => ({ tipo_acesso: a.contador ? 'Contador' : 'Interno', acesso_valido_ate: a.valido_ate || '' });
+		await auditoria.registrar(req, {
+			...LOG, registroId: codigo, acao: 'A', antes: { ...paraLog(antes), ...(novo ? { senha: 'anterior' } : {}) },
+			depois: { ...paraLog({ contador, valido_ate: validoAte }), ...(novo ? { senha: 'desativada' } : {}) },
+			rotulos: { tipo_acesso: 'Tipo de acesso', acesso_valido_ate: 'Acesso até', senha: 'Senha' }, descricao: nomeLog(c),
+		});
+		const message = contador ? 'Acesso do contador gravado. Confira as permissões e as empresas liberadas para ele.'
+			: antes.contador ? 'O colaborador deixou de ser contador. Defina uma senha em Mais ações > Alterar senha se ele for entrar por usuário e senha.' : 'Nada foi alterado.';
+		res.json({ message, contador, valido_ate: validoAte });
+	} catch (erro) { falha(res, erro, 'gravar o acesso do contador'); }
 };
 
 // ---------- Usuário Xkey (login pelo e-mail e senha da Xkey) ----------

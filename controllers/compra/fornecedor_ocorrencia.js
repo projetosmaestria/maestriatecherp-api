@@ -7,6 +7,9 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtros = require('./fornecedor_ocorrencia_filtros');
 const config = require('../../services/compras/avaliacao_fornecedor/config');
+const situacaoCompra = require('../../services/compras/solicitacao_situacao');
+const filiais = require('../../utils/filiais_usuario');
+const orcRegras = require('./orcamento_compra_regras');
 
 /*
  * Compras > Ocorrências de fornecedor (etapa 2 da avaliação de fornecedores; decisões em
@@ -17,6 +20,8 @@ const config = require('../../services/compras/avaliacao_fornecedor/config');
  *                                               (-1 = exportação, exige 1030.05), somente_total=1
  *   GET    /fornecedor_ocorrencia/filtros       catálogo do filtro avançado
  *   GET    /fornecedor_ocorrencia/:id           registro (1030.01)
+ *   GET    /fornecedor_ocorrencia/:id/resumo    prévia: registro, contato (002.01), classe (1029.01), pedido, nota e as
+ *                                               outras ocorrências do fornecedor; imprimir=1 (PDF) exige 1030.05
  *   POST   /fornecedor_ocorrencia               inclui (1030.02)
  *   PUT    /fornecedor_ocorrencia/:id           altera (1030.03); encerrada só depois de reaberta
  *   DELETE /fornecedor_ocorrencia/:ids          exclui (1030.04), tudo ou nada; encerrada não se exclui (409)
@@ -41,6 +46,14 @@ async function exigir(req, res, p) {
 	res.status(403).json({ message: `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${p.nome} (${p.codigo})</small>` });
 	return false;
 }
+
+// Dados de outras telas mostrados na prévia (sem a permissão, o bloco volta bloqueado com o caminho)
+const CAMINHO_ABA = CAMINHO.slice(0, CAMINHO.indexOf(' &gt; 1030'));
+const OUTRAS = {
+	fornecedor: { codigo: '002.01', acao: 'consultar o contato do fornecedor', caminho: `${CAMINHO_ABA.replace(/ &gt; Compra$/, '')} &gt; Cadastros &gt; Fornecedores &gt; 002 - Fornecedores &gt; Marcar Consultar (002.01)` },
+	avaliacao: { codigo: '1029.01', acao: 'consultar a avaliação de fornecedores', caminho: `${CAMINHO_ABA} &gt; 1029 - Avaliação de fornecedores &gt; Marcar Consultar (1029.01)` },
+};
+const bloqueado = (p) => ({ bloqueado: true, mensagem: `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${p.caminho}</small>` });
 
 const PRI = () => `${bancoEmpresa.prefixo()}_principal`;
 const PUB = () => `${bancoEmpresa.prefixo()}_publico`;
@@ -108,20 +121,25 @@ function validar(body = {}, hoje = hojeIso()) {
 	return { dados, problemas };
 }
 
-/** Confere no banco o fornecedor, o pedido (do fornecedor) e a nota (do fornecedor). Acrescenta aos problemas. */
-async function conferirVinculos(dados, problemas) {
+/**
+ * Confere no banco o fornecedor, o pedido (do fornecedor) e a nota (do fornecedor). Acrescenta aos problemas.
+ * Pedido e nota precisam ser de empresa liberada ao usuário, como nas buscas do formulário; o vínculo que já estava
+ * gravado (`antes`) é mantido, para quem não vê aquela empresa poder alterar os outros campos.
+ */
+async function conferirVinculos(dados, problemas, req, antes = null) {
+	const mantido = (campo) => !!antes && Number(antes[campo]) === dados[campo];
 	if (dados.fornecedor > 0) {
 		const [f] = await consultar(`SELECT CODIGO FROM ${PUB()}.cad_forn WHERE CODIGO = :c`, { c: dados.fornecedor });
 		if (!f) problemas.push(`O fornecedor ${dados.fornecedor} não existe.`);
 	}
 	if (dados.pedido > 0) {
-		const [p] = await consultar(`SELECT CODIGO, FORNECEDOR FROM ${PRI()}.cad_comp WHERE CODIGO = :c`, { c: dados.pedido });
-		if (!p) problemas.push(`O pedido de compra ${dados.pedido} não existe.`);
+		const [p] = await consultar(`SELECT CODIGO, FORNECEDOR, FILIAL FROM ${PRI()}.cad_comp WHERE CODIGO = :c`, { c: dados.pedido });
+		if (!p || (!mantido('pedido') && !await filiais.liberada(req, p.FILIAL))) problemas.push(`O pedido de compra ${dados.pedido} não existe ou é de uma empresa não liberada para você.`);
 		else if (dados.fornecedor > 0 && Number(p.FORNECEDOR) !== dados.fornecedor) problemas.push(`O pedido de compra ${dados.pedido} é de outro fornecedor.`);
 	}
 	if (dados.nota > 0) {
-		const [n] = await consultar(`SELECT CODIGO, CODIGO_CLI_FOR, CLI_FOR, NUMERO_NF FROM ${PRI()}.cad_nf WHERE CODIGO = :c`, { c: dados.nota });
-		if (!n) problemas.push('A nota fiscal escolhida não existe.');
+		const [n] = await consultar(`SELECT CODIGO, CODIGO_CLI_FOR, CLI_FOR, NUMERO_NF, FILIAL FROM ${PRI()}.cad_nf WHERE CODIGO = :c`, { c: dados.nota });
+		if (!n || (!mantido('nota') && !await filiais.liberada(req, n.FILIAL))) problemas.push('A nota fiscal escolhida não existe ou é de uma empresa não liberada para você.');
 		else if (dados.fornecedor > 0 && (String(n.CLI_FOR) !== 'F' || Number(n.CODIGO_CLI_FOR) !== dados.fornecedor)) problemas.push(`A nota fiscal ${String(n.NUMERO_NF || '').trim()} é de outro fornecedor.`);
 	}
 }
@@ -143,6 +161,7 @@ function recalcular(lista) {
 const BASE = () => `FROM ${PRI()}.fornecedor_ocorrencia o
 	JOIN ${PUB()}.cad_forn f ON f.CODIGO = o.FORNECEDOR
 	LEFT JOIN ${PRI()}.cad_nf n ON n.CODIGO = o.NOTA AND o.NOTA > 0
+	LEFT JOIN ${PRI()}.cad_comp c ON c.CODIGO = o.PEDIDO AND o.PEDIDO > 0
 	LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = o.USUARIO
 	LEFT JOIN ${PUB()}.cad_vend ve ON ve.CODIGO = o.ENCERRADO_POR`;
 
@@ -191,6 +210,8 @@ function linha(l) {
 		fornecedor: Number(l.fornecedor), fornecedor_nome: l.fornecedor_nome || '', fornecedor_razao: l.fornecedor_razao || '',
 		fornecedor_documento: l.fornecedor_documento || '', fornecedor_cidade_uf: [l.fornecedor_cidade, l.fornecedor_uf].filter(Boolean).join('/'),
 		pedido: Number(l.pedido) || 0, pedido_texto: Number(l.pedido) ? String(l.pedido) : '',
+		// O vínculo pode ser com um orçamento de compra (ainda não virou pedido)
+		pedido_rotulo: !Number(l.pedido) ? '' : l.pedido_situacao && !situacaoCompra.ehPedido(l.pedido_situacao, l.pedido_data) ? 'Orçamento' : 'Pedido',
 		nota: Number(l.nota) || 0, nota_texto: Number(l.nota) ? [l.nota_serie, l.nota_numero].filter((x) => String(x || '').trim()).map((x) => String(x).trim()).join('-') : '',
 		tipo: l.tipo, tipo_rotulo: TIPOS[l.tipo] || l.tipo, gravidade: l.gravidade || '', gravidade_rotulo: GRAVIDADES[l.gravidade] || '',
 		eliminatoria: l.tipo === 'FRAUDE' || (l.tipo === 'NAO_CONFORMIDADE' && l.gravidade === 'GRAVISSIMA'),
@@ -205,7 +226,7 @@ function linha(l) {
 
 const COLUNAS_SQL = () => `o.ID id, o.FORNECEDOR fornecedor, ${filtros.FORNECEDOR} fornecedor_nome, TRIM(f.RAZAO_SOCIAL) fornecedor_razao,
 	TRIM(f.CNPJ) fornecedor_documento, TRIM(f.CIDADE) fornecedor_cidade, TRIM(f.ESTADO) fornecedor_uf,
-	o.PEDIDO pedido, o.NOTA nota, n.NUMERO_NF nota_numero, n.SERIE nota_serie, o.TIPO tipo, o.GRAVIDADE gravidade,
+	o.PEDIDO pedido, c.SITUACAO pedido_situacao, IF(c.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(c.DATA_PEDIDO, '%Y-%m-%d'), NULL) pedido_data, o.NOTA nota, n.NUMERO_NF nota_numero, n.SERIE nota_serie, o.TIPO tipo, o.GRAVIDADE gravidade,
 	DATE_FORMAT(o.DATA, '%Y-%m-%d') data, o.DESCRICAO descricao, o.PLANO_ACAO plano_acao, o.RESULTADO resultado,
 	DATE_FORMAT(o.PRAZO_PLANO, '%Y-%m-%d') prazo_plano, ${filtros.ATRASADO} atrasada, o.SITUACAO situacao,
 	DATE_FORMAT(o.ENCERRADO_EM, '%Y-%m-%d %H:%i') encerrada_em, TRIM(ve.NOME) encerrada_por, TRIM(v.NOME) usuario_nome,
@@ -277,16 +298,80 @@ module.exports.show = async function (req, res) {
 	}
 };
 
-async function validarTudo(body) {
-	const { dados, problemas } = validar(body);
-	await conferirVinculos(dados, problemas);
+/** Contato do fornecedor (cadastro e o primeiro contato), só com a 002.01. */
+async function contatoDoFornecedor(req, fornecedor) {
+	if (!await helper.verificarPermissao(OUTRAS.fornecedor.codigo, req.userId)) return bloqueado(OUTRAS.fornecedor);
+	const [f] = await consultar(`SELECT TRIM(TELEFONE) telefone, TRIM(CELULAR) celular, TRIM(EMAIL) email FROM ${PUB()}.cad_forn WHERE CODIGO = :fornecedor`, { fornecedor });
+	const [c] = await consultar(`SELECT TRIM(NOME) nome, TRIM(TELEFONE) telefone, TRIM(CELULAR) celular, TRIM(EMAIL) email
+		FROM ${PUB()}.for_cont WHERE FORNECEDOR = :fornecedor ORDER BY SEQUENCIA, CODIGO LIMIT 1`, { fornecedor });
+	return { ...(f || {}), contato: c || null };
+}
+
+/** Classe e nota do mês (1029.01); null com a avaliação desligada. */
+async function avaliacaoDoFornecedor(req, fornecedor, ativa) {
+	if (!ativa) return null;
+	if (!await helper.verificarPermissao(OUTRAS.avaliacao.codigo, req.userId)) return bloqueado(OUTRAS.avaliacao);
+	const selos = await require('../../services/compras/avaliacao_fornecedor/selo').selosSeAtiva([fornecedor]);
+	return selos ? require('./fornecedor').resumoSelo(selos.get(fornecedor)) : null;
+}
+
+/** Pedido ou orçamento ligado: situação e datas; de empresa (ou fornecedor) não liberada, só { restrito: true }. */
+async function pedidoLigado(req, codigo) {
+	if (!codigo) return null;
+	const [k] = await consultar(`SELECT k.CODIGO codigo, k.SITUACAO situacao, IF(k.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(k.DATA_PEDIDO, '%Y-%m-%d'), NULL) data_pedido,
+			DATE_FORMAT(k.DATA_CADASTRO, '%Y-%m-%d') data, IF(k.DATA_RECEB > '1900-01-01', DATE_FORMAT(k.DATA_RECEB, '%Y-%m-%d'), NULL) previsao_entrega
+		FROM ${PRI()}.cad_comp k WHERE k.CODIGO = :codigo${await orcRegras.visibilidade(req, 'k')}`, { codigo });
+	if (!k) return { restrito: true };
+	return { ...k, codigo: Number(k.codigo), pedido: situacaoCompra.ehPedido(k.situacao, k.data_pedido), situacao_nome: situacaoCompra.SITUACOES_COMPRA[k.situacao] || k.situacao };
+}
+
+async function notaLigada(req, codigo) {
+	if (!codigo) return null;
+	const [n] = await consultar(`SELECT n.CODIGO codigo, TRIM(n.NUMERO_NF) numero, TRIM(n.SERIE) serie, n.TOTAL_NF total, IF(n.CANCELADA = 'S', 'S', 'N') cancelada,
+			IF(n.DATA_SAIDA_ENTRADA > '1900-01-01', DATE_FORMAT(n.DATA_SAIDA_ENTRADA, '%Y-%m-%d'), NULL) entrada
+		FROM ${PRI()}.cad_nf n WHERE n.CODIGO = :codigo${await filiais.condicao(req, 'n.FILIAL')}`, { codigo });
+	return n ? { ...n, codigo: Number(n.codigo), total: n.total === null ? null : Number(n.total) } : { restrito: true };
+}
+
+/** Ocorrências do mesmo fornecedor: totais (contando esta) e as 5 mais recentes, fora esta. */
+async function outrasDoFornecedor(fornecedor, id) {
+	const [t] = await consultar(`SELECT COUNT(*) total, SUM(SITUACAO = 'A') abertas FROM ${PRI()}.fornecedor_ocorrencia WHERE FORNECEDOR = :fornecedor`, { fornecedor });
+	const linhas = await consultar(`SELECT ${COLUNAS_SQL()} ${BASE()} WHERE o.FORNECEDOR = :fornecedor AND o.ID <> :id ORDER BY o.DATA DESC, o.ID DESC LIMIT 5`, { fornecedor, id });
+	return {
+		total: Number(t.total) || 0, abertas: Number(t.abertas) || 0,
+		ultimas: linhas.map(linha).map(({ id: codigo, tipo, gravidade_rotulo, eliminatoria, data, situacao, atrasada, descricao_resumo }) => ({ id: codigo, tipo, gravidade_rotulo, eliminatoria, data, situacao, atrasada, descricao_resumo })),
+	};
+}
+
+/** GET /fornecedor_ocorrencia/:id/resumo — prévia da listagem e, com imprimir=1 (1030.05), o PDF da ocorrência. */
+module.exports.resumo = async function (req, res) {
+	try {
+		if (!await exigir(req, res, PERMISSOES.consultar)) return;
+		if (req.query.imprimir === '1' && !await exigir(req, res, PERMISSOES.relatorios)) return;
+		const r = await ler(Number(req.params.id) || 0);
+		if (!r) return res.status(404).json({ message: 'Ocorrência não encontrada.' });
+		const par = await config.parametros().catch(() => ({ ativa: false }));
+		const [contato, avaliacao, pedidoDados, notaDados, outras] = await Promise.all([
+			contatoDoFornecedor(req, r.fornecedor), avaliacaoDoFornecedor(req, r.fornecedor, !!par.ativa),
+			pedidoLigado(req, r.pedido), notaLigada(req, r.nota), outrasDoFornecedor(r.fornecedor, r.id),
+		]);
+		res.json({ ...r, avaliacao_ativa: !!par.ativa, contato, avaliacao, pedido_dados: pedidoDados, nota_dados: notaDados, outras });
+	} catch (e) {
+		console.error('[fornecedor_ocorrencia] resumo:', e);
+		res.status(500).json({ message: 'Erro ao carregar a prévia da ocorrência.' });
+	}
+};
+
+async function validarTudo(req, antes = null) {
+	const { dados, problemas } = validar(req.body || {});
+	await conferirVinculos(dados, problemas, req, antes);
 	return { dados, problemas };
 }
 
 module.exports.store = async function (req, res) {
 	try {
 		if (!await exigir(req, res, PERMISSOES.novo)) return;
-		const { dados, problemas } = await validarTudo(req.body || {});
+		const { dados, problemas } = await validarTudo(req);
 		if (problemas.length) return res.status(422).json({ message: problemas.join(' '), erros: problemas });
 		const [id] = await executar(`INSERT INTO ${PRI()}.fornecedor_ocorrencia
 			(FORNECEDOR, PEDIDO, NOTA, TIPO, GRAVIDADE, DATA, DESCRICAO, PLANO_ACAO, PRAZO_PLANO, SITUACAO, USUARIO, DATA_CADASTRO)
@@ -309,7 +394,7 @@ module.exports.update = async function (req, res) {
 		const antes = await ler(id);
 		if (!antes) return res.status(404).json({ message: 'Ocorrência não encontrada.' });
 		if (antes.situacao === 'E') return res.status(409).json({ message: 'Esta ocorrência está encerrada. Para alterar, reabra o plano de ação (permissão Encerrar plano de ação, 1030.06).' });
-		const { dados, problemas } = await validarTudo(req.body || {});
+		const { dados, problemas } = await validarTudo(req, antes);
 		if (problemas.length) return res.status(422).json({ message: problemas.join(' '), erros: problemas });
 		await executar(`UPDATE ${PRI()}.fornecedor_ocorrencia SET FORNECEDOR = :fornecedor, PEDIDO = :pedido, NOTA = :nota, TIPO = :tipo,
 			GRAVIDADE = :gravidade, DATA = :data, DESCRICAO = :descricao, PLANO_ACAO = :plano_acao, PRAZO_PLANO = :prazo_plano WHERE ID = :id`, { ...dados, id });
@@ -400,8 +485,6 @@ module.exports.reabrir = async function (req, res) {
 module.exports.pedidos = async function (req, res) {
 	try {
 		if (!await exigir(req, res, PERMISSOES.consultar)) return;
-		const situacaoCalc = require('../../services/compras/solicitacao_situacao');
-		const orcRegras = require('./orcamento_compra_regras');
 		const fornecedor = Number(req.query.fornecedor) || 0;
 		if (!(fornecedor > 0)) return res.json({ total: 0, data: [] });
 		const repl = { fornecedor };
@@ -423,7 +506,7 @@ module.exports.pedidos = async function (req, res) {
 			FROM ${de} WHERE ${onde} ORDER BY k.CODIGO DESC LIMIT ${limit} OFFSET ${offset}`, repl);
 		res.json({
 			total: Number(total),
-			data: linhas.map((l) => ({ ...l, codigo: Number(l.codigo), pedido: situacaoCalc.ehPedido(l.situacao, l.data_pedido), situacao_nome: situacaoCalc.SITUACOES_COMPRA[l.situacao] || l.situacao })),
+			data: linhas.map((l) => ({ ...l, codigo: Number(l.codigo), pedido: situacaoCompra.ehPedido(l.situacao, l.data_pedido), situacao_nome: situacaoCompra.SITUACOES_COMPRA[l.situacao] || l.situacao })),
 		});
 	} catch (e) {
 		console.error('[fornecedor_ocorrencia] busca de pedidos:', e);
@@ -434,7 +517,6 @@ module.exports.pedidos = async function (req, res) {
 module.exports.notas = async function (req, res) {
 	try {
 		if (!await exigir(req, res, PERMISSOES.consultar)) return;
-		const filiais = require('../../utils/filiais_usuario');
 		const fornecedor = Number(req.query.fornecedor) || 0;
 		if (!(fornecedor > 0)) return res.json({ total: 0, data: [] });
 		const repl = { fornecedor };

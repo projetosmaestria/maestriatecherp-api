@@ -129866,6 +129866,73 @@
           }
         ]
       }
+    },
+    "/fornecedor_ocorrencia/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Prévia da ocorrência (1030.01): registro, <code>contato</code> do fornecedor (002.01), <code>avaliacao</code> do mês (1029.01; nulo com a avaliação desligada), <code>pedido_dados</code> e <code>nota_dados</code> (só <code>restrito</code> quando são de empresa não liberada) e <code>outras</code> ocorrências do fornecedor. Bloco sem permissão volta com <code>bloqueado</code> e a mensagem. <code>imprimir=1</code> (PDF da ocorrência) exige 1030.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/colaborador/{id}/acesso_contador": {
+      "get": {
+        "tags": [
+          "Vendas - Colaboradores"
+        ],
+        "description": "Acesso do contador: { disponivel, contador, valido_ate, vencido, supervisor, xkey_vinculado }. Só supervisor ou acesso restrito (403). 404 colaborador inexistente.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Vendas - Colaboradores"
+        ],
+        "description": "Marca o colaborador como contador e define o último dia de acesso: { contador: S ou N, valido_ate: AAAA-MM-DD ou null }. O contador entra só pela conta Xkey (a senha do SAX é desativada), nunca é supervisor e só chama as rotas de utils/contador_rotas.js. Só supervisor ou acesso restrito (403). 404 colaborador inexistente, 409 base sem as colunas, 422 supervisor, sem usuário Xkey ou data inválida.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "security": [

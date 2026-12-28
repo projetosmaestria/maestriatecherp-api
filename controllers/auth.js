@@ -218,7 +218,7 @@ async function responderComUsuario(req, res, usuario, empresaReq, extra = {}) {
 
 const ESCOLHA_XKEY = 'escolha_xkey';
 const MSG_SEM_VINCULO = 'Seu usuário da MaestriaTech ainda não está vinculado a um colaborador com acesso ao MaestriaTech. Use "Acesso por usuário e senha" ou peça a um supervisor para fazer o vínculo no Cadastro de colaboradores.';
-const MSG_BLOQUEADO = 'O colaborador vinculado ao seu usuário da MaestriaTech está bloqueado, inativo ou sem acesso ao sistema no cadastro de colaboradores. Procure um supervisor.';
+const MSG_BLOQUEADO = 'O colaborador vinculado ao seu usuário da MaestriaTech está bloqueado, com o prazo de acesso vencido, inativo ou sem acesso ao sistema no cadastro de colaboradores. Procure um supervisor.';
 const MSG_EXPIROU = 'A escolha da empresa expirou. Entre de novo com o seu e-mail e senha.';
 const MSG_PROPRIO = 'Esta empresa tem servidor próprio: entre por usuário e senha.';
 const msgForaDoAr = (nomes) => `O servidor ${nomes.length > 1 ? 'das empresas' : 'da empresa'} ${nomes.join(', ')} está fora do ar ou sem acesso. Tente novamente em instantes ou entre em contato com o suporte.`;
