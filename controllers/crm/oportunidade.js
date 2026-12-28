@@ -1259,6 +1259,8 @@ async function relatorio(req, res) {
 module.exports = {
 	funil, relatorio,
 	index, read, create, update, delete: remover, mudarFase, notas, incluirNota, resumo, opcoes, tabelas, precos, filtros: filtros.catalogo,
+	// usados pelo painel do CRM (painel.js)
+	condicoes, ORIGEM, fasesDa,
 	// para os testes
 	mensagensDesktop, efeitoDaFase, validarProdutos, validarServicos, ROTULOS,
 };

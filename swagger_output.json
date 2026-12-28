@@ -134876,6 +134876,42 @@
           "Geral"
         ]
       }
+    },
+    "/crm_painel/": {
+      "get": {
+        "description": "Painel do CRM (tela inicial do módulo): leads (novos e variação sobre o período anterior, taxa de conversão, abertos, vencidos, quentes, sem vendedor, retornos de hoje e atrasados, por mídia e por fase), oportunidades (abertas e valor, atrasadas, novas, encerradas por status, por fase, por colaborador, por probabilidade e as próximas previsões de término), as tarefas abertas do CRM do usuário e a evolução dos últimos 6 meses. Cada bloco segue a permissão e a visibilidade da tela de origem (191.01, 191.11 e 191.12 nos leads; 190.01 nas oportunidades; empresa da estratégia nos dois); sem a permissão o bloco volta <code>{ bloqueado: true, mensagem }</code>.",
+        "parameters": [
+          {
+            "name": "periodo",
+            "in": "query",
+            "description": "Dias do período: 7, 30 (padrão), 90, 180 ou 365.",
+            "type": "integer"
+          },
+          {
+            "name": "estrategia",
+            "in": "query",
+            "description": "Código da estratégia (só as de empresas liberadas ao usuário).",
+            "type": "integer"
+          },
+          {
+            "name": "pessoa",
+            "in": "query",
+            "description": "<code>eu</code>: só os leads e as oportunidades do próprio usuário.",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM"
+        ]
+      }
     }
   },
   "security": [
