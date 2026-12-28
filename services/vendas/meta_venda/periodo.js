@@ -16,6 +16,26 @@ const POR_VEZ = 4; // metas consultadas ao mesmo tempo
 
 const lista = (v) => String(v ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '');
 
+/**
+ * Vendedores que o usuário pode ver entre os pedidos, com as travas de permissão (também usado pelo painel de vendedores).
+ * vendedores: null = todos; [] = nenhum. "-1" nos pedidos = nenhum.
+ */
+async function vendedoresVisiveis(pedidos, departamentoPedido, ctx = {}) {
+	if (ctx.vendedorRestrito) return { vendedores: [Number(ctx.usuario) || 0], departamento: 0 };
+	let vendedores = pedidos.length ? (pedidos.map(String).includes('-1') ? [] : [...new Set(pedidos.map(regras.inteiro).filter(Boolean))]) : null;
+	let departamento = departamentoPedido;
+	if (ctx.departamentoRestrito) {
+		const [linha] = await b.consultar(`SELECT IFNULL(DEPARTAMENTO_ID, 0) AS d FROM ${b.PUB()}.cad_vend WHERE CODIGO = :u`, { u: Number(ctx.usuario) || 0 });
+		const proprio = linha ? Number(linha.d) || 0 : 0;
+		if (proprio) departamento = proprio;
+	}
+	if (departamento) {
+		const doDepartamento = (await b.consultar(`SELECT CODIGO AS c FROM ${b.PUB()}.cad_vend WHERE IFNULL(DEPARTAMENTO_ID, 0) = :d`, { d: departamento })).map((l) => Number(l.c));
+		vendedores = vendedores === null ? doDepartamento : vendedores.filter((v) => doDepartamento.includes(v));
+	}
+	return { vendedores, departamento };
+}
+
 /** Filtros da tela com as travas de permissão. vendedores: null = todos; [] = nenhum. */
 async function filtros(q = {}, ctx = {}, hoje = new Date()) {
 	const anoQ = regras.inteiro(q.ano);
@@ -25,21 +45,7 @@ async function filtros(q = {}, ctx = {}, hoje = new Date()) {
 	const empresa = regras.inteiro(q.empresa);
 	if (empresa && ctx.empresaLiberada && !(await ctx.empresaLiberada(empresa))) throw regras.erro(403, 'A empresa escolhida não está liberada para você.');
 
-	const pedidos = lista(q.vendedores ?? q.vendedor);
-	let vendedores = pedidos.length ? (pedidos.includes('-1') ? [] : [...new Set(pedidos.map(regras.inteiro).filter(Boolean))]) : null;
-	let departamento = regras.inteiro(q.departamento);
-	if (ctx.vendedorRestrito) {
-		vendedores = [Number(ctx.usuario) || 0];
-		departamento = 0;
-	} else if (ctx.departamentoRestrito) {
-		const [linha] = await b.consultar(`SELECT IFNULL(DEPARTAMENTO_ID, 0) AS d FROM ${b.PUB()}.cad_vend WHERE CODIGO = :u`, { u: Number(ctx.usuario) || 0 });
-		const proprio = linha ? Number(linha.d) || 0 : 0;
-		if (proprio) departamento = proprio;
-	}
-	if (departamento && !ctx.vendedorRestrito) {
-		const doDepartamento = (await b.consultar(`SELECT CODIGO AS c FROM ${b.PUB()}.cad_vend WHERE IFNULL(DEPARTAMENTO_ID, 0) = :d`, { d: departamento })).map((l) => Number(l.c));
-		vendedores = vendedores === null ? doDepartamento : vendedores.filter((v) => doDepartamento.includes(v));
-	}
+	const { vendedores, departamento } = await vendedoresVisiveis(lista(q.vendedores ?? q.vendedor), regras.inteiro(q.departamento), ctx);
 	return { ano, mes, empresa, departamento, vendedores };
 }
 
@@ -111,4 +117,4 @@ async function periodo(q, ctx, hoje = new Date()) {
 	};
 }
 
-module.exports = { filtros, metasDoAno, periodo };
+module.exports = { filtros, vendedoresVisiveis, metasDoAno, periodo };

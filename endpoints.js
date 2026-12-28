@@ -80,6 +80,8 @@ module.exports = function (app) {
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
     app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
     app.use('/regra_cofins', require('./routes/geral/regra_cofins'));
+    // Simulação, vigência e aprovação das regras de imposto (services/geral/regra_alteracao)
+    app.use('/regra_imposto', require('./routes/geral/regra_imposto'));
     app.use('/regra_icms', require('./routes/geral/regra_icms'));
     app.use('/regra_ibscbs', require('./routes/geral/regra_ibscbs'));
     app.use('/regra_cfop', require('./routes/geral/regra_cfop'));
@@ -232,6 +234,7 @@ module.exports = function (app) {
     app.use('/atividade', require('./routes/parametro/atividade'));
     app.use('/novidade', require('./routes/parametro/novidade'));
     app.use('/eventos_impressao', require('./routes/parametro/eventos_impressao'));
+    app.use('/ibpt', require('./routes/parametro/ibpt'));
     app.use('/eventos_custos', require('./routes/parametro/eventos_custos'));
     app.use('/empresas_grupos', require('./routes/parametro/empresas_grupos'));
     app.use('/textos_empresa', require('./routes/parametro/textos_empresa'));
@@ -357,12 +360,20 @@ module.exports = function (app) {
     app.use('/informe_rendimentos', require('./routes/imobiliaria/informe_rendimentos'));
     // Contábil e Escrita
     app.use('/competencia', require('./routes/contabil/competencia'));
+    app.use('/contabil_area_contador', require('./routes/contabil/area_contador'));
+    // Contábil e Escrita > Painel do escritório: os clientes de um contador, sem o JWT de empresa (services/contabil/painel_escritorio)
+    app.use('/contador_painel', require('./routes/contabil/painel_escritorio'));
+    app.use('/contabil_conferencia_mes', require('./routes/contabil/conferencia_mes'));
+    app.use('/contabil_fechamento_fiscal', require('./routes/contabil/fechamento_fiscal'));
+    app.use('/pacote_xml', require('./routes/fiscal/pacote_xml'));
     app.use('/contabil_lote', require('./routes/contabil/lote'));
     app.use('/contabil_lancamento', require('./routes/contabil/lancamento'));
     app.use('/contabil_cordilheira', require('./routes/contabil/cordilheira'));
     app.use('/contabil_historico', require('./routes/contabil/historico'));
     app.use('/contabil_razao', require('./routes/contabil/razao'));
     app.use('/contabil_balancete', require('./routes/contabil/balancete'));
+    app.use('/contabil_balanco', require('./routes/contabil/balanco'));
+    app.use('/contabil_dre', require('./routes/contabil/dre'));
     app.use('/contabil_resumo_balancete', require('./routes/contabil/resumo_balancete'));
     app.use('/contabil_demonstrativo_anual', require('./routes/contabil/demonstrativo_anual'));
     app.use('/contabil_taxa_inadimplencia', require('./routes/contabil/taxa_inadimplencia'));
@@ -379,6 +390,9 @@ module.exports = function (app) {
     app.use('/contabil_espelho_fiscal', require('./routes/contabil/espelho_fiscal'));
     app.use('/contabil_sped_fiscal', require('./routes/contabil/sped_fiscal'));
     app.use('/contabil_sped_contribuicoes', require('./routes/contabil/sped_contribuicoes'));
+    app.use('/contador_guia', require('./routes/contabil/contador_guia'));
+    app.use('/contador_pendencia', require('./routes/contabil/contador_pendencia'));
+    app.use('/contador_documento', require('./routes/contabil/contador_documento'));
     app.use('/contabil_sped_estoque_abertura', require('./routes/contabil/sped_estoque_abertura'));
     app.use('/contabil_sped_creditos', require('./routes/contabil/sped_creditos'));
     app.use('/contabil_sped_beneficio', require('./routes/contabil/sped_beneficio'));
@@ -413,6 +427,9 @@ module.exports = function (app) {
     // Guia GNRE do faturamento (/faturamentos/:id/gnre) e parâmetros da GNRE por empresa (services/fiscal/gnre)
     app.use('/faturamentos', require('./routes/fiscal/gnre_faturamento'));
     app.use('/gnre', require('./routes/fiscal/gnre'));
+    // Etiqueta dos Correios do faturamento (/faturamentos/:id/correios) e PDF do lote (services/logistica/correios)
+    app.use('/faturamentos', require('./routes/logistica/correios_faturamento'));
+    app.use('/correios', require('./routes/logistica/correios'));
     // Contábil e Escrita > Créditos de CBS/IBS (services/fiscal/credito_ibscbs)
     app.use('/credito_ibscbs', require('./routes/fiscal/credito_ibscbs'));
     // Contábil e Escrita > Débitos de CBS (services/fiscal/debito_cbs)

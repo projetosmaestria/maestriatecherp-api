@@ -122,6 +122,8 @@ async function acesso(req) {
 module.exports = {
 	chave: 'contas_receber', nome: 'Contas a receber', modulo: 'Financeiro', nivel: 'título',
 	descricao: 'Títulos a receber e recebidos, com cliente, classificação e valores.',
+	registro: ['ct_receb.CODIGO'],
+	inicial: { colunas: ['cliente', 'documento', 'vencimento', 'situacao', 'valor'], totais: [{ campo: 'valor', funcao: 'soma' }] },
 	datas: {
 		vencimento: { rotulo: 'Vencimento', sql: 'ct_receb.VENCIMENTO' },
 		data_lancamento: { rotulo: 'Lançamento', sql: 'ct_receb.DATA_LANCAMENTO' },

@@ -3,6 +3,7 @@ const caixa = require('../../financeiro/caixa_balcao');
 const cartao = require('../../financeiro/baixa/cartao');
 const baixa = require('../../financeiro/baixa');
 const notaSaida = require('../nota_saida');
+const { ErroEstoque } = require('../../estoque/erro');
 const regrasNota = require('../nota_saida/regras');
 const dadosNota = require('../nota_saida/dados');
 const documentos = require('../../../utils/documentos');
@@ -15,6 +16,7 @@ const autorizacao = require('./autorizacao');
 const fiscal = require('./fiscal');
 const contingencia = require('./contingencia');
 const nextop = require('./nextop');
+const lotes = require('./lotes');
 
 /*
  * Venda do SAX PDV (POST /pdv/vendas): grava direto no faturamento pela nota de saída (decisão 1), com o perfil da
@@ -51,8 +53,9 @@ async function existente(chave, t = null, { emitirNfce = false } = {}) {
 	};
 }
 
-/** Erro da nota de saída → erro do PDV (código estável para a tela). */
+/** Erro da nota de saída ou da rotina de estoque → erro do PDV (código estável para a tela). */
 function traduzir(e) {
+	if (e instanceof ErroEstoque) return new regras.ErroPdv(e.status || 422, 'estoque_recusado', e.message, { erros: (e.problemas || []).map((p) => (p && p.motivo) || p).filter(Boolean) });
 	if (!(e instanceof notaSaida.ErroNotaSaida)) return e;
 	const extra = e.extra || {};
 	if (e.status === 403 && extra.permissao) {
@@ -234,6 +237,7 @@ async function gravar(req, corpo = {}) {
 	};
 
 	const aoGravar = async (t, { nota, numero, total, titulos, hoje }) => {
+		if (v.itens.some((it) => it.lotes && it.lotes.length)) await lotes.conferirNaVenda(t, nota);
 		const autorizadores = await autorizacao.consumir(t, lidas);
 		// Log do desktop (tabela log): quem autorizou o quê nesta venda, como a liberação por senha na Venda rápida
 		if (autorizadores.length) {

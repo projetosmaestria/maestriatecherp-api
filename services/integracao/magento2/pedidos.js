@@ -305,7 +305,7 @@ async function montar(conf, pedido, ctx) {
     const { porSku, problemas: pSku } = await produtosDosSkus(conf.empresaId, itens);
     problemas.push(...pSku);
     const vendedor = await vendedorDoPedido(conf, pedido);
-    if (!vendedor) problemas.push('Sem vendedor: configure o vendedor padrão na integração (ou o vendedor da loja no MaestriaTech desktop)');
+    if (!vendedor) problemas.push('Sem vendedor: configure o vendedor padrão na integração (ou o vendedor da loja, na mesma tela)');
     const setor = await setorDoPedido(conf);
     if (!setor) problemas.push('Sem setor de estoque: configure o setor dos pedidos na integração');
     const situacaoLoja = conversao.situacaoDaLoja(pedido);

@@ -42,6 +42,24 @@ router.get('/:id/historicos', verificarjwt, (req, res) => acoes.historicos(req, 
 router.get('/:id/historico_vendedor', verificarjwt, (req, res) => acoes.historicoVendedor(req, res));
 router.get('/:id/conta_corrente', verificarjwt, (req, res) => acoes.contaCorrente(req, res)); // data_inicial, data_final, filial, itens=1, so_financeiro=1
 router.put('/:id/credito', verificarjwt, (req, res) => acoes.liberarCredito(req, res));
+/* Contrato próprio do cliente com os Correios (controllers/geral/cliente_correios.js) */
+const correios = require("../../controllers/geral/cliente_correios");
+router.get('/:id/correios', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Clientes']
+	   #swagger.description = 'Contrato próprio do cliente com os Correios: acesso (a senha nunca é devolvida, vem só <code>acesso_configurado</code>), remetente e dados do título a receber do frete. Traz também o endereço do cadastro e as empresas liberadas. Exige 433.110.' */
+	correios.obter(req, res);
+});
+router.put('/:id/correios', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Clientes']
+	   #swagger.description = `Grava o contrato do cliente com os Correios (433.110). Senha vazia mantém a atual; campo que não vem também. Ativo, a etiqueta das notas do cliente sai por ele. <code>empresa</code> 0 = o título fica na empresa da nota. Responde 422 com a lista dos campos a revisar.`
+	   #swagger.parameters['body'] = { in: 'body', required: true, schema: { ativo: 'S', usuario: 'usuario', senha: '', cartao: '0000000001', remetente: { nome: 'Nome', cep: '87013000', logradouro: 'Rua', numero: '10', complemento: '', bairro: 'Centro', cidade: 'Cidade', uf: 'PR' }, gerar: 'S', acrescimo: 10, dias: 7, tipo: 1, plano: 1, centro: 1, projeto: 0, atividade: 0, empresa: 0 } } */
+	correios.salvar(req, res);
+});
+router.post('/:id/correios/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Clientes']
+	   #swagger.description = 'Confere o acesso do contrato do cliente nos Correios, sem criar etiqueta nem gravar (433.110). Os campos do corpo (usuario, senha, cartao) substituem os gravados no teste. Responde { ok, validade } ou { ok: false, motivo }.' */
+	correios.testar(req, res);
+});
 /* Promessas de pagamento do cliente (controllers/geral/cliente_promessas.js) */
 const promessas = require("../../controllers/geral/cliente_promessas");
 router.get('/:id/promessas', verificarjwt, (req, res) => {

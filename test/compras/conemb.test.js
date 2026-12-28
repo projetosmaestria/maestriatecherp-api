@@ -6,6 +6,7 @@
  * integrações) e a permissão 466.01.
  * Rodar: npx jest test/compras/conemb.test.js
  */
+jest.mock('../../services/contabil/fechamento_fiscal/trava_documentos', () => require('../utils/mock_trava_fiscal'));
 jest.mock('../../utils/banco_empresa', () => ({
 	banco: (n) => ({ financeiro: 'fin', principal: 'pri', publico: 'pub' }[n] || `x_${n}`), prefixo: () => 'x', multiEmpresa: () => false, config: () => '',
 	chave: () => 'x', porEmpresa: (f) => { const c = { v: f() }; return () => c.v; },
@@ -36,6 +37,8 @@ jest.mock('../../services/vendas/ocoren/importacao', () => {
 	return { serieIgual: real.serieIgual, rastreioDaNota: jest.fn(async () => null), previsaoDoPedido: jest.fn(async () => '2026-12-20 00:00:00') };
 });
 
+const travaFiscal = require('../utils/mock_trava_fiscal');
+afterEach(() => { travaFiscal.estado.fechado = false; });
 const b = require('../../services/financeiro/baixa/banco');
 const helper = require('../../utils/helper.util');
 const filiais = require('../../utils/filiais_usuario');
@@ -278,6 +281,12 @@ describe('importação', () => {
 		expect(r.resumo.importados).toBe(1);
 		expect(falso.gravados(/ct_pagar/)).toHaveLength(0);
 		expect(falso.gravados(/INSERT INTO pri\.cad_nf/)[0].repl.QTDE_PARCELAS).toBe(0);
+	});
+
+	test('conhecimento de mês fiscal fechado: 409 e nada é gravado', async () => {
+		travaFiscal.estado.fechado = true;
+		await expect(servico.importar(req(), arquivo(), { dados: DADOS })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Mês fiscal fechado/) });
+		expect(falso.gravados(/INSERT INTO pri\.cad_nf/)).toHaveLength(0);
 	});
 
 	test('conhecimento já lançado é pulado; repetido no arquivo só grava uma vez', async () => {

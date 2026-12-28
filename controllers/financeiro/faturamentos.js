@@ -37,6 +37,7 @@ const colunasGrid = require("../../utils/colunas_grid");
 const filtrosFaturamento = require("./faturamento_filtros");
 const acoesFaturamento = require("./faturamento_acoes");
 const filiais = require("../../utils/filiais_usuario");
+const painelVendedores = require("../../services/vendas/painel_vendedores");
 const RoteadorSysnf = require("../../services/fiscal/sysnf/roteador");
 const ControllerSysnfNfe = require("../fiscal/sysnf_nfe");
 const ControllerSysnfNfse = require("../fiscal/sysnf_nfse");
@@ -170,6 +171,17 @@ async function listar(req, res) {
         where.push({
             [Op.and]: { FILIAL: req.query.filial }
         });
+    }
+
+    // Dashboard de vendedores: permissão, vendedor e departamento conferidos aqui, não só na tela
+    if (req.query.painel === "vendedores") {
+        try {
+            const escopo = await painelVendedores.escopo(req, { vendedor: req.query.vend1 || req.query.vendedor, filial: req.query.filial });
+            where.push({ [Op.and]: painelVendedores.where({ vendedores: escopo.vendedores, filiais: null }, "VEND1", "FILIAL") });
+        } catch (erro) {
+            if (painelVendedores.responder(res, erro)) return;
+            throw erro;
+        }
     }
 
     // Filtra pelo vendedor na coluna VEND1 (suporta vendedor unico ou lista de vendedores)
@@ -926,6 +938,8 @@ module.exports.delete = async function (req, res) {
     if (EstoqueMovimento.responderErro(res, erro)) return;
     // Custo dos produtos mudou entre a conferência e a exclusão (services/precos/nota_entrada.desfazer)
     if (erro instanceof precos.notaEntrada.ErroCustoNaoDesfeito) return res.status(409).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: [erro.message] });
+    // Mês fiscal fechado entre a conferência e a exclusão (services/contabil/fechamento_fiscal/trava_documentos.js)
+    if (erro && erro.constructor && erro.constructor.name === "ErroMesFechado") return res.status(409).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: [erro.message] });
     // Crédito do cliente gerado pela nota já usado numa baixa (services/financeiro/baixa/credito.excluirDaNota)
     if (erro && erro.status && erro.constructor && erro.constructor.name === "ErroBaixa") {
       return res.status(erro.status).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: Array.isArray(erro.detalhes) ? erro.detalhes : [] });

@@ -85,7 +85,7 @@ describe('POST /contas_movimento/:id/open_finance/refazer e confirmar_open_finan
 	jest.doMock('../../models/financeiro/banco', () => ({}));
 	jest.doMock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn(async () => true), verificarDecodificarPk: (v) => v, verificarCodificarPk: (v) => v }));
 	jest.doMock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
-	jest.doMock('../../utils/banco_empresa', () => ({ porEmpresa: (f) => { const v = f(); return () => v; } }));
+	jest.doMock('../../utils/banco_empresa', () => ({ multiEmpresa: () => false, porEmpresa: (f) => { const v = f(); return () => v; } }));
 	jest.doMock('../../utils/filiais_usuario', () => ({}));
 	jest.doMock('../../services/financeiro/contas_acesso', () => ({ visivel: jest.fn(async () => true), liberada: jest.fn(async () => true) }));
 	jest.doMock('../../utils/filtro_avancado', () => ({ compilar: jest.fn(), sqlComValores: jest.fn(), ErroFiltro: class extends Error {} }));

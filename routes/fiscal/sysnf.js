@@ -6,6 +6,7 @@ const nfse = require('../../controllers/fiscal/sysnf_nfse');
 const notas = require('../../controllers/fiscal/sysnf_nfe');
 const documento = require('../../controllers/fiscal/sysnf_documento');
 const sefaz = require('../../controllers/fiscal/sysnf_sefaz');
+const carta = require('../../controllers/fiscal/sysnf_carta_correcao');
 
 /* Fiscal > Integração SysNF (NFS-e, NFC-e e NF-e). Configuração e cadastro do emitente: só supervisor ou acesso restrito. */
 
@@ -101,6 +102,14 @@ router.get('/nfe/:id/previa', verificarjwt, (req, res) => {
 	   #swagger.description = 'Confere o faturamento para a NF-e SEM enviar nada ao SysNF e sem travar o faturamento: { pronto, erros, ambiente, numero, serie, totais, corpo } com o corpo que seria enviado.' */
 	notas.nfe.previa(req, res);
 });
+router.get('/nfe/:id/espelho', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = 'Espelho da NF-e para conferência, com os dados atuais do faturamento: DANFE em PDF com a faixa ESPELHO - SEM VALOR FISCAL (padrão) ou o XML sem assinatura, sempre em homologação. Não emite, não usa o número e não fala com a SEFAZ; vale em qualquer situação da nota. Só nota de série própria, modelo 55. A geração fica no histórico. Exige 033.20 (403); cadastro incompleto: 422 com a lista de erros; empresa sem o SysNF ou SysNF sem este recurso: 409.'
+	   #swagger.parameters['formato'] = { in: 'query', type: 'string', enum: ['pdf', 'xml'], description: 'pdf (padrão) ou xml' }
+	   #swagger.parameters['orientacao'] = { in: 'query', type: 'string', enum: ['retrato', 'paisagem'], description: 'Só no PDF' } */
+	notas.nfe.espelho(req, res);
+});
 router.post('/nfe/:id/emitir', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
 	   #swagger.description = `Emite a NF-e do faturamento pelo SysNF (201 com { situacao: 'A', numero, serie, chave_acesso, protocolo, ambiente, xml_gravado }).
@@ -122,6 +131,20 @@ router.post('/nfe/:id/cce', verificarjwt, (req, res) => {
 	   #swagger.description = 'Carta de correção da NF-e autorizada (evento 110110): { correcao: 15 a 1000 caracteres }. 201 com { sequencia, protocolo }. A sequência (1 a 20) é controlada pelo SysNF. Não corrige valores, destinatário nem datas.' */
 	notas.nfe.corrigir(req, res);
 });
+router.get('/nfe/:id/cce', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = `Cartas de correção da NF-e do faturamento: as da SEFAZ, lidas pelo SysNF, e a guardada no SAX.
+	   Devolve { chave, serie, numero, emissao, situacao, situacao_texto, ambiente, cartas: [{ sequencia, correcao, cortada, protocolo, data, ambiente }], proxima_sequencia, impedimento, aviso, limites }. Sem resposta da SEFAZ, volta só a guardada, com o motivo em aviso. Só consulta. Exige 033.20.` */
+	carta.daNota(req, res);
+});
+router.get('/nfe/:id/cce/pdf', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = 'Carta de correção da NF-e do faturamento em PDF. Sem sequencia, a última. 404 sem carta; 409 quando não há o texto completo dela. Exige 033.20.'
+	   #swagger.parameters['sequencia'] = { in: 'query', type: 'integer', description: 'Sequência da carta (1 a 20)' } */
+	carta.pdfDaNota(req, res);
+});
 router.get('/nfe/:id/pdf', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
 	   #swagger.description = 'DANFE em PDF (?formato=retrato|paisagem&canhoto=0|1) da NF-e autorizada ou cancelada.' */
@@ -131,6 +154,40 @@ router.get('/nfe/:id/xml', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
 	   #swagger.description = 'XML da NF-e autorizada ou cancelada (o guardado em xml_fatur ou, na falta, o do SysNF).' */
 	notas.nfe.xml(req, res);
+});
+
+/* Carta de correção da NF-e que não está no SAX, pela chave de acesso. Permissão 033.20. */
+
+router.get('/carta_correcao/disponivel', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = 'Diz se alguma empresa liberada para o usuário emite NF-e pelo SysNF: { disponivel }. Só leitura.' */
+	carta.disponivel(req, res);
+});
+router.get('/carta_correcao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = `Confere a chave de acesso antes da carta de correção. Só consulta.
+	   Devolve { chave, cnpj, serie, numero, emissao, filial, empresa, nota, situacao, situacao_texto, ambiente, autorizada_em, cartas, proxima_sequencia, impedimento, aviso, limites }. Se a nota está no SAX, volta só até nota: { codigo, numero, visivel }, e a carta é enviada por POST /sysnf/nfe/:id/cce.
+	   422 chave inválida ou que não é de NF-e; 404 emitente fora das empresas liberadas ou chave que a SEFAZ não tem; 409 empresa sem SysNF ou SysNF desatualizado; 503 SEFAZ sem resposta. Exige 033.20.`
+	   #swagger.parameters['chave'] = { in: 'query', type: 'string', required: true, description: 'Chave de acesso, 44 números' } */
+	carta.conferir(req, res);
+});
+router.post('/carta_correcao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = `Envia a carta de correção (evento 110110) de uma NF-e que não está no SAX e a guarda. A situação e a sequência são conferidas na SEFAZ de novo.
+	   201 com { mensagem, guardada, chave, filial, numero, serie, sequencia, protocolo, ambiente, correcao }. 409 nota no SAX, cancelada, com 20 cartas ou envio sem confirmação da SEFAZ (codigo sem_confirmacao: confira a chave antes de repetir); 422 dados inválidos ou recusa da SEFAZ. Exige 033.20.`
+	   #swagger.parameters['body'] = { in: 'body', required: true, schema: { chave: '41261211222333000181550010000004501123456781', correcao: 'Endereco de entrega: Rua das Flores, 100' } } */
+	carta.enviar(req, res);
+});
+router.get('/carta_correcao/pdf', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = 'Carta de correção em PDF, pela chave de acesso. Sem sequencia, a última. 404 sem carta; 409 quando a nota está no SAX ou não há o texto completo. Exige 033.20.'
+	   #swagger.parameters['chave'] = { in: 'query', type: 'string', required: true, description: 'Chave de acesso, 44 números' }
+	   #swagger.parameters['sequencia'] = { in: 'query', type: 'integer', description: 'Sequência da carta (1 a 20)' } */
+	carta.pdf(req, res);
 });
 
 router.get('/sefaz/situacao', verificarjwt, (req, res) => {

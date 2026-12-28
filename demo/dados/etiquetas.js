@@ -39,7 +39,7 @@ const MARCA_EMISSAO = 'demo0000000000'; // GERACAO das emissões fictícias (14 
 const EMPRESAS_DOURADO = [11, 12, 13]; // demo/dados/fiscal_dourado.js (apaga os pedidos delas)
 
 // Escolhidos na última execução de gerar() (ou de escolherPedidos()): o teste usa estes códigos
-const pedidos = { comVolume: [], semVolume: null, outraEmpresa: null, caixas: [], notas: [] };
+const pedidos = { comVolume: [], semVolume: null, outraEmpresa: null, caixas: [], notas: [], ordensServico: [] };
 
 /** Pedidos que servem para as etiquetas: da empresa informada, sem marca de outro gerador/teste, com cliente e itens. */
 async function candidatos(filial, { comItens = true } = {}) {
@@ -75,6 +75,25 @@ async function escolherPedidos() {
     notas: NOTAS_PAPEL.map(({ papel, ...n }) => ({ ...n, pedido: comVolume[papel].codigo })),
   });
   return pedidos;
+}
+
+// Equipamentos do cliente nas ordens de serviço (etiqueta ORDEM_SERVICO): as duas primeiras OS da empresa 1
+const EQUIPAMENTOS = [
+  { DESCRICAO: 'Furadeira de bancada 16 mm', PATRIMONIO: 'PAT-118', SERIE: 'FB-20931', MODELO: 'FB-16', VOLTAGEM: '220 V', COR: 'Azul', ACESSORIO: 'Chave de mandril e morsa', OBSERVACAO_CLIENTE: 'Faz barulho ao ligar', OBSERVACAO_OFICINA: 'Rolamento gasto', DEFEITO: 'Motor aquece e desliga depois de dez minutos de uso' },
+  { DESCRICAO: 'Betoneira 400 litros', PATRIMONIO: '', SERIE: 'BT-7702', MODELO: 'BT-400', VOLTAGEM: '127 V', COR: 'Amarela', ACESSORIO: 'Sem acessórios', OBSERVACAO_CLIENTE: '', OBSERVACAO_OFICINA: '', DEFEITO: 'Não liga' },
+];
+async function gerarEquipamentos() {
+  const T = u.T;
+  const os = await u.sql(`SELECT CODIGO, CLIENTE FROM ${T('principal', 'cad_orca')} WHERE TIPO = 3 AND FILIAL = 1 AND CLIENTE > 0 ORDER BY CODIGO LIMIT 2`);
+  const [marca] = await u.sql(`SELECT CODIGO FROM ${T('publico', 'cad_pmar')} ORDER BY CODIGO LIMIT 1`);
+  for (const [i, o] of os.entries()) {
+    const e = EQUIPAMENTOS[i];
+    await u.sql(`DELETE FROM ${T('publico', 'prod_clie')} WHERE CLIENTE = ? AND SERIE = ?`, [o.CLIENTE, e.SERIE]);
+    const [{ prox }] = await u.sql(`SELECT COALESCE(MAX(CODIGO), 0) + 1 prox FROM ${T('publico', 'prod_clie')}`);
+    await u.inserir('publico', 'prod_clie', [{ CLIENTE: o.CLIENTE, CODIGO: prox, ...e, MARCA_ID: marca ? marca.CODIGO : null }]);
+    await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET COD_PROD_OS = ?, PREVISAO_ENTREGA = COALESCE(PREVISAO_ENTREGA, ?) WHERE CODIGO = ?`, [prox, u.dia(5), o.CODIGO]);
+  }
+  return os.map((o) => Number(o.CODIGO));
 }
 
 async function gerar(ctx) {
@@ -146,6 +165,8 @@ async function gerar(ctx) {
   if (correios) emissoes.push({ GERACAO: `${MARCA_EMISSAO}01`, DATA_HORA: `${u.dia(-1)} 09:12:00`, USUARIO_ID: 2, APELIDO: 'Carla Menezes', IP: '127.0.0.1', MODELO_ID: correios.ID, MODELO_NOME: 'Correios 106,36 × 138,11 - pedido (por volume)', ORIGEM: 'PEDIDO', REGISTRO_ID: PEDIDOS_COM_VOLUME[1].codigo, FILIAL: 1, QTD_ETIQUETAS: 2, FORMATO: 'PDF', POSICAO_INICIAL: 1, DETALHE: '' });
   if (danfe && nota2112) emissoes.push({ GERACAO: `${MARCA_EMISSAO}02`, DATA_HORA: `${u.dia(-1)} 10:40:00`, USUARIO_ID: 1, APELIDO: 'Demonstração', IP: '127.0.0.1', MODELO_ID: danfe.ID, MODELO_NOME: danfe.NOME, ORIGEM: 'FATURAMENTO', REGISTRO_ID: nota2112.CODIGO, FILIAL: 1, QTD_ETIQUETAS: 1, FORMATO: 'PDF', POSICAO_INICIAL: 1, DETALHE: '' });
   if (emissoes.length) await u.inserir('xlog', 'etiqueta_emissao', emissoes);
+
+  pedidos.ordensServico = await gerarEquipamentos();
 
   const total = PEDIDOS_COM_VOLUME.length + CAIXAS.length + NOTAS.length + (copia ? 1 : 0);
   if (ctx && ctx.contagem) ctx.contagem['Etiquetas (dados)'] = total;

@@ -29,12 +29,12 @@ router.get('/:id', verificarjwt, (req, res) => {
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de contribuição previdenciária']
-	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra no mesmo período. Exige 378.02.' */
+	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/CONTRIB_PREV/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra no mesmo período. Exige 378.02.' */
 	regra.create(req, res);
 });
 router.put('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de contribuição previdenciária']
-	   #swagger.description = 'Altera a regra (mesmo corpo do POST). Exige 378.03.' */
+	   #swagger.description = 'Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. Exige 378.03.' */
 	regra.update(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {

@@ -2,6 +2,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const reajustes = require('../../services/imobiliaria/reajuste_aluguel');
+const { empresaInicial } = require('../../services/imobiliaria/empresa_inicial');
 const filtrosReajuste = require('./reajuste_aluguel_filtros');
 
 /*
@@ -97,11 +98,11 @@ module.exports.index = async function (req, res) {
 /** GET /reajuste_aluguel/filtros — catálogo do filtro avançado. */
 module.exports.filtros = (req, res) => filtrosReajuste.catalogo(req, res);
 
-/** GET /reajuste_aluguel/opcoes — empresas liberadas e índices financeiros (filtros e formulário). */
+/** GET /reajuste_aluguel/opcoes — empresas liberadas (e a inicial) e índices financeiros (filtros e formulário). */
 module.exports.opcoes = async function (req, res) {
 	try {
 		const [empresas, indices] = await Promise.all([filtrosReajuste.empresasLiberadas(req), filtrosReajuste.indices()]);
-		res.json({ empresas, indices });
+		res.json({ empresas, indices, ...(await empresaInicial(empresas)) });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar as opções da tela');
 	}

@@ -463,6 +463,18 @@ const TELAS = {
 		const f = require('../contabil/sped_contribuicoes_lancamentos_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	contador_guia: () => {
+		const f = require('../contabil/contador_guia_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	contador_pendencia: () => {
+		const f = require('../contabil/contador_pendencia_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	contador_documento: () => {
+		const f = require('../contabil/contador_documento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	contabil_sped_estoque_abertura: () => {
 		const f = require('../contabil/sped_estoque_abertura_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -1225,6 +1237,11 @@ const TELAS = {
 		const c = require('../../services/vendas/regra_comissao_marketplace/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Tagliari > Planilhas de emplacamento
+	planilhas_emplacamento: () => {
+		const c = require('../../services/geral/tagliari_planilha/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Venda e Faturamento > Cadastros > Tipos de veículo (sem o valor por km nos bancos que não têm a coluna)
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
@@ -1295,6 +1312,16 @@ const TELAS = {
 	// Parâmetros e Configurações > Eventos de impressão de usuário
 	eventos_impressao: () => {
 		const f = require('../parametro/eventos_impressao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Venda e Faturamento > Gestão de Vendas > Configuração de Email (modelos de e-mail)
+	gestao_vendas_modelos: () => {
+		const f = require('../../services/vendas/gestao_vendas/modelos_email_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Parâmetros e Configurações > Tabela IBPT
+	ibpt: () => {
+		const f = require('../parametro/ibpt_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Parâmetros e Configurações > Eventos de custos e preços

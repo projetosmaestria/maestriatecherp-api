@@ -156,3 +156,20 @@ describe('memória das consultas', () => {
 		expect(m.procurar(() => true)).toBeNull();
 	});
 });
+
+describe('conferir_sax', () => {
+	test('relê a nota no MaestriaTech da consulta guardada, sem consultar a Qive de novo', async () => {
+		const banco = require('../../databases/sq_financeiro');
+		const consulta = require('../../services/vendas/notas_qive/consulta');
+		const filtros = { empresa: '3', de: '2026-12-15', ate: '2026-12-25' };
+		const normal = regras.normalizarConsulta(filtros);
+		consulta.memoria.gravar(regras.chaveConsulta('x', normal), {
+			base: 'x', consulta: normal, xml: new Map(), truncado: false, falhas: [], consultado_em: '',
+			notas: [{ ...regras.resumirNota(CHAVE, XML), nota_sax: '', fornecedor: 0, texto_fornecedor: '' }],
+		});
+		banco.query.mockReset().mockResolvedValue([{ chave: CHAVE, notas: 'NF/1234' }]);
+		expect((await consulta.listar(filtros)).no_sax).toBe(0);
+		expect(banco.query).not.toHaveBeenCalled();
+		expect(await consulta.listar({ ...filtros, conferir_sax: '1' })).toMatchObject({ no_sax: 1, data: [{ nota_sax: 'NF/1234' }] });
+	});
+});

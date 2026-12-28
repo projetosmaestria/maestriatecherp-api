@@ -100,6 +100,42 @@ async function excluirContato(c, idContato) {
 	return { ...a, id: numero(a.id), canal_nome: t.CANAIS[a.canal] || a.canal };
 }
 
+// ---------------------------------------------------------------- observações
+
+/** Observações do cliente (Form_ObsCliente do desktop), da mais recente para a mais antiga, 50 por vez a partir de `offset`. */
+async function observacoes(c, ctx, { offset = 0 } = {}) {
+	const inicio = Math.max(parseInt(offset, 10) || 0, 0);
+	const [linhas, [t0]] = await Promise.all([
+		b.consultar(`SELECT o.CODIGO AS id, IF(o.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(o.DATA_CADASTRO, '%Y-%m-%d'), NULL) AS data,
+			TIME_FORMAT(o.HORA_CADASTRO, '%H:%i') AS hora, o.OBSERVACAO AS texto, o.USUARIO AS usuario, TRIM(COALESCE(NULLIF(TRIM(v.APELIDO), ''), v.NOME)) AS usuario_nome
+			FROM ${b.PRI()}.obs_cli o LEFT JOIN ${b.PUB()}.cad_vend v ON v.CODIGO = o.USUARIO
+			WHERE o.CLIENTE = :c ORDER BY o.DATA_CADASTRO DESC, o.HORA_CADASTRO DESC, o.CODIGO DESC LIMIT 50 OFFSET :inicio`, { c: c.codigo, inicio }),
+		b.consultar(`SELECT COUNT(*) AS total FROM ${b.PRI()}.obs_cli WHERE CLIENTE = :c`, { c: c.codigo }),
+	]);
+	const total = numero(t0 && t0.total);
+	return {
+		data: linhas.map((l) => ({ ...l, id: numero(l.id), usuario: numero(l.usuario), texto: String(l.texto || '') })),
+		total, proximo: inicio + linhas.length < total ? inicio + linhas.length : null,
+		pode: { novo: Boolean(ctx.pode.observacoes_novo), excluir: Boolean(ctx.pode.observacoes_excluir) },
+	};
+}
+
+async function incluirObservacao(c, corpo, ctx) {
+	const texto = ra.observacao(corpo);
+	const { data, hora } = b.agora();
+	const id = await b.inserir(`INSERT INTO ${b.PRI()}.obs_cli (CLIENTE, USUARIO, DATA_CADASTRO, HORA_CADASTRO, OBSERVACAO) VALUES (:c, :u, :data, :hora, :texto)`,
+		{ c: c.codigo, u: ctx.usuario.codigo, data, hora, texto });
+	return { id: numero(id), data, hora, texto };
+}
+
+/** Exclui a observação do cliente (404 se for de outro cliente). */
+async function excluirObservacao(c, idObservacao) {
+	const [o] = await b.consultar(`SELECT CODIGO AS id, OBSERVACAO AS texto FROM ${b.PRI()}.obs_cli WHERE CODIGO = :id AND CLIENTE = :c`, { id: numero(idObservacao), c: c.codigo });
+	if (!o) throw new ErroBaixa(404, 'Observação não encontrada neste cliente.');
+	await b.executar(`DELETE FROM ${b.PRI()}.obs_cli WHERE CODIGO = :id AND CLIENTE = :c`, { id: numero(o.id), c: c.codigo });
+	return { id: numero(o.id), texto: String(o.texto || '') };
+}
+
 // ---------------------------------------------------------------- retorno
 
 /** Observação mais recente do cliente (a do último agendamento, gravada por Agendar retorno). */
@@ -280,6 +316,6 @@ function limparCache() {
 }
 
 module.exports = {
-	clienteVisivel, contatos, incluirContato, excluirContato, lerRetorno, gravarRetorno, concluirRetorno, lerTelefoneEmail, gravarTelefoneEmail,
+	clienteVisivel, observacoes, incluirObservacao, excluirObservacao, contatos, incluirContato, excluirContato, lerRetorno, gravarRetorno, concluirRetorno, lerTelefoneEmail, gravarTelefoneEmail,
 	parametrosAlteracao, previsoes, alteracaoAutomatica, limparCache,
 };

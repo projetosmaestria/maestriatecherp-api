@@ -1,6 +1,7 @@
 const b = require('../../financeiro/baixa/banco');
 const colunas = require('../../vendas/nota_saida_nucleo/colunas');
 const tetoGastos = require('../../financeiro/teto_gastos');
+const contaCorrenteVendedor = require('../../vendas/conta_corrente_vendedor/faturamento');
 const cadastros = require('../../compras/conemb/consulta');
 const { competencia, inteiro } = require('../../compras/conemb/regras');
 const consulta = require('../../fiscal/dfe/consulta');
@@ -9,12 +10,18 @@ const documentos = require('../../../utils/documentos');
 const { hojeLocal, dataIso } = require('../../financeiro/nota_nucleo');
 const { xmlDoDocumento, SEM_XML } = require('./xml');
 const regras = require('./regras');
+const vinculo = require('./vinculo');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Lançamento do CT-e recebido como nota de frete (transação tipo H de entrada, série de terceiros modelo 57), como o
  * "Faturar" da consulta de manifestos de CT-e do desktop: cad_nf, mvto_cte, um título do valor a receber e a referência
  * às NF-e transportadas que já estão no SAX. Os dados (transação, série, plano, vencimento...) valem para todos os
  * documentos escolhidos; cada CT-e é gravado na própria transação do banco, e o que tem problema não impede os outros.
+ *
+ * Os CT-e vêm de Documentos fiscais recebidos (nfe_destinadas) ou de outra fonte: conferir e lancar aceitam a função que
+ * lê os pedidos, documentos(req, corpo), usada pelos Conhecimentos de Transporte Qive. O documento de fora traz
+ * externo: true, o xml e, quando não pode ser lançado, o motivo; o id dele é a chave.
  */
 
 const { ErroLancamento } = regras;
@@ -85,8 +92,8 @@ async function clientePeloDocumento(doc) {
 }
 
 /** Documentos pedidos: CT-e de uma empresa só. */
-async function lerPedidos(req, ids) {
-	const pedidos = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((x) => x > 0))];
+async function lerPedidos(req, corpo) {
+	const pedidos = [...new Set((Array.isArray(corpo.ids) ? corpo.ids : []).map(Number).filter((x) => x > 0))];
 	if (!pedidos.length) throw new ErroLancamento(422, 'Selecione os CT-e que serão lançados.');
 	if (pedidos.length > LIMITE) throw new ErroLancamento(422, `Lance até ${LIMITE} CT-e por vez.`);
 	const docs = await consulta.lerDocumentos(req, pedidos);
@@ -100,9 +107,9 @@ async function lerPedidos(req, ids) {
 async function conferirDocumento(d, { transacao, cfop, cnpjEmpresa }) {
 	const nada = { c: null, erros: [], avisos: [], confirmar: '', lancada: d.nota_lancada || null };
 	if (d.nota_lancada) return { ...nada, erros: [`Já lançado na nota de código ${d.nota_lancada}.`] };
-	const motivo = regras.motivoParaNaoLancar(d);
+	const motivo = d.motivo || regras.motivoParaNaoLancar(d);
 	if (motivo) return { ...nada, erros: [motivo] };
-	const xml = await xmlDoDocumento(d);
+	const xml = d.externo ? d.xml : await xmlDoDocumento(d);
 	if (!xml) return { ...nada, erros: [SEM_XML.CTE] };
 	let c;
 	try { c = regras.lerCte(xml); } catch (e) {
@@ -129,8 +136,8 @@ const cnpjDaEmpresa = async (empresa) => {
 };
 
 /** Conferência antes de gravar (só leitura): opções da janela e, de cada CT-e, o que será lançado e o que falta. */
-async function conferir(req, corpo = {}) {
-	const docs = await lerPedidos(req, corpo.ids);
+async function conferir(req, corpo = {}, documentosPedidos = lerPedidos) {
+	const docs = await documentosPedidos(req, corpo);
 	const empresa = docs[0].empresa;
 	const op = await opcoes(empresa);
 	const dados = dadosDoCorpo(corpo.dados);
@@ -162,14 +169,20 @@ async function gravarUm(req, d, conferido, { dados, transacao, serie }) {
 	const agora = hojeLocal();
 	const usuarioId = n(req.userId);
 	const fornecedor = await cadastros.fornecedor(emitente.codigo);
-	return b.emTransacao(null, async (t) => {
+	let contaCorrente = null;
+	const gravado = await b.emTransacao(null, async (t) => {
 		// O documento fica travado: dois usuários lançando o mesmo CT-e não gravam duas notas
-		const [linha] = await b.consultar(`SELECT NOTA_FISCAL_CTE_ID nota FROM ${b.PRI()}.nfe_destinadas WHERE ID = :id FOR UPDATE`, { id: d.id }, t);
+		// (o de fora não tem linha própria: trava a série, onde os dois lançamentos se encontram)
+		const [linha] = d.externo
+			? await b.consultar(`SELECT 0 nota FROM ${b.PRI()}.series WHERE CODIGO = :serie FOR UPDATE`, { serie: serie.codigo }, t)
+			: await b.consultar(`SELECT NOTA_FISCAL_CTE_ID nota FROM ${b.PRI()}.nfe_destinadas WHERE ID = :id FOR UPDATE`, { id: d.id }, t);
 		const [chave] = await b.consultar(`SELECT CODIGO, NUMERO_NF FROM ${b.PRI()}.cad_nf WHERE CHAVE_NFE = :chave AND FILIAL = :empresa AND CANCELADA <> 'S' LIMIT 1`, { chave: c.chave, empresa: d.empresa }, t);
 		if (n(linha && linha.nota) || chave) throw new ErroLancamento(409, `Já lançado na nota de código ${n(linha && linha.nota) || chave.CODIGO}.`);
 		const [numero] = await b.consultar(`SELECT CODIGO FROM ${b.PRI()}.cad_nf WHERE FILIAL = :empresa AND SERIE = :serie AND NUMERO_NF = :numero AND CLI_FOR = 'F' AND CODIGO_CLI_FOR = :fornecedor AND CANCELADA <> 'S' LIMIT 1`,
 			{ empresa: d.empresa, serie: serie.codigo, numero: c.numero, fornecedor: emitente.codigo }, t);
 		if (numero) throw new ErroLancamento(409, `A transportadora já tem o conhecimento nº ${c.numero} nesta série (nota de código ${numero.CODIGO}).`);
+
+		await travaFiscal.exigirNovos({ filial: d.empresa, serie: serie.codigo, data: dados.entrada }, 'lançar o CT-e', (m) => new ErroLancamento(409, m), t);
 
 		const total = regras.valorFrete(c);
 		if (transacao.gera_financeiro) {
@@ -190,17 +203,22 @@ async function gravarUm(req, d, conferido, { dados, transacao, serie }) {
 			});
 		}
 		const referenciadas = await referenciar(nota, c, d.empresa, t);
-		await b.executar(`UPDATE ${b.PRI()}.nfe_destinadas SET NOTA_FISCAL_CTE_ID = :nota WHERE ID = :id`, { nota, id: d.id }, t);
+		if (d.externo) await vinculo.ligar({ chave: c.chave, filial: d.empresa, nota, tipo: 'CTE' }, t);
+		else await b.executar(`UPDATE ${b.PRI()}.nfe_destinadas SET NOTA_FISCAL_CTE_ID = :nota WHERE ID = :id`, { nota, id: d.id }, t);
+		// Frete cobrado do vendedor das notas transportadas (conta corrente do vendedor)
+		contaCorrente = await contaCorrenteVendedor.lancar(t, { nota });
 		return { nota, numero: c.numero, valor: total, titulo, referenciadas, cfop: conferido.cfop, fornecedor: { codigo: emitente.codigo, nome: emitente.nome } };
 	});
+	await contaCorrenteVendedor.registrarLogs(req, contaCorrente || {});
+	return gravado;
 }
 
 /**
  * Lança os CT-e. corpo: { ids, dados, confirmados: [ids com outro tomador] }. Dados com problema: 422 e nada é gravado.
  * Devolve { lancados, resultados: [{ id, numero, ok, mensagem, ... }], documentos } (documentos: para a auditoria).
  */
-async function lancar(req, corpo = {}) {
-	const docs = await lerPedidos(req, corpo.ids);
+async function lancar(req, corpo = {}, documentosPedidos = lerPedidos) {
+	const docs = await documentosPedidos(req, corpo);
 	const empresa = docs[0].empresa;
 	const op = await opcoes(empresa);
 	const dados = dadosDoCorpo(corpo.dados);
@@ -212,7 +230,7 @@ async function lancar(req, corpo = {}) {
 	});
 	if (erros.length) throw new ErroLancamento(422, 'Revise os dados do lançamento.', { erros });
 
-	const confirmados = new Set((Array.isArray(corpo.confirmados) ? corpo.confirmados : []).map(Number));
+	const confirmados = new Set((Array.isArray(corpo.confirmados) ? corpo.confirmados : []).map(String));
 	const cnpjEmpresa = await cnpjDaEmpresa(empresa);
 	const resultados = [];
 	for (const d of docs) {
@@ -221,7 +239,7 @@ async function lancar(req, corpo = {}) {
 			const conferido = await conferirDocumento(d, { transacao, cfop: dados.cfop || op.cfop_padrao, cnpjEmpresa });
 			const problemas = [...conferido.erros];
 			if (conferido.c && dados.entrada < conferido.c.emissao) problemas.push('A data de entrada é anterior à emissão do CT-e.');
-			if (conferido.confirmar && !confirmados.has(d.id)) problemas.push(`${conferido.confirmar} Confirme para lançar.`);
+			if (conferido.confirmar && !confirmados.has(String(d.id))) problemas.push(`${conferido.confirmar} Confirme para lançar.`);
 			if (problemas.length) { resultados.push({ ...base, ok: false, mensagem: problemas.join(' ') }); continue; }
 			const r = await gravarUm(req, d, conferido, { dados, transacao, serie });
 			resultados.push({ ...base, ...r, ok: true, avisos: conferido.avisos, mensagem: `Lançado na nota de código ${r.nota}.` });
@@ -229,7 +247,7 @@ async function lancar(req, corpo = {}) {
 			if (e instanceof tetoGastos.ErroTetoGastos) resultados.push({ ...base, ok: false, mensagem: e.mensagem || e.message });
 			else if (e.status && e.status < 500) resultados.push({ ...base, ok: false, mensagem: e.message });
 			else {
-				console.error(`CT-e recebido ${d.id}: erro ao lançar:`, e);
+				console.error(`CT-e ${d.id}: erro ao lançar:`, e);
 				resultados.push({ ...base, ok: false, mensagem: 'Não foi possível gravar este CT-e. Nada dele foi lançado.' });
 			}
 		}

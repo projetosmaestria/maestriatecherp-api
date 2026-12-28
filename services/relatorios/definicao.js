@@ -1,4 +1,5 @@
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
+const { TIPOS: GRAFICOS, SOMAVEIS } = require('./grafico');
 
 /*
  * Definição de um relatório do gerador: validação e normalização. Só entram chaves do catálogo da fonte; nada do que
@@ -10,10 +11,11 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
  *     filtro:  { op: 'E'|'OU', itens: [...] }                       filtro avançado (utils/filtro_avancado.js)
  *     colunas: ['cliente', 'vencimento', 'valor'],                  linhas detalhadas (sem grupos ou com detalhe = 'S')
  *     grupos:  [{ campo, intervalo: 'dia'|'mes'|'trimestre'|'ano', ordem: 'nome'|'total', total: 0, direcao: 'asc'|'desc' }],
- *     totais:  [{ campo, funcao: 'soma'|'media'|'minimo'|'maximo' } | { funcao: 'contagem' }],
+ *     totais:  [{ campo, funcao: 'soma'|'media'|'minimo'|'maximo'|'distintos'|'razao' } | { funcao: 'contagem' }],
  *     ordem:   [{ campo, direcao }],                                ordem das linhas detalhadas
  *     detalhe: 'S' | 'N',                                           com grupos: mostra também as linhas
- *     opcoes:  { incluir_agrupados: 'S'|'N' }
+ *     opcoes:  { incluir_agrupados: 'S'|'N' },
+ *     grafico: { tipo: 'colunas'|'barras'|'linha'|'pizza', campo, funcao } | null    o total, por grupo do primeiro nível
  *   }
  */
 
@@ -23,7 +25,7 @@ const MAX_TOTAIS = 10;
 const MAX_ORDEM = 3;
 const MAX_MESES = 24;
 
-const FUNCOES = { soma: 'Soma', media: 'Média', minimo: 'Menor', maximo: 'Maior', contagem: 'Quantidade' };
+const FUNCOES = { soma: 'Soma', media: 'Média', minimo: 'Menor', maximo: 'Maior', contagem: 'Quantidade', distintos: 'Quantidade sem repetir', razao: 'Calculado sobre os totais' };
 const INTERVALOS = { dia: 'Dia', mes: 'Mês', trimestre: 'Trimestre', ano: 'Ano' };
 const PERIODOS = {
 	hoje: 'Hoje', mes_atual: 'Mês atual', mes_anterior: 'Mês anterior', proximo_mes: 'Próximo mês', ultimos_7: 'Últimos 7 dias', ultimos_30: 'Últimos 30 dias',
@@ -39,6 +41,12 @@ class ErroRelatorio extends Error {
 		this.erros = lista;
 		this.status = status;
 	}
+}
+
+/** Cálculos que o campo aceita nos totais. */
+function funcoesDoCampo(c) {
+	if (c.razao) return ['razao'];
+	return [...(c.medida ? ['soma', 'media', 'minimo', 'maximo'].filter((f) => f !== 'soma' || c.somar !== false) : []), ...(c.distintos ? ['distintos'] : [])];
 }
 
 const lista = (v) => (Array.isArray(v) ? v : []);
@@ -120,11 +128,12 @@ function validar(definicao, fonte, { permitido = () => true, paraSalvar = false,
 		return campos[chave];
 	};
 
-	// Período
+	// Período (a fonte sem datas mostra a posição atual, ex.: Estoque)
 	const p = d.periodo || {};
-	const periodo = { data: String(p.data || ''), tipo: String(p.tipo || ''), perguntar: sn(p.perguntar), inicio: '', fim: '' };
-	if (!tem(fonte.datas, periodo.data)) erros.push('Escolha a data do período.');
-	if (!tem(PERIODOS, periodo.tipo)) erros.push('Escolha o período.');
+	const semPeriodo = !Object.keys(fonte.datas).length;
+	const periodo = semPeriodo ? null : { data: String(p.data || ''), tipo: String(p.tipo || ''), perguntar: sn(p.perguntar), inicio: '', fim: '' };
+	if (!semPeriodo && !tem(fonte.datas, periodo.data)) erros.push('Escolha a data do período.');
+	if (semPeriodo) { /* nada a conferir */ } else if (!tem(PERIODOS, periodo.tipo)) erros.push('Escolha o período.');
 	else {
 		const [inicio, fim] = datasDoPeriodo({ ...p, tipo: periodo.tipo }, hoje);
 		if (!inicio || !fim) {
@@ -155,8 +164,10 @@ function validar(definicao, fonte, { permitido = () => true, paraSalvar = false,
 		if (funcao === 'contagem') { if (!totais.some((x) => x.funcao === 'contagem')) totais.push({ funcao }); continue; }
 		const c = campo(t.campo, 'totais');
 		if (!c) continue;
-		if (!c.medida) { erros.push(`"${c.rotulo}" não pode ser totalizado.`); continue; }
-		if (funcao === 'soma' && c.somar === false) { erros.push(`"${c.rotulo}" não pode ser somado. Use média, menor ou maior.`); continue; }
+		const aceitas = funcoesDoCampo(c);
+		if (!aceitas.length) { erros.push(`"${c.rotulo}" não pode ser totalizado.`); continue; }
+		if (funcao === 'soma' && c.medida && c.somar === false) { erros.push(`"${c.rotulo}" não pode ser somado. Use média, menor ou maior.`); continue; }
+		if (!aceitas.includes(funcao)) { erros.push(`"${c.rotulo}" não aceita o cálculo "${FUNCOES[funcao]}".`); continue; }
 		if (!totais.some((x) => x.campo === t.campo && x.funcao === funcao)) totais.push({ campo: t.campo, funcao });
 	}
 
@@ -178,6 +189,18 @@ function validar(definicao, fonte, { permitido = () => true, paraSalvar = false,
 		else if (!Number.isInteger(g.total) || g.total < 0 || g.total >= totais.length) erros.push('Escolha o total que ordena o grupo.');
 	}
 
+	// Gráfico: aponta para um dos totais, pelo campo e o cálculo
+	let grafico = null;
+	if (d.grafico && d.grafico.tipo) {
+		const { tipo, funcao } = d.grafico;
+		const alvo = totais.find((t) => t.funcao === funcao && (t.campo || null) === (d.grafico.campo || null));
+		if (!tem(GRAFICOS, tipo)) erros.push('Escolha um tipo de gráfico da lista.');
+		else if (!grupos.length) erros.push('O gráfico precisa de ao menos um grupo.');
+		else if (!alvo) erros.push('Escolha o total do gráfico.');
+		else if (tipo === 'pizza' && !SOMAVEIS.includes(funcao)) erros.push('O gráfico de pizza mostra partes de um todo: use um total de soma ou a quantidade de registros.');
+		else grafico = { tipo, campo: alvo.campo || null, funcao };
+	}
+
 	// Filtro
 	let filtro = null;
 	let compilado = null;
@@ -197,12 +220,12 @@ function validar(definicao, fonte, { permitido = () => true, paraSalvar = false,
 	if (erros.length) throw new ErroRelatorio([...new Set(erros)]);
 
 	// O período relativo é guardado sem as datas, para valer no dia em que o relatório for aberto
-	const gravar = { ...periodo };
-	if (periodo.tipo !== 'personalizado') { delete gravar.inicio; delete gravar.fim; }
+	const gravar = periodo && { ...periodo };
+	if (periodo && periodo.tipo !== 'personalizado') { delete gravar.inicio; delete gravar.fim; }
 	return {
-		definicao: { fonte: fonte.chave, periodo: gravar, filtro, colunas, grupos, totais, ordem, detalhe: grupos.length && detalhe ? 'S' : 'N', opcoes },
+		definicao: { fonte: fonte.chave, periodo: gravar, filtro, colunas, grupos, totais, ordem, detalhe: grupos.length && detalhe ? 'S' : 'N', opcoes, grafico },
 		periodo, compilado, detalhe,
 	};
 }
 
-module.exports = { validar, responder, perguntas, datasDoPeriodo, limiteDoPeriodo, ErroRelatorio, FUNCOES, INTERVALOS, PERIODOS, MAX_COLUNAS, MAX_GRUPOS, MAX_TOTAIS, MAX_MESES };
+module.exports = { GRAFICOS, funcoesDoCampo, validar, responder, perguntas, datasDoPeriodo, limiteDoPeriodo, ErroRelatorio, FUNCOES, INTERVALOS, PERIODOS, MAX_COLUNAS, MAX_GRUPOS, MAX_TOTAIS, MAX_MESES };

@@ -5,6 +5,7 @@ const leitura = require('../relatorio_cte/consulta');
 const regras = require('./regras');
 const campos = require('../../fiscal/sysnf/cte_campos');
 const t = require('./tabelas');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Leituras da Consulta CTE: opções, a lista dos CT-e emitidos (principal.cad_cte) e o detalhe com as abas do desktop
@@ -160,10 +161,10 @@ async function arquivosXml(id) {
 /** Detalhe para a prévia: o CT-e, as abas, as parcelas, os XML disponíveis e o que impede excluir. */
 async function detalhe(id, ctx) {
 	const cte = await lerCte(id, ctx);
-	const [abas, parcelas, arquivos] = await Promise.all([lerAbas(cte.id), lerParcelas(cte.id), arquivosXml(cte.id)]);
+	const [abas, parcelas, arquivos, mesFechado] = await Promise.all([lerAbas(cte.id), lerParcelas(cte.id), arquivosXml(cte.id), travaFiscal.motivosCtes(cte.id)]);
 	return {
 		...cte, ...abas, parcelas, arquivos,
-		bloqueios_exclusao: regras.bloqueiosExclusao(cte, parcelas.filter((p) => p.titulo_existe).map((p) => ({ codigo: p.titulo, baixado: p.baixado }))),
+		bloqueios_exclusao: [...regras.bloqueiosExclusao(cte, parcelas.filter((p) => p.titulo_existe).map((p) => ({ codigo: p.titulo, baixado: p.baixado }))), ...mesFechado.values()],
 	};
 }
 

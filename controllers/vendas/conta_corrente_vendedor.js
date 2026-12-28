@@ -6,7 +6,7 @@ const servico = require('../../services/vendas/conta_corrente_vendedor');
  * Venda e Faturamento > Vendas > Conta Corrente do Vendedor (TFrmConsultaContaCorrenteVendedor do desktop): só a parte
  * HTTP (permissões, leitura da requisição, resposta e log). As regras ficam em services/vendas/conta_corrente_vendedor.
  *
- *   GET    /conta_corrente_vendedor/filtros        empresas, opções e o que o usuário pode fazer
+ *   GET    /conta_corrente_vendedor/filtros        empresas, opções, o que o usuário pode fazer e o filtro avançado
  *   GET    /conta_corrente_vendedor                lista com saldo anterior, saldo corrido e totais (filtros do desktop)
  *   GET    /conta_corrente_vendedor/vendedores     vendedores que o usuário pode escolher (busca)
  *   GET    /conta_corrente_vendedor/:id            detalhe (produtos, frete, faturamento e notas referenciadas)
@@ -42,7 +42,8 @@ const registrarHistorico = (req, acao, id, antes, depois) => auditoria.registrar
 });
 
 module.exports.filtros = rota('carregar as opções da conta corrente', {}, async (req, res, usuario) => {
-	res.json({ tela: await servico.opcoes(usuario) });
+	const opcoesTela = await servico.opcoes(usuario);
+	res.json({ tela: opcoesTela, ...servico.filtros(opcoesTela) });
 });
 
 module.exports.index = rota('consultar a conta corrente do vendedor', {}, async (req, res, usuario) => {

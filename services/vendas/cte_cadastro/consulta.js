@@ -11,6 +11,7 @@ const { lerNfe, lerCte, ehCte } = require('./origem');
 const referencia = require('./referencia');
 const t = require('./tabelas');
 const r = require('./regras');
+const travaFiscal = require('../../contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Leituras do cadastro de CT-e (SAX desktop: u_cadastroCTE.pas): opções da tela, dados da empresa, CFOP da prestação, partes
@@ -336,7 +337,8 @@ async function paraEdicao(id, ctx) {
 	const origem = await referencia.resumo(await referencia.codigoDaReferencia(id, tipo));
 	const municipios = await mdfe.nomesMunicipios([c.COD_MUN_ENVIO, c.COD_MUN_INI, c.COD_MUN_FIM]);
 	const local = (uf, m) => ({ uf: tx(uf), municipio: n(m), municipio_nome: (municipios.get(n(m)) || {}).nome || '' });
-	const motivo = r.motivoBloqueio(c, titulos);
+	const mesFechado = (await travaFiscal.motivosCtes(id)).get(n(c.ID_CTE));
+	const motivo = r.motivoBloqueio(c, titulos) || (mesFechado ? `CT-e de ${mesFechado}.` : '');
 	const ib = ibscbs[0];
 	return {
 		tipo, servico: String(c.TIPO_SERV), modal: String(c.TIPO_MODAL), referencia: origem, observacao_substituicao: tx(c.OBS_SUBSTITUICAO), cancelada: tx(c.CANCELADA) === 'S',

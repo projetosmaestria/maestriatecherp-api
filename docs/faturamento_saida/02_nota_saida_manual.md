@@ -306,6 +306,6 @@ Decisão 5 da tabela acima. No desktop: `NF.pas` 5391 (menu do item) e 32609 (gr
 - **Leitura:** `GET /faturamentos/:id` devolve `itens[].dados_veiculo`; a visualização mostra o resumo e a janela de consulta. O chassi vai para o histórico da nota ou do pedido.
 - Sem parâmetro, permissão nova ou mudança de banco.
 
-**Defeitos do desktop na montagem do XML (`NFe.pas`), não corrigidos:** a condição do veículo é lida da condição do chassi (l. 11271), então "inacabado" e "semiacabado" não chegam à NF-e; a lotação e a restrição não são preenchidas no grupo.
+**Defeitos do desktop na montagem do XML (`NFe.pas`), corrigidos no pull request 83 do newsax (24/12/2026, aguardando a revisão):** a condição do veículo é lida da condição do chassi (l. 11271), então "inacabado" e "semiacabado" não chegam à NF-e; a lotação e a restrição não são preenchidas no grupo.
 
 **Não testado:** transmissão real à SEFAZ de NF-e com dados do veículo.

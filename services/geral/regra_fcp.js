@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const publico = require('../../databases/sq_publico');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const helper = require('../../utils/helper.util');
+const { ErroBaixa } = require('../financeiro/baixa/banco');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtros = require('../../controllers/geral/regra_fcp_filtros');
@@ -27,18 +28,20 @@ const ALIQUOTA_MAXIMA = 99.99; // DECIMAL(5,2)
 const MAX_ITENS = 2000;
 const SEM_TIPOS = 'N'.repeat(t.TIPOS_PRODUTO.length);
 
-/** Regra não atendida. tipo: 'invalido' | 'nao_encontrado' | 'em_uso' | 'sem_tabela'. */
-class ErroRegraFcp extends Error {
+const STATUS_DO_ERRO = { invalido: 422, nao_encontrado: 404, em_uso: 409, sem_tabela: 409 };
+
+/** Regra não atendida (com o status da resposta). tipo: 'invalido' | 'nao_encontrado' | 'em_uso' | 'sem_tabela'. */
+class ErroRegraFcp extends ErroBaixa {
 	constructor(tipo, mensagem, detalhes = {}) {
-		super(mensagem);
+		super(STATUS_DO_ERRO[tipo] || 422, mensagem, detalhes);
 		this.tipo = tipo;
-		this.detalhes = detalhes;
 	}
 }
 
 const SEM_TABELA = 'O banco desta empresa não tem o cadastro de regras de FCP. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const TABELA_AUSENTE = ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR', 'ER_BAD_DB_ERROR'];
 const PRINCIPAL = () => bancoEmpresa.banco('principal');
+const PUBLICO = () => bancoEmpresa.banco('publico');
 
 /* Onde a regra fica gravada (código da regra no movimento). Tabela ou coluna que o cliente não tem é ignorada. */
 const USOS = () => [
@@ -55,6 +58,8 @@ const ORDENACOES = { codigo: 'r.CODIGO', descricao: 'r.DESCRICAO', aliquota: 'r.
 const codigoReal = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;
 const codificar = (codigo) => helper.verificarCodificarPk(Number(codigo));
 const consultar = (sql, replacements, opcoes = {}) => publico.query(sql, { replacements, type: QueryTypes.SELECT, ...opcoes });
+/** Consulta dentro da transação `tr` (a da simulação vem de outra conexão: as tabelas vão com o nome do banco). */
+const consultarTr = (tr, sql, replacements) => consultar(sql, replacements, { transaction: tr || undefined });
 const codigoDoErro = (erro) => erro && ((erro.original && erro.original.code) || (erro.parent && erro.parent.code) || erro.code);
 const texto = (valor) => String(valor ?? '').trim();
 const numero = (valor) => Number(String(valor ?? '').trim().replace(',', '.'));
@@ -160,29 +165,29 @@ function lerDados(corpo) {
 	return { dados, problemas };
 }
 
-const SQL_EXISTE = {
-	C: 'SELECT CODIGO codigo FROM class_fiscal WHERE CODIGO IN (:codigos)',
-	G: 'SELECT CODIGO codigo FROM cad_pgru WHERE CODIGO IN (:codigos)',
-	P: 'SELECT CODIGO codigo FROM cad_prod WHERE CODIGO IN (:codigos)',
-};
+const SQL_EXISTE = () => ({
+	C: `SELECT CODIGO codigo FROM ${PUBLICO()}.class_fiscal WHERE CODIGO IN (:codigos)`,
+	G: `SELECT CODIGO codigo FROM ${PUBLICO()}.cad_pgru WHERE CODIGO IN (:codigos)`,
+	P: `SELECT CODIGO codigo FROM ${PUBLICO()}.cad_prod WHERE CODIGO IN (:codigos)`,
+});
 
 /** Itens que não existem no cadastro (classificação fiscal, grupo ou produto). */
-async function itensInexistentes(tipo, codigos) {
+async function itensInexistentes(tipo, codigos, tr) {
 	if (!codigos.length) return [];
-	const achados = new Set((await consultar(SQL_EXISTE[tipo], { codigos })).map((l) => Number(l.codigo)));
+	const achados = new Set((await consultarTr(tr, SQL_EXISTE()[tipo], { codigos })).map((l) => Number(l.codigo)));
 	return codigos.filter((c) => !achados.has(c));
 }
 
 /** Cadastros da aplicação condicional que não existem (grupo, subgrupo do grupo, marca, classificação fiscal). */
-async function condicoesInexistentes(dados) {
+async function condicoesInexistentes(dados, tr) {
 	const problemas = [];
 	const confere = async (codigo, sql, valores, mensagem) => {
-		if (codigo && !(await consultar(sql, valores)).length) problemas.push(mensagem);
+		if (codigo && !(await consultarTr(tr, sql, valores)).length) problemas.push(mensagem);
 	};
-	await confere(dados.grupo, 'SELECT CODIGO FROM cad_pgru WHERE CODIGO = :grupo', dados, `Grupo ${codificar(dados.grupo)} não encontrado.`);
-	await confere(dados.subgrupo, 'SELECT CODIGO FROM subgrupos WHERE COD_GRUPO = :grupo AND CODIGO = :subgrupo', dados, `Subgrupo ${dados.subgrupo} não encontrado no grupo escolhido.`);
-	await confere(dados.marca, 'SELECT CODIGO FROM cad_pmar WHERE CODIGO = :marca', dados, `Marca ${codificar(dados.marca)} não encontrada.`);
-	await confere(dados.class_fiscal, 'SELECT CODIGO FROM class_fiscal WHERE CODIGO = :class_fiscal', dados, `Classificação fiscal ${codificar(dados.class_fiscal)} não encontrada.`);
+	await confere(dados.grupo, `SELECT CODIGO FROM ${PUBLICO()}.cad_pgru WHERE CODIGO = :grupo`, dados, `Grupo ${codificar(dados.grupo)} não encontrado.`);
+	await confere(dados.subgrupo, `SELECT CODIGO FROM ${PUBLICO()}.subgrupos WHERE COD_GRUPO = :grupo AND CODIGO = :subgrupo`, dados, `Subgrupo ${dados.subgrupo} não encontrado no grupo escolhido.`);
+	await confere(dados.marca, `SELECT CODIGO FROM ${PUBLICO()}.cad_pmar WHERE CODIGO = :marca`, dados, `Marca ${codificar(dados.marca)} não encontrada.`);
+	await confere(dados.class_fiscal, `SELECT CODIGO FROM ${PUBLICO()}.class_fiscal WHERE CODIGO = :class_fiscal`, dados, `Classificação fiscal ${codificar(dados.class_fiscal)} não encontrada.`);
 	return problemas;
 }
 
@@ -192,15 +197,15 @@ const temTipoEmComum = (a, b) => [...String(a || '')].some((c, i) => c === 'S' &
  * Regras com as mesmas condições que disputam o mesmo produto. Específica: só com itens em comum;
  * condicional: só com algum tipo de produto em comum. Devolve [{ codigo, descricao, comuns }].
  */
-async function conflitos(dados, codigoAtual) {
+async function conflitos(dados, codigoAtual, tr) {
 	const where = t.CONDICOES.map((c) => `${c.toUpperCase()} = :${c}`);
-	const candidatas = await consultar(`SELECT CODIGO codigo, DESCRICAO descricao, TIPO_PROD tipo_prod FROM regras_fcp WHERE ${where.join(' AND ')} AND CODIGO <> :codigo`,
+	const candidatas = await consultarTr(tr, `SELECT CODIGO codigo, DESCRICAO descricao, TIPO_PROD tipo_prod FROM ${PUBLICO()}.regras_fcp WHERE ${where.join(' AND ')} AND CODIGO <> :codigo`,
 		{ ...dados, codigo: codigoAtual || 0 });
 	let lista = candidatas;
 	if (lista.length && dados.aplic_prod === 'C') lista = lista.filter((c) => temTipoEmComum(c.tipo_prod, dados.tipo_prod));
 	let comuns = null;
 	if (lista.length && dados.aplic_prod === 'E') {
-		comuns = await consultar("SELECT REGRA regra, COD_ITEM item FROM itens_regra_fcp WHERE REGRA IN (:codigos) AND TIPO = 'P' AND COD_ITEM IN (:itens)",
+		comuns = await consultarTr(tr, `SELECT REGRA regra, COD_ITEM item FROM ${PUBLICO()}.itens_regra_fcp WHERE REGRA IN (:codigos) AND TIPO = 'P' AND COD_ITEM IN (:itens)`,
 			{ codigos: lista.map((c) => c.codigo), itens: dados.itens });
 		lista = lista.filter((c) => comuns.some((l) => l.regra === c.codigo));
 	}
@@ -212,16 +217,16 @@ async function conflitos(dados, codigoAtual) {
 }
 
 /** Valida tudo e devolve os dados para gravar, ou lança ErroRegraFcp('invalido') com a lista completa. */
-async function validar(corpo, codigoAtual = null) {
+async function validar(corpo, codigoAtual = null, tr = null) {
 	await estrutura();
 	const { dados, problemas } = lerDados(corpo || {});
 	if (!problemas.length) {
-		const faltando = await itensInexistentes(dados.subaplic_prod, dados.itens);
+		const faltando = await itensInexistentes(dados.subaplic_prod, dados.itens, tr);
 		if (faltando.length) problemas.push(`${t.TIPOS_ITEM[dados.subaplic_prod]} não encontrado(s): ${faltando.map(codificar).join(', ')}.`);
-		problemas.push(...await condicoesInexistentes(dados));
+		problemas.push(...await condicoesInexistentes(dados, tr));
 	}
 	if (!problemas.length) {
-		const repetidas = await conflitos(dados, codigoAtual);
+		const repetidas = await conflitos(dados, codigoAtual, tr);
 		if (repetidas.length) {
 			const lista = repetidas.map((r) => `${r.descricao} (cód. ${r.codigo}${r.comuns.length ? `; ${r.comuns.join('; ')}` : ''})`).join(' | ');
 			problemas.push(`Já existe regra com as mesmas condições para os mesmos produtos: ${lista}.`);
@@ -232,19 +237,19 @@ async function validar(corpo, codigoAtual = null) {
 }
 
 /** Regra completa no formato da tela e do log (código codificado, nomes das condições e itens). */
-async function ler(codigo) {
+async function ler(codigo, tr = null) {
 	await estrutura();
-	const [r] = await consultar(`SELECT r.CODIGO codigo, r.DESCRICAO descricao, r.TIPO_TRANS tipo_trans, r.UF_DEST uf_dest, r.CONTRIBUINTE contribuinte,
+	const [r] = await consultarTr(tr, `SELECT r.CODIGO codigo, r.DESCRICAO descricao, r.TIPO_TRANS tipo_trans, r.UF_DEST uf_dest, r.CONTRIBUINTE contribuinte,
 		IF(r.CONSUMIDOR_FINAL IN ('N', 'S'), r.CONSUMIDOR_FINAL, '*') consumidor_final, r.ATIVIDADE_EMPRESA atividade_empresa,
 		r.APLIC_PROD aplic_prod, r.SUBAPLIC_PROD subaplic_prod, r.GRUPO grupo, r.SUBGRUPO subgrupo, r.MARCA marca, r.CLASS_FISCAL class_fiscal,
 		r.TIPO_PROD tipo_prod, CAST(r.ALIQUOTA AS CHAR) aliquota, IFNULL(r.BASE_ALIQUOTA, 'BASE_ICMS') base_aliquota, r.SOMAR_TOTAL_NOTA somar_total_nota,
 		IF(r.DATA_REGRA > '1900-01-01', DATE_FORMAT(r.DATA_REGRA, '%Y-%m-%d %H:%i'), '') data_regra,
 		g.NOME grupo_nome, s.DESCRICAO subgrupo_nome, m.DESCRICAO marca_nome, CONCAT(TRIM(c.NCM), ' - ', TRIM(c.DESCRICAO)) class_fiscal_nome
-		FROM regras_fcp r
-		LEFT JOIN cad_pgru g ON g.CODIGO = r.GRUPO AND r.GRUPO > 0
-		LEFT JOIN subgrupos s ON s.COD_GRUPO = r.GRUPO AND s.CODIGO = r.SUBGRUPO AND r.SUBGRUPO > 0
-		LEFT JOIN cad_pmar m ON m.CODIGO = r.MARCA AND r.MARCA > 0
-		LEFT JOIN class_fiscal c ON c.CODIGO = r.CLASS_FISCAL AND r.CLASS_FISCAL > 0
+		FROM ${PUBLICO()}.regras_fcp r
+		LEFT JOIN ${PUBLICO()}.cad_pgru g ON g.CODIGO = r.GRUPO AND r.GRUPO > 0
+		LEFT JOIN ${PUBLICO()}.subgrupos s ON s.COD_GRUPO = r.GRUPO AND s.CODIGO = r.SUBGRUPO AND r.SUBGRUPO > 0
+		LEFT JOIN ${PUBLICO()}.cad_pmar m ON m.CODIGO = r.MARCA AND r.MARCA > 0
+		LEFT JOIN ${PUBLICO()}.class_fiscal c ON c.CODIGO = r.CLASS_FISCAL AND r.CLASS_FISCAL > 0
 		WHERE r.CODIGO = :codigo`, { codigo });
 	if (!r) return null;
 
@@ -260,25 +265,25 @@ async function ler(codigo) {
 		tipos_produto: [...String(r.tipo_prod || '')].map((c, i) => (c === 'S' ? i : -1)).filter((i) => i >= 0 && i < t.TIPOS_PRODUTO.length),
 		itens: [],
 	};
-	if (regra.aplic_prod === 'E') regra.itens = await itensDaRegra(codigo, regra.subaplic_prod);
+	if (regra.aplic_prod === 'E') regra.itens = await itensDaRegra(codigo, regra.subaplic_prod, tr);
 	return regra;
 }
 
-const ITENS_JUNCAO = {
-	C: { juncao: 'LEFT JOIN class_fiscal x ON x.CODIGO = i.COD_ITEM', nome: 'x.NCM', detalhe: 'x.DESCRICAO' },
-	G: { juncao: 'LEFT JOIN cad_pgru x ON x.CODIGO = i.COD_ITEM', nome: 'x.NOME', detalhe: "''" },
-	P: { juncao: 'LEFT JOIN cad_prod x ON x.CODIGO = i.COD_ITEM', nome: 'x.DESCRICAO', detalhe: "CONCAT_WS(' · ', NULLIF(TRIM(x.NUM_FABRICANTE), ''), NULLIF(TRIM(x.NUM_ORIGINAL), ''))" },
-};
+const ITENS_JUNCAO = () => ({
+	C: { juncao: `LEFT JOIN ${PUBLICO()}.class_fiscal x ON x.CODIGO = i.COD_ITEM`, nome: 'x.NCM', detalhe: 'x.DESCRICAO' },
+	G: { juncao: `LEFT JOIN ${PUBLICO()}.cad_pgru x ON x.CODIGO = i.COD_ITEM`, nome: 'x.NOME', detalhe: "''" },
+	P: { juncao: `LEFT JOIN ${PUBLICO()}.cad_prod x ON x.CODIGO = i.COD_ITEM`, nome: 'x.DESCRICAO', detalhe: "CONCAT_WS(' · ', NULLIF(TRIM(x.NUM_FABRICANTE), ''), NULLIF(TRIM(x.NUM_ORIGINAL), ''))" },
+});
 
-async function itensDaRegra(codigo, tipo) {
-	const { juncao, nome, detalhe } = ITENS_JUNCAO[tipo] || ITENS_JUNCAO.P;
-	const linhas = await consultar(`SELECT i.COD_ITEM codigo, IFNULL(${nome}, '(não encontrado)') nome, IFNULL(${detalhe}, '') detalhe
-		FROM itens_regra_fcp i ${juncao} WHERE i.REGRA = :codigo AND i.TIPO = 'P' ORDER BY 2, 1`, { codigo });
+async function itensDaRegra(codigo, tipo, tr) {
+	const { juncao, nome, detalhe } = ITENS_JUNCAO()[tipo] || ITENS_JUNCAO().P;
+	const linhas = await consultarTr(tr, `SELECT i.COD_ITEM codigo, IFNULL(${nome}, '(não encontrado)') nome, IFNULL(${detalhe}, '') detalhe
+		FROM ${PUBLICO()}.itens_regra_fcp i ${juncao} WHERE i.REGRA = :codigo AND i.TIPO = 'P' ORDER BY 2, 1`, { codigo });
 	return linhas.map((l) => ({ codigo: codificar(l.codigo), nome: String(l.nome).trim(), detalhe: String(l.detalhe).trim() }));
 }
 
-async function lerOuFalhar(codigo) {
-	const regra = await ler(codigo);
+async function lerOuFalhar(codigo, tr = null) {
+	const regra = await ler(codigo, tr);
 	if (!regra) throw new ErroRegraFcp('nao_encontrado', `Regra de FCP ${codificar(codigo)} não encontrada.`);
 	return regra;
 }
@@ -338,42 +343,53 @@ function ordenacao(ordemPedida, extras) {
 const COLUNAS_GRAVADAS = ['descricao', 'tipo_trans', 'uf_dest', 'contribuinte', 'consumidor_final', 'atividade_empresa', 'aplic_prod', 'subaplic_prod',
 	'grupo', 'subgrupo', 'marca', 'class_fiscal', 'tipo_prod', 'aliquota', 'base_aliquota', 'somar_total_nota'];
 
-/** Grava a regra e os itens na mesma transação. Devolve o código da regra. */
-async function gravar(dados, codigo) {
-	return publico.transaction(async (transaction) => {
-		const executar = (sql, replacements) => publico.query(sql, { replacements, transaction });
-		let id = codigo;
-		if (id) {
-			await executar(`UPDATE regras_fcp SET ${COLUNAS_GRAVADAS.map((c) => `${c.toUpperCase()} = :${c}`).join(', ')}, DATA_REGRA = NOW(), SINCRONIZADO = 0
-				WHERE CODIGO = :id`, { ...dados, id });
-			await executar('DELETE FROM itens_regra_fcp WHERE REGRA = :id', { id });
-		} else {
-			const [resultado] = await executar(`INSERT INTO regras_fcp (${COLUNAS_GRAVADAS.map((c) => c.toUpperCase()).join(', ')}, DATA_REGRA)
-				VALUES (${COLUNAS_GRAVADAS.map((c) => `:${c}`).join(', ')}, NOW())`, dados);
-			id = resultado;
-		}
-		if (dados.itens.length) {
-			const valores = dados.itens.map((_, i) => `(:id, 'P', :i${i})`).join(', ');
-			await executar(`INSERT INTO itens_regra_fcp (REGRA, TIPO, COD_ITEM) VALUES ${valores}`,
-				{ id, ...Object.fromEntries(dados.itens.map((c, i) => [`i${i}`, c])) });
-		}
-		return id;
-	});
+/** Grava a regra e os itens. Devolve o código da regra. */
+async function gravarDados(dados, codigo, transaction) {
+	const executar = (sql, replacements) => publico.query(sql, { replacements, transaction });
+	let id = codigo;
+	if (id) {
+		await executar(`UPDATE ${PUBLICO()}.regras_fcp SET ${COLUNAS_GRAVADAS.map((c) => `${c.toUpperCase()} = :${c}`).join(', ')}, DATA_REGRA = NOW(), SINCRONIZADO = 0
+			WHERE CODIGO = :id`, { ...dados, id });
+		await executar(`DELETE FROM ${PUBLICO()}.itens_regra_fcp WHERE REGRA = :id`, { id });
+	} else {
+		const [resultado] = await executar(`INSERT INTO ${PUBLICO()}.regras_fcp (${COLUNAS_GRAVADAS.map((c) => c.toUpperCase()).join(', ')}, DATA_REGRA)
+			VALUES (${COLUNAS_GRAVADAS.map((c) => `:${c}`).join(', ')}, NOW())`, dados);
+		id = resultado;
+	}
+	if (dados.itens.length) {
+		const valores = dados.itens.map((_, i) => `(:id, 'P', :i${i})`).join(', ');
+		await executar(`INSERT INTO ${PUBLICO()}.itens_regra_fcp (REGRA, TIPO, COD_ITEM) VALUES ${valores}`,
+			{ id, ...Object.fromEntries(dados.itens.map((c, i) => [`i${i}`, c])) });
+	}
+	return id;
 }
 
-async function incluir(corpo) {
-	const dados = await validar(corpo, null);
-	const codigo = await gravar(dados, null);
-	return ler(codigo);
+/** A regra da tela conferida sem consultar o banco (lança 422): o que a simulação compara para saber se algo mudou. */
+function normalizar(corpo) {
+	const { dados, problemas } = lerDados(corpo || {});
+	if (problemas.length) throw new ErroRegraFcp('invalido', problemas.join(' '), { erros: problemas });
+	return dados;
 }
 
-/** Devolve { antes, depois } para o log. */
-async function alterar(id, corpo) {
-	const codigo = codigoReal(id);
-	const antes = await lerOuFalhar(codigo);
-	const dados = await validar(corpo, codigo);
-	await gravar(dados, codigo);
-	return { antes, depois: await ler(codigo) };
+/** A regra como está no banco, com os itens (para saber se mudou desde que uma alteração foi programada). */
+async function bruta(codigo, tr = null, { travar = false } = {}) {
+	const [colunas] = await consultarTr(tr, `SELECT * FROM ${PUBLICO()}.regras_fcp WHERE CODIGO = :codigo${travar ? ' FOR UPDATE' : ''}`, { codigo: Number(codigo) || 0 });
+	if (!colunas) return null;
+	return { colunas, itens: await consultarTr(tr, `SELECT TIPO tipo, COD_ITEM codigo FROM ${PUBLICO()}.itens_regra_fcp WHERE REGRA = :codigo ORDER BY TIPO, COD_ITEM`, { codigo }) };
+}
+
+/**
+ * Confere e grava a regra (nova sem `codigo`) com os itens, na mesma transação. Devolve { antes, depois } no formato da
+ * tela, com `codigo` = número da regra. `transaction`: a da simulação ou a da alteração programada.
+ */
+async function gravar(codigo, corpo, { transaction = null } = {}) {
+	const rotina = async (tr) => {
+		const atual = codigo ? await lerOuFalhar(codigo, tr) : null;
+		const dados = await validar(corpo, codigo || null, tr);
+		const id = await gravarDados(dados, codigo, tr);
+		return { antes: atual && { ...atual, codigo: Number(codigo) }, depois: { ...await ler(id, tr), codigo: Number(id) } };
+	};
+	return transaction ? rotina(transaction) : publico.transaction(rotina);
 }
 
 /** Usos de cada regra: Map código -> ['12 produto(s) em orçamentos', ...]. */
@@ -481,6 +497,6 @@ const buscarSubgrupos = (q) => buscar(q, {
 });
 
 module.exports = {
-	ErroRegraFcp, lerDados, validar, ler: lerOuFalhar, listar, incluir, alterar, usos, excluir,
+	ErroRegraFcp, lerDados, validar, ler: lerOuFalhar, listar, normalizar, bruta, gravar, usos, excluir,
 	opcoes, buscarProdutos, buscarGrupos, buscarSubgrupos, buscarMarcas, buscarClassificacoes,
 };

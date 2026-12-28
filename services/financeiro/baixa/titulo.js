@@ -199,15 +199,15 @@ async function inserirPagar(t, { filial, documento, fornecedor, valor, data, his
  * INSERT de um título a receber ainda em aberto (título novo criado pela conciliação do extrato); devolve o CODIGO.
  * tamanhoDocumento: o documento é cortado nesse tamanho (20 cabe em todos os bancos; a pesagem usa o da coluna).
  */
-async function inserirReceber(t, { filial, documento, cliente, valor, data, historico, plano, centro, tipoRecebimento, vendedor, projeto = 0, atividade = 0, tamanhoDocumento = 20 }) {
+async function inserirReceber(t, { filial, documento, cliente, valor, data, historico, plano, centro, tipoRecebimento, vendedor, projeto = 0, atividade = 0, tamanhoDocumento = 20, lancamento = data }) {
 	return b.inserir(`
 		INSERT INTO ${b.FIN()}.ct_receb (FILIAL, DOCUMENTO, CLIENTE, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO, DATA_PGTO,
 		       TIPO_RECEBIMENTO, COMPETENCIA, IMPRESSO, EM_REMESSA, PARCIAL, VENDEDOR, DATA_LANCAMENTO, DESCONTO, JUROS, ACRESCIMO, CHAVE_MVTO, PARCELA,
 		       PROVISAO, AGRUP_ORIGEM, AGRUP_DESTINO, COD_CAIXA, ID_PROJETO, ID_ATIVIDADE)
 		VALUES (:filial, :documento, :cliente, :valor, :data, :historico, :plano, 0, :centro, 0, '0000-00-00',
-		       :tipoRecebimento, :competencia, 'N', 'N', 'N', :vendedor, :data, 0, 0, 0, 0, 1, 'N', 0, 0, 0, :projeto, :atividade)
+		       :tipoRecebimento, :competencia, 'N', 'N', 'N', :vendedor, :lancamento, 0, 0, 0, 0, 1, 'N', 0, 0, 0, :projeto, :atividade)
 	`, {
-		filial, documento: String(documento || '').slice(0, tamanhoDocumento), cliente, valor: b.r2(valor), data, historico: b.ascii(historico), plano: plano || 0,
+		filial, documento: String(documento || '').slice(0, tamanhoDocumento), cliente, valor: b.r2(valor), data, lancamento, historico: b.ascii(historico), plano: plano || 0,
 		centro: centro || 0, tipoRecebimento: tipoRecebimento || 0, competencia: b.competencia(data), vendedor: vendedor || 0,
 		projeto: Number(projeto) || null, atividade: Number(atividade) || null,
 	}, t);

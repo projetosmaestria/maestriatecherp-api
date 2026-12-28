@@ -1,0 +1,12 @@
+{
+  "titulo": "Guias e impostos",
+  "descricao": "Nova tela para receber as guias de impostos do contador, com o PDF, e acompanhar cada uma até o pagamento.\nO contador ou a empresa envia a guia com tipo, mês, vencimento e valor. Se você informar o código de barras, o SAX confere o valor.\nA empresa confere e clica em \"Gerar conta a pagar\". O fornecedor, o plano financeiro e o centro de custo já vêm preenchidos com o que estiver nos Parâmetros da empresa.\nO contador vê se a guia foi recebida, se a conta foi gerada e se foi paga, sem entrar no Financeiro.\nPara corrigir uma guia, envie a nova no lugar da anterior: a conta em aberto é excluída. Se já foi paga, o SAX não deixa trocar.\nO sino avisa quando a guia chega e 3 dias antes do vencimento, se ainda não foi paga.\nOnde fica: Contábil e Escrita > Apurações > Guias e impostos.",
+  "modulo": 4,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-guias-e-impostos/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "titulo": "Prévia nas ordens e na impressão em lote, e fotos dos grupos",
+  "descricao": "Ordem de faturamento, Impressão de notas em lote e Impressão de pedidos em lote agora têm a prévia: clique na linha para ver os dados ao lado da lista, use as setas para passar de um registro a outro e dê duplo clique para abrir. A caixa de seleção continua marcando o que vai ser impresso.\nNa Impressão de notas em lote, a lupa ao lado do número localiza a ordem de faturamento ou a expedição.\nO cadastro de Grupos de produtos ganhou a seção Fotos, com as mesmas fotos do SAX desktop. Elas também abrem pelo menu ao lado de \"Ver\", na lista de grupos.\nOnde fica: Venda e Faturamento > Faturamento, e Venda e Faturamento > Classificação de produtos > Grupos.",
+  "modulo": 1,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordem-de-faturamento/",
+  "imagens": ["1.png", "2.png"]
+}

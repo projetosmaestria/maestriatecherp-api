@@ -1,0 +1,8 @@
+{
+  "titulo": "Espelho da NF-e para conferir antes de transmitir",
+  "descricao": "Agora você pode ver como a NF-e vai ficar antes de transmitir. No Gerenciador de faturamentos, abra o menu ao lado de Ver e use Imprimir espelho da NF-e.\n\nO espelho mostra os dados atuais do faturamento no modelo do DANFE, com a faixa \"Espelho - sem valor fiscal\". Nada é enviado à SEFAZ e o número da nota não é usado.\n\nSe faltar algum dado para a nota, a tela mostra a lista do que corrigir. Para conferir em outro sistema, use Gerar espelho em XML.\n\nO recurso vale para as empresas que emitem a NF-e pelo SAX Web.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "imagens": ["1.png", "2.png"]
+}

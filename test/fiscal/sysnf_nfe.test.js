@@ -5,6 +5,7 @@
  * confirmação na SEFAZ antes de liberar a rejeição da NFC-e, ambiente, consulta, cancelamento, CCe, DANFE/XML e a parte HTTP.
  * Rodar: npx jest test/fiscal/sysnf_nfe.test
  */
+jest.mock('../../services/contabil/fechamento_fiscal/trava_documentos', () => require('../utils/mock_trava_fiscal'));
 jest.mock('../../utils/banco_empresa', () => ({
 	...jest.requireActual('../../utils/banco_empresa'),
 	banco: (n) => `teste_${n}`,
@@ -15,6 +16,7 @@ jest.mock('../../utils/banco_empresa', () => ({
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
 jest.mock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn(async () => true), verificarDecodificarPk: (v) => v }));
 jest.mock('../../controllers/financeiro/faturamento_acoes', () => ({ visivel: jest.fn(async () => true) }));
+jest.mock('../../services/logistica/correios', () => ({ aposAutorizar: jest.fn(async () => {}) }));
 
 const mockPayload = { erros: [], errosPagamento: [], montarErro: null };
 jest.mock('../../services/fiscal/sysnf/nfe_payload', () => ({
@@ -78,6 +80,8 @@ jest.mock('../../services/vendas/nota_saida_nucleo/colunas', () => ({
 	atualizar: jest.fn(async (t, banco, tabela, valores) => { Object.assign(mockDb.nf, valores); return 1; }),
 }));
 
+const travaFiscal = require('../utils/mock_trava_fiscal');
+afterEach(() => { travaFiscal.estado.fechado = false; });
 const auditoria = require('../../utils/auditoria');
 const helper = require('../../utils/helper.util');
 const acoes = require('../../controllers/financeiro/faturamento_acoes');
@@ -158,6 +162,22 @@ describe('emitir NF-e', () => {
 		expect(emissao[0]).toBe(`${URL}/api/v1/nfe/emitir`);
 		expect(emissao[1].headers['Idempotency-Key']).toBe('sax-1-700-1034');
 		expect(corpoDe({ mock: { calls: [emissao] } })).toMatchObject({ modelo_teste: '55', numero: 1034 });
+	});
+
+	test('autorizada: pede a etiqueta dos Correios sem esperar por ela', async () => {
+		const correios = require('../../services/logistica/correios');
+		correios.aposAutorizar.mockImplementationOnce(() => new Promise(() => {})); // Correios que nunca respondem
+		const http = rotas([ambienteOk, ['POST', /nfe\/emitir$/, respostaHttp(200, autorizadaNfe())], xmlOk]);
+		await expect(nfe.emitir(700, { http, env: ENV, agora: AGORA })).resolves.toMatchObject({ situacao: 'A' });
+		expect(correios.aposAutorizar).toHaveBeenCalledTimes(1);
+		expect(correios.aposAutorizar.mock.calls[0][0]).toBe(700);
+	});
+
+	test('rejeitada: não pede a etiqueta dos Correios', async () => {
+		const correios = require('../../services/logistica/correios');
+		const recusa = rotas([ambienteOk, ['POST', /nfe\/emitir$/, respostaHttp(400, { sucesso: false, situacao: 'rejeitada', cStat: '539', mensagem: 'x', erros: [] })]]);
+		await expect(nfe.emitir(700, { http: recusa, env: ENV, agora: AGORA })).rejects.toMatchObject({ situacao: 'R' });
+		expect(correios.aposAutorizar).not.toHaveBeenCalled();
 	});
 
 	test('ambiente de produção só quando param_nfe.AMBIENTE = 1 (e o emitente também estiver em produção)', async () => {
@@ -387,6 +407,50 @@ describe('prévia', () => {
 	});
 });
 
+describe('espelho', () => {
+	const pdf = respostaHttp(200, undefined, { tipo: 'application/pdf', buffer: Buffer.from('%PDF-1.7 x') });
+	const xml = respostaHttp(200, undefined, { tipo: 'application/xml', buffer: Buffer.from('<NFe xmlns="x"></NFe>') });
+
+	test('PDF e XML com o corpo da emissão, sem travar nem gravar, em qualquer situação', async () => {
+		for (const situacao of ['N', 'R', 'P', 'A', 'C']) {
+			mockDb.nf.SITUACAO_NFE = situacao;
+			const http = rotas([['POST', /\/api\/v1\/nfe\/espelho\?formato=pdf&orientacao=paisagem$/, pdf], ['POST', /\/api\/v1\/nfe\/espelho\?formato=xml$/, xml]]);
+			const r = await nfe.espelho(700, { formato: 'pdf', orientacao: 'paisagem', http, env: ENV });
+			expect(r).toMatchObject({ nome: 'Espelho_NFe_1_1034.pdf', numero: 1034 });
+			expect(corpoDe(http)).toMatchObject({ numero: 1034, modelo_teste: '55' });
+			expect((await nfe.espelho(700, { formato: 'xml', http, env: ENV })).nome).toBe('Espelho_NFe_1_1034.xml');
+			expect(mockDb.nf.SITUACAO_NFE).toBe(situacao);
+		}
+		expect(banco.executar).not.toHaveBeenCalled();
+	});
+
+	test('recusas antes de chamar o SysNF', async () => {
+		const http = jest.fn();
+		const op = { http, env: ENV };
+		await expect(nfe.espelho(700, { ...op, formato: 'html' })).rejects.toMatchObject({ status: 422 });
+		mockPayload.erros = ['Item 1: NCM ausente.'];
+		await expect(nfe.espelho(700, op)).rejects.toMatchObject({ status: 422, erros: ['Item 1: NCM ausente.'] });
+		mockPayload.erros = [];
+		mockDb.nf.ORIGEM = 'T';
+		await expect(nfe.espelho(700, op)).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/terceiros/) });
+		mockDb.nf.ORIGEM = 'P';
+		await expect(nfe.espelho(700, { http, env: {} })).rejects.toMatchObject({ status: 503 });
+		mockDb.empresa.SYSNF_TIPOS = 'nfse';
+		await expect(nfe.espelho(700, op)).rejects.toMatchObject({ status: 409 });
+		nfceNota();
+		await expect(nfce.espelho(700, op)).rejects.toMatchObject({ status: 422 });
+		expect(http).not.toHaveBeenCalled();
+	});
+
+	test('SysNF sem a rota, erro de dados e resposta que não é o arquivo', async () => {
+		const com = (resposta, formato = 'pdf') => nfe.espelho(700, { formato, http: rotas([['POST', /espelho/, resposta]]), env: ENV });
+		await expect(com(respostaHttp(405, undefined))).rejects.toMatchObject({ status: 409, codigo: 'sysnf_sem_espelho' });
+		await expect(com(respostaHttp(422, { sucesso: false, codigo: 'tributos_invalidos', erro: 'Dados da NF-e inválidos.', erros: ['Item 1: CFOP 1102.', { mensagem: 'Item 2: CST.' }] }))).rejects.toMatchObject({ status: 422, codigo: 'tributos_invalidos', message: 'Dados da NF-e inválidos. Item 1: CFOP 1102. Item 2: CST.' });
+		await expect(com(respostaHttp(200, undefined, { tipo: 'application/pdf', buffer: Buffer.from('<html>') }))).rejects.toMatchObject({ status: 502 });
+		await expect(com(respostaHttp(200, undefined, { tipo: 'application/xml', buffer: Buffer.from('<erro/>') }), 'xml')).rejects.toMatchObject({ status: 502 });
+	});
+});
+
 describe('consultar', () => {
 	const sefazNfe = (cstat, situacao, extra = {}) => ['GET', /\/api\/v1\/nfe\/\d{44}\?sefaz=1$/, respostaHttp(200, { situacao, protocolo: '141', sefaz: { cStat: cstat, situacao, xMotivo: 'motivo' }, ...extra })];
 
@@ -472,6 +536,14 @@ describe('cancelar', () => {
 		expect(corpoDe(http)).toEqual({ justificativa: 'Erro na emissao da nota fiscal' });
 		expect(mockDb.nf.SITUACAO_NFE).toBe('C');
 		expect(mockDb.xml[0].xml).toBe('<evento>&#231;</evento>');
+	});
+
+	test('mês fiscal fechado: 409 antes de chamar a SEFAZ, e a nota continua autorizada', async () => {
+		travaFiscal.estado.fechado = true;
+		const http = rotas([]);
+		await expect(nfe.cancelar(700, { justificativa: JUST }, { http, env: ENV })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Mês fiscal fechado/) });
+		expect(http).not.toHaveBeenCalled();
+		expect(mockDb.nf.SITUACAO_NFE).toBe('A');
 	});
 
 	test('NFC-e: cancela pelo número com CNPJ e série', async () => {
@@ -602,6 +674,20 @@ describe('parte HTTP', () => {
 		expect(res.corpo.codigo).toBe('sysnf_nao_liberado');
 		expect(mockDb.nf.SITUACAO_NFE).toBe('N');
 		expect(auditoria.registrar).not.toHaveBeenCalled();
+	});
+
+	test('espelho: sem permissão 403; gera o arquivo e registra no histórico', async () => {
+		helper.verificarPermissao.mockResolvedValueOnce(false);
+		const negado = resposta();
+		await ctrlNota.nfe.espelho(req(), negado);
+		expect(negado.statusCode).toBe(403);
+		const servico = { nome: 'NF-e', chave: 'nfe', espelho: jest.fn(async (c, { formato }) => ({ buffer: Buffer.from('x'), nome: `e.${formato}`, numero: 1034, formato })) };
+		for (const [query, tipo, texto] of [[{}, 'application/pdf', 'Impresso'], [{ formato: 'xml' }, 'application/xml; charset=utf-8', 'XML gerado']]) {
+			const res = resposta();
+			await ctrlNota.controller(servico).espelho(req({ query }), res);
+			expect(res.cabecalhos['Content-Type']).toBe(tipo);
+			expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ registroId: 700, depois: { espelho: texto } }));
+		}
 	});
 
 	test('emitir com sucesso: 201 e auditoria da NF-e (SysNF)', async () => {

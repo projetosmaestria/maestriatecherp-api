@@ -159,4 +159,23 @@ router.put('/:id/transmitida', verificarjwt, (req, res) => {
     sped.transmitida(req, res);
 });
 
+router.put('/:id/recibo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Anexa o arquivo do recibo de entrega do SPED PIS/COFINS (PDF, .rec, TXT, JPG ou PNG, até 5 MB) ou troca o que existe. Só em arquivo já marcado como transmitido (409). Permissões 383.01 e 383.03.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { nome: 'recibo.pdf', conteudo: 'JVBERi0xLjQK (base64)' } } */
+    sped.gravarRecibo(req, res);
+});
+
+router.get('/:id/recibo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Baixa o arquivo do recibo de entrega do SPED PIS/COFINS. 404 sem recibo anexado. Permissão 383.01.` */
+    sped.recibo(req, res);
+});
+
+router.delete('/:id/recibo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Remove o arquivo do recibo de entrega do SPED PIS/COFINS; o número do recibo continua gravado. Permissões 383.01 e 383.03.` */
+    sped.removerRecibo(req, res);
+});
+
 module.exports = router;

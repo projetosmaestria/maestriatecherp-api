@@ -1,0 +1,9 @@
+{
+  "titulo": "Aprovação pela conta corrente do vendedor",
+  "descricao": "Agora dá para aprovar no SAX Web o crédito da venda abaixo da tabela de preço: a empresa assume toda a diferença ou parte dela, e o vendedor fica com o resto na conta corrente.\nA janela mostra o saldo do vendedor antes e depois da venda, a diferença de cada produto e até quanto o crédito pode ir. Digite o total, e o sistema divide entre os produtos, ou informe produto a produto.\nO crédito é lançado ao faturar e espera o aceite. No faturamento parcial, entra na proporção do que foi faturado.\nEnquanto nada foi faturado, a aprovação pode ser retirada. Mudar produto, quantidade, preço ou desconto do orçamento também retira a aprovação, com aviso.\nQuem aprova precisa da permissão 464.11, e a margem só aparece para quem tem a 464.13. A ação só aparece com a conta corrente do vendedor ligada na empresa.\nOnde fica: Venda e Faturamento > Vendas > Orçamentos, Pedidos ou Ordens de serviço, no menu ao lado de \"Ver\", opção \"Aprovação da conta corrente\".",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conta-corrente-do-vendedor/",
+  "imagens": ["1.png", "2.png"]
+}

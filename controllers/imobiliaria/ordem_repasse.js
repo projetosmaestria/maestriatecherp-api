@@ -2,6 +2,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const ordens = require('../../services/imobiliaria/ordem_repasse');
+const { empresaInicial } = require('../../services/imobiliaria/empresa_inicial');
 const filtrosOrdem = require('./ordem_repasse_filtros');
 const relatorios = require('../../services/imobiliaria/ordem_repasse_relatorios');
 
@@ -117,7 +118,8 @@ module.exports.filtros = (req, res) => filtrosOrdem.catalogo(req, res);
 /** GET /ordem_repasse/opcoes — empresas liberadas, tipos de pagamento, centros de custo e valores iniciais. */
 module.exports.opcoes = async function (req, res) {
 	try {
-		res.json(await ordens.opcoes(await filtrosOrdem.empresasLiberadas(req)));
+		const empresas = await filtrosOrdem.empresasLiberadas(req);
+		res.json({ ...(await ordens.opcoes(empresas)), ...(await empresaInicial(empresas)) });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar as opções da tela');
 	}

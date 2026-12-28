@@ -19,6 +19,7 @@ const servico = require('../../services/vendas/expedicoes');
  *   GET    /expedicoes/:id             expedição completa (356.01)
  *   GET    /expedicoes/:id/entrega     notas entregues e pendentes, antes de entregar (356.06)
  *   GET    /expedicoes/:id/impressao   dados do romaneio e da planilha de roteirização (356.01)
+ *   GET    /expedicoes/:id/canhotos    dados dos canhotos das notas (356.05)
  *   POST   /expedicoes                 nova (356.02)
  *   PUT    /expedicoes/:id             alterar (356.03)
  *   POST   /expedicoes/:id/entregar    situação "Entregue" (356.06)
@@ -133,6 +134,12 @@ module.exports.impressao = rota('consultar', 'montar a impressão da expedição
 	return res.json(r);
 });
 
+module.exports.canhotos = rota('relatorios', 'montar os canhotos da expedição', async (req, res) => {
+	const r = await servico.canhotos(codigoDe(req.params.id));
+	if (!r) return res.status(404).json({ message: 'Expedição não encontrada.' });
+	return res.json(r);
+});
+
 const gravar = (chave) => rota(chave, 'gravar a expedição', async (req, res) => {
 	const codigo = chave === 'alterar' ? codigoDe(req.params.id) : 0;
 	const { antes, depois } = await servico.gravar(codigo, req.body || {}, await filiaisNota(req));
@@ -158,7 +165,7 @@ module.exports.entregar = rota('situacao', 'entregar a expedição', async (req,
 	// O mesmo texto do log do desktop (Cad.Log '5')
 	await auditoria.logDesktop(req, '5', `ENTREGA DE EXPEDIÇÃO - Cód.: ${codigo}; Entregador: ${depois.texto_transportadora}; Cadastro: ${dataHoraBr(depois.cadastro)}`);
 	return res.json({
-		message: `Expedição ${codigo} marcada como entregue.${retiradas}`, entregues: r.entregues, retiradas: r.retiradas, integracoes: r.integracoes, movimentos_estoque: r.estoque,
+		message: `Expedição ${codigo} marcada como entregue.${retiradas}${r.semCaixas ? ' As notas não tinham caixas para separar.' : ''}`, entregues: r.entregues, retiradas: r.retiradas, integracoes: r.integracoes, movimentos_estoque: r.estoque,
 	});
 });
 

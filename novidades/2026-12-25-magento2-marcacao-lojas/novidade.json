@@ -1,0 +1,13 @@
+{
+  "titulo": "Magento 2: marcação do produto, lojas e vendedores",
+  "descricao": "O que ainda dependia do SAX desktop para cuidar da loja Magento 2 agora também é feito no SAX Web.\nProduto e grade: em Compras e Estoque > Produtos e grades, abra Mais ações > Magento 2 para marcar o que vai à loja, por empresa: enviar, ativo na loja, visibilidade, SKU e em quais lojas aparece. Ao salvar uma alteração, o cadastro entra na fila de envio.\nLojas e vendedores: na tela da integração, cadastre as lojas (sites) do Magento e diga qual vendedor recebe os pedidos de cada loja.\nOnde fica: Parâmetros e Configurações > Integrações ativas > Magento 2. A tela e o item do menu só aparecem com a integração ligada.\nPermissões (Aba Venda e Faturamento): 1014 - Parâmetros das integrações, em Supervisor, ou 433 - Integrações SAX (Sincronizar Dados Magento2), em Configurações.",
+  "modulo": 11,
+  "data_inicio": "2026-12-25",
+  "data_fim": "2027-01-24",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-magento-2/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

@@ -45,10 +45,24 @@ router.post('/', verificarjwt, (req, res) => {
     competencia.create(req, res);
 });
 
+/* GET prévia do encerramento */
+router.get('/:id/encerramento', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Prévia do encerramento da competência (mensal ou anual, pela estrutura contábil da empresa), sem gravar: meses, contas de resultado a zerar com débitos, créditos e saldo, resultado (lucro ou prejuízo), contas usadas, <code>problemas</code> que impedem o encerramento, <code>avisos</code> e a <code>conferencia</code> a devolver em <code>POST /competencia/:id/encerrar</code>. Exige 176.01 (403); 409 se já está encerrada ou se há período posterior encerrado.` */
+    competencia.previaEncerramento(req, res);
+});
+
+/* POST encerramento */
+router.post('/:id/encerrar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Encerra a competência (ou o ano, no encerramento anual), tudo numa transação: zera as contas de resultado num lote de encerramento, leva o resultado para a conta de lucro ou prejuízo, grava os saldos do período, encerra lotes, lançamentos e competências e abre a seguinte. Corpo: <code>{ conferencia }</code> da prévia. Exige 176.01 (403); 409 se algo mudou depois da prévia; 422 com <code>erros</code> (ordem dos meses, contas do encerramento, lançamento sem conta ou em conta sintética).` */
+    competencia.encerrar(req, res);
+});
+
 /* POST estorno do encerramento */
 router.post('/:id/estornar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil'] */
-    /* #swagger.description = `Estorna o encerramento da competência, como o desktop: exclui os lotes de encerramento do período e os lançamentos deles, reabre lançamentos, lotes, saldos e a competência, tudo numa transação. Exige 176.01 (403); 422 se a competência não está encerrada.` */
+    /* #swagger.description = `Estorna o encerramento da competência, como o desktop: exclui os lotes de encerramento do período e os lançamentos deles, reabre lançamentos, lotes, saldos e a competência, tudo numa transação. Começa pela última encerrada da empresa (409 se houver posterior) e, no encerramento anual, reabre todos os meses do ano encerrados juntos (<code>meses</code>). Exige 176.01 (403); 422 se a competência não está encerrada.` */
     competencia.estornar(req, res);
 });
 

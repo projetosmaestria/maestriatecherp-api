@@ -1,14 +1,16 @@
 const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
-const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const colunasGrid = require('../../utils/colunas_grid');
-const { compilar, catalogoPublico, ErroFiltro } = require('../../utils/filtro_avancado');
+const { compilar, catalogoPublico } = require('../../utils/filtro_avancado');
 const fontes = require('../../services/relatorios/fontes');
 const definicoes = require('../../services/relatorios/definicao');
 const motor = require('../../services/relatorios/motor');
+const modelos = require('../../services/relatorios/modelos');
 const execucao = require('../../services/relatorios/execucao');
+const { anotar } = require('../../services/relatorios/registro');
+const { PERMISSOES, Negado, pode, exigir, rota, supervisor, usuarioDe, permitidoNaFonte, abrirFonte } = require('../../services/relatorios/acesso');
 const filtrosTela = require('./relatorio_personalizado_filtros');
 
 /*
@@ -28,55 +30,15 @@ const filtrosTela = require('./relatorio_personalizado_filtros');
 
 const P = () => bancoEmpresa.prefixo();
 const TABELA = () => `${P()}_principal.relatorio_personalizado`;
-const EXEC = () => `${P()}_principal.relatorio_personalizado_execucao`;
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 const executar = (sql, replacements) => db_principal.query(sql, { replacements });
 
-const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o colaborador &gt; Permissões de Acesso &gt; 1071 - Meus relatórios';
-const PERMISSOES = {
-	consultar: ['1071.01', 'Consultar'], novo: ['1071.02', 'Novo'], alterar: ['1071.03', 'Alterar'], excluir: ['1071.04', 'Excluir'],
-	exportar: ['1071.05', 'Exportar'], compartilhar: ['1071.06', 'Compartilhar com todos'],
-};
 const LOG = {
 	tabela: 'relatorio_personalizado', entidade: 'Relatório personalizado',
 	rotulos: { nome: 'Nome', descricao: 'Descrição', fonte: 'Assunto', compartilhado: 'Para todos', ativo: 'Ativo', definicao: 'Montagem' },
 };
-const DIAS_EXECUCAO = 90;
-const PREVIA_LENTA_MS = 5000;
-
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const agora = () => new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' });
-const usuarioDe = (req) => Number(req.userId) || 0;
-const supervisor = (req) => !!req.restrito || helper.ehSupervisor(req.supervisor);
-const pode = (req, acao) => helper.verificarPermissao(PERMISSOES[acao][0], req.userId);
-
-class Negado extends Error {
-	constructor(message, permissao = null) { super(message); this.permissao = permissao; }
-}
-
-async function exigir(req, acao, oque) {
-	if (await pode(req, acao)) return;
-	const [codigo, nome] = PERMISSOES[acao];
-	throw new Negado(`Você não tem permissão para ${oque}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${nome} (${codigo})</small>`, codigo);
-}
-
-/** Rota com as respostas de erro comuns: 403, 404, 422 (com a lista) e 500. */
-const rota = (oque, trabalho) => async (req, res) => {
-	try {
-		await exigir(req, 'consultar', 'abrir os relatórios');
-		await trabalho(req, res);
-	} catch (erro) {
-		if (res.headersSent || res.destroyed) return;
-		if (erro instanceof Negado) res.status(403).json({ message: erro.message, permissao: erro.permissao });
-		else if (erro instanceof definicoes.ErroRelatorio) res.status(erro.status).json({ message: erro.message, erros: erro.erros });
-		else if (erro instanceof ErroFiltro) res.status(422).json({ message: erro.message, erros: [erro.message] });
-		else {
-			console.error(`Meus relatórios: erro ao ${oque}:`, erro);
-			res.status(500).json({ message: `Erro ao ${oque}.` });
-		}
-	}
-};
-
 // As mensagens aparecem como HTML na tela
 const semHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -84,23 +46,6 @@ const naoEncontrado = () => new definicoes.ErroRelatorio('Relatório não encont
 
 function lerDefinicao(texto) {
 	try { return JSON.parse(texto); } catch (e) { return {}; }
-}
-
-/** Permissão para cada campo da fonte: os que têm código próprio (ex.: custos) só com ele. */
-async function permitidoNaFonte(req, fonte, acesso) {
-	const codigos = [...new Set([...Object.values(fonte.campos()), ...Object.values(fonte.filtros())].map((c) => c.permissao).filter(Boolean))];
-	const liberados = new Set();
-	for (const codigo of codigos) if (await helper.verificarPermissao(codigo, req.userId)) liberados.add(codigo);
-	return (chave, campo) => (!campo.permissao || liberados.has(campo.permissao)) && (!acesso.permitido || acesso.permitido(chave, campo));
-}
-
-/** Fonte com o acesso do colaborador conferido (403 com o caminho da permissão da tela de origem). */
-async function abrirFonte(req, chave) {
-	const fonte = fontes.obter(chave);
-	if (!fonte) throw new definicoes.ErroRelatorio('Assunto do relatório desconhecido.');
-	const acesso = await fonte.acesso(req);
-	if (acesso.negado) throw new Negado(acesso.negado, acesso.permissao);
-	return { fonte, acesso, permitido: await permitidoNaFonte(req, fonte, acesso) };
 }
 
 /** Relatório que o usuário pode abrir: o dele ou um compartilhado (404 nos demais). */
@@ -182,7 +127,38 @@ module.exports.fontes = rota('carregar os assuntos', async (req, res) => {
 	res.json({ data: saida });
 });
 
+/** Modelos prontos, com a permissão que falta para usar cada um (a do assunto ou a de um campo). */
+module.exports.modelos = rota('carregar os modelos', async (req, res) => {
+	const porFonte = new Map();
+	const saida = [];
+	for (const m of modelos.todos()) {
+		const fonte = fontes.obter(m.fonte);
+		if (!porFonte.has(m.fonte)) {
+			const acesso = await fonte.acesso(req);
+			porFonte.set(m.fonte, { negado: acesso.negado || null, permitido: acesso.negado ? null : await permitidoNaFonte(req, fonte, acesso) });
+		}
+		const { negado, permitido } = porFonte.get(m.fonte);
+		let bloqueado = negado;
+		if (!negado) {
+			try { definicoes.validar(m.definicao, fonte, { permitido, paraSalvar: true, hoje: hoje() }); } catch (erro) {
+				if (!(erro instanceof definicoes.ErroRelatorio)) throw erro;
+				bloqueado = `Este modelo usa campos que não estão liberados para você.<br><br>${erro.message}`;
+			}
+		}
+		saida.push({ ...m, modulo: fonte.modulo, fonte_nome: fonte.nome, bloqueado });
+	}
+	res.json({ data: saida });
+});
+
 const paraLista = (obj) => Object.entries(obj).map(([valor, v]) => ({ valor, texto: v.rotulo || v, ...(v.ajuda ? { ajuda: v.ajuda } : {}) }));
+
+/** Colunas e totais com que a montagem começa, só com o que o usuário pode usar. */
+function montagemInicial(fonte, permitido) {
+	const campos = fonte.campos();
+	const pode = (k) => campos[k] && permitido(k, campos[k]);
+	const { colunas, totais } = fonte.inicial;
+	return { colunas: colunas.filter(pode), totais: totais.filter((t) => pode(t.campo)) };
+}
 
 module.exports.fonte = rota('carregar os campos do assunto', async (req, res) => {
 	const { fonte, acesso, permitido } = await abrirFonte(req, req.params.fonte);
@@ -195,10 +171,11 @@ module.exports.fonte = rota('carregar os campos do assunto', async (req, res) =>
 		fonte: fonte.chave, nome: fonte.nome, nivel: fonte.nivel, aviso: acesso.aviso || null,
 		campos: Object.entries(fonte.campos()).filter(([k, c]) => permitido(k, c)).map(([campo, c]) => ({
 			campo, rotulo: c.rotulo, grupo: c.grupo, tipo: c.tipo, ajuda: c.ajuda || '', agrupa: c.agrupa !== false,
-			funcoes: c.medida ? Object.keys(definicoes.FUNCOES).filter((f) => f !== 'contagem' && (f !== 'soma' || c.somar !== false)) : [],
+			funcoes: definicoes.funcoesDoCampo(c), distintos: c.distintos || null,
 		})),
 		filtros, datas: paraLista(fonte.datas), opcoes: paraLista(fonte.opcoes || {}),
-		periodos: paraLista(definicoes.PERIODOS), intervalos: paraLista(definicoes.INTERVALOS), funcoes: paraLista(definicoes.FUNCOES),
+		inicial: montagemInicial(fonte, permitido),
+		periodos: paraLista(definicoes.PERIODOS), intervalos: paraLista(definicoes.INTERVALOS), graficos: paraLista(definicoes.GRAFICOS), funcoes: paraLista(definicoes.FUNCOES),
 		limites: { colunas: definicoes.MAX_COLUNAS, grupos: definicoes.MAX_GRUPOS, totais: definicoes.MAX_TOTAIS, meses: definicoes.MAX_MESES, previa: motor.LIMITE_PREVIA, arquivo: motor.LIMITE_ARQUIVO },
 	});
 });
@@ -220,7 +197,7 @@ module.exports.read = rota('abrir o relatório', async (req, res) => {
 	const negado = fonte ? (await fonte.acesso(req)).negado : 'Este relatório usa um assunto que não existe nesta versão.';
 	res.json({
 		...r, fonte_nome: fonte ? fonte.nome : r.fonte, meu: Number(r.usuario_id) === usuarioDe(req), pode_alterar: podeMexer(req, r),
-		bloqueado: negado || null, perguntas: fonte ? perguntasDe(r.definicao, fonte) : null,
+		bloqueado: negado || null, perguntas: fonte ? perguntasDe(r.definicao, fonte) : null, montagem: montagem(r.definicao, fonte),
 	});
 });
 
@@ -255,22 +232,26 @@ async function validarCadastro(req, atual = null) {
 	return { nome, descricao: descricao || null, fonte: fonte.chave, compartilhado, ativo, definicao };
 }
 
-/** Montagem legível para o histórico de alterações. */
-function resumo(def, fonte) {
+/** Montagem legível, em pares [rótulo, texto]: prévia da listagem e histórico de alterações. */
+function montagem(def, fonte) {
 	const campos = fonte ? fonte.campos() : {};
 	const nome = (c) => (campos[c] ? campos[c].rotulo : c);
+	const br = (d) => String(d).split('-').reverse().join('/');
 	const partes = [];
-	const p = def.periodo || {};
-	partes.push(`Período: ${definicoes.PERIODOS[p.tipo] || ''}${p.inicio ? ` (${p.inicio} a ${p.fim})` : ''} por ${fonte && fonte.datas[p.data] ? fonte.datas[p.data].rotulo.toLowerCase() : p.data}`);
-	if ((def.grupos || []).length) partes.push(`Grupos: ${def.grupos.map((g) => nome(g.campo)).join(', ')}`);
-	if ((def.totais || []).length) partes.push(`Totais: ${def.totais.map((t) => (t.campo ? `${definicoes.FUNCOES[t.funcao]} de ${nome(t.campo)}` : 'Quantidade')).join(', ')}`);
-	if ((def.colunas || []).length) partes.push(`Colunas: ${def.colunas.map(nome).join(', ')}`);
+	const p = def.periodo;
+	if (p) partes.push(['Período', `${definicoes.PERIODOS[p.tipo] || ''}${p.inicio ? ` (${br(p.inicio)} a ${br(p.fim)})` : ''} por ${fonte && fonte.datas[p.data] ? fonte.datas[p.data].rotulo.toLowerCase() : p.data}`]);
+	if ((def.grupos || []).length) partes.push(['Grupos', def.grupos.map((g) => nome(g.campo)).join(', ')]);
+	if ((def.totais || []).length) partes.push(['Totais', def.totais.map((t) => (t.campo && campos[t.campo] ? motor.rotuloTotal(t, campos) : t.campo || 'Quantidade')).join(', ')]);
+	const g = def.grafico;
+	if (g) partes.push(['Gráfico', `${definicoes.GRAFICOS[g.tipo] || g.tipo} de ${g.campo && campos[g.campo] ? motor.rotuloTotal(g, campos).toLowerCase() : g.campo || 'quantidade'}`]);
+	if ((def.colunas || []).length) partes.push(['Colunas', def.colunas.map(nome).join(', ')]);
 	let condicoes = 0;
 	const contar = (g) => ((g && g.itens) || []).forEach((i) => { if (Array.isArray(i.itens)) contar(i); else condicoes++; });
 	contar(def.filtro);
-	if (condicoes) partes.push(`Filtro: ${condicoes} ${condicoes === 1 ? 'condição' : 'condições'}`);
-	return partes.join('; ');
+	if (condicoes) partes.push(['Filtro', `${condicoes} ${condicoes === 1 ? 'condição' : 'condições'}`]);
+	return partes;
 }
+const resumo = (def, fonte) => montagem(def, fonte).map(([rotulo, texto]) => `${rotulo}: ${texto}`).join('; ');
 
 const paraLog = (r) => ({
 	nome: r.nome, descricao: r.descricao || '', fonte: (fontes.obter(r.fonte) || { nome: r.fonte }).nome, compartilhado: r.compartilhado, ativo: r.ativo,
@@ -320,16 +301,6 @@ module.exports.delete = rota('excluir o relatório', async (req, res) => {
 	res.json({ message: registros.length === 1 ? `Relatório "${semHtml(registros[0].nome)}" excluído.` : `${registros.length} relatórios excluídos.` });
 });
 
-/** Registro da execução: uma falha aqui nunca derruba o relatório. A prévia só é anotada quando demora ou falha. */
-async function anotar(dados) {
-	if (dados.previa && dados.situacao === 'CONCLUIDA' && dados.duracao < PREVIA_LENTA_MS) return;
-	try {
-		await executar(`INSERT INTO ${EXEC()} (RELATORIO_ID, FONTE, USUARIO_ID, INICIO, DURACAO_MS, LINHAS, ORIGEM, SITUACAO)
-			VALUES (:relatorio, :fonte, :usuario, :inicio, :duracao, :linhas, :origem, :situacao)`, dados);
-		await executar(`DELETE FROM ${EXEC()} WHERE INICIO < DATE_SUB(NOW(), INTERVAL ${DIAS_EXECUCAO} DAY) LIMIT 500`);
-	} catch (erro) { console.error('Meus relatórios: falha ao registrar a execução:', erro.message); }
-}
-
 /**
  * POST /relatorios_personalizados/executar
  *   { id, respostas: { indice: valor }, periodo: { inicio, fim } }  abre um relatório salvo
@@ -368,4 +339,6 @@ module.exports.executar = rota('gerar o relatório', async (req, res) => {
 	}
 });
 
+// Usados pelos envios agendados (relatorio_agendamento.js)
+module.exports.interno = { lerRelatorio, perguntasDe, semHtml };
 module.exports.PERMISSOES = PERMISSOES;

@@ -1,4 +1,4 @@
-const { criarRota } = require('./qive_rota');
+const { criarRota, podeFaturar } = require('./qive_rota');
 const servico = require('../../services/vendas/notas_qive');
 
 /*
@@ -35,4 +35,10 @@ module.exports.xml = rota('baixar o XML da nota', async (req, res) => {
 module.exports.danfe = rota('gerar o DANFE da nota', async (req, res) => {
 	const r = await servico.danfePdf(req.query);
 	res.set('Content-Type', 'application/pdf').set('Content-Disposition', `inline; filename="danfe-${r.chave}.pdf"`).send(r.pdf);
+});
+
+/** XML da nota para a tela da nota de entrada ("Faturar selecionados"); pede também a 032.01. */
+module.exports.entrada = rota('abrir a nota para o lançamento', async (req, res) => {
+	if (!await podeFaturar(req, res)) return;
+	res.json(await servico.entrada(req, req.query));
 });

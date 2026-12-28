@@ -13,6 +13,7 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const acoesFaturamento = require('./faturamento_acoes');
 const filtrosFaturamento = require('./faturamento_filtros');
 const impostosXml = require('../../services/financeiro/faturamento_impostos_xml');
+const travaFiscal = require('../../services/contabil/fechamento_fiscal/trava_documentos');
 
 /*
  * Documentos e consultas fiscais do Gerenciador de faturamentos (etapa 2 da migração de VENDAS/ConsNF.pas), com as
@@ -26,7 +27,7 @@ const impostosXml = require('../../services/financeiro/faturamento_impostos_xml'
  *   POST /faturamentos/:id/impresso          033.02  marca a nota como impressa (IMPRESSO = 'S') e grava o log
  *   GET  /faturamentos/:id/email_faturamento 033.20  destinatários e envio anterior do faturamento não fiscal
  *   POST /faturamentos/:id/email_faturamento 033.20  envia o PDF do faturamento (gerado pelo SAX Web) por e-mail
- *   GET  /faturamentos/:id/tributos          033.19  tributos da nota e dos itens (só leitura)
+ *   GET  /faturamentos/:id/tributos          033.19  tributos da nota e dos itens (só leitura; a alteração fica em faturamento_tributos.js)
  *   GET  /faturamentos/:id/espelho/tributos  033.35  tributos do faturamento espelho (cad_nf_espelho...), só leitura
  *   GET  /faturamentos/informacoes_fiscais   033.05  itens das notas dos filtros da listagem com NCM, CFOP, CST e impostos
  *   POST /faturamentos/impostos_xml          033.44  atualiza os impostos das notas pelos XML (services/financeiro/faturamento_impostos_xml.js)
@@ -566,7 +567,7 @@ async function tributos(req, res, espelho) {
 		res.json({
 			codigo: nota.codigo, numero: nota.numero, serie: nota.serie_nome || String(nota.serie), filial: nota.filial,
 			cancelada: nota.cancelada === 'S' || nota.situacao_nfe === 'C', espelho: !!espelho,
-			aviso: 'Consulta só para leitura: a alteração dos tributos continua no MaestriaTech desktop (Gerenciador de faturamentos > Alterar tributos).',
+			aviso: espelho ? 'Consulta só para leitura. Para mudar, use Mais ações > Alterar tributos do espelho.' : 'Consulta só para leitura. Para mudar, use Mais ações > Alterar tributos.',
 			...dados,
 		});
 	} catch (erro) {
@@ -716,7 +717,7 @@ const MAX_TAMANHO = 5 * 1024 * 1024;
 /**
  * Corpo: { arquivos: [{ nome, conteudo }] } (texto dos XML). ?simular=1 só confere (localiza as notas sem gravar).
  * Todas as notas encontradas são atualizadas numa única transação (se uma gravação falhar, nenhuma é alterada).
- * Resposta: { atualizadas, resumo: [{ arquivo, situacao: atualizada|encontrada|nao_encontrada|chave_invalida|invalido|repetido, mensagem, nota, avisos }] }.
+ * Resposta: { atualizadas, resumo: [{ arquivo, situacao: atualizada|encontrada|nao_encontrada|mes_fechado|chave_invalida|invalido|repetido, mensagem, nota, avisos }] }.
  */
 module.exports.impostosXml = async function (req, res) {
 	try {
@@ -752,12 +753,14 @@ module.exports.impostosXml = async function (req, res) {
 		// Localiza as notas pela chave (as não visíveis ao usuário contam como não encontradas)
 		const chaves = [...porChave.keys()];
 		const notas = chaves.length ? await consultar(`${SQL_NOTA()} WHERE TRIM(nf.CHAVE_NFE) IN (:chaves)${await acoesFaturamento.condicao(req, 'nf')}`, { chaves }) : [];
+		const mesFechado = await travaFiscal.motivosNotas(notas.map((x) => x.codigo));
 		const notaPorChave = new Map(notas.map((x) => [String(x.chave_nfe || '').trim(), x]));
 		for (const linha of porChave.values()) {
 			const nota = notaPorChave.get(linha.chave);
 			if (!nota) { linha.situacao = 'nao_encontrada'; linha.mensagem = 'Nenhum faturamento com esta chave (ou a nota é de uma empresa não liberada para você).'; continue; }
 			linha.nota = { codigo: nota.codigo, numero: nota.numero, serie: nota.serie_nome || String(nota.serie), filial: nota.filial };
 			linha.registro = nota;
+			if (mesFechado.has(n(nota.codigo))) { linha.situacao = 'mes_fechado'; linha.mensagem = `Não atualizada: ${mesFechado.get(n(nota.codigo))}.`; continue; }
 			linha.situacao = simular ? 'encontrada' : 'pendente';
 		}
 
@@ -766,6 +769,7 @@ module.exports.impostosXml = async function (req, res) {
 		if (pendentes.length) {
 			await principal.transaction(async (transaction) => {
 				const opcoes = { transaction };
+				await travaFiscal.exigirNotas(pendentes.map((l) => l.registro.codigo), 'atualizar os impostos pelo XML', undefined, transaction);
 				for (const linha of pendentes) {
 					const codigo = linha.registro.codigo;
 					const campos = impostosXml.camposDaAtualizacao(linha.nfe);
@@ -809,6 +813,7 @@ module.exports.impostosXml = async function (req, res) {
 		}));
 		res.json({ simulacao: simular, atualizadas: saida.filter((l) => l.situacao === 'atualizada').length, encontradas: saida.filter((l) => ['atualizada', 'encontrada'].includes(l.situacao)).length, resumo: saida });
 	} catch (erro) {
+		if (erro instanceof travaFiscal.ErroMesFechado) return res.status(409).json({ message: `${erro.message} Nenhuma nota foi alterada.` });
 		console.error('Atualizar impostos via XML:', erro);
 		res.status(500).json({ message: 'Erro ao atualizar os impostos pelos XML. Nenhuma nota foi alterada.' });
 	}

@@ -171,7 +171,7 @@ module.exports.enviarProduto = async function (req, res) {
             enviadas.push({ empresa: Number(e.empresa), grade: !!grade, por: String(e.processado).toUpperCase() === 'WEB' ? 'WEB' : 'DESKTOP' });
         }
         if (!enviadas.length) {
-            return res.status(409).json({ message: `O produto ${produto.codigo}${produto.grade ? ` (e a grade ${produto.grade})` : ''} não está marcado para a loja Magento 2 em nenhuma empresa liberada para você. A marcação fica no MaestriaTech desktop (Produtos > botão direito > Integrações > Magento 2).` });
+            return res.status(409).json({ message: `O produto ${produto.codigo}${produto.grade ? ` (e a grade ${produto.grade})` : ''} não está marcado para a loja Magento 2 em nenhuma empresa liberada para você. Marque em Mais ações > Magento 2.` });
         }
         await auditoria.logDesktop(req, '5', `MAGENTO2: PRODUTO ${produto.codigo} POSTO NA FILA PELO MaestriaTech (EMPRESA(S) ${enviadas.map((e) => e.empresa).join(',')})`).catch(() => {});
         const desktop = enviadas.filter((e) => e.por === 'DESKTOP').map((e) => e.empresa);

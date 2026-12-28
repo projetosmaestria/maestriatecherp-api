@@ -2,6 +2,7 @@ const b = require('../../financeiro/baixa/banco');
 const t = require('./tabelas');
 const regras = require('./regras');
 const consulta = require('./consulta');
+const rf = require('../regras_filiais');
 
 /*
  * Gravação das regras de IBS e CBS (uFrmCadastroRegraIBSCBS.btnGravarClick/setRegra e uFrmConsultaRegraIBSCBS.btnExcluirClick
@@ -25,7 +26,8 @@ const consulta = require('./consulta');
  */
 
 /** Confere a empresa e os itens das listas (e acerta a empresa de cada transação pela do cadastro). Lança 422. */
-async function conferir(tr, nova) {
+async function conferir(tr, nova, ocultas = []) {
+	const jaEstava = new Set(ocultas.map((x) => x.codigo));
 	const problemas = [];
 	const c = nova.colunas;
 	if (c.EMPRESA_ID) {
@@ -37,7 +39,7 @@ async function conferir(tr, nova) {
 		['S', ['S'], 'Serviços'], ['I', ['I'], 'Itens da lista de serviços'], ['B', ['B'], 'NBS'],
 	];
 	for (const [lista, tipos, rotulo] of listas) {
-		const itens = nova.itens.filter((x) => tipos.includes(x.tipo));
+		const itens = nova.itens.filter((x) => tipos.includes(x.tipo) && !(lista === 'T' && jaEstava.has(x.codigo)));
 		if (!itens.length) continue;
 		const mapa = await consulta.nomes(lista, itens, tr);
 		const faltam = itens.filter((x) => !mapa.has(x.codigo));
@@ -88,14 +90,34 @@ async function gravarListas(tr, id, nova) {
 	}
 }
 
+/**
+ * Corpo com a empresa de cada transação pelo cadastro: a que a tela manda não serve para conferir a liberação, porque o
+ * item é gravado pelo ID da transação. Só para usuário com restrição de empresas.
+ */
+async function comEmpresaDasTransacoes(dados, filiais, tr) {
+	const trans = dados.transacoes;
+	if (!rf.restrito(filiais) || !trans || !Array.isArray(trans.itens)) return dados;
+	const codigoDe = (x) => regras.inteiro(x && typeof x === 'object' ? x.codigo : x);
+	const mapa = await consulta.nomes('T', trans.itens.map((x) => ({ codigo: codigoDe(x) })), tr);
+	return { ...dados, transacoes: { ...trans, itens: trans.itens.map((x) => ({ codigo: codigoDe(x), filial: (mapa.get(codigoDe(x)) || { filial: 0 }).filial })) } };
+}
+
+/** Regra pronta para gravar a partir do corpo da tela: { gravada, ocultas, nova, ctx }. As transações que o usuário não vê voltam para a lista. */
+async function montar(id, dados, { filiais = null, tr = null, travar = false } = {}) {
+	const gravada = id ? await consulta.bruta(id, tr, { travar }) : null;
+	if (id && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de IBS e CBS ${id} não encontrada.`);
+	const ctx = await consulta.contexto(tr);
+	const corpo = await comEmpresaDasTransacoes(dados && typeof dados === 'object' ? dados : {}, filiais, tr);
+	rf.conferirEmpresa(regras.inteiro(corpo.empresa), filiais, regras.erro);
+	const ocultas = await consulta.transacoesOcultas(gravada, filiais, tr);
+	return { gravada, ocultas, ctx, nova: regras.normalizar(rf.aplicarTransacoes(corpo, { ocultas, filiais, erro: regras.erro }), ctx, gravada && gravada.colunas) };
+}
+
 /** Grava a regra (nova sem `id`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } (para o log). */
-async function gravar(id, dados) {
-	return b.emTransacao(null, async (tr) => {
-		const gravada = id ? await consulta.bruta(id, tr, { travar: true }) : null;
-		if (id && !gravada) throw regras.erro(404, `Regra de IBS e CBS ${id} não encontrada.`);
-		const ctx = await consulta.contexto(tr);
-		const nova = regras.normalizar(dados, ctx, gravada && gravada.colunas);
-		await conferir(tr, nova);
+async function gravar(id, dados, { filiais = null, transaction = null } = {}) {
+	return b.emTransacao(transaction, async (tr) => {
+		const { gravada, ocultas, nova, ctx } = await montar(id, dados, { filiais, tr, travar: true });
+		await conferir(tr, nova, ocultas);
 		for (const c of await candidatas(tr, nova.colunas, id)) {
 			const comuns = regras.conflito(nova, await consulta.bruta(c.codigo, tr));
 			if (comuns.length) {
@@ -124,16 +146,20 @@ async function gravar(id, dados) {
  * Exclui as regras (tudo ou nada) com as listas. Recusa (409) as gravadas em vendas, orçamentos, pré-notas ou CT-e.
  * Devolve as excluídas (para o log).
  */
-async function excluir(ids) {
+async function excluir(ids, { filiais = null } = {}) {
 	const lista = [...new Set(ids.map(Number).filter((n) => n > 0))];
 	if (!lista.length) throw regras.erro(422, 'Escolha ao menos uma regra.');
 	return b.emTransacao(null, async (tr) => {
 		const alvos = [];
+		const deOutras = [];
 		for (const id of lista) {
-			const r = await consulta.ler(id, tr);
+			const g = await consulta.bruta(id, tr);
+			const r = consulta.visivel(g, filiais) ? await consulta.ler(id, tr) : null;
 			if (!r) throw regras.erro(404, `Regra de IBS e CBS ${id} não encontrada.`);
+			if ((await consulta.transacoesOcultas(g, filiais, tr)).length) deOutras.push(`${r.codigo} - ${r.descricao}`);
 			alvos.push(r);
 		}
+		rf.recusarExclusao(deOutras, regras.erro);
 		const emUso = await consulta.usos(lista, tr);
 		if (emUso.size) {
 			const texto = [...emUso.entries()].map(([c, usos]) => `regra ${c} (${usos.join(', ')})`).join('; ');
@@ -150,4 +176,4 @@ async function excluir(ids) {
 	});
 }
 
-module.exports = { gravar, excluir };
+module.exports = { montar, gravar, excluir };

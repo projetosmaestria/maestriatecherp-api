@@ -403,6 +403,18 @@ const TELAS = {
 		const f = require('../contabil/sped_contribuicoes_lancamentos_filtros');
 		return { nome: 'Lançamentos do SPED PIS/COFINS', campos: f.campos(), permitido: f.permitido };
 	},
+	contador_guia: () => {
+		const f = require('../contabil/contador_guia_filtros');
+		return { nome: 'Guias e impostos', campos: f.campos(), permitido: f.permitido };
+	},
+	contador_pendencia: () => {
+		const f = require('../contabil/contador_pendencia_filtros');
+		return { nome: 'Pendências com o contador', campos: f.campos(), permitido: f.permitido };
+	},
+	contador_documento: () => {
+		const f = require('../contabil/contador_documento_filtros');
+		return { nome: 'Documentos com o contador', campos: f.campos(), permitido: f.permitido };
+	},
 	contabil_sped_estoque_abertura: () => {
 		const f = require('../contabil/sped_estoque_abertura_filtros');
 		return { nome: 'Estoque de abertura da CBS', campos: f.campos(), permitido: f.permitido };
@@ -881,6 +893,27 @@ const TELAS = {
 		const c = require('../../services/vendas/controle_sucata/catalogo');
 		return { nome: 'Controle de Sucata', campos: c.campos({ PRI: 'PRI', PUB: 'PUB', FIN: 'FIN' }), permitido: async () => () => true };
 	},
+	// Vendas: comissão marketplace, conta corrente do vendedor e acerto ambulante (os nomes dos bancos só entram no SQL)
+	tipo_lancamento_comissao: () => {
+		const c = require('../../services/vendas/tipo_lancamento_comissao/catalogo');
+		return { nome: 'Tipos de Lançamento de Comissão Marketplace', campos: c.campos({ PRI: 'PRI' }), permitido: async () => () => true };
+	},
+	regra_comissao_marketplace: () => {
+		const c = require('../../services/vendas/regra_comissao_marketplace/catalogo');
+		return { nome: 'Regras Comissão Marketplace', campos: c.campos({ PRI: 'PRI', PUB: 'PUB' }), permitido: async () => () => true };
+	},
+	gestao_comissao_marketplace: () => {
+		const c = require('../../services/vendas/gestao_comissao_marketplace/catalogo');
+		return { nome: 'Gerenciador de Comissão Marketplace', campos: c.campos(), permitido: async () => () => true };
+	},
+	conta_corrente_vendedor: () => {
+		const c = require('../../services/vendas/conta_corrente_vendedor/catalogo');
+		return { nome: 'Conta Corrente do Vendedor', campos: c.campos({ PRI: 'PRI', PUB: 'PUB' }), permitido: async () => () => true };
+	},
+	acerto_ambulante: () => {
+		const c = require('../../services/vendas/acerto_ambulante/catalogo');
+		return { nome: 'Acerto de Venda Ambulante', campos: c.campos({ PRI: 'PRI', PUB: 'PUB' }), permitido: async () => () => true };
+	},
 	// Vendas > Notas de débito de antecipações (os nomes dos bancos só entram no SQL)
 	nota_debito_antecipacao: () => {
 		const c = require('../../services/vendas/nota_debito_antecipacao/catalogo');
@@ -978,6 +1011,10 @@ const TELAS = {
 		const c = require('../../services/vendas/expedicoes/catalogo');
 		return { nome: 'Expedições', campos: c.campos(), permitido: async () => () => true };
 	},
+	planilhas_emplacamento: () => {
+		const c = require('../../services/geral/tagliari_planilha/catalogo');
+		return { nome: 'Planilhas de emplacamento', campos: c.campos(), permitido: async () => () => true };
+	},
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
 		return { nome: 'Tipos de veículo', campos: c.campos(), permitido: async () => () => true };
@@ -1045,6 +1082,16 @@ const TELAS = {
 	eventos_impressao: () => {
 		const f = require('../parametro/eventos_impressao_filtros');
 		return { nome: 'Eventos de impressão de usuário', campos: f.campos(), permitido: f.permitido };
+	},
+	// Venda e Faturamento > Gestão de Vendas > Configuração de Email (modelos de e-mail)
+	gestao_vendas_modelos: () => {
+		const f = require('../../services/vendas/gestao_vendas/modelos_email_filtros');
+		return { nome: 'Modelos de e-mail', campos: f.campos(), permitido: f.permitido };
+	},
+	// Parâmetros e Configurações > Tabela IBPT
+	ibpt: () => {
+		const f = require('../parametro/ibpt_filtros');
+		return { nome: 'Tabela IBPT', campos: f.campos(), permitido: f.permitido };
 	},
 	// Parâmetros e Configurações > Eventos de custos e preços
 	eventos_custos: () => {

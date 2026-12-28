@@ -84,7 +84,8 @@ async function veTodasTransacoes(req) {
  */
 async function condicao(req, alias = 'cad_nf', { completa = true } = {}) {
 	let sql = await filiais.condicao(req, `${alias}.FILIAL`);
-	if (!completa) return sql;
+	// O contador não é vendedor nem tem transações liberadas: vê todas as notas das empresas liberadas a ele
+	if (!completa || (req && req.contador)) return sql;
 	if (!(await veOutros(req))) {
 		sql += ` AND ${alias}.CODIGO IN (SELECT vn.COD_NF FROM ${PRI()}.vend_nf vn WHERE vn.VENDEDOR = ${n(req.userId)})`;
 	}

@@ -527,6 +527,7 @@ module.exports.colunasPosicao = colunasPosicao;
 module.exports.colunasMovimentos = colunasMovimentos;
 module.exports.itensPainel = itensPainel;
 module.exports.permitido = permitido;
+module.exports.opcoesListas = opcoesListas;
 module.exports.filtrarPosicao = filtrarPosicao;
 module.exports.camposUsados = camposUsados;
 module.exports.catalogoComBloqueio = catalogoComBloqueio;

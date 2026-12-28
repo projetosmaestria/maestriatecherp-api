@@ -9,6 +9,7 @@ jest.mock('../../databases/sq_principal', () => ({ query: jest.fn(async () => []
 jest.mock('../../utils/banco_empresa', () => ({ banco: (n) => `x_${n}`, prefixo: () => 'x', multiEmpresa: () => false }));
 jest.mock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn(async () => true), ehSupervisor: (s) => s === 'S' }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
+jest.mock('../../utils/parametros_cliente', () => ({ empresaDoLogin: jest.fn(async () => ({ filial: 1 })) }));
 jest.mock('../../services/precos/tabelas', () => ({ configuracao: jest.fn(async () => ({ casas: 4 })) }));
 jest.mock('../../services/parametro/empresa', () => {
 	class ErroValidacao extends Error { constructor(p) { super(p.join('; ')); this.problemas = p; } }
@@ -28,6 +29,7 @@ const custos = require('../../controllers/parametro/eventos_custos');
 const usuarios = require('../../controllers/parametro/usuarios_logados');
 const grupos = require('../../controllers/parametro/empresas_grupos');
 const espelho = require('../../controllers/parametro/tabelas_espelho');
+const parametrosCliente = require('../../utils/parametros_cliente');
 const empresaXkey = require('../../controllers/parametro/empresa_xkey');
 const custosSvc = require('../../services/parametro/eventos_custos');
 const usuariosSvc = require('../../services/parametro/usuarios_logados');
@@ -210,6 +212,20 @@ describe('grupos de produtos por empresa', () => {
 		banco({ 'FROM empresas WHERE': [{ FILIAL: 1 }], 'FROM x_publico.cad_pgru WHERE': [{ codigo: 1 }] });
 		for (const lista of [[1, 999], [1, 'abc'], undefined]) expect((await chamar(grupos.update, req(lista))).statusCode).toBe(422);
 		expect(sqls().some((s) => s.startsWith('DELETE'))).toBe(false);
+	});
+	test.each([
+		['Sim: a do login', [{ exigir: 'S' }], { filial: 1 }, 1], ['Sim, mas a do login não está liberada', [{ exigir: 'S' }], { filial: 2 }, 0],
+		['Sim, sem empresa ativa', [{ exigir: 'S' }], null, 0], ['Não', [{ exigir: 'N' }], { filial: 1 }, 0], ['parâmetros nunca gravados', [], { filial: 1 }, 0],
+	])('empresa inicial com "Exigir a empresa" em %s', async (caso, parametros, login, esperada) => {
+		banco({ EXIGIR_EMPRESA: parametros });
+		parametrosCliente.empresaDoLogin.mockResolvedValueOnce(login);
+		const res = await chamar(grupos.opcoes, pedido());
+		expect([res.statusCode, res.body]).toEqual([200, { filial_inicial: esperada }]);
+		parametrosCliente.empresaDoLogin.mockReset().mockResolvedValue({ filial: 1 });
+	});
+	test('erro do banco nas opções responde 500 com mensagem', async () => {
+		principal.query.mockRejectedValue(new Error('fora do ar'));
+		expect((await chamar(grupos.opcoes, pedido())).statusCode).toBe(500);
 	});
 	test('empresa que não existe responde 404 (a tabela não tem chave estrangeira)', async () => {
 		expect((await chamar(grupos.update, req([1]))).statusCode).toBe(404);

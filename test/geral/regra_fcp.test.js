@@ -10,7 +10,8 @@ jest.mock('../../databases/sq_publico', () => ({
 	escape: (v) => `'${v}'`,
 	transaction: jest.fn(async (rotina) => rotina({ id: 'tx' })),
 }));
-jest.mock('../../utils/banco_empresa', () => ({ banco: (sufixo) => `dp_${sufixo}`, config: () => '0', porEmpresa: (criar) => () => criar() }));
+jest.mock('../../databases/sq_financeiro', () => ({}));
+jest.mock('../../utils/banco_empresa', () => ({ banco: (sufixo) => `dp_${sufixo}`, config: () => '0', multiEmpresa: () => false, porEmpresa: (criar) => () => criar() }));
 
 const publico = require('../../databases/sq_publico');
 const regrasFcp = require('../../services/geral/regra_fcp');
@@ -22,7 +23,8 @@ beforeEach(() => {
 	regras = [];
 	executados = [];
 	jest.clearAllMocks();
-	publico.query.mockImplementation(async (sql, opcoes = {}) => {
+	publico.query.mockImplementation(async (comBanco, opcoes = {}) => {
+		const sql = comBanco.replace(/dp_publico\./g, '');
 		executados.push({ sql, replacements: opcoes.replacements || {}, transaction: opcoes.transaction });
 		const regra = regras.find(([padrao]) => padrao.test(sql));
 		if (!regra) return [];
@@ -139,10 +141,18 @@ describe('validação no banco', () => {
 });
 
 describe('gravação', () => {
+	test('com a transação da simulação, não abre outra e lê tudo por ela', async () => {
+		quando(/FROM regras_fcp r/, [{ codigo: 5, descricao: 'FCP RJ', aplic_prod: 'G', subaplic_prod: 'P', aliquota: '2.00', tipo_prod: 'NNNNNNNNNN' }]);
+		await regrasFcp.gravar(5, BASE, { transaction: { id: 'simulacao' } });
+		expect(publico.transaction).not.toHaveBeenCalled();
+		expect(executados.filter((e) => !/^SHOW/.test(e.sql)).every((e) => e.transaction && e.transaction.id === 'simulacao')).toBe(true);
+	});
+
 	test('inclusão grava regra e itens na mesma transação', async () => {
 		quando(/INSERT INTO regras_fcp/, [77]);
 		quando(/FROM regras_fcp r/, [{ codigo: 77, descricao: 'FCP RJ', aplic_prod: 'E', subaplic_prod: 'P', aliquota: '2.00', tipo_prod: 'NNNNNNNNNN' }]);
-		const regra = await regrasFcp.incluir({ ...BASE, aplic_prod: 'E', subaplic_prod: 'P', itens: ['12', '15'] });
+		const { antes, depois: regra } = await regrasFcp.gravar(0, { ...BASE, aplic_prod: 'E', subaplic_prod: 'P', itens: ['12', '15'] });
+		expect(antes).toBeNull();
 		expect(regra).toMatchObject({ codigo: 77, aplic_prod: 'E' });
 		const [insercao] = sqlCom('INSERT INTO regras_fcp');
 		expect(insercao.transaction).toEqual({ id: 'tx' });
@@ -155,7 +165,7 @@ describe('gravação', () => {
 
 	test('alteração refaz os itens e devolve antes e depois', async () => {
 		quando(/FROM regras_fcp r/, [{ codigo: 5, descricao: 'FCP RJ', aplic_prod: 'G', subaplic_prod: 'P', aliquota: '2.00', tipo_prod: 'NNNNNNNNNN' }]);
-		const { antes, depois } = await regrasFcp.alterar('5', { ...BASE, aliquota: '1' });
+		const { antes, depois } = await regrasFcp.gravar(5, { ...BASE, aliquota: '1' });
 		expect(antes.codigo).toBe(5);
 		expect(depois.codigo).toBe(5);
 		expect(sqlCom('UPDATE regras_fcp SET')[0].replacements).toMatchObject({ id: 5, aliquota: 1 });
@@ -163,7 +173,7 @@ describe('gravação', () => {
 	});
 
 	test('alteração de regra que não existe: 404', async () => {
-		await expect(regrasFcp.alterar('99', BASE)).rejects.toMatchObject({ tipo: 'nao_encontrado' });
+		await expect(regrasFcp.gravar(99, BASE)).rejects.toMatchObject({ tipo: 'nao_encontrado' });
 	});
 });
 

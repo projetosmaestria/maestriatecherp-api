@@ -179,8 +179,8 @@ const avisoLink = (titulo, l) => (l.status === 'SUCCESS'
 	? `O link de pagamento ${l.slug} do título ${titulo} já foi pago. Confira a efetivação em Recebimentos > Links de pagamento.`
 	: `O título ${titulo} já está aguardando a confirmação de outro link de pagamento (${l.slug}).`);
 const avisoLinkOrcamento = (l) => (l.status === 'SUCCESS'
-	? `O link de pagamento ${l.slug} deste orçamento já foi pago. Confira a efetivação em Recebimentos > Links de pagamento.`
-	: `Este orçamento já possui um link de pagamento aguardando confirmação (${l.slug}).`);
+	? `O link de pagamento ${l.slug} deste registro já foi pago. Confira a efetivação em Recebimentos > Links de pagamento.`
+	: `Este registro já possui um link de pagamento aguardando confirmação (${l.slug}).`);
 
 // ----------------------------------------------------------------------------------------------- contexto
 
@@ -205,7 +205,7 @@ async function contexto(alvo) {
 	if (!bloqueio && !(b.r2(alvo.valor) > 0)) bloqueio = 'O registro não tem valor a cobrar.';
 	const tipoTela = (x) => (x ? { codigo: x.codigo, nome: x.nome } : null);
 	return {
-		origem: alvo.origem, codigo: n(alvo.codigo), empresa: n(alvo.empresa), documento: alvo.documento, valor: b.r2(alvo.valor), bloqueio,
+		origem: alvo.origem, codigo: n(alvo.codigo), empresa: n(alvo.empresa), documento: alvo.documento, nome: alvo.nome || '', valor: b.r2(alvo.valor), bloqueio,
 		cliente: cliente ? { codigo: cliente.codigo, nome: cliente.nome, documento: cliente.documento, email: cliente.email, celular: cliente.celular, nascimento: cliente.nascimento, pessoa_fisica: cliente.pessoa_fisica } : null,
 		gateway: {
 			ativo: gate.ativo, disponivel: gate.disponivel, motivo: gate.motivo, tipo: tipoTela(gate.tipo),
@@ -394,7 +394,7 @@ async function conferirCobrancasPix(alvo, codigos) {
 		AND ((PIX_STATUS = 'ATIVA' AND PIX_DATA_EXPIRACAO > :agora) OR (PIX_STATUS = 'CONCLUIDA' AND IFNULL(PIX_BAIXADO, 'N') <> 'S')) ORDER BY ID DESC LIMIT 1`,
 	{ codigos, agora: `${b.agora().data} ${b.agora().hora}` });
 	if (!c) return;
-	const nome = orcamento ? `O orçamento ${n(alvo.codigo)}` : `O título ${n(c.titulo)}`;
+	const nome = orcamento ? `O registro ${n(alvo.codigo)}` : `O título ${n(c.titulo)}`;
 	throw new ErroLink(409, c.status === 'ATIVA' ? `${nome} já possui um PIX ativo aguardando pagamento.` : `${nome} já teve um PIX pago (cobrança ${n(c.id)}) que ainda não foi baixado. Confira em Recebimentos > Links de pagamento antes de cobrar de novo.`);
 }
 

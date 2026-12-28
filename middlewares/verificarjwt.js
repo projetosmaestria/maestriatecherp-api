@@ -13,6 +13,8 @@ const integracao = require('../services/geral/token_integracao');
 const rotasIntegracao = require('../utils/token_api_rotas');
 const acessoContador = require('../services/geral/acesso_contador');
 const rotasContador = require('../utils/contador_rotas');
+const rotasAssistente = require('../mcp/rotas');
+const { TIPO_INTERNO: ASSISTENTE } = require('../mcp/acesso');
 
 // O Express 4 não trata a rejeição de um middleware async: sem este try/catch, uma falha ao consultar o
 // banco (ex.: pool esgotado, "Operation timeout") deixava a requisição sem resposta e virava
@@ -189,6 +191,13 @@ async function verificar(req, res, next) {
         if (!rota.permitido) return res.status(403).json({ codigo: 'rota_nao_liberada', message: acessoContador.MSG_ROTA });
         codigosContador = rota.codigos;
     }
+    // Assistente de IA (mcp/): só as consultas de mcp/rotas.js, com a permissão de cada uma. O contador não usa.
+    let codigosAssistente = [];
+    if (decoded.tipo === ASSISTENTE) {
+        const rota = contador.contador ? { permitido: false } : rotasAssistente.permissaoDaRota(req.method, req.originalUrl);
+        if (!rota.permitido) return res.status(403).json({ codigo: 'rota_nao_liberada', message: 'Esta consulta não está liberada para assistentes de IA.' });
+        codigosAssistente = rota.codigos;
+    }
 	    //const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}})
 
     let url = req.originalUrl.split('/')
@@ -248,8 +257,14 @@ async function verificar(req, res, next) {
                     message: `O seu acesso de contador não tem a permissão ${codigosContador.join(' ou ')}.<br><br><b>Peça a um supervisor da empresa a liberação em Cadastros &gt; Colaboradores &gt; Permissões de acesso.</b>`,
                 });
             }
+            if (codigosAssistente.length && !(await temAlguma(codigosAssistente, userId))) {
+                return res.status(403).json({
+                    codigo: 'sem_permissao', permissao: codigosAssistente[0],
+                    message: `Você não tem a permissão ${codigosAssistente.join(' ou ')} no MaestriaTech.<br><br><b>Peça a um supervisor a liberação em Cadastros &gt; Colaboradores &gt; Permissões de acesso.</b>`,
+                });
+            }
         } catch (erro) {
-            console.error('Erro ao conferir a permissão do contador:', erro && erro.message ? erro.message : erro);
+            console.error('Erro ao conferir a permissão da rota:', erro && erro.message ? erro.message : erro);
             return res.status(500).json({ message: 'Não foi possível validar o acesso. Tente novamente.' });
         }
         contexto.vincularRequisicao(req);

@@ -73,10 +73,25 @@ const ROTAS = [
 	['/regra_contribprev', crud('378')],
 	['/regra_icms_cte', crud('712')],
 	['/regra_pis_cofins_cte', crud('713')],
+	['/regra_imposto', { GET: LIVRE, POST: LIVRE }], // simulação e alterações programadas: o controller confere a permissão da regra
 
 	// XML em lote: baixar sim; enviar e-mail aos clientes da empresa, não
 	['/exportacao_lote', tela('368.01', '368.01')],
+	['/pacote_xml', tela('368.01', '368.01')],
 	['/exportacao_lote/email', { POST: NEGADA }],
+
+	// Tela inicial do Contábil: cada bloco confere a permissão da tela de origem
+	['/contabil_area_contador$', consulta(LIVRE)],
+	['/contabil_conferencia_mes', consulta(LIVRE)], // também por item
+	['/contabil_fechamento_fiscal', { GET: '1074.01', POST: LIVRE }], // fechar e reabrir: cada um com a sua, no controller
+
+	// Guias e impostos: enviar e consultar; a conta a pagar é só da empresa
+	['/contador_guia', tela('1076.01')],
+	['/contador_guia/:id/conta_pagar', BLOQUEADA],
+	// Pendências: os dois lados abrem e respondem; só quem pediu conclui, reabre, cancela ou exclui (no serviço)
+	['/contador_pendencia', tela('1077.01')],
+	// Documentos: só quem enviou altera ou exclui; os de folha pedem a 1077.06 (no serviço)
+	['/contador_documento', tela('1077.01')],
 
 	// Contabilidade. Onde o desktop usa uma permissão só para consultar e gravar (163.01, 172.01), o contador grava com a
 	// 164.02 (Lançamentos, Novo)
@@ -89,6 +104,8 @@ const ROTAS = [
 	['/contabil_razao', consulta('166.01')],
 	['/contabil_diario', consulta('165.01')],
 	['/contabil_balancete', consulta('167.01')],
+	['/contabil_balanco', consulta('167.04')],
+	['/contabil_dre', tela(['167.05', '167.06'], '167.06')],
 	['/contabil_resumo_balancete', tela(['167.02', '167.03'])],
 	['/contabil_demonstrativo_anual', tela(['169.02', '169.03'])],
 	['/contabil_previsto_realizado', consulta('169.02')],

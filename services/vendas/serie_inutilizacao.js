@@ -47,13 +47,16 @@ function faixasLivres(de, ate, ocupadas) {
 }
 
 /** Séries próprias que dividem a numeração na SEFAZ (mesmo CNPJ, modelo e número de série), com a própria. */
-async function seriesDaNumeracao(serie) {
+const seriesDaNumeracao = (serie) => irmasDaNumeracao({ codigo: codigoReal(serie.codigo), mod_sintegra: serie.mod_sintegra, serie: serie.serie });
+
+/** O mesmo, com o código do banco (sem codificar). */
+async function irmasDaNumeracao(serie) {
 	const linhas = await consultar(`SELECT s.CODIGO codigo, s.SERIE serie, e.CNPJ cnpj, s.FILIAL filial FROM series s JOIN empresas e ON e.FILIAL = s.FILIAL
 		WHERE s.MOD_SINTEGRA = :modelo AND IFNULL(s.ORIGEM, 'P') <> 'T'`, { modelo: serie.mod_sintegra });
-	const propria = linhas.find((l) => Number(l.codigo) === codigoReal(serie.codigo));
+	const propria = linhas.find((l) => Number(l.codigo) === serie.codigo);
 	const cnpj = propria ? so(propria.cnpj) : '';
 	const irmas = linhas.filter((l) => cnpj && so(l.cnpj) === cnpj && Number(texto(l.serie)) === Number(serie.serie)).map((l) => Number(l.codigo));
-	return [...new Set([codigoReal(serie.codigo), ...irmas])];
+	return [...new Set([serie.codigo, ...irmas])];
 }
 
 async function ambienteDaEmpresa(filial) {
@@ -243,4 +246,4 @@ async function xml(codigo, { filialLiberada }) {
 	return { nome: `${texto(l.chave) || `inutilizacao_${l.inicio}_${l.fim}`}-procInutNFe.xml`, xml: conteudo };
 }
 
-module.exports = { numeracao, inutilizar, xml, faixasLivres, impedimento, lerPedido, LIMITE_POR_PEDIDO };
+module.exports = { numeracao, inutilizar, xml, faixasLivres, irmasDaNumeracao, ambienteDaEmpresa, ocupadas, impedimento, lerPedido, LIMITE_POR_PEDIDO };

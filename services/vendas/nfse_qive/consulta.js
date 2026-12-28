@@ -41,7 +41,7 @@ async function consultarQive(consulta) {
 		notas.push(regras.resumirNfse(n.id, n.xml, n.xmlAbrasf));
 		xml.set(n.id, { original: comprimir(n.xml), abrasf: comprimir(n.xmlAbrasf) });
 	}
-	return { consulta, notas, xml, truncado, consultado_em: new Date().toISOString() };
+	return { consulta, notas, xml, truncado, consultado_em: new Date().toISOString(), base: bancoEmpresa.prefixo() };
 }
 
 /** Consulta guardada (ou nova, quando atualizar ou vencida). */
@@ -78,12 +78,12 @@ async function notaDaConsulta(q = {}) {
 	const id = String(q.id ?? '').trim();
 	if (!regras.idValido(id)) throw new ErroBaixa(422, 'Identificação da nota inválida.');
 	const consulta = regras.normalizarConsulta(q);
-	const prefixo = `${bancoEmpresa.prefixo()}|${consulta.empresa}|`;
+	const daEmpresa = (v) => v.base === bancoEmpresa.prefixo() && v.consulta.empresa === consulta.empresa;
 	const acharNa = (dados) => {
 		const xml = dados.xml.get(id);
 		return xml ? { dados, xml } : null;
 	};
-	const achado = memoria.procurar((v) => regras.chaveConsulta(bancoEmpresa.prefixo(), v.consulta).startsWith(prefixo) && acharNa(v))
+	const achado = memoria.procurar((v) => daEmpresa(v) && acharNa(v))
 		|| acharNa(await obter(consulta));
 	if (!achado) throw new ErroBaixa(404, 'A nota não foi encontrada na Qive para esta empresa, este tipo e este período. Clique em "Consultar a Qive" e tente de novo.');
 	return {

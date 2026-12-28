@@ -1,6 +1,8 @@
 const b = require('../../financeiro/baixa/banco');
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const regras = require('./regras');
+const catalogo = require('./catalogo');
+const filtroLista = require('../filtro_lista');
 const t = require('./tabelas');
 
 /*
@@ -70,10 +72,15 @@ async function opcoes() {
 	return { ...regras.opcoes(await aceitos()), padroes: t.PADROES, tamanho_descricao: t.TAMANHO_DESCRICAO };
 }
 
+/** Catálogo do filtro avançado para a tela. */
+const camposFiltro = () => catalogo.campos({ PRI: b.PRI() });
+const filtros = async () => filtroLista.paraTela(camposFiltro(), catalogo.opcoes(await opcoes()), catalogo.ATALHOS);
+
 /** Lista: { total, data }. limit -1 = todos (exportação). */
 async function listar(q = {}) {
-	const { sql, params } = regras.condicoesBusca(q);
+	const { sql, params } = filtroLista.aplicar(regras.condicoesBusca(q), q.avancado, camposFiltro());
 	const [cont] = await b.consultar(`SELECT COUNT(*) AS n ${FROM()} WHERE ${sql}`, params);
+	if (filtroLista.somenteTotal(q)) return { total: Number(cont.n) };
 	const pedido = Number(q.limit);
 	const limite = pedido === -1 ? 5000 : Math.min(Math.max(pedido || 50, 1), 500);
 	const linhas = await b.consultar(`SELECT ${COLUNAS} ${FROM()} WHERE ${sql} ORDER BY ${ordem(q)} LIMIT ${limite} OFFSET ${pedido === -1 ? 0 : Math.max(Number(q.offset) || 0, 0)}`, params);
@@ -95,4 +102,4 @@ async function ler(id, tr = null, { travar = false } = {}) {
 	return { ...paraTela(l), comissoes: await uso(l.id, tr) };
 }
 
-module.exports = { aceitos, opcoes, listar, ler, uso };
+module.exports = { aceitos, opcoes, filtros, listar, ler, uso };

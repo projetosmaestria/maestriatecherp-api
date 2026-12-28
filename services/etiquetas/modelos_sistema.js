@@ -277,7 +277,88 @@ const VEICULO_6180 = {
 	],
 };
 
-const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, DESPACHO_ITEM, ENDERECO_6183, ENDERECO_ESTOQUE, MALA_DIRETA_6180, PRODUTO_6180, GRADE_6180, SERIE_LOTE_6180, VEICULO_6180].map((m) => ({
+// ------------------------------------------------------------------- OS, recebimento e produção (services/etiquetas/dados_operacionais.js)
+const OS_100X70 = {
+	chave: 'ORDEM_SERVICO_100X70', nome: 'Ordem de serviço 100 × 70', origem: 'ORDEM_SERVICO', unidade: 'DOCUMENTO', gabarito: 'ROLO_100X70', padrao: true,
+	descricao: 'Etiqueta para prender no equipamento, uma por ordem de serviço: número e código de barras da OS, cliente, telefone, equipamento, série, acessórios, defeito, técnico e previsão.',
+	elementos: [
+		t('numero', 3, 2, 42, 9, 'OS {os.numero}', { tamanho: 18, ...B, ajuste: 'reduzir', linhas_max: 1 }),
+		t('tipo', 3, 11, 42, 4, '{os.tipo}', { tamanho: 8, ajuste: 'cortar', ocultar_vazio: true }),
+		barras('barras', 47, 2, 50, 13, '{os.numero}', { mostrar_texto: false }),
+		linha('l1', 3, 16.5, 94),
+		t('cliente', 3, 17.5, 94, 5.5, '{cliente.nome}', { tamanho: 11, ...B, ajuste: 'reduzir', linhas_max: 1 }),
+		t('contato', 3, 23, 94, 4, 'Tel. {cliente.telefone}  {cliente.celular}', { tamanho: 8, ajuste: 'cortar' }),
+		linha('l2', 3, 28, 94),
+		t('equipamento', 3, 29, 94, 5, '{equipamento.descricao}', { tamanho: 10, ...B, ajuste: 'reduzir', linhas_max: 1, ocultar_vazio: true }),
+		t('marca', 3, 34.5, 46, 4, 'Marca/modelo: {equipamento.marca} {equipamento.modelo}', { tamanho: 8, ajuste: 'cortar' }),
+		t('serie', 51, 34.5, 46, 4, 'Série: {equipamento.serie}', { tamanho: 8, ajuste: 'cortar' }),
+		t('acessorio', 3, 39, 94, 4, 'Acessórios: {equipamento.acessorio}', { tamanho: 8, ajuste: 'cortar', ocultar_vazio: true }),
+		t('defeito', 3, 43.5, 94, 10, 'Defeito: {equipamento.defeito}', { tamanho: 8, linhas_max: 2 }),
+		linha('l3', 3, 55, 94),
+		t('entrada', 3, 56, 46, 4, 'Entrada: {os.data}', { tamanho: 8, ajuste: 'cortar' }),
+		t('previsao', 51, 56, 46, 4, 'Previsão: {os.previsao}', { tamanho: 8, ...B, ajuste: 'cortar' }),
+		t('tecnico', 3, 60.5, 94, 4, 'Técnico: {os.tecnico}', { tamanho: 8, ajuste: 'cortar' }),
+		t('rodape', 3, 65, 94, 3.5, '{empresa.fantasia} - {empresa.telefone}', { tamanho: 6.5, ajuste: 'cortar' }),
+	],
+};
+const RECEBIMENTO_6180 = {
+	chave: 'RECEBIMENTO_PIMACO_6180', nome: 'Recebimento (cobrança) - Pimaco 6180', origem: 'RECEBIMENTO', unidade: 'DOCUMENTO', gabarito: 'PIMACO_6180', padrao: true,
+	descricao: 'Etiqueta em folha Carta Pimaco 6180 (30 por folha), uma por título a receber: cliente, endereço de cobrança, documento, vencimento e valor.',
+	elementos: [
+		t('nome', 2.5, 1.5, 61.7, 4.6, '{cliente.nome}', { tamanho: 8.5, ...B, ajuste: 'reduzir', linhas_max: 1 }),
+		t('endereco', 2.5, 6.3, 61.7, 3.8, '{cobranca.endereco_completo}', { tamanho: 7, ajuste: 'cortar' }),
+		t('bairro', 2.5, 10.1, 61.7, 3.8, '{cobranca.bairro}', { tamanho: 7, ajuste: 'cortar' }),
+		t('cidade', 2.5, 13.9, 61.7, 4, '{cobranca.cep}  {cobranca.cidade_uf}', { tamanho: 7.5, ...B, ajuste: 'cortar' }),
+		t('titulo', 2.5, 19.4, 61.7, 3.8, 'Doc. {titulo.documento}   Venc. {titulo.vencimento}   R$ {titulo.valor}', { tamanho: 6.5, ajuste: 'reduzir', linhas_max: 1 }),
+	],
+};
+const operacao100x50 = (extra) => ({ unidade: 'DOCUMENTO', gabarito: 'ROLO_100X50', padrao: true, ...extra });
+const ENTRADA_100X50 = operacao100x50({
+	chave: 'ENTRADA_OPERACAO_100X50', nome: 'Entrada da operação 100 × 50', origem: 'ENTRADA',
+	descricao: 'Uma etiqueta por entrada da operação de produção: produto, ordem, operação, quantidade, data e hora, fornecedor e o código de barras da entrada (lido no apontamento).',
+	elementos: [
+		t('produto', 3, 2, 94, 9, '{produto.codigo} - {produto.descricao}', { tamanho: 10, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+		t('ordem', 3, 12, 40, 5, 'OP {operacao.producao}', { tamanho: 11, ...B, ajuste: 'cortar' }),
+		t('quantidade', 45, 12, 52, 5, 'Entrada: {entrada.quantidade} {produto.unidade}', { tamanho: 11, ...B, alinhamento: 'direita', ajuste: 'reduzir', linhas_max: 1 }),
+		t('operacao', 3, 18, 94, 4, 'Operação: {operacao.prioridade}. {operacao.descricao}', { tamanho: 8, ajuste: 'cortar' }),
+		barras('barras', 3, 23, 94, 15, '{entrada.codigo_barras}'),
+		t('data', 3, 40, 40, 4, '{entrada.data} {entrada.hora}', { tamanho: 8 }),
+		t('celula', 45, 40, 52, 4, '{operacao.celula}', { tamanho: 8, alinhamento: 'direita', ajuste: 'cortar', ocultar_vazio: true }),
+		t('fornecedor', 3, 44.5, 94, 3.8, 'Fornecedor: {entrada.fornecedor}', { tamanho: 7, ajuste: 'cortar', ocultar_vazio: true }),
+	],
+});
+const APONTAMENTO_100X50 = operacao100x50({
+	chave: 'APONTAMENTO_OPERACAO_100X50', nome: 'Apontamento da operação 100 × 50', origem: 'APONTAMENTO',
+	descricao: 'Uma etiqueta por apontamento da operação de produção: produto, ordem, operação, produzido e perdido, início e término e o código de barras do apontamento.',
+	elementos: [
+		t('produto', 3, 2, 94, 9, '{produto.codigo} - {produto.descricao}', { tamanho: 10, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+		t('ordem', 3, 12, 40, 5, 'OP {operacao.producao}', { tamanho: 11, ...B, ajuste: 'cortar' }),
+		t('quantidade', 45, 12, 52, 5, 'Produzido: {apontamento.produzido} {produto.unidade}', { tamanho: 11, ...B, alinhamento: 'direita', ajuste: 'reduzir', linhas_max: 1 }),
+		t('operacao', 3, 18, 62, 4, 'Operação: {operacao.prioridade}. {operacao.descricao}', { tamanho: 8, ajuste: 'cortar' }),
+		t('perdido', 66, 18, 31, 4, 'Perdido: {apontamento.perdido}', { tamanho: 8, alinhamento: 'direita', ajuste: 'cortar' }),
+		barras('barras', 3, 23, 94, 15, '{apontamento.codigo_barras}'),
+		t('periodo', 3, 40, 94, 4, 'Início: {apontamento.inicio} {apontamento.inicio_hora}   Término: {apontamento.fim} {apontamento.fim_hora}', { tamanho: 8, ajuste: 'cortar' }),
+		t('celula', 3, 44.5, 94, 3.8, '{operacao.celula}  {operacao.recurso}', { tamanho: 7, ajuste: 'cortar' }),
+	],
+});
+const ORDEM_PRODUCAO_100X50 = operacao100x50({
+	chave: 'ORDEM_PRODUCAO_100X50', nome: 'Ordem de produção 100 × 50', origem: 'ORDEM_PRODUCAO',
+	descricao: 'Uma etiqueta por ordem de produção (× cópias): produto, referência, quantidade, lote de produção, lote/série, início e o código de barras com o número da ordem.',
+	elementos: [
+		t('produto', 3, 2, 94, 9, '{produto.descricao}', { tamanho: 11, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+		t('codigos', 3, 11.5, 60, 4, 'Cód. {produto.codigo}   Ref. {produto.referencia}', { tamanho: 8, ajuste: 'cortar' }),
+		t('ordem', 64, 11.5, 33, 5, 'OP {ordem.numero}', { tamanho: 11, ...B, alinhamento: 'direita', ajuste: 'reduzir', linhas_max: 1 }),
+		t('quantidade', 3, 16.5, 45, 4.5, 'Quantidade: {ordem.quantidade} {produto.unidade}', { tamanho: 9, ...B, ajuste: 'cortar' }),
+		t('lote_producao', 50, 17, 47, 4, 'Lote de produção: {ordem.lote_producao}', { tamanho: 8, alinhamento: 'direita', ajuste: 'cortar', ocultar_vazio: true }),
+		barras('barras', 3, 22, 94, 15, '{ordem.numero}'),
+		t('lote', 3, 39, 45, 4, 'Lote/série: {ordem.serie_lote}', { tamanho: 8, ajuste: 'cortar', ocultar_vazio: true }),
+		t('datas', 50, 39, 47, 4, 'Início: {ordem.inicio}', { tamanho: 8, alinhamento: 'direita', ajuste: 'cortar' }),
+		t('rodape', 3, 44, 94, 3.8, '{empresa.fantasia}', { tamanho: 7, ajuste: 'cortar' }),
+	],
+});
+
+const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, DESPACHO_ITEM, ENDERECO_6183, ENDERECO_ESTOQUE, MALA_DIRETA_6180, PRODUTO_6180, GRADE_6180, SERIE_LOTE_6180, VEICULO_6180,
+	OS_100X70, RECEBIMENTO_6180, ENTRADA_100X50, APONTAMENTO_100X50, ORDEM_PRODUCAO_100X50].map((m) => ({
 	...m,
 	midia: gabaritos.midia(m.gabarito),
 	layout: { versao: 1, elementos: m.elementos },

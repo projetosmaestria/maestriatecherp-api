@@ -208,7 +208,7 @@ module.exports.desativar = async function (req, res) {
  * GET /integracoes/ativas — para o menu "Integrações": refeitas no SAX Web e ativadas em alguma empresa liberada.
  * Sem permissão própria (o menu mostra o item com o aviso de acesso negado); só nomes e códigos de empresa.
  * `chaves`: todas as integrações ativas, inclusive as ainda configuradas no SAX desktop (Qive, Precode, Correios...), para o
- * menu mostrar só as telas das integrações que a empresa usa.
+ * menu mostrar só as telas das integrações que a empresa usa. `empresas_chaves`: em quais empresas liberadas cada uma está ligada.
  */
 module.exports.ativas = async function (req, res) {
     try {
@@ -225,7 +225,9 @@ module.exports.ativas = async function (req, res) {
         })).filter((i) => i.empresas.length);
         const chaves = catalogo.INTEGRACOES.map((i) => i.chave)
             .filter((c) => codigos.some((e) => (ligadas.get(e) || new Set()).has(c) || (registradas.get(e) || new Set()).has(c)));
-        res.json({ total: data.length, data, chaves });
+        // Empresas com cada integração ligada, para as ações que dependem da empresa do registro (ex.: etiqueta dos Correios da nota)
+        const empresasChaves = Object.fromEntries(chaves.map((c) => [c, codigos.filter((e) => (ligadas.get(e) || new Set()).has(c))]));
+        res.json({ total: data.length, data, chaves, empresas_chaves: empresasChaves });
     } catch (erro) {
         console.error('Loja de integrações (ativas):', erro);
         res.status(500).json({ message: 'Erro ao consultar as integrações ativas.' });
