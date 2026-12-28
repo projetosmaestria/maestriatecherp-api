@@ -73,13 +73,14 @@ const PRODUTOS_SISTEMA = {
 	FOTOS: { tipo: 'texto', max: 255, rotulo: 'Pasta das fotos dos produtos', ajuda: 'Pasta (no computador ou na rede) onde o SAX desktop guarda as fotos dos produtos quando elas são gravadas como arquivo ou com cópia em disco. O SAX Web usa esta mesma pasta quando o servidor dele a enxerga pelo mesmo caminho; quando o caminho é do Windows (ex.: C:/... ou \\\\servidor\\pasta), o suporte informa ao SAX Web onde essa pasta está montada no servidor. Sem acesso, o SAX Web não grava nem lê arquivos nela.' },
 	ATIVAR_RECURSOS_WMS: { ...SN, rotulo: 'Ativar recursos de armazém (WMS)', ajuda: 'Mostra no cadastro de produtos do SAX desktop a aba Armazém (produto controlado pelo armazém e volumes do produto). Só no SAX desktop: o cadastro de produtos do SAX Web não tem esses campos.' },
 };
-// Ramo da empresa (empresas.SISTEMA, ZCAD_EMPRSISTEMA no desktop): usado em várias telas
+// Ramo da empresa. Na tela é um campo só (perfil de negócio); no banco são empresas.PERFIL_NEGOCIO e a coluna do desktop
+// empresas.SISTEMA (ZCAD_EMPRSISTEMA), ajustada pela API a cada gravação: services/parametro/perfil_negocio.js
 const SISTEMA_EMPRESA = {
-	tipo: 'lista', opcoes: { P: 'Padrão', L: 'Livraria', O: 'Oficina', E: 'Educação' }, rotulo: 'Tipo de sistema da empresa',
-	ajuda: 'Ramo da empresa no cadastro de empresas do desktop. É só o nome de alguns campos e telas; não muda contas nem regras de estoque. Com "Livraria", o cadastro de marcas passa a se chamar "Editoras / Marcas": no SAX desktop, no título das telas de consulta e de cadastro de marcas e no campo "Editora/Marca" de várias consultas; no SAX Web, no menu e nos títulos de Cadastros > Produtos > Marcas. No SAX Web vale a empresa do CNPJ do login (ou a primeira ativa).',
+	tipo: 'lista', perfilNegocio: true, opcoes: require('../services/parametro/perfil_negocio').OPCOES, rotulo: 'Tipo de sistema da empresa',
+	ajuda: 'Ramo de negócio da empresa. Escolhe o modelo de indicadores de BI > Planejamento estratégico (cada ramo tem os seus) e ajusta o nome de alguns campos e telas; não muda contas nem regras de estoque. O SAX desktop conhece só quatro tipos (Padrão, Livraria, Oficina e Educação), e o SAX Web grava o tipo do desktop a partir desta escolha: "Serviços técnicos e oficina" vale como Oficina, "Educação" como Educação, "Varejo e loja virtual: livraria" como Livraria e os demais como Padrão. Com "Varejo e loja virtual: livraria", o cadastro de marcas passa a se chamar "Editoras / Marcas": no SAX desktop, no título das telas de consulta e de cadastro de marcas e no campo "Editora/Marca" de várias consultas; no SAX Web, no menu e nos títulos de Cadastros > Produtos > Marcas. No SAX Web vale a empresa do CNPJ do login (ou a primeira ativa).',
 };
 const PRODUTOS_EMPRESA = {
-	SISTEMA: SISTEMA_EMPRESA,
+	TIPO_SISTEMA: SISTEMA_EMPRESA,
 	DECIMAL_PROD_QTDE: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais da quantidade', ajuda: 'Quantas casas decimais as quantidades de produtos mostram (estoque, compras e vendas) nesta empresa. No cadastro de produtos do SAX Web vale para o estoque mínimo, o máximo, o lote econômico, o saldo por setor e a quantidade e a perda dos componentes da estrutura (componente de unidade não fracionável aceita só número inteiro, como no desktop).' },
 	DECIMAL_PROD_UNIT: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais do valor unitário', ajuda: 'Quantas casas decimais os valores unitários de produtos mostram (preços e custos) nesta empresa. O SAX Web também arredonda com elas os preços que calcula (Desbloqueio de produtos e cadastro de produtos): com até 3 casas o preço fica com 2 casas; com mais, fica com estas casas, e o preço que está a menos de 0,0005 de um valor redondo fica com 2 casas. No cadastro de produtos do SAX Web, os campos de preço e os custos mostram estas casas.' },
 	INSERIR_COD_BARRAS_XML: { ...SN, rotulo: 'Levar o código de barras (GTIN) para a NF-e', ajuda: 'Com "Sim", o código de barras do produto vai para a nota fiscal eletrônica desta empresa e, por isso, o cadastro de produtos (SAX desktop e SAX Web) confere se ele é um GTIN válido (8, 12, 13 ou 14 dígitos com o dígito verificador certo) ao gravar um código de barras novo ou alterado.' },
@@ -728,7 +729,7 @@ const NECESSIDADE_EMPRESA = {
 	CONSID_COMPRAS: { ...SN, rotulo: 'Contar os pedidos de compra a receber na necessidade de compra', ajuda: 'No SAX desktop, deixa marcada a caixa "Comprado" ao abrir a Necessidade de compra (os pedidos de compra aprovados e ainda não recebidos diminuem a necessidade). No SAX Web, quando a fórmula do estoque real (Parâmetros do sistema > Estoque real) não tem os pedidos de compra, "Sim" faz o saldo a receber entrar à parte no disponível projetado, aparecendo separado na prévia; com "Não", o a receber só é mostrado. Se a fórmula já tem os pedidos de compra, eles contam uma vez só. Vale a empresa do CNPJ do login (ou a primeira ativa).' },
 	DECIMAL_PROD_QTDE_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS.ajuda} Na Necessidade de compra (SAX desktop e SAX Web), é o número de casas da quantidade sugerida: no SAX Web, a sugestão de uma unidade fracionável de fator 1 é arredondada para cima nestas casas (unidade com fator maior que 1 ou não fracionável sai sempre inteira).` },
 	DECIMAL_PROD_UNIT_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_UNIT_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_UNIT_COMPRAS.ajuda} Na Necessidade de compra do desktop, formata o último custo e o custo médio da grade. (O SAX Web mostra os valores em reais.)` },
-	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda} Na Necessidade de compra do desktop, a marca aparece como "Editora" (só no SAX desktop: a Necessidade de compra do SAX Web mostra "Marca").` },
+	TIPO_SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda} Na Necessidade de compra do desktop, com "Varejo e loja virtual: livraria" a marca aparece como "Editora" (só no SAX desktop: a Necessidade de compra do SAX Web mostra "Marca").` },
 };
 
 // Setores de estoque (_Shared/SETORES.pas e CADSETORES.pas do desktop; Compras > Cadastros > Setores de estoque do SAX Web)
@@ -894,7 +895,7 @@ const PENDENTES_SISTEMA = {
 const PENDENTES_EMPRESA = {
 	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NOS_PENDENTES} (SAX desktop e SAX Web), é o número de casas das quantidades pendente, estoque e atendida; em branco, vale a casa decimal da quantidade da empresa. No SAX Web vale a empresa do CNPJ do login (ou a primeira ativa).` },
 	DECIMAL_PROD_UNIT_VENDAS: { ...ETIQUETAS_EMPRESA.DECIMAL_PROD_UNIT_VENDAS, ajuda: `Casas decimais dos valores unitários (preços e custos) nas vendas desta empresa.${NOS_PENDENTES} (SAX desktop e SAX Web), é o número de casas do último custo; em branco, vale a casa decimal do valor unitário da empresa. No SAX Web vale a empresa do CNPJ do login (ou a primeira ativa).` },
-	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_PENDENTES} (SAX desktop e SAX Web), com "Livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
+	TIPO_SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_PENDENTES} (SAX desktop e SAX Web), com "Varejo e loja virtual: livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
 };
 const NOS_SEM_MOVIMENTO = ' No relatório de produtos sem movimentação';
 const SEM_MOVIMENTO_SISTEMA = {
@@ -903,7 +904,7 @@ const SEM_MOVIMENTO_SISTEMA = {
 };
 const SEM_MOVIMENTO_EMPRESA = {
 	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NOS_SEM_MOVIMENTO} (SAX Web), é o número de casas das quantidades (estoque atual e anterior, compras, vendas e outras saídas, na unidade base); em branco, vale a casa decimal da quantidade da empresa. Vale a empresa do CNPJ do login (ou a primeira ativa). O relatório não tem regra própria: o desktop só usa a razão social no cabeçalho.` },
-	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_SEM_MOVIMENTO} (SAX Web), com "Livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
+	TIPO_SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_SEM_MOVIMENTO} (SAX Web), com "Varejo e loja virtual: livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
 };
 
 // Planilha do estoque geral (VENDAS/RelEstoqueGeral.pas do desktop, relatório 061; Compras > Estoque > Relatórios > Planilha do estoque geral do SAX Web)
@@ -916,7 +917,7 @@ const PLANILHA_SISTEMA = {
 const PLANILHA_EMPRESA = {
 	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NA_PLANILHA} (SAX desktop e SAX Web), é o número de casas das quantidades (estoques, movimentos e vendas). Vale a empresa escolhida no filtro ou, sem ela, a do login.` },
 	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NA_PLANILHA} (SAX desktop e SAX Web), é o número de casas do preço da tabela e dos custos unitários. Vale a empresa escolhida no filtro ou, sem ela, a do login.` },
-	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NA_PLANILHA} (SAX Web), com "Livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
+	TIPO_SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NA_PLANILHA} (SAX Web), com "Varejo e loja virtual: livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
 };
 
 // Relatório de pedidos por produto (VENDAS/PedidosProduto.pas do desktop; Vendas > Relatórios gerenciais > Pedidos por produto do SAX Web)
@@ -926,7 +927,7 @@ const PEDIDOS_PRODUTO_SISTEMA = {
 };
 const PEDIDOS_PRODUTO_EMPRESA = {
 	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NOS_PEDIDOS_PRODUTO} (SAX desktop e SAX Web), é o número de casas das quantidades (pedida, saldo a atender, separada e faturada) na tela e nos relatórios; em branco, vale a casa decimal da quantidade da empresa (sem nenhuma, 3). No SAX Web vale a empresa do CNPJ do login (ou a primeira ativa).` },
-	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_PEDIDOS_PRODUTO} (SAX desktop e SAX Web), com "Livraria" o filtro de marca passa a se chamar "Editora/Marca"; com "Oficina", o desktop chama os códigos do produto de "Nº do fabricante" e "Nº original" (no SAX Web as colunas mostram os dois nomes: "Cód. de barras / nº do fabricante" e "Referência / nº original").` },
+	TIPO_SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_PEDIDOS_PRODUTO} (SAX desktop e SAX Web), com "Varejo e loja virtual: livraria" o filtro de marca passa a se chamar "Editora/Marca"; com "Serviços técnicos e oficina", o desktop chama os códigos do produto de "Nº do fabricante" e "Nº original" (no SAX Web as colunas mostram os dois nomes: "Cód. de barras / nº do fabricante" e "Referência / nº original").` },
 };
 
 // Relatório de vendas, custos e lucros (VENDAS/RelVendaCustoLucroProd.pas do desktop, relatório 321; Vendas > Relatórios gerenciais > Vendas, custos e lucros do SAX Web)
@@ -940,7 +941,7 @@ const VCL_EMPRESA = {
 	DIAS_VISTA: { tipo: 'numero', min: 0, max: 999, rotulo: 'Dias para a venda contar como à vista', ajuda: `Prazo, em dias, até o qual a venda conta como "à vista": a nota cuja última parcela vence em até estes dias depois da emissão (ou que não gerou contas a receber) é à vista; as demais, a prazo.${NO_VCL} (SAX desktop e SAX Web), vale para o agrupamento "À vista / a prazo". No SAX Web conta a partir da data de emissão da nota e usa os dias da empresa da nota (o desktop comparava com a data de hoje).` },
 	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_VCL} (SAX desktop e SAX Web), é o número de casas das quantidades na grid, nos totais e na exportação. No SAX Web vale a empresa escolhida no filtro da tela ou, sem ela, a do login (sem o parâmetro preenchido, 3 casas).` },
 	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NO_VCL} (SAX desktop e SAX Web), é o número de casas do preço médio, do preço de tabela médio e do custo unitário médio. No SAX Web vale a empresa escolhida no filtro da tela ou, sem ela, a do login (sem o parâmetro preenchido, 2 casas).` },
-	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NO_VCL} (SAX desktop e SAX Web), com "Livraria" o filtro e o agrupamento de marca passam a se chamar "Editora/Marca".` },
+	TIPO_SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NO_VCL} (SAX desktop e SAX Web), com "Varejo e loja virtual: livraria" o filtro e o agrupamento de marca passam a se chamar "Editora/Marca".` },
 };
 
 // Ranqueamento de vendas (SAX desktop: Configurações > Supervisor > Parâmetros Ranqueamento de Vendas,
@@ -1280,6 +1281,8 @@ const ASSUNTOS = {
 			reativacao_dias_inativo: { tipo: 'numero', min: 2, max: 3650, padrao: 180, tabela: 'empresa_parametros', rotulo: 'Dias para cliente inativo', ajuda: 'Na Reativação de clientes (CRM), o cliente sem comprar há mais que este número de dias é "inativo": entra no indicador de inativos, no valor que deixou de comprar e nos gráficos de inativos por vendedor, UF, rede/grupo e segmento. "Reativados" são os que voltaram a comprar depois de ficar mais que estes dias parados. Precisa ser maior que os dias para cliente em risco. (Só no SAX Web.)' },
 		},
 	},
+	// BI > Planejamento estratégico: o perfil de negócio escolhe o modelo de indicadores (services/bi/planejamento)
+	planejamento_estrategico: { rotulo: 'BI: planejamento estratégico', icone: 'fa-sitemap', empresa: { TIPO_SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda} Em BI > Planejamento estratégico, é o que define quais indicadores a empresa pode acompanhar em cada nível de gestão; sem a escolha, a tela pede para escolher o tipo aqui.` } } },
 	crm: { rotulo: 'CRM: estratégias, leads e oportunidades', icone: 'fa-bullseye', sistema: CRM_SISTEMA, empresa: CRM_EMPRESA },
 	fornecedores: { rotulo: 'Fornecedores', icone: 'fa-truck-loading', sistema: FORNECEDORES_SISTEMA },
 	produtos: { rotulo: 'Produtos', icone: 'fa-box', sistema: PRODUTOS_SISTEMA, empresa: PRODUTOS_EMPRESA },
@@ -1344,7 +1347,7 @@ const ASSUNTOS = {
 		sistema: { ...PPCP_SISTEMA, INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda} No ajuste de empenho (SAX desktop e SAX Web), o custo do componente incluído ou trocado é o custo médio vezes o índice quando o produto é indexado.` } },
 		empresa: {
 			DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda} No ajuste de empenho (SAX desktop e SAX Web), as quantidades prevista, utilizada e perdida dos componentes e a quantidade das perdas aparecem com estas casas; no SAX Web as quantidades digitadas aceitam no máximo estas casas (vale a empresa da ordem de produção).` },
-			SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda} No ajuste de empenho do SAX desktop, com "Oficina" as colunas ocultas de códigos do produto passam a se chamar "Núm. do fabr." e "Núm. original" (só no SAX desktop: o SAX Web não mostra essas colunas).` },
+			TIPO_SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda} No ajuste de empenho do SAX desktop, com "Serviços técnicos e oficina" as colunas ocultas de códigos do produto passam a se chamar "Núm. do fabr." e "Núm. original" (só no SAX desktop: o SAX Web não mostra essas colunas).` },
 			// CadFerramentas.pas lê no FormShow (FORM_UNIT), mas não usa: o campo tem duas casas fixas
 			DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} No cadastro de ferramentas (PPCP) ele não muda o custo por hora: o SAX desktop lê este parâmetro, mas mostra sempre 2 casas; no SAX Web a listagem mostra 2 casas e o cadastro aceita até 4.` },
 		},
