@@ -193,7 +193,7 @@ describe('captura do saldo', () => {
 	});
 
 	test('pendentes que sumiram do banco saem do extrato (nunca conciliadas)', async () => {
-		falso.quando(/SITUACAO_BANCO = 'P'[\s\S]*CHAVE_BANCO NOT IN/, [{ codigo: 55 }]);
+		falso.quando(/CHAVE_BANCO AS chave[\s\S]*SITUACAO_BANCO = 'P'[\s\S]*CONCILIADO, 'N'\) <> 'S'/, [{ codigo: 55, chave: 'OF:x' }, { codigo: 56, chave: 'OF:y' }]);
 		const n = await of.retirarPendentesSumidas('T', 7, '2026-11-01', '2026-11-10', ['OF:y']);
 		expect(n).toBe(1);
 		expect(falso.gravados(/DELETE FROM pub\.cad_extratobanco_linhas WHERE CODIGO IN/)[0].repl).toEqual({ ids: [55] });
