@@ -21,8 +21,9 @@ describe('open_finance_service: leitura do extrato sem limite de páginas', () =
 	jest.doMock('../../services/financeiro/conciliacao/sugestao', () => ({}));
 	jest.doMock('../../services/financeiro/conciliacao/saldos', () => ({}));
 	jest.doMock('../../services/financeiro/open_finance_empresas', () => ({ listar: () => [], marcarEmpresaAtual: jest.fn() }));
+	const aguardarVez = jest.fn(async () => {});
 	jest.doMock('../../services/financeiro/open_finance_limites', () => ({
-		situacaoSincronizacao: jest.fn(), aguardarVez: async () => {}, ehLimiteProtocolo: () => false, ehLimitePorMinuto: () => false,
+		situacaoSincronizacao: jest.fn(), aguardarVez, INTERVALO_PAGINA_MS: 2000, ESPERA_LIMITE_MS: 61000, ehLimiteProtocolo: () => false, ehLimitePorMinuto: () => false,
 	}));
 	jest.doMock('../../databases/fachada', () => ({ aoAbrirEmpresa: jest.fn() }));
 	const openFinance = require('../../services/financeiro/open_finance_service');
@@ -53,6 +54,8 @@ describe('open_finance_service: leitura do extrato sem limite de páginas', () =
 
 	beforeEach(() => {
 		consultas = [];
+		aguardarVez.mockClear();
+		jest.spyOn(console, 'warn').mockImplementation(() => {});
 		jest.spyOn(console, 'error').mockImplementation(() => {});
 	});
 	afterEach(() => { jest.restoreAllMocks(); });
@@ -63,6 +66,8 @@ describe('open_finance_service: leitura do extrato sem limite de páginas', () =
 		expect(unicos(r)).toBe(12650);
 		expect(r.truncado).toBeUndefined();
 		expect(consultas).toHaveLength(247);
+		expect(aguardarVez).toHaveBeenCalledTimes(247);
+		expect(aguardarVez).toHaveBeenCalledWith('transacoes', 2000);
 		expect(consultas[0].get('page')).toBe('1');
 		expect(consultas[1].get('page')).toBeNull();
 		expect(consultas[1].get('cursor')).toBe('p2');
@@ -94,6 +99,19 @@ describe('open_finance_service: leitura do extrato sem limite de páginas', () =
 		const r = await ler();
 		expect(unicos(r)).toBe(500);
 		expect(consultas).toHaveLength(11);
+	});
+
+	test('HTTP 429 no meio: espera 1 minuto e continua da mesma página', async () => {
+		const esperas = [];
+		jest.spyOn(global, 'setTimeout').mockImplementation((f, ms) => { esperas.push(ms); f(); return 0; });
+		global.fetch = jest.fn()
+			.mockResolvedValueOnce(resposta(200, { data: { credit: gerar(50, 'c'), debit: [] }, meta: { nextCursor: 'p2' } }))
+			.mockResolvedValueOnce(resposta(429, { message: 'Too Many Requests' }))
+			.mockResolvedValueOnce(resposta(200, { data: { credit: gerar(10, 'x'), debit: [] }, meta: { nextCursor: null } }));
+		const r = await ler();
+		expect(unicos(r)).toBe(60);
+		expect(esperas).toEqual([61000]);
+		expect(global.fetch.mock.calls[2][0]).toBe(global.fetch.mock.calls[1][0]);
 	});
 
 	test('recusa da TecnoSpeed no meio (4xx): lança o erro, sem dar o período como lido', async () => {
