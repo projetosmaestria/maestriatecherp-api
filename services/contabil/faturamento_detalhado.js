@@ -1,7 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const filiais = require('../../utils/filiais_usuario');
-const { banco } = require('../../utils/banco_empresa');
+const bancoEmpresa = require('../../utils/banco_empresa');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const filtros = require('../../controllers/contabil/faturamento_detalhado_filtros');
 const competenciaFiltros = require('../../controllers/contabil/competencia_filtros');
@@ -11,8 +11,9 @@ const competenciaFiltros = require('../../controllers/contabil/competencia_filtr
  * CONTABIL/RelFaturDetalhados.pas + relatorioFaturDetalhado.fr3. Só leitura: a mesma consulta serve a tela, a planilha,
  * o CSV e o PDF. Decisões em docs/contabil/faturamento_detalhado/01_decisoes.md.
  *
- * Notas: todas as gravadas sem erro, pela data de saída/entrada, inclusive só de serviço e conhecimentos de transporte
- * (o PDF do desktop partia dos itens de produto e deixava as duas de fora), de qualquer série.
+ * Notas: todas as gravadas sem erro, pela data de saída/entrada, inclusive só de serviço e conhecimentos de transporte, de
+ * qualquer série. O PDF do desktop partia dos itens de produto e deixava as duas de fora; desde 29/12/2026 ele segue estas
+ * mesmas regras (consulta conferida nota a nota com esta, nas bases de teste).
  * Impostos: a soma dos itens (mvto_tributos); sem valor nos itens, o da nota. `diverge` marca a nota em que algum
  * imposto dos itens não é igual ao da nota (nas compras é comum: a nota traz o do fornecedor e os itens, o crédito).
  * Totais: entradas, saídas e geral, sem as canceladas, que aparecem na lista.
@@ -31,6 +32,7 @@ const MAX_CODIGOS = 1000;
 const MAX_ITENS = 200;
 const VALORES = Object.keys(VALOR);
 
+const { banco } = bancoEmpresa;
 const consultar = (sql, replacements = {}) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
 const texto = (v) => String(v ?? '').trim();
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
@@ -54,11 +56,33 @@ function lerPeriodo(q) {
 	return { de, ate };
 }
 
-/** Notas com as somas dos itens; `quais` limita as notas somadas (apelido nx). */
-function from(quais) {
+/*
+ * IBS e CBS dos itens ficam em tabelas que só existem nas bases com o desktop atualizado para a reforma tributária (em
+ * 29/12/2026, 12 das 24 bases de teste não as tinham e a tela dava erro em qualquer consulta). Sem elas, IBS e CBS ficam
+ * zerados. Só a presença é guardada: a base pode ser atualizada com a API no ar.
+ */
+const TABELAS_IBSCBS = ['mvto_produtos_ibscbs', 'mvto_servico_ibscbs'];
+const ibscbsConferido = bancoEmpresa.porEmpresa(() => ({ existe: false }));
+async function temIbsCbs() {
+	const cache = ibscbsConferido();
+	if (cache.existe) return true;
+	const [t] = await consultar('SELECT COUNT(*) n FROM information_schema.TABLES WHERE TABLE_SCHEMA = :banco AND TABLE_NAME IN (:tabelas)',
+		{ banco: String(banco('principal')), tabelas: TABELAS_IBSCBS });
+	cache.existe = Number(t && t.n) === TABELAS_IBSCBS.length;
+	return cache.existe;
+}
+
+/** Notas com as somas dos itens; `quais` limita as notas somadas (apelido nx); `ibscbs`: a base tem as tabelas de IBS e CBS. */
+function from(quais, ibscbs) {
 	const colunas = [...new Set(Object.values(IMPOSTOS).map((x) => x.item))];
 	const ibs = 'i.VALOR_IBS_ESTADUAL + i.VALOR_IBS_MUNICIPAL ibs, i.VALOR_CBS cbs';
 	const reforma = `${quais} AND nx.DATA_EMISSAO >= '${filtros.INICIO_IBSCBS}'`;
+	const somaIbsCbs = ibscbs ? `SELECT u.nota, SUM(u.ibs) IBS, SUM(u.cbs) CBS FROM (
+			SELECT nx.CODIGO nota, ${ibs} FROM cad_nf nx JOIN mvto_produtos m ON m.CHAVE_MVTO = nx.CODIGO AND m.TIPO = 'F'
+				JOIN mvto_produtos_ibscbs i ON i.MOVIMENTO_PRODUTO_ID = m.CODIGO WHERE ${reforma}
+			UNION ALL SELECT nx.CODIGO, ${ibs} FROM cad_nf nx JOIN mvto_servicos m ON m.CHAVE_MVTO = nx.CODIGO
+				JOIN mvto_servico_ibscbs i ON i.MOVIMENTO_SERVICO_ID = m.CODIGO WHERE ${reforma}) u GROUP BY u.nota`
+		: 'SELECT 0 nota, 0 IBS, 0 CBS FROM DUAL WHERE 1 = 0';
 	return `cad_nf n
 	LEFT JOIN series s ON s.CODIGO = n.SERIE
 	LEFT JOIN transacoes t ON t.CODIGO = n.TRANSACAO AND t.FILIAL = n.FILIAL
@@ -68,11 +92,7 @@ function from(quais) {
 	LEFT JOIN ${banco('publico')}.cad_vend v ON v.CODIGO = n.VEND1
 	LEFT JOIN (SELECT b.CHAVE_MVTO, ${colunas.map((c) => `SUM(b.${c}) ${c}`).join(', ')}
 		FROM cad_nf nx JOIN mvto_tributos b ON b.CHAVE_MVTO = nx.CODIGO WHERE ${quais} GROUP BY b.CHAVE_MVTO) tr ON tr.CHAVE_MVTO = n.CODIGO
-	LEFT JOIN (SELECT u.nota, SUM(u.ibs) IBS, SUM(u.cbs) CBS FROM (
-		SELECT nx.CODIGO nota, ${ibs} FROM cad_nf nx JOIN mvto_produtos m ON m.CHAVE_MVTO = nx.CODIGO AND m.TIPO = 'F'
-			JOIN mvto_produtos_ibscbs i ON i.MOVIMENTO_PRODUTO_ID = m.CODIGO WHERE ${reforma}
-		UNION ALL SELECT nx.CODIGO, ${ibs} FROM cad_nf nx JOIN mvto_servicos m ON m.CHAVE_MVTO = nx.CODIGO
-			JOIN mvto_servico_ibscbs i ON i.MOVIMENTO_SERVICO_ID = m.CODIGO WHERE ${reforma}) u GROUP BY u.nota) ib ON ib.nota = n.CODIGO`;
+	LEFT JOIN (${somaIbsCbs}) ib ON ib.nota = n.CODIGO`;
 }
 
 const SELECT = () => `n.CODIGO codigo, n.FILIAL empresa, ${SQL.EMPRESA} empresa_nome, n.NUMERO_NF numero, TRIM(s.NOME) serie, s.MOD_SINTEGRA modelo,
@@ -170,7 +190,7 @@ function montarTotais(linhas) {
 /** Notas do filtro com os totais; `somente_total` devolve só a quantidade. */
 async function listar(req, q = {}) {
 	const { where, repl } = await condicoes(req, q);
-	const de = `${from(DO_PERIODO)} WHERE ${where}`;
+	const de = `${from(DO_PERIODO, await temIbsCbs())} WHERE ${where}`;
 	if (String(q.somente_total) === '1') {
 		const [s] = await consultar(`SELECT COUNT(*) total FROM ${de}`, repl);
 		return { total: Number(s.total) || 0 };
@@ -190,7 +210,7 @@ async function listar(req, q = {}) {
 /** A nota com os impostos lado a lado (itens × nota) e os itens; 404 se não existe ou é de empresa não liberada. */
 async function ler(req, id) {
 	const codigo = /^\d{1,10}$/.test(String(id)) ? Number(id) : 0;
-	const [l] = codigo ? await consultar(`SELECT ${SELECT()} FROM ${from('nx.CODIGO = :codigo')} WHERE n.CODIGO = :codigo AND n.ERRO_GRAV <> 'S'${await filiais.condicao(req, 'n.FILIAL')}`, { codigo }) : [];
+	const [l] = codigo ? await consultar(`SELECT ${SELECT()} FROM ${from('nx.CODIGO = :codigo', await temIbsCbs())} WHERE n.CODIGO = :codigo AND n.ERRO_GRAV <> 'S'${await filiais.condicao(req, 'n.FILIAL')}`, { codigo }) : [];
 	if (!l) throw new ErroFaturamento('nao_encontrado', 'Nota não encontrada.');
 	const itens = await consultar(`SELECT * FROM (
 		SELECT 'P' tipo, m.ITEM item, m.PRODUTO codigo, TRIM(p.DESCRICAO) descricao, m.CFOP cfop, m.QUANTIDADE quantidade, TRIM(m.UNIDADE) unidade, m.TOTAL - m.VALOR_DESCONTO total

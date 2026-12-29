@@ -2,7 +2,8 @@
 
 Desktop: `CONTABIL/RelFaturDetalhados.pas` e `relatorioFaturDetalhado.fr3`. Aprovadas em 23/12/2026.
 
-1. Todas as notas, inclusive só de serviço (o relatório padrão do desktop as deixa de fora) e conhecimentos de transporte.
+1. Todas as notas, inclusive só de serviço (o relatório padrão do desktop as deixava de fora até a correção de
+   29/12/2026) e conhecimentos de transporte.
 2. Imposto dos itens; na falta dele, o da nota; aviso quando divergirem.
 3. Totais de entradas, saídas e geral. Canceladas aparecem e não somam.
 4. Filtros do desktop, inclusive projeto e atividade das parcelas, mais filtro avançado e escolha de colunas.
