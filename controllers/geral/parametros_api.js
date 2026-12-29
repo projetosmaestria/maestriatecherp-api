@@ -3,6 +3,8 @@ const auditoria = require('../../utils/auditoria');
 const { statusDoErro, MENSAGEM_OCUPADO, bancoOcupado } = require('../../utils/erro_banco');
 const parametros = require('../../services/geral/parametros_api');
 const filtros = require('../../services/geral/parametros_api/filtros');
+const senhas = require('../../services/geral/confirmar_senha');
+const { avisarSupervisores } = require('../../services/geral/token_integracao');
 const filiais = require('../../utils/filiais_usuario');
 const { respondeuFiltroInvalido } = require('../../utils/listagem_cadastro');
 
@@ -18,10 +20,11 @@ const { respondeuFiltroInvalido } = require('../../utils/listagem_cadastro');
  *   GET    /parametros_api/token                  um token novo (não grava)
  *   GET    /parametros_api/                       listagem (token mascarado; filtro avançado, colunas e ordem)
  *   GET    /parametros_api/:id                    um parâmetro completo (sem a senha e sem o token)
- *   GET    /parametros_api/:id/token              o token completo, quando guardado em texto (470.05, fica no log)
+ *   POST   /parametros_api/:id/token              { senha } o token completo: só supervisor ou acesso restrito, com a
+ *                                                 própria senha; fica no histórico e avisa os supervisores no sino
  *   POST   /parametros_api/:id/novo_token         gera um token novo (470.05); o de integração anterior vale 7 dias
  *   POST   /parametros_api/:id/converter          converte em token de integração (470.03 + 470.05)
- *   POST   /parametros_api/                       inclui (470.02); token de integração novo volta só nesta resposta
+ *   POST   /parametros_api/                       inclui (470.02); devolve o token de integração novo
  *   PUT    /parametros_api/:id                    altera (470.03)
  *   DELETE /parametros_api/:id                    exclui com as listas (470.04)
  *
@@ -35,7 +38,7 @@ const PERMISSOES = {
 	novo: { codigo: '470.02', funcao: 'Novo (470.02)', acao: 'cadastrar parâmetros da API' },
 	alterar: { codigo: '470.03', funcao: 'Alterar (470.03)', acao: 'alterar parâmetros da API' },
 	excluir: { codigo: '470.04', funcao: 'Excluir (470.04)', acao: 'excluir parâmetros da API' },
-	token: { codigo: '470.05', funcao: 'Ver / gerar novo token (470.05)', acao: 'ver ou gerar um novo token da API' },
+	token: { codigo: '470.05', funcao: 'Ver / gerar novo token (470.05)', acao: 'gerar um novo token da API' },
 };
 
 const CAMINHO_COLABORADOR = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; 003 - Vendedores';
@@ -59,6 +62,7 @@ const recusa = (p) => ({
 
 function responderErro(res, erro, contexto) {
 	if (respondeuFiltroInvalido(erro, res)) return res;
+	if (erro instanceof senhas.ErroSenha) return res.status(erro.status).json({ message: erro.message, campo: 'senha' });
 	if (erro instanceof parametros.ErroParametroApi) return res.status(erro.status).json({ message: erro.message, ...(erro.detalhes || {}) });
 	if (bancoOcupado(erro)) return res.status(503).json({ message: MENSAGEM_OCUPADO });
 	console.error(`Parâmetros da API: erro ao ${contexto}:`, erro.message);
@@ -128,11 +132,37 @@ module.exports.novoColaborador = rota('novo', 'criar o usuário de integração'
 	res.status(201).json({ message: 'Usuário de integração criado. Defina as permissões e as filiais dele em Cadastros > Colaboradores.', codigo: r.codigo });
 });
 
-module.exports.verToken = rota('token', 'mostrar o token', async (req, res) => {
+/** Ver o token já gravado: supervisor ou acesso restrito, na própria conta (não vale acessando como outro colaborador). */
+const podeVerToken = (req) => req.supervisor === 'S' && !req.acessadoPor && !req.integracao;
+
+/** Quem viu, para o histórico e o aviso: no acesso restrito, o e-mail da Xkey (o colaborador é só a referência). */
+async function quemViu(req) {
+	if (req.restrito) return `Acesso restrito (${req.restritoUsuario})`;
+	const u = await auditoria.usuarioDaAuditoria(req);
+	return u.nome || u.apelido || `Usuário ${req.userId}`;
+}
+
+module.exports.verToken = rota('acessar', 'mostrar o token', async (req, res) => {
+	if (!podeVerToken(req)) {
+		return res.status(403).json({
+			message: 'Só um supervisor ou o acesso restrito pode ver o token, usando a própria conta.<br><br>Se o token se perdeu, peça a um supervisor ou gere um novo (permissão 470.05).',
+			codigo: 'so_supervisor',
+		});
+	}
 	const id = idDe(req.params.id);
 	if (!id) return res.status(404).json({ message: 'Parâmetro da API não encontrado.' });
 	const r = await parametros.lerToken(id);
+	await senhas.confirmar(req, (req.body || {}).senha);
+
+	const quem = await quemViu(req);
+	await auditoria.registrar(req, { ...LOG, rotulos: { token: 'Token' }, registroId: id, acao: 'A', antes: { token: 'oculto' }, depois: { token: `visualizado por ${quem}` } });
 	await auditoria.logDesktop(req, '2', `${parametros.regras.textoLog(id, r.descricao)} - TOKEN VISUALIZADO`);
+	try {
+		await avisarSupervisores(id, 'Token da API visualizado',
+			`${quem} viu o token "${r.descricao || id}". Se você não reconhece este acesso, gere um novo token e troque a senha do usuário.`);
+	} catch (erro) {
+		console.error('Parâmetros da API: falha ao avisar os supervisores da visualização do token:', erro.message);
+	}
 	enviarComToken(res, { token: r.token });
 });
 
@@ -142,7 +172,10 @@ module.exports.novoToken = rota('token', 'gerar um novo token', async (req, res)
 	const r = await parametros.gerarNovoToken(id);
 	await auditoria.registrar(req, { ...LOG, rotulos: { token: 'Token' }, registroId: id, acao: 'A', antes: { token: 'anterior' }, depois: { token: r.anterior_ate ? 'novo (o anterior vale por 7 dias)' : 'novo' } });
 	await auditoria.logDesktop(req, '2', `${parametros.regras.textoLog(id, r.descricao)} - NOVO TOKEN`);
-	enviarComToken(res, { message: 'Token novo gerado. Copie-o agora: depois ele não aparece de novo.', token: r.token, anterior_ate: r.anterior_ate, tipo: r.tipo });
+	enviarComToken(res, {
+		message: r.ver_depois ? 'Token novo gerado. Copie-o agora: depois, só um supervisor consegue vê-lo.' : 'Token novo gerado. Copie-o agora: depois ele não aparece de novo.',
+		token: r.token, anterior_ate: r.anterior_ate, tipo: r.tipo, ver_depois: r.ver_depois,
+	});
 });
 
 module.exports.converter = rota('alterar', 'converter em token de integração', async (req, res) => {
@@ -173,7 +206,8 @@ module.exports.ver = rota('acessar', 'carregar o parâmetro da API', async (req,
 	const id = idDe(req.params.id);
 	const dados = id ? await parametros.ler(id) : null;
 	if (!dados) return res.status(404).json({ message: 'Parâmetro da API não encontrado.' });
-	res.json(dados);
+	// Sem "token" no nome do campo: o filtro de credenciais (utils/credenciais.js) o tiraria da resposta
+	res.json({ ...dados, pode_ver: podeVerToken(req) });
 });
 
 const gravar = (novo) => async (req, res) => {
@@ -184,8 +218,8 @@ const gravar = (novo) => async (req, res) => {
 	await auditoria.registrar(req, { ...LOG, rotulos: { ...LOG.rotulos, senha: 'Senha (Basic Auth)' }, registroId: r.id, acao: novo ? 'I' : 'A', antes: r.antes, depois });
 	await gravarLogs(req, r.logs);
 	const resposta = { message: novo ? 'Parâmetro da API cadastrado com sucesso!' : 'Parâmetro da API alterado com sucesso!', id: r.id };
-	// Token de integração novo: só aparece nesta resposta (o banco guarda o hash)
-	if (r.token) return enviarComToken(res, { ...resposta, token: r.token }, 201);
+	// Token de integração novo: vai nesta resposta (depois, só por POST /:id/token)
+	if (r.token) return enviarComToken(res, { ...resposta, token: r.token, ver_depois: r.ver_depois }, 201);
 	res.status(novo ? 201 : 200).json(resposta);
 };
 module.exports.novo = rota('novo', 'gravar o parâmetro da API', gravar(true));

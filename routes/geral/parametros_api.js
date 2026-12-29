@@ -53,19 +53,19 @@ router.get('/', verificarjwt, (req, res) => {
 
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
-	   #swagger.description = 'Um parâmetro: dados, <b>tipo</b>, <b>mascarado</b> (o completo só por /:id/token), <b>colaborador</b> (integração), segurança (validade, limite, IPs, token direto), último uso, <b>possui_senha</b> (a senha não é devolvida), <b>listas</b> e <b>itens</b> da fila e <b>faturamento</b>. Exige 470.01.' */
+	   #swagger.description = 'Um parâmetro: dados, <b>tipo</b>, <b>mascarado</b> (o completo só por POST /:id/token, quando <b>pode_mostrar</b> e <b>pode_ver</b>), <b>colaborador</b> (integração), segurança (validade, limite, IPs, token direto), último uso, <b>possui_senha</b> (a senha não é devolvida), <b>listas</b> e <b>itens</b> da fila e <b>faturamento</b>. Exige 470.01.' */
 	parametros.ver(req, res);
 });
 
-router.get('/:id/token', verificarjwt, (req, res) => {
+router.post('/:id/token', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
-	   #swagger.description = 'O token completo, quando guardado em texto (tokens de aplicação e de integração convertidos). Tokens de integração novos ficam só cifrados (409). A visualização fica no log. Exige 470.05.' */
+	   #swagger.description = 'O token completo: <code>{ token }</code>. Só supervisor ou acesso restrito, na própria conta (403 para os demais), com a senha do login no corpo <code>{ senha }</code> (422 senha errada, 429 depois de 5 erradas em 15 minutos). A visualização fica no histórico e avisa os supervisores no sino. 409 quando só a assinatura do token está guardada: gere um novo.' */
 	parametros.verToken(req, res);
 });
 
 router.post('/:id/novo_token', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
-	   #swagger.description = 'Gera um token novo e devolve <code>{ token, anterior_ate }</code> (o token só aparece nesta resposta). Integração: o anterior vale por mais 7 dias. Aplicação: o anterior deixa de valer na hora. Exige 470.05.' */
+	   #swagger.description = 'Gera um token novo e devolve <code>{ token, anterior_ate }</code> (depois, o token só aparece para supervisor ou acesso restrito, em POST /:id/token, se <b>ver_depois</b>). Integração: o anterior vale por mais 7 dias. Aplicação: o anterior deixa de valer na hora. Exige 470.05.' */
 	parametros.novoToken(req, res);
 });
 
@@ -77,7 +77,7 @@ router.post('/:id/converter', verificarjwt, (req, res) => {
 
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
-	   #swagger.description = 'Inclui um parâmetro. <b>tipo</b>: APLICACAO (token digitado ou gerado) ou INTEGRACAO (com <b>colaborador_id</b>; o token é gerado, guardado só cifrado e devolvido apenas nesta resposta em <b>token</b>). Corpo: ver PUT. Exige 470.02.' */
+	   #swagger.description = 'Inclui um parâmetro. <b>tipo</b>: APLICACAO (token digitado ou gerado) ou INTEGRACAO (com <b>colaborador_id</b>; o token é gerado, guardado cifrado e devolvido nesta resposta em <b>token</b>). Corpo: ver PUT. Exige 470.02.' */
 	parametros.novo(req, res);
 });
 

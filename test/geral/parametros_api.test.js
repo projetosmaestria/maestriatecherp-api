@@ -15,7 +15,15 @@ jest.mock('../../utils/banco_empresa', () => ({
 	...jest.requireActual('../../utils/banco_empresa'),
 	banco: (n) => `dp_${n}`, prefixo: () => 'dp',
 }));
-jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}), logDesktop: jest.fn(async () => {}) }));
+jest.mock('../../utils/auditoria', () => ({
+	registrar: jest.fn(async () => {}), logDesktop: jest.fn(async () => {}), usuarioDaAuditoria: jest.fn(async () => ({ nome: 'Ana', apelido: 'ANA' })),
+}));
+jest.mock('../../services/ppcp/roteiro', () => ({ temColuna: jest.fn(async () => false) }));
+jest.mock('../../utils/notificacao', () => ({ criar: jest.fn(async () => 1) }));
+jest.mock('../../services/geral/confirmar_senha', () => {
+	class ErroSenha extends Error { constructor(status, m) { super(m); this.status = status; } }
+	return { ErroSenha, confirmar: jest.fn(async () => {}) };
+});
 
 const b = require('../../services/geral/parametros_api/banco');
 const c = require('../../services/geral/parametros_api/catalogo');
@@ -25,6 +33,10 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const controller = require('../../controllers/geral/parametros_api');
 const integracao = require('../../services/geral/token_integracao');
+const segredo = require('../../services/geral/parametros_api/segredo');
+const senhas = require('../../services/geral/confirmar_senha');
+const notificacao = require('../../utils/notificacao');
+const { temColuna } = require('../../services/ppcp/roteiro');
 
 const TOKEN = `${'A'.repeat(25)}.${'b1'.repeat(12)}c`;
 
@@ -47,6 +59,9 @@ const resposta = () => {
 
 beforeEach(() => {
 	jest.clearAllMocks();
+	process.env.SECRET = 'segredo-de-teste';
+	temColuna.mockResolvedValue(false);
+	senhas.confirmar.mockResolvedValue(undefined);
 	helper.verificarPermissao.mockResolvedValue(true);
 	b.executar.mockResolvedValue(1);
 	b.inserir.mockResolvedValue(9);
@@ -255,7 +270,7 @@ describe('gravação', () => {
 		expect(JSON.stringify(r.depois)).not.toContain(TOKEN);
 	});
 
-	test('novo de integração: confere o usuário, gera o token, grava só o hash e devolve o token uma vez', async () => {
+	test('novo de integração: confere o usuário, gera o token e, sem a coluna TOKEN_CIFRADO, grava só o hash', async () => {
 		cadastros([['FROM dp_publico.cad_vend WHERE CODIGO', [{ CODIGO: 7, INTEGRACAO: 'S' }]]]);
 		const r = await servico.salvar(0, { descricao: 'Loja', tipo: 'INTEGRACAO', colaborador_id: 7 });
 		expect(regras.TOKEN_VALIDO.test(r.token)).toBe(true);
@@ -348,6 +363,39 @@ describe('gravação', () => {
 		await expect(servico.lerToken(3)).rejects.toMatchObject({ status: 409 });
 	});
 
+	test('com a coluna TOKEN_CIFRADO: o token de integração é guardado cifrado e volta em lerToken', async () => {
+		temColuna.mockResolvedValue(true);
+		banco([['FOR UPDATE', [{ ID: 5, DESCRICAO: 'Loja', TIPO: 'INTEGRACAO', TOKEN_HASH: 'velho' }]], ['SELECT TOKEN_ANTERIOR_ATE', [{}]]]);
+		const r = await servico.gerarNovoToken(5);
+		const [sql, rep] = b.executar.mock.calls[0];
+		expect(sql).toMatch(/TOKEN_CIFRADO = :TOKEN_CIFRADO/);
+		expect(rep.TOKEN).toBeNull();
+		expect(rep.TOKEN_CIFRADO).not.toContain(r.token);
+		expect(rep.TOKEN_CIFRADO.length).toBeLessThanOrEqual(255);
+		expect(r.ver_depois).toBe(true);
+
+		const linha = { ID: 5, DESCRICAO: 'Loja', TOKEN: null, TOKEN_CIFRADO: rep.TOKEN_CIFRADO, TOKEN_HASH: rep.TOKEN_HASH };
+		banco([['SELECT ID, DESCRICAO, TOKEN, TIPO, TOKEN_CIFRADO', [linha]]]);
+		expect((await servico.lerToken(5)).token).toBe(r.token);
+		// Token trocado depois (hash diferente) ou SECRET trocado: não mostra
+		banco([['SELECT ID, DESCRICAO, TOKEN, TIPO', [{ ...linha, TOKEN_HASH: 'outro' }]]]);
+		await expect(servico.lerToken(5)).rejects.toMatchObject({ status: 409 });
+		process.env.SECRET = 'outro-segredo';
+		expect(segredo.decifrar(rep.TOKEN_CIFRADO, rep.TOKEN_HASH)).toBeNull();
+	});
+
+	test('com a coluna: token de aplicação continua em texto e sem cifra; incluir integração grava cifrado', async () => {
+		temColuna.mockResolvedValue(true);
+		banco([['FOR UPDATE', [{ ID: 2, DESCRICAO: 'APP', TIPO: 'APLICACAO', TOKEN_HASH: 'velho' }]], ['SELECT TOKEN_ANTERIOR_ATE', [{}]]]);
+		await servico.gerarNovoToken(2);
+		expect(b.executar.mock.calls[0][1].TOKEN_CIFRADO).toBeNull();
+		cadastros([['FROM dp_publico.cad_vend WHERE CODIGO', [{ CODIGO: 7, INTEGRACAO: 'S' }]]]);
+		const r = await servico.salvar(0, { descricao: 'Loja', tipo: 'INTEGRACAO', colaborador_id: 7 });
+		const [sql, cols] = b.inserir.mock.calls[0];
+		expect(sql).toMatch(/TOKEN_CIFRADO/);
+		expect(segredo.decifrar(cols.TOKEN_CIFRADO, cols.TOKEN_HASH)).toBe(r.token);
+	});
+
 	test('converter: cria o usuário com as permissões que quem converte pode dar e as filiais do token', async () => {
 		const linha = { ID: 4, DESCRICAO: 'Loja', TIPO: 'APLICACAO', PERMITIR_TODAS_EMPRESAS: 'N', CLIENTE_GET: 'S', CLIENTE_POST: 'S', FORNECEDOR_GET: 'S' };
 		banco([['FOR UPDATE', [linha]], ['FROM dp_principal.parametro_api_sax_empresas', [{ f: 1 }, { f: 3 }]]]);
@@ -400,12 +448,75 @@ describe('controller', () => {
 		expect(b.inserir).not.toHaveBeenCalled();
 	});
 
-	test('ver e gerar token exigem 470.05', async () => {
-		helper.verificarPermissao.mockImplementation(async (codigo) => codigo !== '470.05');
+	const comToken = () => banco([['SELECT ID, DESCRICAO, TOKEN, TIPO', [{ ID: 2, DESCRICAO: 'Loja', TOKEN }]], ["SUPERVISOR = 'S'", [{ CODIGO: 1 }, { CODIGO: 8 }]]]);
+	const nadaFeito = () => {
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+		expect(notificacao.criar).not.toHaveBeenCalled();
+	};
+
+	test.each([
+		['quem não é supervisor, mesmo com a 470.05', { supervisor: 'N' }],
+		['supervisor acessando como outro colaborador', { supervisor: 'S', acessadoPor: { codigo: 3 } }],
+		['token de integração de um usuário supervisor', { supervisor: 'S', integracao: { id: 5 } }],
+	])('ver token: 403 para %s', async (_, quem) => {
+		comToken();
 		const res = resposta();
-		await controller.verToken({ params: { id: '2' }, userId: 1 }, res);
+		await controller.verToken({ params: { id: '2' }, userId: 1, body: { senha: 'x' }, ...quem }, res);
 		expect(res.statusCode).toBe(403);
-		expect(res.corpo.permissao).toBe('470.05');
+		expect(res.corpo.token).toBeUndefined();
+		expect(senhas.confirmar).not.toHaveBeenCalled();
+		nadaFeito();
+	});
+
+	test('ver token: senha errada 422, sem token, histórico nem aviso', async () => {
+		comToken();
+		senhas.confirmar.mockRejectedValue(new senhas.ErroSenha(422, 'Senha incorreta.'));
+		const res = resposta();
+		await controller.verToken({ params: { id: '2' }, userId: 1, supervisor: 'S', body: { senha: 'x' } }, res);
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo).toEqual({ message: 'Senha incorreta.', campo: 'senha' });
+		nadaFeito();
+	});
+
+	test('ver token: supervisor com a senha recebe o token; fica no histórico e avisa todos os supervisores', async () => {
+		comToken();
+		const res = resposta();
+		await controller.verToken({ params: { id: '2' }, userId: 1, supervisor: 'S', body: { senha: 'certa' } }, res);
+		expect(senhas.confirmar).toHaveBeenCalledWith(expect.anything(), 'certa');
+		expect(res.corpo).toEqual({ token: TOKEN });
+		const reg = auditoria.registrar.mock.calls[0][1];
+		expect(reg).toMatchObject({ tabela: 'parametro_api_sax', registroId: 2, acao: 'A', depois: { token: 'visualizado por Ana' } });
+		expect(notificacao.criar.mock.calls.map(([u]) => u)).toEqual([1, 8]);
+		expect(JSON.stringify([auditoria.registrar.mock.calls[0][1], notificacao.criar.mock.calls])).not.toContain(TOKEN);
+	});
+
+	test('ver token: acesso restrito identificado pelo e-mail; falha no sino não impede', async () => {
+		comToken();
+		notificacao.criar.mockRejectedValueOnce(new Error('sem tabela'));
+		const erro = jest.spyOn(console, 'error').mockImplementation(() => {});
+		const res = resposta();
+		await controller.verToken({ params: { id: '2' }, userId: 1, supervisor: 'S', restrito: true, restritoUsuario: 'suporte@exemplo.com', body: { senha: 'x' } }, res);
+		erro.mockRestore();
+		expect(res.corpo.token).toBe(TOKEN);
+		expect(auditoria.registrar.mock.calls[0][1].depois.token).toBe('visualizado por Acesso restrito (suporte@exemplo.com)');
+	});
+
+	test('o formulário recebe se pode ver o token (campos que passam pelo filtro de credenciais)', async () => {
+		const { semCredenciais } = require('../../utils/credenciais');
+		banco([['SELECT * FROM dp_principal.parametro_api_sax', [{ ID: 2, DESCRICAO: 'APP', TOKEN }]]]);
+		for (const [quem, pode] of [[{ supervisor: 'S' }, true], [{ supervisor: 'N' }, false]]) {
+			const res = resposta();
+			await controller.ver({ params: { id: '2' }, userId: 1, ...quem }, res);
+			expect(semCredenciais(res.corpo)).toMatchObject({ pode_mostrar: true, pode_ver: pode });
+			expect(JSON.stringify(res.corpo)).not.toContain(TOKEN);
+		}
+		const res = resposta();
+		await controller.opcoes({ userId: 1 }, res);
+		expect(semCredenciais(res.corpo)).toHaveProperty('ver_depois', false);
+	});
+
+	test('gerar token exige 470.05', async () => {
+		helper.verificarPermissao.mockImplementation(async (codigo) => codigo !== '470.05');
 		const res2 = resposta();
 		await controller.novoToken({ params: { id: '2' }, userId: 1 }, res2);
 		expect(res2.statusCode).toBe(403);
