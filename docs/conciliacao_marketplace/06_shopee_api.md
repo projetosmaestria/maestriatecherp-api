@@ -3,8 +3,9 @@
 Chamado: https://app.xkeysti.com.br/v2/chamados/details/52493. Levantamento e decisões anteriores: `05_shopee_levantamento.md`.
 
 **Situação:** API, tela e simulador prontos e testados contra o simulador. **Não testado na Shopee de verdade**: o perfil de
-parceiro (Third-party Partner Platform) foi enviado em 17/12/2026 e está em análise até 27/12/2026; o sandbox e o aplicativo só
-existem depois da aprovação. O que está marcado "a confirmar" abaixo depende do sandbox.
+parceiro (Third-party Partner Platform) teve o envio nº 2 reprovado (a Shopee não aceita ambiente com dados fictícios e quer ver as
+integrações ativas) e o envio nº 3, de 29/12/2026, está em análise, com resposta prevista para 08/01/2027; o sandbox e o aplicativo só
+existem depois da aprovação. Na Loja de integrações a Shopee aparece como "Em desenvolvimento" (sem ativar) até a liberação. O que está marcado "a confirmar" abaixo depende do sandbox.
 
 ## 1. Como funciona
 
@@ -75,7 +76,7 @@ Testes: `npx jest test/marketplace/shopee.test.js` (sem rede: o simulador respon
 
 | O que falta | Quem |
 |---|---|
-| Aprovação do perfil (até 27/12) e criação do aplicativo ERP System, com o endereço de retorno e os IPs de saída | Rodney / Thiago |
+| Aprovação do perfil (envio nº 3, resposta prevista para 08/01/2027) e criação do aplicativo ERP System, com o endereço de retorno e os IPs de saída | Rodney / Thiago |
 | Teste no sandbox e ajuste do que está na seção 3 | Thiago |
 | Autorização da loja pelo cliente da base `rem` | Cliente |
 | Novidade (com prints) e post da wiki, quando funcionar na Shopee de verdade | Thiago |

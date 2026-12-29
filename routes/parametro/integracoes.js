@@ -8,7 +8,7 @@ const integracoes = require('../../controllers/parametro/integracoes');
 router.get('/catalogo', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integrações']
 	   #swagger.description = `Catálogo da Loja de integrações para uma empresa liberada ao usuário (?empresa=; sem ela, a primeira liberada). Permissão 1013.01.<br>
-	   Cada integração vem com ativada (registrada na loja ou ligada no desktop), ligada, web (refeita | a_refatorar | informativa), tela ou caminho_desktop.` */
+	   Cada integração vem com ativada (registrada na loja ou ligada no desktop), ligada, web (refeita | a_refatorar | informativa | descontinuada | em_desenvolvimento), tela ou caminho_desktop.` */
 	integracoes.catalogo(req, res);
 });
 
@@ -20,7 +20,7 @@ router.get('/ativas', verificarjwt, (req, res) => {
 
 router.post('/:chave/empresa/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integrações']
-	   #swagger.description = 'Ativa a integração na loja para a empresa (só registra; permissão 1013.02). 422 para chave inexistente ou integração ainda não refeita no SAX Web; 404 para empresa não liberada.' */
+	   #swagger.description = 'Ativa a integração na loja para a empresa (só registra; permissão 1013.02). 422 para chave inexistente ou integração ainda não refeita no SAX Web ou em desenvolvimento; 404 para empresa não liberada.' */
 	integracoes.ativar(req, res);
 });
 
