@@ -232,8 +232,9 @@ async function chamar(metodo, rota, cnpj, corpo) {
 		try {
 			return await chamarUmaVez(metodo, rota, cnpj, corpo);
 		} catch (erro) {
-			// "Limite de 3 chamadas por minuto atingido": espera um minuto e tenta de novo (consultas, até 3 vezes)
-			if (!(erro.limitePorMinuto && metodo === 'GET' && tentativa < 3)) throw erro;
+			// "Limite de 3 chamadas por minuto atingido" ou HTTP 429: espera um minuto e tenta de novo (consultas, até 3 vezes)
+			const excesso = erro.limitePorMinuto || (erro.statusHttp === 429 && !erro.limiteProtocolo);
+			if (!(excesso && metodo === 'GET' && tentativa < 3)) throw erro;
 			console.warn(`[Open Finance] limite de chamadas por minuto em ${rota.split('?')[0]}: nova tentativa em 1 minuto.`);
 			await new Promise((ok) => setTimeout(ok, limites.ESPERA_LIMITE_MS));
 		}
@@ -568,6 +569,7 @@ async function lerTransacoes(hash, cnpj, inicio, fim) {
 		const endereco = `${rota}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : `&page=${pagina}`}`;
 		let json;
 		try {
+			await limites.aguardarVez('transacoes', limites.INTERVALO_PAGINA_MS);
 			try {
 				json = await chamar('GET', endereco, cnpj);
 			} catch (erro) {
