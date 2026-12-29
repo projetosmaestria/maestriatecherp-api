@@ -7,7 +7,8 @@ jest.mock('../../services/parametro/empresa', () => ({ codigosPermitidos: jest.f
 const db = require('../../databases/sq_principal');
 const EmpresaService = require('../../services/parametro/empresa');
 const catalogo = require('../../utils/integracoes_catalogo');
-const { ativas } = require('../../controllers/parametro/integracoes');
+const helper = require('../../utils/helper.util');
+const { ativas, ativar } = require('../../controllers/parametro/integracoes');
 
 const chamar = async () => {
 	const res = { status: jest.fn(() => res), json: jest.fn(() => res) };
@@ -71,5 +72,33 @@ describe('Correios: ligada só com o acesso preenchido', () => {
 
 	test('base sem as colunas do acesso: não conta como ligada', async () => {
 		expect((await ligadas(['CORREIO_ATIVO'])).mapa.size).toBe(0);
+	});
+});
+
+describe('Shopee: em desenvolvimento, não ativa', () => {
+	const tentar = async (permissao) => {
+		db.query.mockReset();
+		helper.verificarPermissao.mockResolvedValue(permissao);
+		const res = { status: jest.fn(() => res), json: jest.fn(() => res) };
+		await ativar({ params: { chave: 'shopee', id: 1 }, userId: 5 }, res);
+		expect(db.query).not.toHaveBeenCalled();
+		return { status: res.status.mock.calls[0][0], corpo: res.json.mock.calls[0][0] };
+	};
+
+	test('com permissão: 422 com o aviso, sem gravar', async () => {
+		const r = await tentar(true);
+		expect(r.status).toBe(422);
+		expect(r.corpo.message).toContain('em desenvolvimento');
+	});
+
+	test('sem permissão: 403 com o caminho, sem gravar', async () => {
+		const r = await tentar(false);
+		expect(r.status).toBe(403);
+		expect(r.corpo.message).toContain('1013.02');
+	});
+
+	test('fica fora do menu Integrações', () => {
+		expect(catalogo.obter('shopee')).toMatchObject({ bloco: 'marketplaces', web: 'em_desenvolvimento' });
+		expect(catalogo.refeitas().map((i) => i.chave)).not.toContain('shopee');
 	});
 });

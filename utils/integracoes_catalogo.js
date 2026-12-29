@@ -15,6 +15,7 @@ const bancoEmpresa = require('./banco_empresa');
  *   nivel          empresa | sistema | conta
  *   web            refeita (tem tela no SAX Web) | a_refatorar (só no desktop) | informativa (nível sistema/conta: só mostra onde fica)
  *                  | descontinuada (versão antiga sem migração automática: o aviso diz para qual passar)
+ *                  | em_desenvolvimento (ainda não liberada em lugar nenhum: não ativa; o aviso diz o que falta)
  *   flag           como ler o "ligado" no desktop: lista de { tabela, coluna, valores, empresa } (tabela integracao_*) ou { empresas: coluna, valores,
  *                  preenchidas } (preenchidas = outras colunas da empresa que precisam ter valor)
  *   tela           rota do SAX Web (refeita / informativa com tela)
@@ -103,6 +104,12 @@ const INTEGRACOES = [
 
     // Marketplaces e hubs
     desktop('mercadolivre', 'Mercado Livre', 'marketplaces', 'Anúncios, estoque e pedidos do Mercado Livre.', '#ffe600', [tab('integracao_mercadolivre')], MENU + 'Mercado Livre'),
+    // Conciliação pela API da Shopee (docs/conciliacao_marketplace/06_shopee_api.md): aguarda a aprovação do cadastro de parceiro
+    {
+        chave: 'shopee', nome: 'Shopee', bloco: 'marketplaces', logo: 'shopee', cor: '#ee4d2d', nivel: 'empresa', web: 'em_desenvolvimento', flag: [],
+        descricao: 'Concilia os repasses da Shopee: baixa os títulos das vendas e lança comissões, taxas e devoluções.',
+        aviso: 'A integração direta com a Shopee está em desenvolvimento e aguarda a aprovação da Shopee para ser liberada. Até lá, os pedidos da Shopee podem entrar no SAX pelo Xkey Marketplace ou pela AnyMarket.',
+    },
     {
         chave: 'plug4market', nome: 'Xkey Marketplace', bloco: 'marketplaces', logo: 'xkey', cor: '#1f4e79', nivel: 'empresa', web: 'refeita',
         descricao: 'Hub da Xkey para vender em vários marketplaces: pedidos dos canais no SAX; estoque, preço e situação dos pedidos do SAX no marketplace.',
