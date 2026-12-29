@@ -20,10 +20,12 @@ const NOTA = {
 	v_total: '110.00', v_ibs: null, v_cbs: null, n_icms: '18.00', i_icms: '18.00', n_ipi: '10.00', i_ipi: '0.00', n_pis: '1.65', i_pis: '1.35', n_base_icms: '100', i_base_icms: '90',
 };
 let consultas;
+let tabelasIbsCbs = '2';
 function banco(...respostas) {
 	consultas = [];
 	principal.query.mockImplementation(async (sql, { replacements } = {}) => {
 		const t = sql.replace(/\s+/g, ' ').trim();
+		if (/information_schema\.TABLES/.test(t)) return [{ n: tabelasIbsCbs }]; // tabelas de IBS e CBS, conferidas à parte
 		consultas.push({ sql: t, replacements });
 		const achada = respostas.find(([regra]) => regra.test(t));
 		return achada ? achada[1] : [];
@@ -53,6 +55,24 @@ describe('impostos: itens, nota e diferença', () => {
 		banco([/^SELECT n\.CODIGO/, [{ ...NOTA, v_ibs: '0', v_cbs: '9.30' }]]);
 		expect((await service.listar(req, MES)).data[0]).toMatchObject({ ibs: 0, cbs: 9.3 });
 		expect(filtros.VALOR.cbs).toContain("n.DATA_EMISSAO >= '2027-01-01'");
+	});
+	test('base sem as tabelas de IBS e CBS (desktop sem a atualização da reforma): consulta sem elas, em vez de dar erro', async () => {
+		const prefixo = process.env.DB_PREFIX;
+		try {
+			process.env.DB_PREFIX = 'base_sem_reforma'; // outra empresa: a conferência das tabelas é guardada por empresa
+			tabelasIbsCbs = '0';
+			const [n] = (await service.listar(req, MES)).data;
+			expect(consultas.some((c) => c.sql.includes('ibscbs'))).toBe(false);
+			expect(daLista().sql).toContain('LEFT JOIN (SELECT 0 nota, 0 IBS, 0 CBS FROM DUAL WHERE 1 = 0) ib ON ib.nota = n.CODIGO');
+			expect(n).toMatchObject({ ibs: null, cbs: null });
+			tabelasIbsCbs = '2'; // a base foi atualizada com a API no ar
+			banco([/^SELECT n\.CODIGO/, [NOTA]]);
+			await service.listar(req, MES);
+			expect(daLista().sql).toContain('JOIN mvto_produtos_ibscbs i');
+		} finally {
+			if (prefixo === undefined) delete process.env.DB_PREFIX; else process.env.DB_PREFIX = prefixo;
+			tabelasIbsCbs = '2';
+		}
 	});
 });
 

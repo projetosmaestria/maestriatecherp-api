@@ -23,16 +23,24 @@ Só leitura: nenhuma tabela, coluna ou índice foi criado.
   despesas vêm sempre da nota.
 - **Diferença**: avisada quando os dois valores existem e diferem em mais de R$ 0,05. As bases de cálculo não são
   comparadas. Na compra é comum e legítima no PIS/PASEP e na COFINS: a nota traz o valor do fornecedor e os itens, o crédito.
-- **IBS e CBS**: só nas notas emitidas a partir de 01/01/2027.
+- **IBS e CBS**: só nas notas emitidas a partir de 01/01/2027. Em banco sem as tabelas de IBS e CBS dos itens (desktop
+  ainda sem a atualização da reforma), a consulta segue sem elas e os dois campos ficam zerados, em vez de dar erro.
 - **Canceladas**: aparecem na lista e não entram nos totais.
 - **Permissão**: 021.01, que já existia no catálogo e no desktop. Abrir a nota segue a 033.01.
 
 ## Diferenças em relação ao desktop
 
+O relatório do desktop foi corrigido em 29/12/2026 (newsax, develop 144f1f1ff) e passou a seguir as mesmas regras:
+todas as notas (inclusive só de serviço), imposto dos itens e, na falta, o da nota, canceladas fora dos totais, nota
+com erro de gravação fora, filtros de número, situação, tipo, projeto e atividade do rateio, e só as empresas liberadas.
+A consulta foi conferida nota a nota com a desta tela (engepad, aguia e rjtubos: mesmas notas, valores e totais).
+Continuam diferentes:
+
 - Entram todas as séries; o filtro avançado tem "Série gera livro fiscal" para reproduzir o relatório em HTML do desktop,
   que só trazia essas.
-- Entram as notas só de serviço e os conhecimentos de transporte.
-- No filtro por projeto com rateio, vale o projeto do próprio rateio.
+- O desktop não avisa a diferença entre os impostos dos itens e os da nota, e não mostra FCP, IBS e CBS.
+- O relatório do desktop fica gravado no banco de cada cliente: a correção só vale depois de atualizar o relatório pelo
+  cadastro de relatórios.
 
 ## Exportação
 
