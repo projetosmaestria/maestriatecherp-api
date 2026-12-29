@@ -86,6 +86,7 @@ async function seguirComoIntegracao(req, res, next, { reg, forma }) {
     req.userId = userId;
     req.acessadoPor = null;
     req.restritoUsuario = null;
+    req.xkey = null;
     req.restrito = false;
     req.supervisor = helper.ehSupervisor(reg.V_SUPERVISOR) ? 'S' : 'N';
     req.tipo = 'V';
@@ -258,6 +259,8 @@ async function verificar(req, res, next) {
     // Acesso assumido por um supervisor/acesso restrito (POST /auth/acessar_como): herda só as permissões do alvo
     req.acessadoPor = decoded.acessado_por && typeof decoded.acessado_por === 'object' ? decoded.acessado_por : null;
     req.restritoUsuario = decoded.restrito_usuario ? String(decoded.restrito_usuario).trim() : null;
+    // Login pela conta Xkey: quem entrou, para conferir a senha de novo (services/geral/confirmar_senha.js)
+    req.xkey = decoded.xkey && typeof decoded.xkey === 'object' && !req.acessadoPor ? decoded.xkey : null;
     // Login "Acesso restrito" (modo admin, validado na Xkey): acesso total, como supervisor,
     // mesmo que o colaborador usado (código 1) não seja supervisor no cadastro do cliente
     req.restrito = decoded.restrito === true && !req.acessadoPor;

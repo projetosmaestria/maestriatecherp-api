@@ -2,6 +2,7 @@ const b = require('./banco');
 const c = require('./catalogo');
 const regras = require('./regras');
 const filtros = require('./filtros');
+const segredo = require('./segredo');
 const rotasIntegracao = require('../../../utils/token_api_rotas');
 const { compilar } = require('../../../utils/filtro_avancado');
 const colunasGrid = require('../../../utils/colunas_grid');
@@ -158,6 +159,8 @@ async function opcoes() {
 		listas: Object.fromEntries(c.LISTAS_EDITAVEIS.map((k) => [k, { rotulo: c.LISTAS[k].rotulo }])),
 		tipos: regras.TIPOS.map((codigo) => ({ codigo, nome: regras.ROTULO_TIPO[codigo] })),
 		rotas: rotasIntegracao.listar(),
+		// O token de integração criado agora poderá ser visto de novo por um supervisor?
+		ver_depois: await segredo.disponivel(),
 		empresas,
 	};
 }

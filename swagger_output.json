@@ -13775,7 +13775,7 @@
         "tags": [
           "Parâmetros - Parâmetros da API"
         ],
-        "description": "Inclui um parâmetro. <b>tipo</b>: APLICACAO (token digitado ou gerado) ou INTEGRACAO (com <b>colaborador_id</b>; o token é gerado, guardado só cifrado e devolvido apenas nesta resposta em <b>token</b>). Corpo: ver PUT. Exige 470.02.",
+        "description": "Inclui um parâmetro. <b>tipo</b>: APLICACAO (token digitado ou gerado) ou INTEGRACAO (com <b>colaborador_id</b>; o token é gerado, guardado cifrado e devolvido nesta resposta em <b>token</b>). Corpo: ver PUT. Exige 470.02.",
         "responses": {
           "default": {
             "description": ""
@@ -13788,7 +13788,7 @@
         "tags": [
           "Parâmetros - Parâmetros da API"
         ],
-        "description": "Um parâmetro: dados, <b>tipo</b>, <b>mascarado</b> (o completo só por /:id/token), <b>colaborador</b> (integração), segurança (validade, limite, IPs, token direto), último uso, <b>possui_senha</b> (a senha não é devolvida), <b>listas</b> e <b>itens</b> da fila e <b>faturamento</b>. Exige 470.01.",
+        "description": "Um parâmetro: dados, <b>tipo</b>, <b>mascarado</b> (o completo só por POST /:id/token, quando <b>pode_mostrar</b> e <b>pode_ver</b>), <b>colaborador</b> (integração), segurança (validade, limite, IPs, token direto), último uso, <b>possui_senha</b> (a senha não é devolvida), <b>listas</b> e <b>itens</b> da fila e <b>faturamento</b>. Exige 470.01.",
         "parameters": [
           {
             "name": "id",
@@ -13843,11 +13843,11 @@
       }
     },
     "/parametros_api/{id}/token": {
-      "get": {
+      "post": {
         "tags": [
           "Parâmetros - Parâmetros da API"
         ],
-        "description": "O token completo, quando guardado em texto (tokens de aplicação e de integração convertidos). Tokens de integração novos ficam só cifrados (409). A visualização fica no log. Exige 470.05.",
+        "description": "O token completo: <code>{ token }</code>. Só supervisor ou acesso restrito, na própria conta (403 para os demais), com a senha do login no corpo <code>{ senha }</code> (422 senha errada, 429 depois de 5 erradas em 15 minutos). A visualização fica no histórico e avisa os supervisores no sino. 409 quando só a assinatura do token está guardada: gere um novo.",
         "parameters": [
           {
             "name": "id",
@@ -13868,7 +13868,7 @@
         "tags": [
           "Parâmetros - Parâmetros da API"
         ],
-        "description": "Gera um token novo e devolve <code>{ token, anterior_ate }</code> (o token só aparece nesta resposta). Integração: o anterior vale por mais 7 dias. Aplicação: o anterior deixa de valer na hora. Exige 470.05.",
+        "description": "Gera um token novo e devolve <code>{ token, anterior_ate }</code> (depois, o token só aparece para supervisor ou acesso restrito, em POST /:id/token, se <b>ver_depois</b>). Integração: o anterior vale por mais 7 dias. Aplicação: o anterior deixa de valer na hora. Exige 470.05.",
         "parameters": [
           {
             "name": "id",

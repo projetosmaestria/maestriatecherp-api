@@ -201,7 +201,7 @@ function paraColunas(d) {
 function deColunas(r) {
 	return {
 		id: r.ID, descricao: r.DESCRICAO || '', tipo: r.TIPO || 'APLICACAO',
-		mascarado: r.TOKEN ? mascararToken(r.TOKEN) : mascararPrefixo(r.TOKEN_PREFIXO), pode_mostrar: !!r.TOKEN,
+		mascarado: r.TOKEN ? mascararToken(r.TOKEN) : mascararPrefixo(r.TOKEN_PREFIXO), pode_mostrar: !!(r.TOKEN || r.TOKEN_CIFRADO),
 		usuario: r.USERNAME || '', possui_senha: !!r.PASSWORD,
 		ativo: sn(r.ATIVO ?? 'S'), fila_ativa: sn(r.FILA_ATIVA), pedido_fila: umDe(r.PEDIDO_FILA, c.PEDIDO_FILA, 'TODOS'),
 		produto_fila: umDe(r.PRODUTO_FILA, c.PRODUTO_FILA, 'DESTACADO'), atualizar_cliente: sn(r.ATUALIZAR_DADOS_CLIENTE_PEDIDO ?? 'S'),
