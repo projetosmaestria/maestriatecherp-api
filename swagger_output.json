@@ -51833,6 +51833,19 @@
         }
       }
     },
+    "/baixa_titulos/pagar/contabil/historicos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Históricos padrão da contabilidade para os lançamentos do lote: ?texto=&limit=&offset= (descrição, código relacional ou código). Responde { total, data: [{ id, descricao, cod_relacional, imprimir_descricao }] }. Permissão 115.07 (com criacao=1, 115.02 ou 115.03).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/baixa_titulos/receber/contabil": {
       "get": {
         "tags": [
@@ -51863,6 +51876,19 @@
           "Financeiro"
         ],
         "description": "Contas analíticas ativas do plano contábil para o lote da baixa de recebimentos: ?texto=&limit=&offset=. Permissão 102.08.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/baixa_titulos/receber/contabil/historicos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Históricos padrão da contabilidade para os lançamentos do lote de recebimentos: ?texto=&limit=&offset=. Responde { total, data: [{ id, descricao, cod_relacional, imprimir_descricao }] }. Permissão 102.08 (com criacao=1, 102.02 ou 102.03).",
         "responses": {
           "default": {
             "description": ""
@@ -135345,32 +135371,6 @@
         "tags": [
           "Geral"
         ]
-      }
-    },
-    "/baixa_titulos/pagar/contabil/historicos": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Históricos padrão da contabilidade para os lançamentos do lote: ?texto=&limit=&offset= (descrição, código relacional ou código). Responde { total, data: [{ id, descricao, cod_relacional, imprimir_descricao }] }. Permissão 115.07 (com criacao=1, 115.02 ou 115.03).",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/baixa_titulos/receber/contabil/historicos": {
-      "get": {
-        "tags": [
-          "Financeiro"
-        ],
-        "description": "Históricos padrão da contabilidade para os lançamentos do lote de recebimentos: ?texto=&limit=&offset=. Responde { total, data: [{ id, descricao, cod_relacional, imprimir_descricao }] }. Permissão 102.08 (com criacao=1, 102.02 ou 102.03).",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
       }
     }
   },

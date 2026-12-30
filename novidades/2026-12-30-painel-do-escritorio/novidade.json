@@ -1,0 +1,9 @@
+{
+  "titulo": "Painel do escritório para o contador",
+  "descricao": "O contador que atende mais de uma empresa no SAX agora vê a situação do mês de todas elas numa lista só, sem entrar em cada uma.\nCada linha mostra as pendências, o próximo prazo, as notas sem autorização, os SPEDs, o fechamento, as guias e os documentos a vencer. Quem precisa de atenção aparece primeiro.\nUse \"Esperando você\", \"Prazo próximo\" e \"SPED a gerar\" para filtrar.\nO clique num item troca de empresa e já abre a tela dele, no mês escolhido.\nVale para quem entra pela conta Xkey e tem o acesso de contador. O que não foi liberado em alguma empresa aparece com cadeado.\nOnde fica: Contábil e Escrita > SPED e arquivos > Contador > Painel do escritório. Há também um atalho na escolha da empresa, logo depois do login.",
+  "modulo": 4,
+  "data_inicio": "2026-12-30",
+  "data_fim": "2027-01-29",
+  "link_wiki": "",
+  "imagens": ["1.png", "2.png"]
+}
