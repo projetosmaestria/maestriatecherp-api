@@ -6,7 +6,7 @@ const helper = require('../../utils/helper.util');
 const { consultar, dataValida, iso, n, r2, P } = comum;
 
 /*
- * CRM e BI > Financeiro > Cartões (SAX Web): análise dos lançamentos de cartão de crédito e débito (cartao_mvtos),
+ * BI > Financeiro > Cartões (SAX Web): análise dos lançamentos de cartão de crédito e débito (cartao_mvtos),
  * os mesmos de Financeiro > Movimentação > Movimento de cartões do desktop.
  *
  *   GET /analise_cartoes?data_inicial=&data_final=&data_base=lancamento|credito&filial=&conta=&cartao=

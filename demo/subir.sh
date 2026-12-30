@@ -17,6 +17,8 @@
 #  - Xkey Marketplace (Plug4Market) simulada na porta 3093 (demo/plug4market_simulado.js; a integração da empresa 1 aponta para ela)
 #  - SEFAZ simulada na porta 3092 (a 3095 é do iFood simulado do módulo Food) (demo/sefaz_dfe_simulado.js; Distribuição DF-e e eventos dos documentos fiscais recebidos)
 #  - Portal GNRE simulado na porta 3108 (demo/gnre_simulado.js; transmissão e consulta da guia GNRE do faturamento)
+#  - Pagamentos do Sicoob simulados na porta 3112 (demo/sicoob_pagamentos_simulado.js; convênio de pagamento da API)
+#  - Qive simulada na porta 3109 (demo/qive_simulado.js; Notas Fiscais e Conhecimentos de Transporte Qive da empresa 3)
 #  - Sicoob simulado na porta 3091 (demo/sicoob_simulado.js; cobrança registrada: a API demo chama o simulador no lugar do Sicoob)
 #  - Cresol simulada na porta 3092 (demo/cresol_simulado.js; a API demo chama o simulador no lugar da Cresol)
 #  - Inter simulado na porta 3089 e Itaú simulado na porta 3088 (demo/inter_simulado.js e demo/itau_simulado.js; cobrança registrada)
@@ -202,6 +204,13 @@ fi
 nohup node "$(dirname "$0")/gnre_simulado.js" "$PORTA_GNRE" > "$RUN/gnre.log" 2>&1 &
 echo $! > "$RUN/gnre.pid"
 GNRE_SIM="https://127.0.0.1:$PORTA_GNRE"
+# --- Qive simulada (NF-e e CT-e fictícios; a API demo nunca chama a Qive de verdade) ---
+PORTA_QIVE="${PORTA_QIVE:-3109}"
+if [ -f "$RUN/qive.pid" ] && kill -0 "$(cat "$RUN/qive.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/qive.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/qive_simulado.js" "$PORTA_QIVE" > "$RUN/qive.log" 2>&1 &
+echo $! > "$RUN/qive.pid"
 # Chave fictícia SÓ do demo para cifrar os certificados A1 fictícios gravados na base demo (nunca use em servidor real)
 DFE_CHAVE_DEMO="${DFE_CHAVE_DEMO:-64666520636861766520666963746963696120646f2064656d6f203030303031}"
 
@@ -233,6 +242,13 @@ if [ -f "$RUN/sicoob.pid" ] && kill -0 "$(cat "$RUN/sicoob.pid")" 2>/dev/null; t
 fi
 nohup node "$(dirname "$0")/sicoob_simulado.js" "$PORTA_SICOOB" > "$RUN/sicoob.log" 2>&1 &
 echo $! > "$RUN/sicoob.pid"
+# --- Pagamentos do Sicoob simulados (PIX, boleto, TED e transferência a fornecedores; nada sai da máquina) ---
+PORTA_SICOOB_PAG="${PORTA_SICOOB_PAG:-3112}"
+if [ -f "$RUN/sicoob_pagamentos.pid" ] && kill -0 "$(cat "$RUN/sicoob_pagamentos.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/sicoob_pagamentos.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/sicoob_pagamentos_simulado.js" "$PORTA_SICOOB_PAG" > "$RUN/sicoob_pagamentos.log" 2>&1 &
+echo $! > "$RUN/sicoob_pagamentos.pid"
 # --- Cresol simulada (cobrança registrada pela API da Cresol; nada sai da máquina) ---
 PORTA_CRESOL="${PORTA_CRESOL:-3092}"
 if [ -f "$RUN/cresol.pid" ] && kill -0 "$(cat "$RUN/cresol.pid")" 2>/dev/null; then
@@ -336,12 +352,13 @@ PROJURIS_URL_API="http://127.0.0.1:$PORTA_PROJURIS" PROJURIS_URL_AUTH="http://12
 DFE_LIBERADO= DFE_AGENDADO= DFE_CHAVE_CRIPTOGRAFIA="$DFE_CHAVE_DEMO" \
 GNRE_LIBERADO= GNRE_URL_RECEPCAO_HOMOLOGACAO="$GNRE_SIM/GnreLoteRecepcao" GNRE_URL_RECEPCAO_PRODUCAO="$GNRE_SIM/GnreLoteRecepcao" \
 GNRE_URL_RESULTADO_HOMOLOGACAO="$GNRE_SIM/GnreResultadoLote" GNRE_URL_RESULTADO_PRODUCAO="$GNRE_SIM/GnreResultadoLote" \
-CORREIOS_LIBERADO= CORREIOS_URL="http://127.0.0.1:$PORTA_CORREIOS" DATAFRETE_LIBERADO= CBS_LIBERADO= CBS_AGENDADO= APURACAO_CBS_ATIVO=S CBS_URL_API="http://127.0.0.1:$PORTA_RECEITA_CBS" MONITOR_CBS_DEMO=S MONITOR_CBS_EMAIL= \
+QIVE_LIBERADO= QIVE_URL_BASE="http://127.0.0.1:$PORTA_QIVE" CORREIOS_LIBERADO= CORREIOS_URL="http://127.0.0.1:$PORTA_CORREIOS" DATAFRETE_LIBERADO= CBS_LIBERADO= CBS_AGENDADO= APURACAO_CBS_ATIVO=S CBS_URL_API="http://127.0.0.1:$PORTA_RECEITA_CBS" MONITOR_CBS_DEMO=S MONITOR_CBS_EMAIL= \
 DFE_URL_NFE_DIST_HOMOLOGACAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" DFE_URL_NFE_DIST_PRODUCAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" \
 DFE_URL_NFE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" DFE_URL_NFE_EVENTO_PRODUCAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" \
 DFE_URL_CTE_DIST_HOMOLOGACAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" DFE_URL_CTE_DIST_PRODUCAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" \
 DFE_URL_CTE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx" DFE_URL_CTE_EVENTO_PRODUCAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx" \
 COBRANCA_SICOOB_URL="http://127.0.0.1:$PORTA_SICOOB/cobranca-bancaria/v3" COBRANCA_SICOOB_TOKEN_URL="http://127.0.0.1:$PORTA_SICOOB/token" \
+PAGAMENTO_BANCARIO_LIBERADO= PAGAMENTO_SICOOB_URL="http://127.0.0.1:$PORTA_SICOOB_PAG" PAGAMENTO_SICOOB_TOKEN_URL="http://127.0.0.1:$PORTA_SICOOB_PAG/token" \
 COBRANCA_CRESOL_URL="http://127.0.0.1:$PORTA_CRESOL" COBRANCA_CRESOL_TOKEN_URL="http://127.0.0.1:$PORTA_CRESOL/token" COBRANCA_CRESOL_APP_SECRET=segredo-demo-cresol \
 COBRANCA_INTER_URL="http://127.0.0.1:$PORTA_INTER" COBRANCA_ITAU_URL="http://127.0.0.1:$PORTA_ITAU" \
 PDV_PIX_SIMULADOR_URL="http://127.0.0.1:$PORTA_PIX" SYSNF_TOKEN=token-app-demo \

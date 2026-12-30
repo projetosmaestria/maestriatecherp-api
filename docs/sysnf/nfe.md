@@ -26,10 +26,12 @@ os dois forem o mesmo (409 `ambiente_divergente`). **Com 1, a emissão é em pro
 | Rota | O que faz |
 |---|---|
 | `GET /sysnf/:tipo/:id/previa` | confere o cadastro e devolve o corpo que seria enviado e os totais, sem travar nem enviar |
+| `GET /sysnf/nfe/:id/espelho` | espelho para conferência: `?formato=pdf` (padrão; DANFE com a faixa "ESPELHO - SEM VALOR FISCAL", `&orientacao=paisagem`) ou `xml` (sem assinatura, sempre homologação). Não trava, não grava na nota e não fala com a SEFAZ; vale em qualquer situação. Usa `POST /api/v1/nfe/espelho` do SysNF |
 | `POST /sysnf/:tipo/:id/emitir` | emite; 201 com `{ situacao: 'A', numero, serie, chave_acesso, protocolo, ambiente, xml_gravado }` |
 | `POST /sysnf/:tipo/:id/consultar` | consulta a SEFAZ e atualiza o faturamento; `{ chave_acesso }` opcional (ver abaixo) |
 | `POST /sysnf/:tipo/:id/cancelar` | `{ justificativa: 15 a 255 caracteres }`; só nota autorizada |
 | `POST /sysnf/nfe/:id/cce` | `{ correcao: 15 a 1000 caracteres }`; 201 com a sequência e o protocolo |
+| `GET /sysnf/nfe/:id/cce` · `.../cce/pdf` | cartas já enviadas e o PDF; carta pela chave, para nota fora do SAX: ver `carta_correcao.md` |
 | `GET /sysnf/:tipo/:id/pdf` | DANFE (`?formato=retrato\|paisagem&canhoto=0\|1`) ou DANFCE |
 | `GET /sysnf/:tipo/:id/xml` | XML autorizado (usa o de `xml_fatur.XML_NFE`; só vai ao SysNF se não houver) |
 
@@ -85,7 +87,12 @@ O tipo vem da transação (`transacoes.TIPO_NOTA_DEBITO` / `TIPO_NOTA_CREDITO`, 
 
 - Sem IBS/CBS (reforma tributária), sem desoneração de ICMS (`vICMSDeson`/`motDesICMS`) e sem exportação/exterior: a conferência recusa antes de enviar.
 - CST 60 (ST retida): usa a base e o valor gravados em `mvto_tributos`; a busca do ST retido em `recuperacao_st` não foi portada.
-- `total_tributos` é a soma dos impostos do item (sem tabela IBPT); `data_saida` é omitida.
+- `total_tributos` (vTotTrib): na venda, total do item x alíquota da Tabela IBPT (`ibpt_nota.js`), como no desktop: só a alíquota
+  federal (nacional nas origens 0, 3, 4 e 5; importados nas demais), truncado em centavos. NCM fora da tabela = soma do ICMS, IPI,
+  PIS, COFINS e, na NF-e, FCP. Nas demais transações, zero. O total vai nas informações complementares da NF-e conforme os
+  parâmetros `IMPRIMIR_IBPT_CONSUMIDOR_FINAL` e `IMPRIMIR_IBPT_ZERADO` da empresa.
+- O texto dos tributos em cada produto (`IMPRIMIR_IBPT_PESSOA`, infAdProd) não sai: o SysNF não recebe esse campo na emissão.
+- `data_saida` é omitida.
 - O cancelamento só marca `SITUACAO_NFE = 'C'` (e guarda o XML do evento); estorno de estoque e financeiro não faz parte desta rota.
 - Inutilização de numeração (`POST /api/v1/nfe/inutilizar` e `/api/v1/nfce/inutilizar`): em Cadastros > Séries
   (`services/vendas/serie_inutilizacao.js`, permissão 037.07). O XML (`ProcInutNFe`) vem no campo `xml` da resposta do SysNF.

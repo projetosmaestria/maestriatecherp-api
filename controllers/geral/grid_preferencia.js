@@ -315,42 +315,42 @@ const TELAS = {
 		const f = require('../vendas/status_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros do CRM > Mídias
+	// CRM > Cadastros do CRM > Mídias
 	crm_midias: () => {
 		const f = require('../crm/cadastros_filtros').midia;
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros do CRM > Campanhas
+	// CRM > Cadastros do CRM > Campanhas
 	crm_campanhas: () => {
 		const f = require('../crm/cadastros_filtros').campanha;
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros do CRM > Eventos
+	// CRM > Cadastros do CRM > Eventos
 	crm_eventos: () => {
 		const f = require('../crm/cadastros_filtros').evento;
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Cadastros > Estratégias
+	// CRM > Cadastros > Estratégias
 	crm_estrategias: () => {
 		const f = require('../crm/estrategia_filtros').estrategia;
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Leads
+	// CRM > Leads
 	crm_leads: () => {
 		const f = require('../crm/lead_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Histórico de leads
+	// CRM > Histórico de leads
 	crm_leads_historico: () => {
 		const f = require('../crm/lead_historico_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Oportunidades
+	// CRM > Oportunidades
 	crm_oportunidades: () => {
 		const f = require('../crm/oportunidade_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// CRM e BI > Configurações > Status de oportunidades
+	// CRM > Configurações > Status de oportunidades
 	crm_status_oportunidades: () => {
 		const f = require('../crm/estrategia_filtros').status_oportunidade;
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -1237,6 +1237,11 @@ const TELAS = {
 		const c = require('../../services/vendas/regra_comissao_marketplace/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Tagliari > Planilhas de emplacamento
+	planilhas_emplacamento: () => {
+		const c = require('../../services/geral/tagliari_planilha/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Venda e Faturamento > Cadastros > Tipos de veículo (sem o valor por km nos bancos que não têm a coluna)
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
@@ -1307,6 +1312,16 @@ const TELAS = {
 	// Parâmetros e Configurações > Eventos de impressão de usuário
 	eventos_impressao: () => {
 		const f = require('../parametro/eventos_impressao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Venda e Faturamento > Gestão de Vendas > Configuração de Email (modelos de e-mail)
+	gestao_vendas_modelos: () => {
+		const f = require('../../services/vendas/gestao_vendas/modelos_email_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Parâmetros e Configurações > Assistentes conectados
+	assistentes: () => {
+		const f = require('../parametro/assistentes_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Parâmetros e Configurações > Tabela IBPT

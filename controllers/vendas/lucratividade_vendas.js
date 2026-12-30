@@ -10,7 +10,7 @@ const helper = require('../../utils/helper.util');
 const { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, dataValida, iso, n, r2, pri, pub } = comum;
 
 /*
- * CRM e BI > Vendas e Faturamento > Lucratividade de pedidos (SAX Web).
+ * BI > Vendas e Faturamento > Lucratividade de pedidos (SAX Web).
  *
  *   GET /lucratividade_vendas?data_inicial=&data_final=&filial=&escopo=&visao=&vendedor=&marca=&grupo=&cliente=
  *       &produto=&nota=&texto=&margem_abaixo=&offset=&limit=&ordem=&direcao=

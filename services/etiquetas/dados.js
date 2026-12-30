@@ -710,6 +710,8 @@ module.exports = {
 	pedidos, notas, caixas, enderecos, clientes, produtos, grades, seriesLotes, veiculos, logoEmpresa,
 	// usadas pela mala direta de pedidos
 	lerPedidos, lerItensPedido, lerCaracteristicasPedido, caracteristicasDoItem,
+	// peças de leitura usadas por services/etiquetas/dados_operacionais.js
+	consultar, juntar, cidadeUf, enderecoCompleto, empresa, pessoa, entrega, casasDe, dt, EMPRESA_COLUNAS, clienteColunas,
 	// puras (testes)
 	valoresEndereco, valoresCliente, valoresProduto, valoresGrade, valoresSerieLote, valoresVeiculo, empresaDaMalaDireta, limpo, numero, quantidade, valoresVolumeCotacao, chaveFormatada, numeroNota, geral, extras, valoresPedido, valoresItemPedido, valoresNota, valoresItemNota, dataHoraXml, enderecoCompleto,
 };

@@ -15,6 +15,7 @@ const acessoContador = require('../services/geral/acesso_contador');
 const rotasContador = require('../utils/contador_rotas');
 const rotasAssistente = require('../mcp/rotas');
 const { TIPO_INTERNO: ASSISTENTE } = require('../mcp/acesso');
+const { comoLiberar } = require('../mcp/permissoes');
 
 // O Express 4 não trata a rejeição de um middleware async: sem este try/catch, uma falha ao consultar o
 // banco (ex.: pool esgotado, "Operation timeout") deixava a requisição sem resposta e virava
@@ -85,6 +86,7 @@ async function seguirComoIntegracao(req, res, next, { reg, forma }) {
     req.userId = userId;
     req.acessadoPor = null;
     req.restritoUsuario = null;
+    req.xkey = null;
     req.restrito = false;
     req.supervisor = helper.ehSupervisor(reg.V_SUPERVISOR) ? 'S' : 'N';
     req.tipo = 'V';
@@ -113,6 +115,20 @@ async function seguirComoIntegracao(req, res, next, { reg, forma }) {
 async function temAlguma(codigos, userId) {
     for (const codigo of codigos) if (await helper.verificarPermissao(codigo, userId)) return true;
     return false;
+}
+
+/**
+ * Assistente de IA: acrescenta `restricoes` (o que o usuário deixa de ver na consulta) e, sem a permissão do dado, troca os
+ * campos por { bloqueado, mensagem }, tenham valor ou não.
+ */
+function completarResposta(res, restricoes, bloqueado) {
+    if (!restricoes.length && !bloqueado) return;
+    const json = res.json.bind(res);
+    res.json = (corpo) => {
+        if (res.statusCode >= 400 || !corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return json(corpo);
+        const campos = bloqueado ? Object.fromEntries(bloqueado.campos.map((c) => [c, { bloqueado: true, mensagem: bloqueado.aviso }])) : {};
+        return json({ ...corpo, ...campos, ...(restricoes.length ? { restricoes } : {}) });
+    };
 }
 
 async function verificar(req, res, next) {
@@ -193,10 +209,14 @@ async function verificar(req, res, next) {
     }
     // Assistente de IA (mcp/): só as consultas de mcp/rotas.js, com a permissão de cada uma. O contador não usa.
     let codigosAssistente = [];
+    let dadosAssistente = null;
+    let areaAssistente = null;
     if (decoded.tipo === ASSISTENTE) {
         const rota = contador.contador ? { permitido: false } : rotasAssistente.permissaoDaRota(req.method, req.originalUrl);
         if (!rota.permitido) return res.status(403).json({ codigo: 'rota_nao_liberada', message: 'Esta consulta não está liberada para assistentes de IA.' });
         codigosAssistente = rota.codigos;
+        dadosAssistente = rota.dados || null;
+        areaAssistente = rota.area || null;
     }
 	    //const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}})
 
@@ -239,6 +259,8 @@ async function verificar(req, res, next) {
     // Acesso assumido por um supervisor/acesso restrito (POST /auth/acessar_como): herda só as permissões do alvo
     req.acessadoPor = decoded.acessado_por && typeof decoded.acessado_por === 'object' ? decoded.acessado_por : null;
     req.restritoUsuario = decoded.restrito_usuario ? String(decoded.restrito_usuario).trim() : null;
+    // Login pela conta Xkey: quem entrou, para conferir a senha de novo (services/geral/confirmar_senha.js)
+    req.xkey = decoded.xkey && typeof decoded.xkey === 'object' && !req.acessadoPor ? decoded.xkey : null;
     // Login "Acesso restrito" (modo admin, validado na Xkey): acesso total, como supervisor,
     // mesmo que o colaborador usado (código 1) não seja supervisor no cadastro do cliente
     req.restrito = decoded.restrito === true && !req.acessadoPor;
@@ -260,9 +282,15 @@ async function verificar(req, res, next) {
             if (codigosAssistente.length && !(await temAlguma(codigosAssistente, userId))) {
                 return res.status(403).json({
                     codigo: 'sem_permissao', permissao: codigosAssistente[0],
-                    message: `Você não tem a permissão ${codigosAssistente.join(' ou ')} no SAX Web.<br><br><b>Peça a um supervisor a liberação em Cadastros &gt; Colaboradores &gt; Permissões de acesso.</b>`,
+                    message: `Você não tem a permissão ${codigosAssistente.join(' ou ')} no SAX Web. ${comoLiberar(codigosAssistente)}`,
                 });
             }
+            // Dado que exige outra permissão além da de entrar na tela (ex.: centro de custo)
+            const bloqueado = dadosAssistente && !(await temAlguma([dadosAssistente.codigo], userId)) ? dadosAssistente : null;
+            if (bloqueado && !bloqueado.campos) return res.status(403).json({ codigo: 'sem_permissao', permissao: bloqueado.codigo, message: bloqueado.aviso });
+            // Carregado só no uso: o serviço usa controllers que dependem deste middleware
+            const restricoes = areaAssistente ? await require('../services/parametro/assistente_acesso').restricoes(req, areaAssistente, req.query) : [];
+            completarResposta(res, restricoes, bloqueado);
         } catch (erro) {
             console.error('Erro ao conferir a permissão da rota:', erro && erro.message ? erro.message : erro);
             return res.status(500).json({ message: 'Não foi possível validar o acesso. Tente novamente.' });

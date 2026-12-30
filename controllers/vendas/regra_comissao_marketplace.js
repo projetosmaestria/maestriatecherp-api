@@ -1,4 +1,5 @@
 const auditoria = require('../../utils/auditoria');
+const filiais = require('../../utils/filiais_usuario');
 const { criarTela } = require('./rota_tela');
 const servico = require('../../services/vendas/regra_comissao_marketplace');
 
@@ -8,13 +9,14 @@ const servico = require('../../services/vendas/regra_comissao_marketplace');
  * services/vendas/regra_comissao_marketplace.
  *
  *   GET    /regra_comissao_marketplace/opcoes          tipos, aplicações, dimensões, padrões e o que o usuário pode fazer
+ *   GET    /regra_comissao_marketplace/filtros   campos do filtro avançado e os filtros prontos
  *   GET    /regra_comissao_marketplace                 lista (texto, tipo_regra, situacao, aplic_produto, ordem, offset, limit)
  *   GET    /regra_comissao_marketplace/busca/:dim      itens para as listas de aplicação (?lista=&texto=)
  *   GET    /regra_comissao_marketplace/:id             regra completa, com os itens e o uso
  *   POST   /regra_comissao_marketplace                 inclui (695.02)
  *   PUT    /regra_comissao_marketplace/:id             altera (695.03)
  *   DELETE /regra_comissao_marketplace/:id             exclui a regra sem comissões calculadas (695.04)
- * Todas exigem 695.01.
+ * Todas exigem 695.01. Cada usuário vê as regras das empresas liberadas a ele (services/geral/regras_filiais.js).
  */
 
 const { PERMISSOES, DIMENSOES, APLICACOES } = servico.tabelas;
@@ -63,16 +65,17 @@ const historico = (req, acao, r, antes, depois) => auditoria.registrar(req, {
 });
 
 module.exports.opcoes = rota('carregar as opções', {}, async (req, res, usuario) => res.json({ ...servico.consulta.opcoes(), pode: usuario.pode }));
-module.exports.index = rota('consultar as regras de comissão marketplace', {}, async (req, res) => res.json(await servico.consulta.listar(req.query)));
-module.exports.busca = rota('buscar os itens da lista', {}, async (req, res) => res.json(await servico.consulta.buscar(req.params.dimensao, req.query.lista, req.query)));
+module.exports.filtros = rota('carregar o filtro avançado', {}, async (req, res) => res.json(await servico.consulta.filtros()));
+module.exports.index = rota('consultar as regras de comissão marketplace', {}, async (req, res) => res.json(await servico.consulta.listar(req.query, { filiais: await filiais.permitidas(req) })));
+module.exports.busca = rota('buscar os itens da lista', {}, async (req, res) => res.json(await servico.consulta.buscar(req.params.dimensao, req.query.lista, req.query, await filiais.permitidas(req))));
 module.exports.read = rota('carregar a regra de comissão marketplace', {}, async (req, res) => {
-	const r = await servico.consulta.ler(req.params.id);
+	const r = await servico.consulta.ler(req.params.id, null, { filiais: await filiais.permitidas(req) });
 	if (!r) return res.status(404).json({ message: 'Regra de comissão marketplace não encontrada.' });
 	return res.json(r);
 });
 
 const gravar = (novo) => rota('gravar a regra de comissão marketplace', { exige: novo ? 'novo' : 'alterar', acao: novo ? 'incluir regras de comissão marketplace' : 'alterar regras de comissão marketplace' }, async (req, res) => {
-	const r = await servico.gravacao.gravar(novo ? 0 : Number(req.params.id) || 0, req.body || {});
+	const r = await servico.gravacao.gravar(novo ? 0 : Number(req.params.id) || 0, req.body || {}, { filiais: await filiais.permitidas(req) });
 	await historico(req, r.antes ? 'A' : 'I', r.depois, r.antes, r.depois);
 	res.status(r.antes ? 200 : 201).json({ id: r.id, message: `Regra ${r.id} - ${r.depois.descricao} gravada.` });
 });
@@ -80,7 +83,7 @@ module.exports.create = gravar(true);
 module.exports.update = gravar(false);
 
 module.exports.delete = rota('excluir a regra de comissão marketplace', { exige: 'excluir', acao: 'excluir regras de comissão marketplace' }, async (req, res) => {
-	const r = await servico.gravacao.excluir(Number(req.params.id) || 0);
+	const r = await servico.gravacao.excluir(Number(req.params.id) || 0, { filiais: await filiais.permitidas(req) });
 	await historico(req, 'E', r, r, null);
 	res.json({ message: `Regra ${r.id} - ${r.descricao} excluída.` });
 });

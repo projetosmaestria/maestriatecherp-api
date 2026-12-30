@@ -3,6 +3,7 @@ const c = require('./catalogo');
 const regras = require('./regras');
 const consulta = require('./consulta');
 const integracao = require('../token_integracao');
+const segredo = require('./segredo');
 const rotas = require('../../../utils/token_api_rotas');
 
 /*
@@ -100,9 +101,16 @@ async function conferirColaborador(codigo, t, problemas) {
 	else if (String(v.INTEGRACAO || 'N') !== 'S') problemas.push(`O colaborador ${codigo} não é um usuário de integração. Escolha um da lista ou crie um novo.`);
 }
 
-/** Colunas do token novo: integração guarda só o hash; aplicação guarda o texto (a API do desktop e o SAX Web o leem). */
-function colunasDoToken(token, tipo) {
-	return { TOKEN: tipo === 'INTEGRACAO' ? null : token, TOKEN_HASH: integracao.hash(token), TOKEN_PREFIXO: token.slice(0, 8) };
+/**
+ * Colunas do token novo: aplicação guarda o texto (a API do desktop e o SAX Web o leem); integração guarda o hash e, com
+ * a coluna TOKEN_CIFRADO na base (cifrado), o token cifrado para um supervisor poder vê-lo de novo.
+ */
+function colunasDoToken(token, tipo, cifrado) {
+	const integra = tipo === 'INTEGRACAO';
+	return {
+		TOKEN: integra ? null : token, TOKEN_HASH: integracao.hash(token), TOKEN_PREFIXO: token.slice(0, 8),
+		...(cifrado ? { TOKEN_CIFRADO: integra ? segredo.cifrar(token) : null } : {}),
+	};
 }
 
 /**
@@ -111,6 +119,7 @@ function colunasDoToken(token, tipo) {
  */
 async function salvar(id, pedido) {
 	const novo = !id;
+	const cifrado = novo && await segredo.disponivel();
 	const resultado = await b.emTransacao(async (t) => {
 		const atual = novo ? null : await consulta.ler(id, { t, travar: true, nomes: false });
 		if (!novo && !atual) recusar(404, `Parâmetro da API ${id} não encontrado.`);
@@ -130,7 +139,7 @@ async function salvar(id, pedido) {
 		if (problemas.length) recusar(422, problemas.length === 1 ? problemas[0] : 'Corrija os dados do parâmetro.', problemas);
 
 		const colunas = regras.paraColunas(dados);
-		if (novo) Object.assign(colunas, { TIPO: dados.tipo, ...colunasDoToken(tokenNovo, dados.tipo) });
+		if (novo) Object.assign(colunas, { TIPO: dados.tipo, ...colunasDoToken(tokenNovo, dados.tipo, cifrado) });
 		const nomes = Object.keys(colunas);
 		let codigo = id;
 		if (novo) {
@@ -142,8 +151,9 @@ async function salvar(id, pedido) {
 
 		return {
 			id: codigo, novo,
-			// Token de integração novo: só aparece nesta resposta (o banco guarda o hash)
+			// Token de integração novo: vai nesta resposta; depois, só por lerToken (quando ver_depois)
 			token: novo && dados.tipo === 'INTEGRACAO' ? tokenNovo : undefined,
+			ver_depois: !!colunas.TOKEN_CIFRADO,
 			antes: regras.resumo(atual), depois: regras.resumo(dados),
 			senha_alterada: dados.senha !== undefined,
 			logs: [[novo ? '1' : '2', regras.textoLog(codigo, dados.descricao)]],
@@ -155,32 +165,36 @@ async function salvar(id, pedido) {
 
 /**
  * Gera um token novo para o parâmetro. Integração: o anterior continua valendo por 7 dias (prazo de troca) e o
- * novo fica só com o hash. Aplicação: o texto é trocado na hora (o anterior deixa de valer). Devolve o token uma vez.
+ * novo fica com o hash e cifrado. Aplicação: o texto é trocado na hora (o anterior deixa de valer). ver_depois: dá para
+ * um supervisor ver o token de novo.
  */
 async function gerarNovoToken(id) {
+	const cifrado = await segredo.disponivel();
 	const r = await b.emTransacao(async (t) => {
 		const [atual] = await b.consultar(`SELECT ID, DESCRICAO, TIPO, TOKEN_HASH FROM ${b.PRI()}.parametro_api_sax WHERE ID = :id FOR UPDATE`, { id }, t);
 		if (!atual) recusar(404, `Parâmetro da API ${id} não encontrado.`);
 		const token = regras.novoToken();
 		const tipo = atual.TIPO || 'APLICACAO';
-		const colunas = colunasDoToken(token, tipo);
+		const colunas = colunasDoToken(token, tipo, cifrado);
 		const anterior = tipo === 'INTEGRACAO' && atual.TOKEN_HASH ? atual.TOKEN_HASH : null;
-		await b.executar(`UPDATE ${b.PRI()}.parametro_api_sax SET TOKEN = :TOKEN, TOKEN_HASH = :TOKEN_HASH, TOKEN_PREFIXO = :TOKEN_PREFIXO,
+		await b.executar(`UPDATE ${b.PRI()}.parametro_api_sax SET TOKEN = :TOKEN, TOKEN_HASH = :TOKEN_HASH, TOKEN_PREFIXO = :TOKEN_PREFIXO,${cifrado ? ' TOKEN_CIFRADO = :TOKEN_CIFRADO,' : ''}
 			TOKEN_ANTERIOR_HASH = :anterior, TOKEN_ANTERIOR_ATE = IF(:anterior IS NULL, NULL, DATE_ADD(NOW(), INTERVAL ${integracao.DIAS_TOKEN_ANTERIOR} DAY)),
 			AVISO_VALIDADE_EM = NULL WHERE ID = :id`, { ...colunas, anterior, id }, t);
 		const [depois] = await b.consultar(`SELECT TOKEN_ANTERIOR_ATE FROM ${b.PRI()}.parametro_api_sax WHERE ID = :id`, { id }, t);
-		return { id, token, tipo, descricao: atual.DESCRICAO || '', anterior_ate: regras.dataHora(depois.TOKEN_ANTERIOR_ATE) };
+		return { id, token, tipo, descricao: atual.DESCRICAO || '', ver_depois: !!(colunas.TOKEN || colunas.TOKEN_CIFRADO), anterior_ate: regras.dataHora(depois.TOKEN_ANTERIOR_ATE) };
 	});
 	integracao.limparCache();
 	return r;
 }
 
-/** Token completo, quando guardado em texto (tokens de aplicação e os de integração convertidos). */
+/** Token completo: o guardado em texto (aplicação e integração convertida) ou o cifrado (integração). */
 async function lerToken(id) {
-	const [r] = await b.consultar(`SELECT ID, DESCRICAO, TOKEN, TIPO FROM ${b.PRI()}.parametro_api_sax WHERE ID = :id`, { id });
+	const cifrado = await segredo.disponivel();
+	const [r] = await b.consultar(`SELECT ID, DESCRICAO, TOKEN, TIPO${cifrado ? ', TOKEN_CIFRADO, TOKEN_HASH' : ''} FROM ${b.PRI()}.parametro_api_sax WHERE ID = :id`, { id });
 	if (!r) recusar(404, `Parâmetro da API ${id} não encontrado.`);
-	if (!r.TOKEN) recusar(409, 'Este token foi guardado só de forma cifrada e não pode ser mostrado de novo. Se ele se perdeu, use "Gerar novo token" e atualize a integração.');
-	return { id: r.ID, descricao: r.DESCRICAO || '', token: r.TOKEN };
+	const token = r.TOKEN || segredo.decifrar(r.TOKEN_CIFRADO, r.TOKEN_HASH);
+	if (!token) recusar(409, 'Este token não pode ser mostrado de novo: só a assinatura dele ficou guardada. Se ele se perdeu, use "Gerar novo token" e atualize a integração.');
+	return { id: r.ID, descricao: r.DESCRICAO || '', token };
 }
 
 /** Cria um colaborador de integração: ativo, sem acesso ao sistema (não faz login) e sem permissões. */

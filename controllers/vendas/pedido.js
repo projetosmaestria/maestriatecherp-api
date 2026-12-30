@@ -389,6 +389,7 @@ module.exports.controlePedidos = async function(req, res) {
 }
 
 module.exports.dashboard = async function(req, res) {
+	const painelVendedores = require('../../services/vendas/painel_vendedores');
 	try {
 		const Pedido = require('../../models/vendas/pedido');
 		const PedidoItem = require('../../models/vendas/pedido_item');
@@ -397,29 +398,11 @@ module.exports.dashboard = async function(req, res) {
 
 		const { vendedor, filial, data_inicial, data_final, mes, ano } = req.query;
 
-		let whereClause = {
-			situacao: { [Op.notIn]: ['EA', 'CA', 'RE'] }
+		// Permissão, vendedor, departamento e empresas do Dashboard de vendedores
+		const whereClause = {
+			situacao: { [Op.notIn]: ['EA', 'CA', 'RE'] },
+			...painelVendedores.where(await painelVendedores.escopo(req, { vendedor, filial }), 'vendedor_id', 'filial')
 		};
-
-		if (vendedor && vendedor !== '-1') {
-			const arrayVendedores = String(vendedor).split(',').map(v => parseInt(helper.verificarDecodificarPk(v.trim()), 10)).filter(v => !isNaN(v));
-			if (arrayVendedores.length === 1) {
-				whereClause.vendedor_id = arrayVendedores[0];
-			} else if (arrayVendedores.length > 1) {
-				whereClause.vendedor_id = { [Op.in]: arrayVendedores };
-			}
-		} else if (vendedor === '-1') {
-			whereClause.vendedor_id = -1;
-		}
-
-		if (filial) {
-			const arrayFiliais = String(filial).split(',').map(f => parseInt(f.trim(), 10)).filter(f => !isNaN(f));
-			if (arrayFiliais.length === 1) {
-				whereClause.filial = arrayFiliais[0];
-			} else if (arrayFiliais.length > 1) {
-				whereClause.filial = { [Op.in]: arrayFiliais };
-			}
-		}
 
 		let dtGte = data_inicial;
 		let dtLt = null;
@@ -561,6 +544,7 @@ module.exports.dashboard = async function(req, res) {
 			vendedores: vendedoresArray
 		});
 	} catch (error) {
+		if (painelVendedores.responder(res, error)) return;
 		console.error("Erro no dashboard de pedidos:", error);
 		res.status(500).json({ error: error.message });
 	}

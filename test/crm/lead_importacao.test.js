@@ -1,5 +1,5 @@
 /*
- * CRM e BI > Leads, Etapa 4b (controllers/crm/lead_importacao.js), sem banco: o sq_principal responde por um roteador
+ * CRM > Leads, Etapa 4b (controllers/crm/lead_importacao.js), sem banco: o sq_principal responde por um roteador
  * de SQL e a gravação do lead (lead.montar / lead.gravarNovo, testados em lead.test.js) é simulada. Cobre telefones
  * (DDD padrão, 9 só em celular), datas, leitura da linha (avisos sem perder a linha), duplicidade (base e dentro do
  * arquivo), permissões (191.10 e 191.14, 191.02, 195.03: 403 com o caminho e nada gravado), 422 de configuração e de

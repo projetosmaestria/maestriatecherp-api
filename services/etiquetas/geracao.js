@@ -14,6 +14,7 @@ const layoutSvc = require('./layout');
 const variaveis = require('./variaveis');
 const expansao = require('./expansao');
 const dados = require('./dados');
+const operacionais = require('./dados_operacionais');
 const modelos = require('./modelos');
 const { gerarPdf } = require('./pdf');
 
@@ -30,6 +31,9 @@ const NOME_REGISTRO = {
 	CLIENTE: ['Cliente', 'Clientes', 'encontrado', 'encontrados'], CLIENTE_SOCIOS: ['Sócio', 'Sócios', 'encontrado', 'encontrados'],
 	PRODUTO: ['Produto da linha', 'Produtos das linhas', 'encontrado', 'encontrados'], GRADE: ['Grade da linha', 'Grades das linhas', 'encontrada', 'encontradas'],
 	SERIE_LOTE: ['Série/lote da linha', 'Séries/lotes das linhas', 'encontrada', 'encontradas'], VEICULO: ['Veículo', 'Veículos', 'encontrado', 'encontrados'],
+	ORDEM_SERVICO: ['Ordem de serviço', 'Ordens de serviço', 'encontrada', 'encontradas'], RECEBIMENTO: ['Título', 'Títulos', 'encontrado', 'encontrados'],
+	ENTRADA: ['Entrada', 'Entradas', 'encontrada', 'encontradas'], APONTAMENTO: ['Apontamento', 'Apontamentos', 'encontrado', 'encontrados'],
+	ORDEM_PRODUCAO: ['Ordem de produção', 'Ordens de produção', 'encontrada', 'encontradas'],
 };
 const ENDERECOS_MALA = ['PRINCIPAL', 'COBRANCA', 'ENTREGA'];
 const TIPOS_MALA = ['CLIENTES', 'SOCIOS'];
@@ -100,6 +104,7 @@ async function carregar(req, origem, ids, { usadas, podeCusto, setor, registros,
 	if (origem === 'GRADE') return dados.grades(req, ids, { registros, podeCusto, filial });
 	if (origem === 'SERIE_LOTE') return dados.seriesLotes(req, ids, { registros, podeCusto, setor: Number(setor) || 0, filial });
 	if (origem === 'VEICULO') return dados.veiculos(req, ids, { filial });
+	if (operacionais.CARREGAR[origem]) return operacionais.CARREGAR[origem](req, ids);
 	throw erro(422, 'Origem inválida');
 }
 

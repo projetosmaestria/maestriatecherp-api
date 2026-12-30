@@ -1,9 +1,9 @@
 /* Ferramentas do assistente de IA (mcp/ferramentas.js) e o que nunca sai para ele (mcp/limpeza.js). Sem banco. */
 const { z } = require('zod');
 const { FERRAMENTAS, DETALHES } = require('../../mcp/ferramentas');
-const { limpar } = require('../../mcp/limpeza');
-const { permissaoDaRota } = require('../../mcp/rotas');
-const { semHtml } = require('../../mcp/cliente_api');
+const { limpar, semHtml } = require('../../mcp/limpeza');
+const { ROTAS, permissaoDaRota } = require('../../mcp/rotas');
+const { CAMINHOS } = require('../../mcp/permissoes');
 
 const ferramenta = (nome) => FERRAMENTAS.find((f) => f.nome === nome);
 const ler = (nome, argumentos) => z.strictObject(ferramenta(nome).entrada).parse(argumentos);
@@ -33,6 +33,12 @@ test('lista: total, página e se há mais; o limite não passa de 50', async () 
 	expect(() => ler('contas_a_receber', { limite: 51 })).toThrow();
 	expect(() => ler('contas_a_receber', { data_inicial: '01/02/2026' })).toThrow();
 	expect(() => ler('contas_a_receber', { outro: 1 })).toThrow();
+});
+
+test('clientes: "meus clientes" pede só os do usuário', async () => {
+	const { chamadas } = await executar('buscar_clientes', { somente_meus: true }, { total: 0, data: [] });
+	expect(chamadas[0].parametros.meus).toBe('1');
+	expect((await executar('buscar_clientes', {}, { total: 0, data: [] })).chamadas[0].parametros.meus).toBe('');
 });
 
 test('fornecedor: banco, PIX e anotações da listagem não saem; CPF mascarado e CNPJ inteiro', async () => {
@@ -72,4 +78,58 @@ test('avisos: filtra os não lidos', async () => {
 
 test('mensagem da API sem HTML', () => {
 	expect(semHtml('Sem acesso.<br><br><b>Libere em:</b> A &gt; B')).toBe('Sem acesso. Libere em: A > B');
+});
+
+test('texto comum com < e > não é confundido com formatação', () => {
+	expect(limpar({ a: 'medida < 5 e > 3', b: 'Um<br><b class="x">dois</b> &gt; três', c: '<small>x</small>' })).toEqual({ a: 'medida < 5 e > 3', b: 'Um dois > três', c: 'x' });
+});
+
+describe('restrições', () => {
+	const NADA = [{ dado: 'empresas', motivo: 'Sem empresa.', como_liberar: 'Peça.', nada_aparece: true }];
+	const PARTE = [{ dado: 'títulos de outros vendedores', motivo: 'Só os seus.' }];
+
+	test.each(['contas_a_pagar', 'contas_a_receber', 'vendas', 'compras', 'faturamento_do_periodo'])('%s: sem poder ver nada, não devolve total nem soma', async (nome) => {
+		const { r } = await executar(nome, MINIMOS[nome] || {}, { total: 0, soma_valor: 0, valor_total: 0, resumo: { total: 0 }, data: [], restricoes: NADA });
+		expect(r).toEqual({ restricoes: NADA, registros: [] });
+	});
+
+	test('DRE: sem empresa liberada, sem linhas zeradas', async () => {
+		const { r } = await executar('dre_do_periodo', { ...MINIMOS.dre_do_periodo, modelo: 4 }, { modelo: { codigo: 4 }, linhas: [{ nome: 'Receita', acumulado: 0 }], restricoes: NADA });
+		expect(r).toEqual({ restricoes: NADA, modelo: { codigo: 4 }, linhas: [] });
+	});
+
+	test('resultado parcial: os números saem com o aviso', async () => {
+		const { r } = await executar('contas_a_receber', {}, { total: 1, soma_valor: 5, data: [{ codigo: 1 }], restricoes: PARTE });
+		expect(r).toMatchObject({ restricoes: PARTE, total: 1, soma_valor: 5 });
+	});
+
+	test('sem restrição, o zero é zero e o campo não aparece', async () => {
+		const { r } = await executar('contas_a_pagar', {}, { total: 0, soma_valor: 0, data: [] });
+		expect(r).toMatchObject({ total: 0, soma_valor: 0 });
+		expect(r).not.toHaveProperty('restricoes');
+	});
+
+	test('detalhe: bloco bloqueado vira restrição, sem HTML', async () => {
+		const mensagem = 'Você não tem permissão para ver custos.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Visualizar custos (009.11)</small>';
+		const { r } = await executar('detalhar_registro', { tipo: 'produto', codigo: 1 }, { codigo: 1, custos: { bloqueado: true, mensagem }, restricoes: PARTE });
+		expect(r).toEqual({
+			codigo: 1,
+			restricoes: [...PARTE, { dado: 'custos', motivo: 'Você não tem permissão para ver custos.', permissao: '009.11', como_liberar: 'Peça a um supervisor a liberação em Cadastros > Colaboradores > Visualizar custos (009.11).' }],
+		});
+	});
+
+	test('detalhe: o "bloqueado" do cadastro do cliente continua saindo', async () => {
+		const { r } = await executar('detalhar_registro', { tipo: 'cliente', codigo: 1 }, { codigo: 1, bloqueado: 'S', financeiro: { a_receber: 3, so_os_seus: true } });
+		expect(r).toEqual({ codigo: 1, bloqueado: 'S', financeiro: { a_receber: 3 } });
+	});
+
+	test('toda permissão das rotas tem o caminho para liberar', () => {
+		expect(ROTAS.flatMap((x) => [...x.codigos, ...(x.dados ? [x.dados.codigo] : [])]).filter((c) => !CAMINHOS[c])).toEqual([]);
+	});
+});
+
+test('faturamento: filtra por cliente e por transação', async () => {
+	const { chamadas } = await executar('faturamento_do_periodo', { ...MINIMOS.faturamento_do_periodo, cliente: 9, transacoes: ['1/10', '2/4'] }, { total: 0, data: [] });
+	expect(chamadas[0].parametros).toMatchObject({ cliente: 9, transacoes: '1/10,2/4' });
+	expect(() => ler('faturamento_do_periodo', { ...MINIMOS.faturamento_do_periodo, transacoes: ['10'] })).toThrow();
 });

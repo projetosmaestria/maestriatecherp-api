@@ -12,6 +12,7 @@ const bancoEmpresa = require('./banco_empresa');
  *
  *   await fornecedorColaborador.condicao(req, 'cp.FORNECEDOR')   ' AND cp.FORNECEDOR IN (...)' ou ''
  *   await fornecedorColaborador.liberado(req, codigo)            true/false
+ *   await fornecedorColaborador.regra(req)                       null (vê todos) ou { modo: 'L'|'B', lista }
  */
 
 const MENSAGEM = 'Ops, você não tem permissão para acessar este fornecedor! Ele está fora da sua lista de fornecedores (Cadastros > Colaboradores > Lista de fornecedores, no SAX desktop).';
@@ -43,4 +44,4 @@ async function liberado(req, codigo) {
 	return r.modo === 'L' ? naLista : !naLista;
 }
 
-module.exports = { condicao, liberado, MENSAGEM };
+module.exports = { condicao, liberado, regra, MENSAGEM };

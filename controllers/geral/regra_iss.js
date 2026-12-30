@@ -85,7 +85,7 @@ const consulta = (contexto, executar) => async (req, res) => {
 };
 
 /** GET /regra_iss — listagem (texto, avancado, somente_total, colunas, ordem, offset, limit). */
-module.exports.index = consulta('carregar as regras de ISS', async (req) => regras.listar(req.query, { permitido: await filtrosRegra.permitido(req) }));
+module.exports.index = consulta('carregar as regras de ISS', async (req) => regras.listar(req.query, { permitido: await filtrosRegra.permitido(req), req }));
 
 /** GET /regra_iss/filtros — catálogo do filtro avançado da listagem. */
 module.exports.filtros = (req, res) => filtrosRegra.catalogo(req, res);
@@ -98,7 +98,7 @@ module.exports.servicos = consulta('buscar os serviços', (req) => regras.buscar
 module.exports.grupos = consulta('buscar os grupos de serviços', (req) => regras.buscarGrupos(req.query));
 module.exports.filiais = consulta('buscar as filiais', (req) => regras.filiais(req));
 
-module.exports.read = consulta('carregar a regra de ISS', (req) => regras.ler(codigoDe(req.params.id)));
+module.exports.read = consulta('carregar a regra de ISS', (req) => regras.ler(codigoDe(req.params.id), req));
 
 /** Simulação exigida do contador, vigência, aprovação, log e aviso: services/geral/regra_alteracao. 202 = ficou para depois. */
 async function gravar(req, res, codigo) {
@@ -108,7 +108,7 @@ async function gravar(req, res, codigo) {
 		if (codigo === 0) return res.status(404).json({ message: 'Regra de ISS não encontrada.' });
 		const r = await alteracoes.gravar(req, 'ISS', codigo || 0, req.body || {});
 		if (r.situacao !== 'APLICADA') return res.status(202).json(r);
-		res.status(codigo ? 200 : 201).json({ ...await regras.ler(r.codigo), situacao: r.situacao, message: r.message });
+		res.status(codigo ? 200 : 201).json({ ...await regras.ler(r.codigo, req), situacao: r.situacao, message: r.message });
 	} catch (erro) {
 		responderErro(res, erro, `${codigo ? 'alterar' : 'cadastrar'} a regra de ISS`);
 	}
@@ -120,7 +120,7 @@ module.exports.update = (req, res) => gravar(req, res, codigoDe(req.params.id));
 module.exports.delete = async function (req, res) {
 	try {
 		if (await barrarSemPermissao(req, res, PERMISSAO.excluir)) return;
-		const excluidas = await alteracoes.excluir(req, 'ISS', String(req.params.id).split(',').map(codigoDe), () => regras.excluir(req.params.id));
+		const excluidas = await alteracoes.excluir(req, 'ISS', String(req.params.id).split(',').map(codigoDe), (_, opcoes) => regras.excluir(req.params.id, opcoes));
 		res.json({ message: excluidas.length === 1 ? `Regra de ISS ${excluidas[0].descricao} excluída.` : `${excluidas.length} regras de ISS excluídas.` });
 	} catch (erro) {
 		responderErro(res, erro, 'excluir a(s) regra(s) de ISS');

@@ -1,4 +1,5 @@
 const helper = require('../../utils/helper.util');
+const filiais = require('../../utils/filiais_usuario');
 const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
@@ -131,7 +132,7 @@ module.exports.filtros = async function (req, res) {
 module.exports.busca = async function (req, res) {
 	if (!await permitido(req, res, 'consultar')) return;
 	try {
-		res.json(await servico.buscar(String(req.params.lista || '').toUpperCase(), req.query));
+		res.json(await servico.buscar(String(req.params.lista || '').toUpperCase(), req.query, await filiais.permitidas(req)));
 	} catch (erro) {
 		responderErro(res, erro, 'buscar os itens da lista');
 	}
@@ -140,7 +141,7 @@ module.exports.busca = async function (req, res) {
 module.exports.read = async function (req, res) {
 	if (!await permitido(req, res, 'consultar')) return;
 	try {
-		const r = await servico.ler(codigoDe(req.params.id));
+		const r = await servico.ler(codigoDe(req.params.id), null, { filiais: await filiais.permitidas(req) });
 		if (!r) return res.status(404).json({ message: 'Regra de Cofins, PIS/Pasep e CSLL não encontrada.' });
 		res.json({ ...r, historico_id: helper.verificarCodificarPk(r.codigo) });
 	} catch (erro) {

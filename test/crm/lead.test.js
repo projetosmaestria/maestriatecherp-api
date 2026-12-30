@@ -1,5 +1,5 @@
 /*
- * CRM e BI > Leads (controllers/crm/lead.js, 191), sem banco: o sq_principal responde por um roteador de SQL com os
+ * CRM > Leads (controllers/crm/lead.js, 191), sem banco: o sq_principal responde por um roteador de SQL com os
  * leads em memória. Cobre permissões (403 com o caminho), visibilidade (191.11 leads de outros, 191.12 vencidos e a
  * empresa da estratégia: 404), validação (422 com todos os problemas), fase (manual, convertido, quem pode, encerra e
  * volta), notas com situação, retorno, atribuição (manter, situação padrão, fase do vendedor, tudo ou nada),

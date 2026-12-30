@@ -217,6 +217,9 @@ remessa CNAB 240 (`services/financeiro/remessa_pagamento/`, documentação em `d
 recusa a baixa e a exclusão do título (gatilhos de `ct_pagar` em `scripts_banco/script_ct_pagar_gatilhos.sql`); a baixa vem
 do retorno do banco por `baixa.baixarPeloRetornoBancario` (conexão com `@pagamento_retorno = 1`).
 
+- **Canal API (Sicoob)**: a remessa vai direto ao banco (`envio_api.js`; "Canal API" em `docs/pagamento_remessa.md`). Envio
+  sem resposta fica "Conferir no banco" e **nunca** é reenviado sozinho: não solte `CHAVE_ENVIO` sem a certeza de que o
+  banco não recebeu. PIX e transferência entre contas só saem no dia do pagamento (não têm cancelamento).
 - Gatilho novo em `ct_pagar` vai no `script_ct_pagar_gatilhos.sql` (o MySQL 5.6 aceita um por momento/evento; ali ficam a
   alçada e a remessa juntas). Não recrie os gatilhos de `ct_pagar` em outro script.
 - Código novo que baixa ou exclui título a pagar trata o erro do gatilho (SQLSTATE 45000) como 409 com a mensagem dele.
@@ -246,12 +249,20 @@ Toda entrega com **tela nova, funcionalidade nova ou recurso novo** cria, no mes
 
 - Crie a pasta `novidades/<AAAA-MM-DD>-<assunto>/` (data da entrega, assunto em minúsculas com hífens) com `novidade.json` e os prints. Formato completo em `novidades/README.md`.
 - `novidade.json`: `titulo`; `descricao` (o que é, para que serve e onde fica no menu, em texto simples); `modulo`; `data_inicio` e `data_fim` (obrigatórias, `AAAA-MM-DD`); `link_wiki` (o post da wiki da tela, se houver, senão `""`); `imagens`.
-- `modulo` é o módulo do menu do SAX Web em que o modal aparece: 1 Venda e Faturamento, 2 Compra e Estoque, 3 Financeiro, 6 CRM e BI, 7 Gerenciamento de Projetos, 8 Imobiliária, 9 PPCP, 11 Parâmetros e Configurações, 0 todos.
+- `modulo` é o módulo do menu do SAX Web em que o modal aparece: 1 Venda e Faturamento, 2 Compra e Estoque, 3 Financeiro, 6 CRM, 7 Gerenciamento de Projetos, 8 Imobiliária, 9 PPCP, 11 Parâmetros e Configurações, 14 BI, 0 todos.
 - Período: aparece de `data_inicio` até `data_fim`, inclusive, e no dia seguinte ao fim já não aparece. Padrão: o dia da entrega até 30 dias depois.
 - **No mínimo 1 e no máximo 3 prints** da tela real (PNG, JPG, WebP ou GIF, até 2 MB cada), tirados no ambiente demo, sem dados de cliente. Sem print não há novidade: se não der para tirar, avise o usuário antes de entregar.
 - A API copia as pastas para a tabela `novidade` (banco público, `services/geral/novidade.js`) ao abrir cada empresa. O modal mostra só o que o usuário ainda não viu (`novidade_visualizacao`). Alterar uma pasta não volta a mostrá-la a quem já viu.
 - O teste `test/geral/novidade_catalogo.test.js` (no `npm test`) reprova pasta fora do padrão.
 - As empresas também cadastram novidades à mão em Parâmetros e Configurações > Novidades (supervisor ou acesso restrito, rota `/novidade`). Ali as novidades da Xkey (origem `X`) são só para consulta.
+
+## Post e vídeo na wiki (obrigatório em toda tela nova)
+
+Toda tela nova sai com o post de ajuda na wiki (skill `post-wiki` do `saxweb-ia`) **e** com o vídeo de tutorial (skill `video-wiki`), que já traz o projeto do vídeo e o áudio de fundo padrão.
+
+- O vídeo é publicado no YouTube, na conta projetosxkey@gmail.com (canal Projetos XKEY), e incorporado no **topo** do post; o passo a passo escrito continua embaixo.
+- **Nunca** envie o MP4 para a mídia da wiki: consome o espaço do servidor.
+- Alteração que muda o que o vídeo mostra pede vídeo novo na mesma entrega, além da revisão do post.
 
 ## Documentação da API: atualizada a cada alteração (obrigatório)
 

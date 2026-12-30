@@ -1,4 +1,4 @@
-// CRM e BI > Vendas e Faturamento > Segmentação de grade: 25 meses de notas de saída fictícias (cad_nf + mvto_produtos,
+// BI > Vendas e Faturamento > Segmentação de grade: 25 meses de notas de saída fictícias (cad_nf + mvto_produtos,
 // por SQL) com as variações dos produtos com grade (cad_prod.GRADE, criados por dados/grades.js e dados/produtos.js),
 // para o ranking por grade ter Pareto, curva ABC e a posição no ano anterior (as grades trocam de posição de um ano
 // para o outro: umas sobem, outras caem e uma só começa a vender neste ano). Poucos clientes concentram as compras e

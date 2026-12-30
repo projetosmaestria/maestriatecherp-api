@@ -29,6 +29,7 @@ const ROTAS = [
 	// Sessão e recursos comuns das telas
 	['/auth$', consulta(LIVRE)], // as permissões dele mesmo: o login do SAX Web e do aplicativo consulta antes de abrir a sessão
 	['/auth/acesso$', consulta(LIVRE)],
+	['/auth/registro_acesso$', { POST: LIVRE }],
 	['/notificacao', tela(LIVRE)],
 	['/novidade/pendentes$', consulta(LIVRE)],
 	['/novidade/vistas$', { POST: LIVRE }],

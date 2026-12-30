@@ -112,6 +112,38 @@ describe('normalizar', () => {
 	});
 });
 
+describe('crédito presumido (benefício fiscal)', () => {
+	const com = (codigo, percentual) => normalizar(base({ credito_presumido: { codigo, percentual } })).colunas;
+	test('código com 8 ou 10 caracteres e percentual, em maiúsculas; vazio grava nulo', () => {
+		expect(com(' sc850048 ', '3,5')).toMatchObject({ CODIGO_CREDITO_PRESUMIDO: 'SC850048', PERCENTUAL_CREDITO_PRESUMIDO: 3.5 });
+		expect(com('SC10000066', 1).CODIGO_CREDITO_PRESUMIDO).toBe('SC10000066');
+		expect(com('', '')).toMatchObject({ CODIGO_CREDITO_PRESUMIDO: null, PERCENTUAL_CREDITO_PRESUMIDO: null });
+		expect(normalizar(base()).colunas).toMatchObject({ CODIGO_CREDITO_PRESUMIDO: null, PERCENTUAL_CREDITO_PRESUMIDO: null });
+	});
+	test('recusa código fora do formato, só um dos dois e percentual acima de 100', () => {
+		expect(() => com('SC8500', 3)).toThrow('8 ou 10 letras e números');
+		expect(() => com('SC8500489', 3)).toThrow('8 ou 10 letras e números');
+		expect(() => com('SC850048', 0)).toThrow('informe o percentual');
+		expect(() => com('', 3)).toThrow('informe o código');
+		expect(() => com('SC850048', 101)).toThrow('Percentual do crédito presumido');
+	});
+	test('não se mistura com o ICMS presumido do ST', () => {
+		expect(com('SC850048', 3)).toMatchObject({ ALIQ_SUBTR: 0, INCID_SUBTR: 0 });
+	});
+	test('leitura da regra gravada', () => {
+		expect(consulta.creditoDaRegra({ CODIGO_CREDITO_PRESUMIDO: 'SC850048', PERCENTUAL_CREDITO_PRESUMIDO: '3.50' })).toEqual({ codigo: 'SC850048', percentual: 3.5 });
+		expect(consulta.creditoDaRegra({})).toEqual({ codigo: '', percentual: 0 });
+	});
+	test('corpo sem o campo mantém o gravado; vazio de propósito apaga', async () => {
+		const gravacao = require('../../services/geral/regra_icms/gravacao');
+		const bruta = jest.spyOn(consulta, 'bruta').mockResolvedValue({ colunas: { CODIGO: 7, FILIAL: 0, APLIC_TRANS: 'G', CODIGO_CREDITO_PRESUMIDO: 'SC850048', PERCENTUAL_CREDITO_PRESUMIDO: '3.00' }, itens: [], ufs: ['*'], atividades: [] });
+		try {
+			expect((await gravacao.montar(7, base())).nova.colunas).toMatchObject({ CODIGO_CREDITO_PRESUMIDO: 'SC850048', PERCENTUAL_CREDITO_PRESUMIDO: 3 });
+			expect((await gravacao.montar(7, base({ credito_presumido: { codigo: '', percentual: '' } }))).nova.colunas.CODIGO_CREDITO_PRESUMIDO).toBeNull();
+		} finally { bruta.mockRestore(); }
+	});
+});
+
 describe('conflito', () => {
 	const regra = (extra = {}) => normalizar(base(extra));
 	const copia = (n) => ({ ...n, colunas: { ...n.colunas } });
@@ -168,11 +200,13 @@ describe('textos, prioridade e catálogo', () => {
 			descricao: 'X', origens: [], localidades: { tipo: 'G', itens: [] }, transacoes: { tipo: 'G', itens: [] }, atividades: { tipo: 'G', itens: [] },
 			produtos: { tipo: 'G', itens: [] }, icms: { tratamento: '00', aliquota: 12, incidencia: 100, recolhido: 0, diferimento: 0, creditar: 'S', desoneracao: 'N', mensal: 'N', subtrai_desconto: 'S', frete_base: 'S', pis_base: 'N', cofins_base: 'N', ii_base: 'N', calculo_importacao: 'N', total_nf_base: 'N', monofasico: 0, justificativa: '' },
 			st: { aliquota: 0, incidencia: 0, mva: 0, aplicacao_mva: 'A', calculo: 'M', base: 'UNICA', soma_ipi: 'N', soma_fcp: 'N', creditar: 'S', justificativa: '' },
-			presumido: { aliquota: 0, incidencia: 0 }, difal: { calcular: 'N' }, dados_adicionais: '',
+			presumido: { aliquota: 0, incidencia: 0 }, credito_presumido: { codigo: 'SC850048', percentual: 3 }, difal: { calcular: 'N' }, dados_adicionais: '',
 			textos: { operacao: 'Todas', empresa: 'Todas', emitente: 'Indiferente', destinatario: 'Indiferente', destino: 'Todas as UFs', transacoes: 'Todas', produtos: 'Todos', atividades: 'Todas' },
 		};
 		const l = paraLog(r);
 		expect(l.icms).toContain('00 - Tributada integralmente; alíquota 12,00%');
+		expect(l.credito_presumido).toBe('SC850048, 3,00%');
+		expect(paraLog({ ...r, credito_presumido: { codigo: '', percentual: 0 } }).credito_presumido).toBe('Não informado');
 		expect(l.difal).toBe('Não calcula pela alíquota da regra');
 	});
 });

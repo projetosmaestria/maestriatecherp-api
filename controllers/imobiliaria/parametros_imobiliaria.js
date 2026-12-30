@@ -1,11 +1,9 @@
-const { QueryTypes } = require('sequelize');
-const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const parametros = require('../../services/imobiliaria/parametros_imobiliaria');
 const locacaoFiltros = require('./locacao_filtros');
-const parametrosCliente = require('../../utils/parametros_cliente');
+const { empresaInicial } = require('../../services/imobiliaria/empresa_inicial');
 
 /*
  * Imobiliária > Parâmetros gerais: só a parte HTTP (permissão, empresas liberadas, leitura da requisição, resposta,
@@ -36,27 +34,13 @@ function responderErro(res, erro, contexto) {
 
 const acessoDe = async (req) => ({ filiais: await filiais.permitidas(req) });
 
-/** Parâmetro "Exigir empresa" (principal.parametros.EXIGIR_EMPRESA): com S, a tela abre na empresa do login. */
-async function exigirEmpresa() {
-	try {
-		const [p] = await principal.query('SELECT EXIGIR_EMPRESA e FROM parametros LIMIT 1', { type: QueryTypes.SELECT });
-		return p && p.e === 'S';
-	} catch (e) {
-		return false;
-	}
-}
-
 /** GET /parametros_imobiliaria/opcoes — empresas liberadas, a empresa inicial e o catálogo da tela. */
 module.exports.opcoes = async function (req, res) {
 	try {
 		if (await barrar(req, res)) return;
-		const [empresas, exigir, doLogin] = await Promise.all([
-			locacaoFiltros.empresasLiberadas(req), exigirEmpresa(), parametrosCliente.empresaDoLogin().catch(() => null),
-		]);
-		const login = doLogin ? Number(doLogin.filial) || 0 : 0;
+		const empresas = await locacaoFiltros.empresasLiberadas(req);
 		// Com "Exigir a empresa nos cadastros", a tela abre na empresa do login, como o desktop (se ela for liberada)
-		const inicial = exigir && empresas.some((e) => e.filial === login) ? login : (empresas.length === 1 ? empresas[0].filial : 0);
-		res.json({ empresas, exigir_empresa: exigir ? 'S' : 'N', filial_inicial: inicial, ...parametros.catalogo() });
+		res.json({ empresas, ...(await empresaInicial(empresas)), ...parametros.catalogo() });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar as opções da tela');
 	}

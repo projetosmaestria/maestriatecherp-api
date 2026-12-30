@@ -126,6 +126,10 @@ function paraLinha(l) {
 /**
  * Lista: saldo anterior, linhas da página com o saldo corrido (quantidade) e os totais do período. O saldo é
  * calculado sobre todas as linhas filtradas, na ordem cronológica do desktop; a ordem desc só inverte a exibição.
+ *
+ * agrupar=cliente (relatório por cliente, chamado 52350): as linhas vêm pelo nome do cliente (ordem alfabética) e,
+ * dentro de cada um, pela data; o saldo anterior e o saldo corrido são de cada cliente, e `grupos` traz um resumo
+ * por cliente na mesma ordem. Os totais gerais não mudam.
  */
 async function listar(q, usuario) {
 	const f = regras.normalizarFiltros(q, { usuario });
@@ -149,16 +153,28 @@ async function listar(q, usuario) {
 		return { total: Number(n.n) };
 	}
 	const ant = regras.condicoesSaldoAnterior(f, { filiais: usuario.filiais });
+	const porCliente = q.agrupar === 'cliente';
 	const [[anterior], todas, cli] = await Promise.all([
 		b.consultar(`SELECT COALESCE(SUM(IF(ls.TIPO_MOVIMENTO = 'CREDITO', ls.QUANTIDADE, -ls.QUANTIDADE)), 0) AS saldo
 			FROM ${bd.PRI}.lancamento_sucata ls WHERE ${ant.sql}`, ant.params),
-		b.consultar(`SELECT ls.ID AS id, ls.TIPO_MOVIMENTO AS movimento, ls.QUANTIDADE AS quantidade, ls.VALOR AS valor ${FROM_LISTA(bd)} WHERE ${sql} ORDER BY ${regras.ordem(f)}`, params),
+		b.consultar(`SELECT ls.ID AS id, ls.TIPO_MOVIMENTO AS movimento, ls.QUANTIDADE AS quantidade, ls.VALOR AS valor,
+			ls.CLIENTE_ID AS cliente, TRIM(cc.NOME) AS cliente_nome ${FROM_LISTA(bd)} WHERE ${sql}
+			ORDER BY ${porCliente ? 'TRIM(cc.NOME), ls.CLIENTE_ID, ' : ''}${regras.ordem(f)}`, params),
 		f.cliente ? cliente(f.cliente) : null,
 	]);
 	const saldoAnterior = r2(anterior && anterior.saldo);
 	const corrido = regras.saldoCorrido(saldoAnterior, todas);
-	const ordem = todas.map((l, i) => ({ id: Number(l.id), saldo: corrido.saldos[i] }));
-	if (regras.direcao(q) === 'desc') ordem.reverse();
+	let saldosDasLinhas = corrido.saldos;
+	let grupos;
+	if (porCliente) {
+		const anteriores = await b.consultar(`SELECT ls.CLIENTE_ID AS cliente, COALESCE(SUM(IF(ls.TIPO_MOVIMENTO = 'CREDITO', ls.QUANTIDADE, -ls.QUANTIDADE)), 0) AS saldo
+			FROM ${bd.PRI}.lancamento_sucata ls WHERE ${ant.sql} GROUP BY ls.CLIENTE_ID`, ant.params);
+		const r = regras.saldoPorCliente(todas, new Map(anteriores.map((a) => [Number(a.cliente) || 0, Number(a.saldo) || 0])));
+		saldosDasLinhas = r.saldos;
+		grupos = r.grupos;
+	}
+	const ordem = todas.map((l, i) => ({ id: Number(l.id), saldo: saldosDasLinhas[i] }));
+	if (!porCliente && regras.direcao(q) === 'desc') ordem.reverse();
 	const limit = Number(q.limit) === -1 ? -1 : Math.min(Math.max(Number(q.limit) || 50, 1), 500);
 	const offset = Math.max(0, Number(q.offset) || 0);
 	const pagina = limit === -1 ? ordem : ordem.slice(offset, offset + limit);
@@ -169,7 +185,7 @@ async function listar(q, usuario) {
 		linhas = pagina.filter((x) => porId.has(x.id)).map((x) => ({ ...paraLinha(porId.get(x.id)), saldo: x.saldo }));
 	}
 	const { saldos, final, ...totais } = corrido;
-	return { total: ordem.length, data: linhas, saldo_anterior: saldoAnterior, totais: { ...totais, saldo_final: final }, cliente: cli, filtros: f };
+	return { total: ordem.length, data: linhas, saldo_anterior: saldoAnterior, totais: { ...totais, saldo_final: final }, cliente: cli, filtros: f, ...(grupos ? { grupos } : {}) };
 }
 
 /** Lançamento cru para a gravação (com os títulos), com trava opcional. null se não existe. */

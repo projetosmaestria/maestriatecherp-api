@@ -1,0 +1,9 @@
+{
+  "titulo": "Lançamento contábil ao cadastrar o título e histórico padrão no lote",
+  "descricao": "Duas novidades na integração do Financeiro com a contabilidade, para empresas com o módulo Contábil.\nLançamento ao cadastrar o título: quando a estrutura contábil está configurada para contabilizar a criação de pagamentos ou de recebimentos, depois de salvar um título novo a tela pergunta se o lançamento é feito agora e abre o lote com o valor e a competência do título. A conta contábil do plano financeiro vem sugerida. Se preferir fazer depois, use Mais ações > Gerar contabilidade no título em aberto.\nHistórico padrão: em cada lançamento do lote (na baixa ou no cadastro do título) dá para escolher um histórico padrão do cadastro de históricos contábeis. Sem texto digitado, o lançamento fica com a descrição dele. Na baixa, o histórico padrão da conta movimento já vem sugerido.\nO lote do cadastro do título continua quando a baixa é estornada e é excluído junto com o título.\nOnde fica: Financeiro > Pagamentos > Pagamentos e Financeiro > Recebimentos > Recebimentos.",
+  "modulo": 3,
+  "data_inicio": "2026-12-30",
+  "data_fim": "2027-01-29",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pagamentos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -244,7 +244,7 @@ async function situacoesAlcada(codigos) {
 }
 
 // Usuário que não é supervisor só vê os títulos das empresas vinculadas a ele no cadastro do colaborador
-const AVISO_SEM_EMPRESA = "Seu usuário não está vinculado a nenhuma empresa, por isso nenhum título aparece. Peça a um supervisor para vincular, no cadastro do seu colaborador, as empresas que você pode acessar.";
+const AVISO_SEM_EMPRESA = "Seu usuário não tem empresa liberada, por isso nenhum título aparece. Peça a um supervisor para liberar as empresas em Cadastros > Colaboradores > Liberação de filial.";
 
 // Situação do título, como a consulta do desktop (PAGAR.pas, ExibirDados)
 const SEM_DATA = (coluna) => `(${coluna} IS NULL OR ${coluna} <= '1900-01-01')`;
@@ -865,6 +865,15 @@ module.exports.delete = async function (req, res) {
     }
 
     // Pagamento de comissões: o pagamento inteiro (todos os títulos e comissões ligados) precisa estar na exclusão
+    // Lote contábil do título (o da criação): encerrado ou de competência encerrada impede; o aberto sai junto, como no desktop
+    const contabilPagar = require("../../services/financeiro/baixa/pagar_contabil");
+    try {
+      await contabilPagar.conferirNoEstorno(null, "Um dos títulos", [], list_ids);
+    } catch (erro) {
+      if (erro.status !== 409) throw erro;
+      return res.status(409).json({ message: `Nenhum título foi excluído. ${erro.message.replace("a baixa não pode ser estornada", "o título não pode ser excluído")}` });
+    }
+
     const comissaoPagamento = require("../../services/vendas/comissao_pagamento");
     const pagamento = await comissaoPagamento.pagamento(null, { titulos: list_ids });
     const outros = pagamento.titulos.filter((c) => !list_ids.includes(c));
@@ -884,12 +893,15 @@ module.exports.delete = async function (req, res) {
     for (const c of list_ids) antes.set(c, await lerParaLog(c));
     let estornadas = 0;
     let tarefas = null;
+    let lotesExcluidos = [];
     await db_financeiro.transaction(async (transaction) => {
       tarefas = await tarefasTitulo.excluir(req, list_ids, transaction, "G");
       if (pagamento.titulos.length) estornadas = await comissaoPagamento.estornarComissoes(transaction, pagamento);
       // Exclui também rateio, históricos, alçada e remessa não enviada do título (services/financeiro/contas_pagar.js)
       await ContasPagarService.excluir(list_ids, transaction);
+      lotesExcluidos = await contabilPagar.excluirNoEstorno(transaction, await contabilPagar.conferirNoEstorno(transaction, "Um dos títulos", [], list_ids));
     });
+    for (const l of lotesExcluidos) await auditoria.logDesktop(req, "3", `LOTE CONTÁBIL ${l.id} EXCLUÍDO - VIA EXCLUSÃO DE PAGAMENTO - Cód.: ${list_ids.join(", ")}`);
     for (const c of list_ids) {
       const registro = antes.get(c);
       await auditoria.registrar(req, { ...LOG, registroId: c, acao: "E", antes: registro, descricao: `doc. ${(registro && registro.documento) || ""}`.trim() });

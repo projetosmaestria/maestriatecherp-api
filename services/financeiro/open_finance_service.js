@@ -37,9 +37,12 @@ const fetchHttp = (...a) => (globalThis.fetch || require('node-fetch'))(...a);
  *     (Contas movimento > Open Finance) continua chamando, por ser a configuração da conta no provedor.
  */
 
-// A TecnoSpeed recusa pageLimit acima de 50 (422); 100 páginas mantêm até 5.000 transações por sincronização
+// A TecnoSpeed recusa pageLimit acima de 50 (422). Não há limite de páginas: lê até acabar (até 29/12/2026 parava em 100
+// páginas, a data da leitura não avançava e as transações mais antigas nunca chegavam)
 const PAGINA = 50;
-const MAX_PAGINAS = 100;
+// Páginas seguidas sem transação nova: a TecnoSpeed está repetindo a resposta (proteção contra laço sem fim)
+const PAGINAS_REPETIDAS = 3;
+const ESPERA_REPETIR_MS = 5000;
 const DIAS_PRIMEIRA = 90;
 const DIAS_FOLGA = 3;
 const DIAS_AVISO_CONSENTIMENTO = 15;
@@ -229,8 +232,9 @@ async function chamar(metodo, rota, cnpj, corpo) {
 		try {
 			return await chamarUmaVez(metodo, rota, cnpj, corpo);
 		} catch (erro) {
-			// "Limite de 3 chamadas por minuto atingido": espera um minuto e tenta de novo (consultas, até 3 vezes)
-			if (!(erro.limitePorMinuto && metodo === 'GET' && tentativa < 3)) throw erro;
+			// "Limite de 3 chamadas por minuto atingido" ou HTTP 429: espera um minuto e tenta de novo (consultas, até 3 vezes)
+			const excesso = erro.limitePorMinuto || (erro.statusHttp === 429 && !erro.limiteProtocolo);
+			if (!(excesso && metodo === 'GET' && tentativa < 3)) throw erro;
 			console.warn(`[Open Finance] limite de chamadas por minuto em ${rota.split('?')[0]}: nova tentativa em 1 minuto.`);
 			await new Promise((ok) => setTimeout(ok, limites.ESPERA_LIMITE_MS));
 		}
@@ -497,32 +501,106 @@ async function gerarProtocolo(accountHash, cnpj, inicio, fim, { forcar = false }
 	}
 }
 
-/** Consulta paginada por protocolo (GET /statement/openfinance/{uniqueId}/paginated) como complemento quando recém-gerado. */
+/** Total de páginas da resposta (0 sem a informação). Crédito e débito são paginados em separado: vale o maior. */
+function totalPaginas(json) {
+	const j = json || {};
+	const meta = j.meta || {};
+	return Math.max(0, ...[j, j.pagination, j.statement, meta, meta.credit, meta.debit].map((x) => Number(x && x.totalPages) || 0));
+}
+
+/** Acrescenta à lista as transações da página e devolve quantas ainda não tinham vindo. */
+function juntarPagina(todas, vistas, pagina) {
+	let novas = 0;
+	for (const item of pagina) {
+		todas.push(item);
+		const id = item.raw && item.raw.transactionId ? String(item.raw.transactionId) : JSON.stringify(item);
+		if (!vistas.has(id)) { vistas.add(id); novas += 1; }
+	}
+	return novas;
+}
+
+function consentimentoDaResposta(json) {
+	const c = json && (json.consentExpirationDate || json.expirationDate || (json.consent && json.consent.expirationDate));
+	return c ? String(c).slice(0, 10) : null;
+}
+
+/**
+ * Consulta paginada por protocolo (GET /statement/openfinance/{uniqueId}/paginated) como complemento quando recém-gerado,
+ * sem limite de páginas. truncado: a leitura parou antes do fim (recusa no meio ou resposta repetida).
+ */
 async function transacoesPorProtocolo(uniqueId, cnpj) {
 	if (!uniqueId || uniqueId === 'SIMULADO') return { transacoes: [], consentimento: null };
 	const todas = [];
-	for (let pagina = 1; pagina <= MAX_PAGINAS; pagina += 1) {
+	const vistas = new Set();
+	for (let pagina = 1; ; pagina += 1) {
 		let json;
 		try {
 			await limites.aguardarVez(`${limparDocumento(cnpj)}|paginated`);
 			json = await chamar('GET', `/statement/openfinance/${encodeURIComponent(uniqueId)}/paginated?pageLimit=${PAGINA}&page=${pagina}`, cnpj);
 		} catch (erro) {
-			if (erro.semTransacoes) break;
-			return { transacoes: todas, consentimento: null };
+			return { transacoes: todas, consentimento: null, ...(erro.semTransacoes ? {} : { truncado: true }) };
 		}
 		const statusProt = String((json && json.statement && json.statement.status) || (json && json.status) || '').toUpperCase();
 		if (statusProt && statusProt !== 'SUCCESS' && statusProt !== 'COMPLETED' && statusProt !== 'DONE') {
-			break;
+			return { transacoes: todas, consentimento: null, truncado: true };
 		}
 		const lista = extrairTransacoes(json);
-		todas.push(...lista);
-		const totalPaginas = Number(json && (json.totalPages || (json.pagination && json.pagination.totalPages) || (json.statement && json.statement.totalPages))) || 0;
-		if (lista.length < PAGINA || (totalPaginas && pagina >= totalPaginas)) {
-			const consentimento = json && (json.consentExpirationDate || json.expirationDate || (json.consent && json.consent.expirationDate));
-			return { transacoes: todas, consentimento: consentimento ? String(consentimento).slice(0, 10) : null };
-		}
+		const novas = juntarPagina(todas, vistas, lista);
+		const total = totalPaginas(json);
+		if (lista.length < PAGINA || (total && pagina >= total)) return { transacoes: todas, consentimento: consentimentoDaResposta(json) };
+		if (!novas) return { transacoes: todas, consentimento: null, truncado: true };
 	}
-	return { transacoes: todas, consentimento: null };
+}
+
+/**
+ * Lê as transações replicadas no período, sem limite de páginas (GET /statement/transactions/openfinance). A 1ª consulta é
+ * por página e as seguintes pelo cursor (meta.nextCursor), até ele vir nulo, como a TecnoSpeed recomenda; sem o cursor na
+ * resposta, segue por número de página. truncado: a TecnoSpeed parou de avançar; o período não é dado como lido.
+ */
+async function lerTransacoes(hash, cnpj, inicio, fim) {
+	const rota = `/statement/transactions/openfinance?accountHash=${encodeURIComponent(hash)}&dateStart=${inicio}&dateEnd=${fim}&pageLimit=${PAGINA}`;
+	const todas = [];
+	const vistas = new Set();
+	const cursores = new Set();
+	let cursor = '';
+	let consentimento = null;
+	let semNovidade = 0;
+	for (let pagina = 1; ; pagina += 1) {
+		const endereco = `${rota}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : `&page=${pagina}`}`;
+		let json;
+		try {
+			await limites.aguardarVez('transacoes', limites.INTERVALO_PAGINA_MS);
+			try {
+				json = await chamar('GET', endereco, cnpj);
+			} catch (erro) {
+				// Falha passageira no meio da leitura (rede ou 5xx): uma nova tentativa antes de perder as páginas já lidas
+				if (pagina === 1 || erro.semTransacoes || (erro.statusHttp && erro.statusHttp < 500)) throw erro;
+				await new Promise((ok) => setTimeout(ok, ESPERA_REPETIR_MS));
+				json = await chamar('GET', endereco, cnpj);
+			}
+		} catch (erro) {
+			if (!erro.semTransacoes) throw erro;
+			// Página depois da última (total múltiplo de PAGINA) ou período sem lançamentos no banco
+			return { transacoes: todas, consentimento, ...(pagina === 1 ? { vazio: true } : {}) };
+		}
+		const lista = extrairTransacoes(json);
+		const novas = juntarPagina(todas, vistas, lista);
+		consentimento = consentimentoDaResposta(json) || consentimento;
+
+		const meta = (json && json.meta) || {};
+		let acabou;
+		if (cursor || meta.nextCursor !== undefined) {
+			cursor = meta.nextCursor ? String(meta.nextCursor) : '';
+			acabou = !cursor;
+		} else {
+			const total = totalPaginas(json);
+			acabou = lista.length < PAGINA || (total > 0 && pagina >= total);
+		}
+		if (acabou) return { transacoes: todas, consentimento };
+		semNovidade = novas ? 0 : semNovidade + 1;
+		if ((cursor && cursores.has(cursor)) || semNovidade >= PAGINAS_REPETIDAS) return { transacoes: todas, consentimento, truncado: true };
+		if (cursor) cursores.add(cursor);
+	}
 }
 
 /** Todas as páginas de transações da conta no período (provedor real). Gera o protocolo automaticamente antes da busca. */
@@ -539,36 +617,12 @@ async function transacoesReais(conta, cnpj, inicio, fim) {
 	if (!protocolo.ok) throw new ErroOpenFinance(protocolo.status || 502, protocolo.mensagem);
 
 	// 2ª Etapa: consulta as transações replicadas no período
-	const todas = [];
-	for (let pagina = 1; pagina <= MAX_PAGINAS; pagina += 1) {
-		let json;
-		try {
-			json = await chamar('GET', `/statement/transactions/openfinance?accountHash=${encodeURIComponent(conta.hash)}&dateStart=${inicio}&dateEnd=${fim}&pageLimit=${PAGINA}&page=${pagina}`, cnpj);
-		} catch (erro) {
-			if (!erro.semTransacoes) throw erro;
-			if (pagina === 1 && protocolo.uniqueId) {
-				const doProtocolo = await transacoesPorProtocolo(protocolo.uniqueId, cnpj);
-				if (doProtocolo.transacoes.length) return doProtocolo;
-			}
-			if (pagina === 1 && !protocolo.ok) {
-				throw new ErroOpenFinance(protocolo.status || 502, protocolo.mensagem);
-			}
-			// Página depois da última (total múltiplo de PAGINA) ou período sem lançamentos no banco
-			return { transacoes: todas, consentimento: null, ...(pagina === 1 ? { vazio: true } : {}) };
-		}
-		const lista = extrairTransacoes(json);
-		todas.push(...lista);
-		const totalPaginas = Number(json && (json.totalPages || (json.pagination && json.pagination.totalPages) || (json.statement && json.statement.totalPages))) || 0;
-		if (lista.length < PAGINA || (totalPaginas && pagina >= totalPaginas)) {
-			if (!todas.length && protocolo.uniqueId) {
-				const doProtocolo = await transacoesPorProtocolo(protocolo.uniqueId, cnpj);
-				if (doProtocolo.transacoes.length) return doProtocolo;
-			}
-			const consentimento = json && (json.consentExpirationDate || json.expirationDate || (json.consent && json.consent.expirationDate));
-			return { transacoes: todas, consentimento: consentimento ? String(consentimento).slice(0, 10) : null };
-		}
+	const lido = await lerTransacoes(conta.hash, cnpj, inicio, fim);
+	if (!lido.transacoes.length && protocolo.uniqueId) {
+		const doProtocolo = await transacoesPorProtocolo(protocolo.uniqueId, cnpj);
+		if (doProtocolo.transacoes.length) return doProtocolo;
 	}
-	return { transacoes: todas, consentimento: null, truncado: true };
+	return lido;
 }
 
 /** Provedor simulado (ambiente de demonstração): demo/open_finance_simulado.json, paginado como o real. */
@@ -649,7 +703,7 @@ async function sincronizarConta(codigo, { usuario = null, filiais = null } = {})
 		}
 		const pend = unicas.filter((x) => x.pendente).length;
 		const mensagem = (lido.vazio ? `Nenhuma transação no banco de ${b.dataBr(inicio)} a ${b.dataBr(fim)}.`
-			: `${r.novas} ${r.novas === 1 ? 'transação nova' : 'transações novas'}${r.repetidas ? `, ${r.repetidas} já importada(s)` : ''}${r.novas ? `, ${r.sugeridas} com sugestão` : ''}${pend ? `, ${pend} pendente(s) no banco` : ''}${r.retiradas ? `, ${r.retiradas} pendente(s) que saíram do banco retirada(s)` : ''}${lido.truncado ? ' (limite de páginas atingido: sincronize de novo)' : ''}.`) + textoSaldo;
+			: `${r.novas} ${r.novas === 1 ? 'transação nova' : 'transações novas'}${r.repetidas ? `, ${r.repetidas} já importada(s)` : ''}${r.novas ? `, ${r.sugeridas} com sugestão` : ''}${pend ? `, ${pend} pendente(s) no banco` : ''}${r.retiradas ? `, ${r.retiradas} pendente(s) que saíram do banco retirada(s)` : ''}${lido.truncado ? ' (leitura interrompida: a TecnoSpeed repetiu as páginas; o período será lido de novo no próximo horário)' : ''}.`) + textoSaldo;
 		await marcar(conta.codigo, {
 			OPENFINANCE_SITUACAO: 'O', OPENFINANCE_MENSAGEM: mensagem.slice(0, 255), OPENFINANCE_ULTIMA_SINC: `${b.agora().data} ${b.agora().hora}`,
 			// Sem transação nenhuma a data não avança: consentimento novo pode ainda estar trazendo o histórico do banco
@@ -680,10 +734,11 @@ async function sincronizarConta(codigo, { usuario = null, filiais = null } = {})
  * extrato, com os pares desfeitos delas. Nunca uma linha conciliada.
  */
 async function retirarPendentesSumidas(t, conta, inicio, fim, chaves) {
-	const lista = (chaves || []).map((c) => String(c).slice(0, 120));
-	const filtro = lista.length ? ' AND CHAVE_BANCO NOT IN (:chaves)' : '';
-	const sumidas = await b.consultar(`SELECT CODIGO AS codigo FROM ${b.PUB()}.cad_extratobanco_linhas WHERE CT_MOVTO_ID = :conta AND ORIGEM_EXTRATO = 'F' AND SITUACAO_BANCO = 'P'
-		AND IFNULL(CONCILIADO, 'N') <> 'S' AND DATA BETWEEN :inicio AND :fim${filtro}`, { conta, inicio, fim, chaves: lista }, t);
+	// Compara aqui, e não num NOT IN com todas as chaves lidas (sem limite de páginas, a consulta ficaria enorme)
+	const lidas = new Set((chaves || []).map((c) => String(c).slice(0, 120)));
+	const pendentes = await b.consultar(`SELECT CODIGO AS codigo, CHAVE_BANCO AS chave FROM ${b.PUB()}.cad_extratobanco_linhas WHERE CT_MOVTO_ID = :conta AND ORIGEM_EXTRATO = 'F' AND SITUACAO_BANCO = 'P'
+		AND IFNULL(CONCILIADO, 'N') <> 'S' AND DATA BETWEEN :inicio AND :fim`, { conta, inicio, fim }, t);
+	const sumidas = pendentes.filter((x) => !lidas.size || (x.chave !== null && !lidas.has(String(x.chave))));
 	if (!sumidas.length) return 0;
 	const ids = sumidas.map((x) => x.codigo);
 	await b.executar(`DELETE FROM ${b.PUB()}.cad_extratobanco_desvinculados WHERE LINHA_ID IN (:ids)`, { ids }, t);
@@ -871,7 +926,7 @@ module.exports = {
 	sincronizarConta, sincronizarTodas, sincronizarAtrasadas, atualizarPelaAutomatica, proximaAutomatica,
 	ErroOpenFinance, lerSaldo, lerRespostaSaldo, momentoLocal, retirarPendentesSumidas,
 	situacaoSincronizacao: limites.situacaoSincronizacao,
-	_interno: { chamar },
+	_interno: { chamar, lerTransacoes, transacoesPorProtocolo },
 	// compatibilidade com a rotina agendada antiga
 	sincronizarExtratosOpenFinance: sincronizarTodas,
 };

@@ -183,6 +183,9 @@ module.exports.list = async function(params) {
 		where.push({ vendedor: params.user.id });
 	}
 
+	// Só os clientes do próprio usuário, mesmo com acesso aos dos outros vendedores
+	if (hasFullAccess && String(params.meus) === '1') where.push({ vendedor: params.user.id });
+
 	// CPF/CNPJ ficam gravados com máscara: busca só por dígitos compara ignorando pontuação
 	const documentoDigitado = String(params.texto || '').replace(/[.\-\/\s]/g, '');
 	if (/^\d{8,14}$/.test(documentoDigitado)) {

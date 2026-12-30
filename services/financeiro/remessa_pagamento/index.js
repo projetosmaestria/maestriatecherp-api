@@ -6,9 +6,14 @@ const boleto = require('./boleto');
 const du = require('./dias_uteis');
 const agenciaBancaria = require('../../../utils/agencia_bancaria');
 const notificacao = require('../../../utils/notificacao');
+const { ErroRemessa } = require('./erro');
+const convenioApi = require('./convenio_api');
+const sicoob = require('./sicoob_api');
 
 /*
- * Pagamento por remessa (CNAB 240 a pagar, Sicredi) — Financeiro > Pagamentos por remessa (permissão 1024).
+ * Pagamento por remessa — Financeiro > Pagamentos por remessa (permissão 1024). Dois canais, conforme o convênio: arquivo
+ * CNAB 240 (Sicredi; canal IB ou VAN) e direto na API do banco (Sicoob; canal API, envio_api.js). Muda só como o lote
+ * chega ao banco e como volta a resposta; títulos, pendências, liberação, travas e baixa são os mesmos.
  *
  * O título a pagar autorizado (AP na alçada; nas empresas sem alçada, "liberado para pagamento" = S) cujo tipo de
  * pagamento está ligado a um convênio vai para o banco já agendado para o vencimento (próximo dia útil quando cai em
@@ -29,24 +34,21 @@ const notificacao = require('../../../utils/notificacao');
  * (gatilhos de ct_pagar, script_ct_pagar_gatilhos.sql); alterado depois do envio, fica marcado para cancelamento.
  */
 
-class ErroRemessa extends Error {
-	constructor(status, message, detalhes = null) {
-		super(message);
-		this.status = status;
-		this.detalhes = detalhes;
-	}
-}
-
 const FIN = b.FIN;
 const PRI = b.PRI;
 const PUB = b.PUB;
 
-const FORMAS = { BOLETO: 'Boleto', PIX: 'PIX', TED: 'TED', CREDITO: 'Crédito em conta Sicredi' };
+const FORMAS = { BOLETO: 'Boleto', PIX: 'PIX', TED: 'TED', CREDITO: 'Crédito em conta do mesmo banco' };
 const SITUACOES_TITULO = { NE: 'Não enviado', RE: 'Enviado ao banco', AG: 'Agendado no banco', PG: 'Pago pelo banco', ER: 'Recusado pelo banco', CA: 'Envio cancelado' };
 const SITUACOES_REMESSA = { G: 'Aguardando liberação', L: 'Liberada para envio', E: 'Enviada ao banco', R: 'Com retorno', D: 'Descartada' };
 const SITUACOES_ITEM = { EN: 'Enviado', AG: 'Agendado', PG: 'Pago', ER: 'Recusado', CA: 'Cancelado' };
 const TIPOS_PIX = ['TELEFONE', 'EMAIL', 'CPF_CNPJ', 'ALEATORIA'];
 const TIPOS_CONTA = ['CC', 'PG', 'PP'];
+// Bancos atendidos e os canais de cada um
+const BANCOS = { 748: { nome: 'Sicredi', canais: ['IB', 'VAN'] }, 756: { nome: 'Sicoob', canais: ['API'] } };
+const CANAIS = { IB: 'Internet Banking', VAN: 'VAN', API: 'API do banco' };
+// Remessa sem arquivo (canal API): reconhecida pelo nome, que não muda se o convênio mudar de canal depois
+const PREFIXO_API = 'API-';
 const LIMITE_TITULOS = 5000;
 const ENVIAVEIS = ['NE', 'ER', 'CA'];
 
@@ -133,24 +135,24 @@ function excluirFeriado(id) {
 
 // ---------- convênios ----------
 
-const SQL_CONVENIO = () => `SELECT c.ID AS id, c.CONTA_ID AS conta_id, TRIM(m.NOME) AS conta_nome, m.FILIAL AS filial, TRIM(m.BANCO) AS conta_banco,
+const SQL_CONVENIO = (extras = '') => `SELECT c.ID AS id, c.CONTA_ID AS conta_id, TRIM(m.NOME) AS conta_nome, m.FILIAL AS filial, TRIM(m.BANCO) AS conta_banco,
 		TRIM(m.AGENCIA) AS conta_agencia, TRIM(m.CONTA) AS conta_numero, c.BANCO AS banco, c.CONVENIO AS convenio, c.NSA AS nsa,
 		c.LIBERACAO AS liberacao, TIME_FORMAT(c.HORARIO_CORTE, '%H:%i') AS horario_corte, c.CANAL AS canal, c.VERSAO_ARQUIVO AS versao_arquivo,
-		c.VERSAO_LOTE AS versao_lote, c.FINALIDADE_TED AS finalidade_ted, c.ATIVO AS ativo,
+		c.VERSAO_LOTE AS versao_lote, c.FINALIDADE_TED AS finalidade_ted, c.ATIVO AS ativo${extras},
 		(SELECT GROUP_CONCAT(x.TIPO_PAGAMENTO_ID ORDER BY x.TIPO_PAGAMENTO_ID) FROM ${FIN()}.pagamento_convenio_tipo x WHERE x.CONVENIO_ID = c.ID) AS tipos
 	FROM ${FIN()}.pagamento_convenio c LEFT JOIN ${FIN()}.ct_mvto m ON m.CODIGO = c.CONTA_ID`;
 
-const convenioDe = (l) => (l ? { ...l, nsa: Number(l.nsa) || 0, tipos: String(l.tipos || '').split(',').filter(Boolean).map(Number) } : null);
+const convenioDe = (l) => (l ? { ...convenioApi.normalizar(l), canal_nome: CANAIS[l.canal] || l.canal, banco_nome: (BANCOS[l.banco] || {}).nome || '', nsa: Number(l.nsa) || 0, tipos: String(l.tipos || '').split(',').filter(Boolean).map(Number) } : null);
 
 async function listarConvenios(t = null) {
-	const linhas = await b.consultar(`${SQL_CONVENIO()} ORDER BY c.ATIVO DESC, m.NOME`, {}, t).catch((e) => (semTabela(e) ? [] : Promise.reject(e)));
+	const linhas = await b.consultar(`${SQL_CONVENIO(await convenioApi.instalada(t) ? convenioApi.SQL_COLUNAS : '')} ORDER BY c.ATIVO DESC, m.NOME`, {}, t).catch((e) => (semTabela(e) ? [] : Promise.reject(e)));
 	const tipos = await b.consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome FROM ${FIN()}.tip_rece`, {}, t);
 	const nomes = new Map(tipos.map((x) => [Number(x.codigo), x.nome]));
 	return linhas.map(convenioDe).map((c) => ({ ...c, tipos_nomes: c.tipos.map((x) => ({ codigo: x, nome: nomes.get(x) || `Tipo ${x}` })) }));
 }
 
 async function lerConvenio(id, t = null, { travar = false } = {}) {
-	const [l] = await b.consultar(`${SQL_CONVENIO()} WHERE c.ID = :id ${travar ? 'FOR UPDATE' : ''}`, { id: Number(id) || 0 }, t);
+	const [l] = await b.consultar(`${SQL_CONVENIO(await convenioApi.instalada(t) ? convenioApi.SQL_COLUNAS : '')} WHERE c.ID = :id ${travar ? 'FOR UPDATE' : ''}`, { id: Number(id) || 0 }, t);
 	return convenioDe(l);
 }
 
@@ -164,17 +166,22 @@ async function salvarConvenio(dados, usuario) {
 		const contaId = Number(dados.conta_id) || 0;
 		const [conta] = await b.consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome, TIPO_CONTA AS tipo, TRIM(BANCO) AS banco, TRIM(AGENCIA) AS agencia, TRIM(CONTA) AS conta
 			FROM ${FIN()}.ct_mvto WHERE CODIGO = :c`, { c: contaId }, t);
+		const banco = conta ? dig(conta.banco).slice(0, 3) : '';
+		const perfil = BANCOS[banco] || BANCOS[748];
 		if (!conta) erros.push('Escolha a conta movimento de débito dos pagamentos.');
 		else {
 			if (conta.tipo !== 'B') erros.push(`A conta ${conta.nome} não é uma conta bancária.`);
-			if (dig(conta.banco).slice(0, 3) !== '748') erros.push(`A conta ${conta.nome} não é do Sicredi (748): por enquanto a remessa de pagamento atende só o Sicredi.`);
+			if (!BANCOS[banco]) erros.push(`A conta ${conta.nome} não é do Sicredi (748) nem do Sicoob (756): por enquanto os pagamentos ao banco atendem só esses dois.`);
 			if (!dig(conta.agencia) || !dig(conta.conta)) erros.push(`A conta ${conta.nome} está sem agência ou número da conta no cadastro de Contas movimento.`);
 		}
-		const convenio = codigoConvenio(dados.convenio);
-		if (!/^[0-9A-Z]{3,4}$/.test(convenio)) erros.push('O código do convênio tem 3 ou 4 caracteres, com letras e números (ex.: 7SRH), como o Sicredi informa ao contratar o pagamento a fornecedor.');
+		const canal = perfil.canais.includes(dados.canal) ? dados.canal : perfil.canais[0];
+		const api = canal === 'API';
+		if (api && !await convenioApi.instalada(t)) erros.push('O pagamento pela API do Sicoob ainda não foi instalado no banco desta empresa (script_pagamento_sicoob_api.sql). Fale com o suporte da Xkey.');
+		// Na API não há código de convênio: o banco reconhece a empresa pelo client_id e pelo certificado
+		const convenio = api ? 'API' : codigoConvenio(dados.convenio);
+		if (!api && !/^[0-9A-Z]{3,4}$/.test(convenio)) erros.push('O código do convênio tem 3 ou 4 caracteres, com letras e números (ex.: 7SRH), como o Sicredi informa ao contratar o pagamento a fornecedor.');
 		const liberacao = ['M', 'A'].includes(dados.liberacao) ? dados.liberacao : 'M';
 		const horario = /^\d{2}:\d{2}$/.test(txt(dados.horario_corte)) ? txt(dados.horario_corte) : '14:00';
-		const canal = ['IB', 'VAN'].includes(dados.canal) ? dados.canal : 'IB';
 		const vArq = /^\d{3}$/.test(txt(dados.versao_arquivo)) ? txt(dados.versao_arquivo) : '089';
 		const vLote = /^\d{3}$/.test(txt(dados.versao_lote)) ? txt(dados.versao_lote) : '045';
 		const finalidade = /^\d{5}$/.test(txt(dados.finalidade_ted)) ? txt(dados.finalidade_ted) : '00005';
@@ -200,21 +207,28 @@ async function salvarConvenio(dados, usuario) {
 			else if (pedido < Number(ult.n)) erros.push(`O último número de arquivo não pode ser menor que o da última remessa gerada (${ult.n}).`);
 			else nsa = pedido;
 		}
+		if (antes && antes.canal === 'API' && (!api || antes.conta_id !== contaId)) {
+			const [p] = await b.consultar(`SELECT COUNT(*) AS n FROM ${FIN()}.pagamento_remessa_item i JOIN ${FIN()}.pagamento_remessa r ON r.ID = i.REMESSA_ID
+				WHERE r.CONVENIO_ID = :id AND r.SITUACAO <> 'D' AND i.SITUACAO IN ('EN', 'AG')`, { id }, t);
+			if (Number(p.n)) erros.push(`Há ${p.n} pagamento(s) deste convênio ainda em andamento no banco: espere terminarem para trocar a conta ou o canal.`);
+		}
+		const credenciais = api ? convenioApi.conferir({ ...dados, ativo }, antes, erros) : null;
 		if (erros.length) throw new ErroRemessa(422, erros.join('<br>'), { erros });
-		const repl = { id, conta: contaId, convenio, nsa, liberacao, horario: `${horario}:00`, canal, vArq, vLote, finalidade, ativo, u: Number(usuario) || 0, agora: agoraTexto() };
+		const repl = { id, banco, conta: contaId, convenio, nsa, liberacao, horario: `${horario}:00`, canal, vArq, vLote, finalidade, ativo, u: Number(usuario) || 0, agora: agoraTexto() };
 		let novoId = id;
 		if (id) {
-			await b.executar(`UPDATE ${FIN()}.pagamento_convenio SET CONTA_ID = :conta, CONVENIO = :convenio, NSA = :nsa, LIBERACAO = :liberacao, HORARIO_CORTE = :horario,
+			await b.executar(`UPDATE ${FIN()}.pagamento_convenio SET CONTA_ID = :conta, BANCO = :banco, CONVENIO = :convenio, NSA = :nsa, LIBERACAO = :liberacao, HORARIO_CORTE = :horario,
 				CANAL = :canal, VERSAO_ARQUIVO = :vArq, VERSAO_LOTE = :vLote, FINALIDADE_TED = :finalidade, ATIVO = :ativo, ATUALIZADO_EM = :agora, ATUALIZADO_POR = :u
 				WHERE ID = :id`, repl, t);
 		} else {
 			novoId = await b.inserir(`INSERT INTO ${FIN()}.pagamento_convenio (CONTA_ID, BANCO, CONVENIO, NSA, LIBERACAO, HORARIO_CORTE, CANAL, VERSAO_ARQUIVO, VERSAO_LOTE,
 				FINALIDADE_TED, ATIVO, CRIADO_EM, CRIADO_POR, ATUALIZADO_EM, ATUALIZADO_POR)
-				VALUES (:conta, '748', :convenio, :nsa, :liberacao, :horario, :canal, :vArq, :vLote, :finalidade, :ativo, :agora, :u, :agora, :u)`, repl, t);
+				VALUES (:conta, :banco, :convenio, :nsa, :liberacao, :horario, :canal, :vArq, :vLote, :finalidade, :ativo, :agora, :u, :agora, :u)`, repl, t);
 		}
+		if (credenciais) await convenioApi.gravar(novoId, credenciais, t);
 		await b.executar(`DELETE FROM ${FIN()}.pagamento_convenio_tipo WHERE CONVENIO_ID = :id`, { id: novoId }, t);
 		for (const tipo of tipos) await b.executar(`INSERT INTO ${FIN()}.pagamento_convenio_tipo (CONVENIO_ID, TIPO_PAGAMENTO_ID) VALUES (:id, :tipo)`, { id: novoId, tipo }, t);
-		return { id: novoId, antes, depois: await lerConvenio(novoId, t) };
+		return { id: novoId, antes, depois: await lerConvenio(novoId, t), a1_trocado: !!(credenciais && credenciais.a1), client_id_trocado: !!(credenciais && credenciais.clientId) };
 	});
 }
 
@@ -254,7 +268,29 @@ async function empresaDoConvenio(conv, t = null) {
 
 // ---------- títulos ----------
 
-const SQL_TITULOS = () => `
+/**
+ * Andamento do título enviado pela API (pt = pagamento_titulo, i = item do envio, r = remessa): AGUARDA_DIA (o PIX e a
+ * transferência só saem no dia), ASSINATURA, CONFERIR (o banco não respondeu), PROCESSANDO; '' fora da API.
+ */
+const MINUTOS_CONFERIR = 2;
+/** Envio sem resposta gravado antes deste horário (local, como ATUALIZADO_EM) já pode ser conferido. */
+function limiteConferir() {
+	const d = new Date(Date.now() - MINUTOS_CONFERIR * 60000);
+	const p2 = (x) => String(x).padStart(2, '0');
+	return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+}
+function sqlAndamento() {
+	return `CASE WHEN pt.SITUACAO <> 'RE' OR r.ID IS NULL OR r.NOME_ARQUIVO NOT LIKE '${PREFIXO_API}%' OR i.SITUACAO <> 'EN' THEN ''
+		WHEN r.SITUACAO = 'G' THEN 'LIBERACAO' WHEN i.CHAVE_ENVIO = '' THEN 'AGUARDA_DIA' WHEN pt.AGUARDA_ASSINATURA = 'S' THEN 'ASSINATURA'
+		WHEN i.ID_BANCO = '' AND i.ATUALIZADO_EM < '${limiteConferir()}' THEN 'CONFERIR' ELSE 'PROCESSANDO' END`;
+}
+const ANDAMENTOS = {
+	LIBERACAO: 'Aguardando liberação', AGUARDA_DIA: 'Na fila do envio', ASSINATURA: 'Aguardando assinatura no banco', CONFERIR: 'Conferir no banco', PROCESSANDO: 'Em processamento no banco',
+};
+const nomeSituacao = (situacao, andamento) => ANDAMENTOS[andamento] || SITUACOES_TITULO[situacao] || situacao;
+const SQL_ANDAMENTO_JOIN = () => `LEFT JOIN ${FIN()}.pagamento_remessa_item i ON i.ID = pt.ITEM_ID LEFT JOIN ${FIN()}.pagamento_remessa r ON r.ID = i.REMESSA_ID`;
+
+const SQL_TITULOS = (api) => `
 	SELECT p.CODIGO AS codigo, p.FILIAL AS filial, TRIM(p.DOCUMENTO) AS documento, p.PARCELA AS parcela, p.FORNECEDOR AS fornecedor,
 	       p.VALOR AS valor, IFNULL(p.DESCONTO, 0) AS desconto, IFNULL(p.JUROS, 0) AS juros, IFNULL(p.VALOR_MULTA, 0) AS multa,
 	       DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, p.TIPO_PAGAMENTO AS tipo_pagamento, TRIM(tr.NOME) AS tipo_pagamento_nome,
@@ -266,13 +302,14 @@ const SQL_TITULOS = () => `
 	       TRIM(f.RAZAO_SOCIAL) AS razao, TRIM(f.NOME_FANTASIA) AS fantasia, TRIM(f.CNPJ) AS cnpj, TRIM(f.BANCO) AS banco, TRIM(f.AGENCIA) AS agencia,
 	       TRIM(f.CONTA) AS conta, TRIM(f.NOME_TITULAR_CONTA) AS titular, TRIM(f.CHAVE_PIX) AS chave_pix,
 	       IFNULL(fd.PIX_TIPO, '') AS pix_tipo, IFNULL(fd.TIPO_CONTA, 'CC') AS tipo_conta, IFNULL(fd.DOCUMENTO_TITULAR, '') AS documento_titular,
-	       IFNULL(bk.ISPB, '') AS ispb
+	       IFNULL(bk.ISPB, '') AS ispb, ${api ? `IFNULL(${sqlAndamento()}, '')` : "''"} AS andamento
 	  FROM ${FIN()}.ct_pagar p
 	  JOIN ${FIN()}.pagamento_convenio_tipo ct ON ct.TIPO_PAGAMENTO_ID = p.TIPO_PAGAMENTO
 	  JOIN ${FIN()}.pagamento_convenio cv ON cv.ID = ct.CONVENIO_ID
 	  LEFT JOIN ${FIN()}.tip_rece tr ON tr.CODIGO = p.TIPO_PAGAMENTO
 	  LEFT JOIN ${FIN()}.aprovacao_titulo a ON a.PAGAR_ID = p.CODIGO
 	  LEFT JOIN ${FIN()}.pagamento_titulo pt ON pt.PAGAR_ID = p.CODIGO
+	  ${api ? SQL_ANDAMENTO_JOIN() : ''}
 	  LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = p.FORNECEDOR
 	  LEFT JOIN ${PUB()}.fornecedor_dados_pagamento fd ON fd.FORNECEDOR_ID = p.FORNECEDOR
 	  LEFT JOIN ${PUB()}.bancos bk ON bk.CODIGO = f.BANCO`;
@@ -340,7 +377,8 @@ function montarPagamento(l, { conv, hoje, hora, feriados = [], pagarHoje = false
 		const bancoNum = dig(l.banco).slice(0, 3);
 		const ag = agenciaBancaria.agencia(l.agencia, bancoNum);
 		const cc = du.separarDv(l.conta);
-		forma = bancoNum === '748' && cc.numero.length <= 6 ? 'CREDITO' : 'TED';
+		if (conv.canal === 'API') forma = sicoob.formaDaConta(bancoNum, l.tipo_conta || 'CC');
+		else forma = bancoNum === '748' && cc.numero.length <= 6 ? 'CREDITO' : 'TED';
 		if (!ag.numero) pendencias.push({ codigo: 'CONTA', mensagem: 'Agência do fornecedor vazia no cadastro.' });
 		if (!cc.dv) pendencias.push({ codigo: 'CONTA', mensagem: 'Informe o dígito da conta do fornecedor depois do "-" (ex.: 12345-6).' });
 		pagamento = { forma, favorecido: { ...favorecido, banco: bancoNum, agencia: ag.numero, agenciaDv: ag.dv, conta: cc.numero, contaDv: cc.dv, ispb: l.ispb, tipoConta: l.tipo_conta || 'CC' } };
@@ -357,6 +395,7 @@ function montarPagamento(l, { conv, hoje, hora, feriados = [], pagarHoje = false
 
 /** Confere o pagamento pelo próprio gerador (as regras do manual): devolve a lista de problemas. */
 function problemasDoGerador(pagamento, empresa, conv) {
+	if (conv.canal === 'API') return sicoob.problemas(pagamento);
 	try {
 		cnab.gerarRemessa({
 			empresa, nsa: 1, dataGeracao: new Date(), sequenciaDia: 0, versaoArquivo: conv.versao_arquivo, versaoLote: conv.versao_lote,
@@ -386,7 +425,7 @@ async function titulos(filtros = {}, t = null) {
 	}
 	if (filtros.situacao === 'enviados') where.push("IFNULL(pt.SITUACAO, 'NE') IN ('RE', 'AG')");
 	else if (filtros.situacao !== 'todos') where.push("IFNULL(pt.SITUACAO, 'NE') IN ('NE', 'ER', 'CA')");
-	const linhas = await b.consultar(`${SQL_TITULOS()} WHERE ${where.join(' AND ')} ${filtros.condicaoFilial || ''}
+	const linhas = await b.consultar(`${SQL_TITULOS(await convenioApi.instalada(t))} WHERE ${where.join(' AND ')} ${filtros.condicaoFilial || ''}
 		ORDER BY p.VENCIMENTO, p.CODIGO LIMIT ${LIMITE_TITULOS}`, repl, t);
 	const convs = new Map((await listarConvenios(t)).map((c) => [c.id, c]));
 	const a = b.agora();
@@ -408,7 +447,7 @@ async function titulos(filtros = {}, t = null) {
 			codigo: l.codigo, filial: l.filial, documento: l.documento, parcela: l.parcela, fornecedor: l.fornecedor, fornecedor_nome: l.fantasia || l.razao || '',
 			fornecedor_razao: l.razao || '', valor: m.valor, vencimento: l.vencimento, data_pagamento: m.data, tipo_pagamento: l.tipo_pagamento,
 			tipo_pagamento_nome: l.tipo_pagamento_nome, convenio_id: Number(l.convenio_id), conta_nome: conv ? conv.conta_nome : '',
-			forma: m.forma, forma_nome: FORMAS[m.forma] || '', situacao: l.situacao, situacao_nome: SITUACOES_TITULO[l.situacao] || l.situacao,
+			forma: m.forma, forma_nome: FORMAS[m.forma] || '', situacao: l.situacao, situacao_nome: nomeSituacao(l.situacao, l.andamento), andamento: l.andamento || '', canal: conv ? conv.canal : '', item_id: Number(l.item_id) || 0,
 			motivo: l.motivo, cancelar: l.cancelar, data_agendada: l.data_agendada, tem_boleto: !!l.codigo_barras,
 			pendencias: m.pendencias, pronto: !m.pendencias.length, _pagamento: m.pagamento,
 		});
@@ -443,17 +482,19 @@ async function gravarRemessa(t, { conv, tipo, pagamentos, usuario, titulosDe }) 
 	const empresa = await empresaDoConvenio(conv, t);
 	const nsa = conv.nsa + 1;
 	const seq = await sequenciaDoDia(conv.id, a.data, t);
-	const gerado = cnab.gerarRemessa({
+	const gerado = conv.canal === 'API' ? { nomeArquivo: `${PREFIXO_API}${String(nsa).padStart(6, '0')}`, conteudo: '', itens: [], lotes: 0 } : cnab.gerarRemessa({
 		empresa: empresa.dados, nsa, dataGeracao: new Date(), sequenciaDia: seq, versaoArquivo: conv.versao_arquivo, versaoLote: conv.versao_lote,
 		finalidadeTed: conv.finalidade_ted, cancelamento: tipo === 'C', pagamentos,
 	});
 	const total = b.r2(pagamentos.reduce((s, p) => s + (Number(p.valor) || 0), 0));
 	const situacao = tipo === 'I' && conv.liberacao === 'A' ? 'L' : 'G';
 	const agora = `${a.data} ${a.hora}`;
+	// A remessa descartada devolve o número do arquivo ao convênio: cede o lugar na chave única (convênio + NSA)
+	await b.executar(`UPDATE ${FIN()}.pagamento_remessa SET NSA = -ID WHERE CONVENIO_ID = :c AND NSA = :nsa AND SITUACAO = 'D'`, { c: conv.id, nsa }, t);
 	const remessaId = await b.inserir(`INSERT INTO ${FIN()}.pagamento_remessa (CONVENIO_ID, NSA, NOME_ARQUIVO, TIPO, SITUACAO, QTD, VALOR, ARQUIVO, HASH, GERADA_EM, GERADA_POR,
 			LIBERADA_EM, LIBERADA_POR) VALUES (:c, :nsa, :nome, :tipo, :sit, :qtd, :valor, :arq, :hash, :agora, :u, :lib, :ulib)`, {
 		c: conv.id, nsa, nome: gerado.nomeArquivo, tipo, sit: situacao, qtd: pagamentos.length, valor: total, arq: gerado.conteudo,
-		hash: crypto.createHash('sha256').update(gerado.conteudo).digest('hex'), agora, u: Number(usuario) || 0,
+		hash: gerado.conteudo ? crypto.createHash('sha256').update(gerado.conteudo).digest('hex') : '', agora, u: Number(usuario) || 0,
 		lib: situacao === 'L' ? agora : null, ulib: situacao === 'L' ? Number(usuario) || 0 : 0,
 	}, t);
 	const lotes = new Map(gerado.itens.map((i) => [i.seuNumero, i.lote]));
@@ -476,7 +517,7 @@ async function gravarRemessa(t, { conv, tipo, pagamentos, usuario, titulosDe }) 
 		}
 	}
 	await b.executar(`UPDATE ${FIN()}.pagamento_convenio SET NSA = :nsa WHERE ID = :c`, { nsa, c: conv.id }, t);
-	return { id: remessaId, nsa, nome_arquivo: gerado.nomeArquivo, tipo, situacao, qtd: pagamentos.length, valor: total, lotes: gerado.lotes };
+	return { id: remessaId, nsa, nome_arquivo: gerado.nomeArquivo, tipo, situacao, qtd: pagamentos.length, valor: total, lotes: gerado.lotes, canal_api: conv.canal === 'API' };
 }
 
 /**
@@ -504,7 +545,8 @@ async function gerar({ convenio, codigos = null, pagarHoje = false, usuario = 0,
 				throw new ErroRemessa(422, `Nenhum título foi enviado. Corrija ou desmarque:<br>${erros.join('<br>')}`, { erros, codigos: [...fora, ...pendentes.map((x) => x.codigo)] });
 			}
 		}
-		const prontos = lista.filter((x) => x.pronto);
+		// Pela API o envio não passa por mais ninguém: a rotina não repete sozinha o que o banco recusou ou o usuário cancelou
+		const prontos = lista.filter((x) => x.pronto && (manual || conv.canal !== 'API' || x.situacao === 'NE'));
 		if (!prontos.length) return { remessa: null, ignorados: lista.length };
 		const titulosDe = new Map();
 		const pagamentos = prontos.map((x) => {
@@ -517,7 +559,7 @@ async function gerar({ convenio, codigos = null, pagarHoje = false, usuario = 0,
 	});
 }
 
-const SQL_REMESSA = (extras = '') => `SELECT r.ID AS id, r.CONVENIO_ID AS convenio_id, r.NSA AS nsa, r.NOME_ARQUIVO AS nome_arquivo, r.TIPO AS tipo, r.SITUACAO AS situacao,
+const SQL_REMESSA = (extras = '') => `SELECT r.ID AS id, r.CONVENIO_ID AS convenio_id, GREATEST(r.NSA, 0) AS nsa, r.NOME_ARQUIVO AS nome_arquivo, r.TIPO AS tipo, r.SITUACAO AS situacao,
 		r.QTD AS qtd, r.VALOR AS valor, DATE_FORMAT(r.GERADA_EM, '%Y-%m-%d %H:%i:%s') AS gerada_em, r.GERADA_POR AS gerada_por,
 		DATE_FORMAT(r.LIBERADA_EM, '%Y-%m-%d %H:%i:%s') AS liberada_em, r.LIBERADA_POR AS liberada_por,
 		DATE_FORMAT(r.ENVIADA_EM, '%Y-%m-%d %H:%i:%s') AS enviada_em, r.ENVIADA_POR AS enviada_por, r.OBSERVACAO AS observacao,
@@ -536,7 +578,7 @@ const SQL_REMESSA = (extras = '') => `SELECT r.ID AS id, r.CONVENIO_ID AS conven
 	LEFT JOIN ${PUB()}.cad_vend ve ON ve.CODIGO = r.ENVIADA_POR`;
 
 const remessaDe = (r) => (r ? {
-	...r, valor: b.r2(r.valor), situacao_nome: SITUACOES_REMESSA[r.situacao] || r.situacao, tipo_nome: r.tipo === 'C' ? 'Cancelamento' : 'Pagamentos',
+	...r, canal_api: String(r.nome_arquivo || '').startsWith(PREFIXO_API), valor: b.r2(r.valor), situacao_nome: SITUACOES_REMESSA[r.situacao] || r.situacao, tipo_nome: r.tipo === 'C' ? 'Cancelamento' : 'Pagamentos',
 	agendados: Number(r.agendados) || 0, pagos: Number(r.pagos) || 0, recusados: Number(r.recusados) || 0, cancelados: Number(r.cancelados) || 0,
 	gerada_por_nome: r.gerada_por_nome || (Number(r.gerada_por) ? '' : 'Rotina automática'),
 } : null);
@@ -588,16 +630,30 @@ async function lerRemessa(id, t = null, { travar = false, conteudo = false } = {
 	return rem;
 }
 
+/** Remessa de um pagamento (para conferir a empresa liberada): [id] ou []. */
+async function remessaDoItem(itemId) {
+	return (await b.consultar(`SELECT REMESSA_ID AS r FROM ${FIN()}.pagamento_remessa_item WHERE ID = :id`, { id: Number(itemId) || 0 })).map((l) => l.r);
+}
+
+/** Canal do envio atual de cada título: Map código → 'API' | 'ARQUIVO'. */
+async function canaisDosTitulos(codigos) {
+	const linhas = await b.consultar(`SELECT pt.PAGAR_ID AS codigo, r.NOME_ARQUIVO AS nome FROM ${FIN()}.pagamento_titulo pt JOIN ${FIN()}.pagamento_remessa_item i ON i.ID = pt.ITEM_ID
+		JOIN ${FIN()}.pagamento_remessa r ON r.ID = i.REMESSA_ID WHERE pt.PAGAR_ID IN (:codigos)`, { codigos: codigos.map(Number) });
+	return new Map(linhas.map((l) => [Number(l.codigo), String(l.nome).startsWith(PREFIXO_API) ? 'API' : 'ARQUIVO']));
+}
+
 async function itensDaRemessa(id, t = null) {
-	const linhas = await b.consultar(`SELECT i.ID AS id, i.PAGAR_ID AS codigo, i.MOVIMENTO AS movimento, i.FORMA AS forma, i.LOTE AS lote, i.SEU_NUMERO AS seu_numero,
+	const api = await convenioApi.instalada(t);
+	const linhas = await b.consultar(`SELECT ${api ? `IF(pt.ITEM_ID = i.ID, ${sqlAndamento()}, '')` : "''"} AS andamento, i.ID AS id, i.PAGAR_ID AS codigo, i.MOVIMENTO AS movimento, i.FORMA AS forma, i.LOTE AS lote, i.SEU_NUMERO AS seu_numero,
 			DATE_FORMAT(i.DATA_PAGAMENTO, '%Y-%m-%d') AS data_pagamento, i.VALOR AS valor, i.FAVORECIDO AS favorecido, i.SITUACAO AS situacao,
 			i.OCORRENCIAS AS ocorrencias, i.MENSAGEM AS mensagem, i.AUTENTICACAO AS autenticacao, i.PROTOCOLO AS protocolo,
 			DATE_FORMAT(i.DATA_REAL, '%Y-%m-%d') AS data_real, i.VALOR_REAL AS valor_real, TRIM(p.DOCUMENTO) AS documento, p.FILIAL AS filial,
 			DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, TRIM(f.NOME_FANTASIA) AS fantasia, TRIM(f.RAZAO_SOCIAL) AS razao
 		FROM ${FIN()}.pagamento_remessa_item i LEFT JOIN ${FIN()}.ct_pagar p ON p.CODIGO = i.PAGAR_ID LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = p.FORNECEDOR
+		${api ? `LEFT JOIN ${FIN()}.pagamento_remessa r ON r.ID = i.REMESSA_ID LEFT JOIN ${FIN()}.pagamento_titulo pt ON pt.PAGAR_ID = i.PAGAR_ID` : ''}
 		WHERE i.REMESSA_ID = :id ORDER BY i.LOTE, i.ID`, { id: Number(id) || 0 }, t);
 	return linhas.map((i) => ({
-		...i, valor: b.r2(i.valor), valor_real: b.r2(i.valor_real), forma_nome: FORMAS[i.forma] || i.forma, situacao_nome: SITUACOES_ITEM[i.situacao] || i.situacao,
+		...i, valor: b.r2(i.valor), valor_real: b.r2(i.valor_real), forma_nome: FORMAS[i.forma] || i.forma, situacao_nome: ANDAMENTOS[i.andamento] || SITUACOES_ITEM[i.situacao] || i.situacao, andamento: i.andamento || '',
 		fornecedor_nome: i.fantasia || i.razao || i.favorecido,
 	}));
 }
@@ -631,6 +687,7 @@ async function arquivo(id, usuario) {
 	return b.emTransacao(null, async (t) => {
 		const rem = await lerRemessa(id, t, { travar: true, conteudo: true });
 		if (!rem) throw new ErroRemessa(404, 'Remessa não encontrada.');
+		if (rem.canal_api) throw new ErroRemessa(409, 'Esta remessa vai pela API do banco: não há arquivo para baixar.');
 		if (rem.situacao === 'G') throw new ErroRemessa(409, 'A remessa ainda aguarda liberação: libere o lote antes de baixar o arquivo.');
 		if (rem.situacao === 'D') throw new ErroRemessa(409, 'A remessa foi descartada.');
 		if (rem.situacao === 'L') {
@@ -653,7 +710,8 @@ async function descartar(id, usuario, motivo = '') {
 			throw new ErroRemessa(409, rem.situacao === 'D' ? 'A remessa já foi descartada.' : 'A remessa já foi enviada ao banco: para desistir dos pagamentos, use "Cancelar envio" nos títulos.');
 		}
 		const conv = await lerConvenio(rem.convenio_id, t, { travar: true });
-		if (conv.nsa !== rem.nsa) throw new ErroRemessa(409, `Há remessa mais nova neste convênio (arquivo ${conv.nsa}): descarte-a antes, para a numeração dos arquivos não pular.`);
+		// O número só importa no arquivo do banco; na API é apenas a contagem das remessas
+		if (!rem.canal_api && conv.nsa !== rem.nsa) throw new ErroRemessa(409, `Há remessa mais nova neste convênio (arquivo ${conv.nsa}): descarte-a antes, para a numeração dos arquivos não pular.`);
 		const itens = await b.consultar(`SELECT ID AS id, PAGAR_ID AS codigo, MOVIMENTO AS movimento FROM ${FIN()}.pagamento_remessa_item WHERE REMESSA_ID = :id`, { id: rem.id }, t);
 		const agora = agoraTexto();
 		for (const i of itens) {
@@ -667,7 +725,7 @@ async function descartar(id, usuario, motivo = '') {
 		}
 		await b.executar(`UPDATE ${FIN()}.pagamento_remessa_item SET SITUACAO = 'CA', MENSAGEM = 'Remessa descartada', ATUALIZADO_EM = :agora WHERE REMESSA_ID = :id`, { id: rem.id, agora }, t);
 		await b.executar(`UPDATE ${FIN()}.pagamento_remessa SET SITUACAO = 'D', OBSERVACAO = :obs WHERE ID = :id`, { id: rem.id, obs: txt(motivo).slice(0, 255) || 'Descartada' }, t);
-		await b.executar(`UPDATE ${FIN()}.pagamento_convenio SET NSA = NSA - 1 WHERE ID = :c AND NSA = :nsa`, { c: conv.id, nsa: rem.nsa }, t);
+		if (!rem.canal_api) await b.executar(`UPDATE ${FIN()}.pagamento_convenio SET NSA = NSA - 1 WHERE ID = :c AND NSA = :nsa`, { c: conv.id, nsa: rem.nsa }, t);
 		return { antes: rem, depois: await lerRemessa(rem.id, t), titulos: itens.map((i) => i.codigo) };
 	});
 }
@@ -678,7 +736,8 @@ async function descartar(id, usuario, motivo = '') {
  */
 async function cancelarEnvio({ convenio = 0, codigos = null, usuario = 0, condicaoFilial = '' }) {
 	return b.emTransacao(null, async (t) => {
-		const where = ["pt.SITUACAO IN ('RE', 'AG')", "r.SITUACAO IN ('E', 'R')", "i.MOVIMENTO = 'I'"];
+		// Remessas da API são canceladas direto no banco (envio_api.js cancelar)
+		const where = ["pt.SITUACAO IN ('RE', 'AG')", "r.SITUACAO IN ('E', 'R')", "i.MOVIMENTO = 'I'", `r.NOME_ARQUIVO NOT LIKE '${PREFIXO_API}%'`];
 		const repl = {};
 		const manual = Array.isArray(codigos) && codigos.length > 0;
 		if (manual) { where.push('pt.PAGAR_ID IN (:codigos)'); repl.codigos = codigos.map(Number); } else where.push("pt.CANCELAR = 'S'");
@@ -717,6 +776,45 @@ async function cancelarEnvio({ convenio = 0, codigos = null, usuario = 0, condic
 // ---------- retorno ----------
 
 /**
+ * Aplica no título o que o banco respondeu sobre o pagamento (retorno do arquivo ou consulta pela API): agendado, pago
+ * (com a baixa pelo serviço único), cancelado ou recusado. Use dentro de comTravaCodBaixa e da transação de quem chama.
+ * it: { situacao, data, dataReal, valorReal, autenticacao }; acumula em `resumo`.
+ */
+async function aplicarSituacao(t, { conv, item, it, ref, resumo, agora }) {
+	const mensagem = ref.mensagem;
+	const [pt] = await b.consultar(`SELECT ITEM_ID AS item FROM ${FIN()}.pagamento_titulo WHERE PAGAR_ID = :p`, { p: item.codigo }, t);
+	const atual = pt && Number(pt.item) === Number(item.id);
+	if (it.situacao === 'AG') {
+		resumo.agendados.push(ref);
+		if (atual) await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET SITUACAO = 'AG', MOTIVO = '', DATA_AGENDADA = :d, ATUALIZADO_EM = :agora WHERE PAGAR_ID = :p AND SITUACAO IN ('RE', 'AG')`,
+			{ p: item.codigo, d: b.dataValida(it.data) || null, agora }, t);
+	} else if (it.situacao === 'PG') {
+		try {
+			const feito = await baixa.baixarPeloRetornoBancario(t, {
+				conta: conv.conta_id, codigo: item.codigo, data: b.dataValida(it.dataReal) || b.dataValida(it.data) || b.agora().data,
+				valorPago: b.r2(it.valorReal) || b.r2(item.valor), historico: `Pagamento pelo banco (remessa ${conv.convenio}/${item.remessa}) ${it.autenticacao ? `aut. ${txt(it.autenticacao).slice(0, 30)}` : ''}`.trim(),
+			});
+			if (feito) resumo.baixas.push(feito);
+			resumo.pagos.push({ ...ref, baixado: !!feito });
+			await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET SITUACAO = 'PG', CANCELAR = 'N', MOTIVO = :msg, ATUALIZADO_EM = :agora WHERE PAGAR_ID = :p`,
+				{ p: item.codigo, msg: feito ? '' : 'Pago pelo banco; o título já estava baixado', agora }, t);
+		} catch (erro) {
+			resumo.erros.push({ ...ref, mensagem: `Pago pelo banco, mas a baixa falhou: ${erro.message}` });
+			await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET SITUACAO = 'PG', MOTIVO = :msg, ATUALIZADO_EM = :agora WHERE PAGAR_ID = :p`,
+				{ p: item.codigo, msg: `Pago pelo banco; baixe manualmente: ${erro.message}`.slice(0, 255), agora }, t);
+		}
+	} else if (it.situacao === 'CA') {
+		resumo.cancelados.push(ref);
+		if (atual) await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET SITUACAO = 'CA', CANCELAR = 'N', MOTIVO = :msg, ATUALIZADO_EM = :agora WHERE PAGAR_ID = :p`, { p: item.codigo, msg: mensagem || 'Cancelado pelo banco', agora }, t);
+	} else {
+		resumo.recusados.push(ref);
+		if (atual) await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET SITUACAO = 'ER', CANCELAR = 'N', MOTIVO = :msg, ATUALIZADO_EM = :agora WHERE PAGAR_ID = :p`, { p: item.codigo, msg: mensagem || 'Recusado pelo banco', agora }, t);
+	}
+}
+
+const resumoVazio = () => ({ agendados: [], pagos: [], recusados: [], cancelados: [], cancelamento_recusado: [], nao_encontrados: [], erros: [], baixas: [] });
+
+/**
  * Importa o arquivo de retorno do banco: atualiza os pagamentos (agendado, pago, recusado, cancelado), baixa os pagos
  * pelo serviço único de baixa (na conta do convênio, data e valor reais) e devolve o resumo.
  */
@@ -742,7 +840,7 @@ async function importarRetorno({ conteudo, nome = '', usuario = 0 }) {
 			c: conv.id, nome: txt(nome).slice(0, 100), h: hash, nsa: Number(lido.nsa) || 0, data: b.dataValida(lido.dataGeracao) || null,
 			qtd: lido.itens.length, arq: texto, agora, u: Number(usuario) || 0,
 		}, t);
-		const resumo = { agendados: [], pagos: [], recusados: [], cancelados: [], cancelamento_recusado: [], nao_encontrados: [], erros: [], baixas: [] };
+		const resumo = resumoVazio();
 		const remessasTocadas = new Set();
 		for (const it of lido.itens) {
 			const mov = it.movimento === 'C' ? 'C' : 'I';
@@ -774,34 +872,7 @@ async function importarRetorno({ conteudo, nome = '', usuario = 0 }) {
 				}
 				continue;
 			}
-			const [pt] = await b.consultar(`SELECT ITEM_ID AS item FROM ${FIN()}.pagamento_titulo WHERE PAGAR_ID = :p`, { p: item.codigo }, t);
-			const atual = pt && Number(pt.item) === Number(item.id);
-			if (it.situacao === 'AG') {
-				resumo.agendados.push(ref);
-				if (atual) await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET SITUACAO = 'AG', MOTIVO = '', DATA_AGENDADA = :d, ATUALIZADO_EM = :agora WHERE PAGAR_ID = :p AND SITUACAO IN ('RE', 'AG')`,
-					{ p: item.codigo, d: b.dataValida(it.data) || null, agora }, t);
-			} else if (it.situacao === 'PG') {
-				try {
-					const feito = await baixa.baixarPeloRetornoBancario(t, {
-						conta: conv.conta_id, codigo: item.codigo, data: b.dataValida(it.dataReal) || b.dataValida(it.data) || b.agora().data,
-						valorPago: b.r2(it.valorReal) || b.r2(item.valor), historico: `Pagamento pelo banco (remessa ${conv.convenio}/${item.remessa}) ${it.autenticacao ? `aut. ${txt(it.autenticacao).slice(0, 30)}` : ''}`.trim(),
-					});
-					if (feito) resumo.baixas.push(feito);
-					resumo.pagos.push({ ...ref, baixado: !!feito });
-					await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET SITUACAO = 'PG', CANCELAR = 'N', MOTIVO = :msg, ATUALIZADO_EM = :agora WHERE PAGAR_ID = :p`,
-						{ p: item.codigo, msg: feito ? '' : 'Pago pelo banco; o título já estava baixado', agora }, t);
-				} catch (erro) {
-					resumo.erros.push({ ...ref, mensagem: `Pago pelo banco, mas a baixa falhou: ${erro.message}` });
-					await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET SITUACAO = 'PG', MOTIVO = :msg, ATUALIZADO_EM = :agora WHERE PAGAR_ID = :p`,
-						{ p: item.codigo, msg: `Pago pelo banco; baixe manualmente: ${erro.message}`.slice(0, 255), agora }, t);
-				}
-			} else if (it.situacao === 'CA') {
-				resumo.cancelados.push(ref);
-				if (atual) await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET SITUACAO = 'CA', CANCELAR = 'N', MOTIVO = :msg, ATUALIZADO_EM = :agora WHERE PAGAR_ID = :p`, { p: item.codigo, msg: mensagem || 'Cancelado pelo banco', agora }, t);
-			} else {
-				resumo.recusados.push(ref);
-				if (atual) await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET SITUACAO = 'ER', CANCELAR = 'N', MOTIVO = :msg, ATUALIZADO_EM = :agora WHERE PAGAR_ID = :p`, { p: item.codigo, msg: mensagem || 'Recusado pelo banco', agora }, t);
-			}
+			await aplicarSituacao(t, { conv, item, it, ref, resumo, agora });
 		}
 		for (const r of remessasTocadas) await b.executar(`UPDATE ${FIN()}.pagamento_remessa SET SITUACAO = 'R' WHERE ID = :r AND SITUACAO IN ('L', 'E', 'R')`, { r }, t);
 		const contagem = Object.fromEntries(Object.entries(resumo).map(([k, v]) => [k, v.length]));
@@ -825,23 +896,25 @@ async function listarRetornos({ convenio = 0, limit = 50 } = {}) {
 async function situacoes(codigos) {
 	const lista = [...new Set((codigos || []).map(Number).filter((c) => c > 0))].slice(0, 500);
 	if (!lista.length) return {};
-	const linhas = await b.consultar(`SELECT PAGAR_ID AS codigo, SITUACAO AS situacao, FORMA AS forma, MOTIVO AS motivo, CANCELAR AS cancelar,
-			DATE_FORMAT(DATA_AGENDADA, '%Y-%m-%d') AS data_agendada, CODIGO_BARRAS <> '' AS tem_boleto
-		FROM ${FIN()}.pagamento_titulo WHERE PAGAR_ID IN (:lista)`, { lista }).catch((e) => (semTabela(e) ? [] : Promise.reject(e)));
-	return Object.fromEntries(linhas.map((l) => [l.codigo, { ...l, tem_boleto: !!Number(l.tem_boleto), situacao_nome: SITUACOES_TITULO[l.situacao] || l.situacao, forma_nome: FORMAS[l.forma] || '' }]));
+	const api = await convenioApi.instalada();
+	const linhas = await b.consultar(`SELECT pt.PAGAR_ID AS codigo, pt.SITUACAO AS situacao, pt.FORMA AS forma, pt.MOTIVO AS motivo, pt.CANCELAR AS cancelar,
+			DATE_FORMAT(pt.DATA_AGENDADA, '%Y-%m-%d') AS data_agendada, pt.CODIGO_BARRAS <> '' AS tem_boleto, ${api ? `IFNULL(${sqlAndamento()}, '')` : "''"} AS andamento
+		FROM ${FIN()}.pagamento_titulo pt ${api ? SQL_ANDAMENTO_JOIN() : ''} WHERE pt.PAGAR_ID IN (:lista)`, { lista }).catch((e) => (semTabela(e) ? [] : Promise.reject(e)));
+	return Object.fromEntries(linhas.map((l) => [l.codigo, { ...l, tem_boleto: !!Number(l.tem_boleto), situacao_nome: nomeSituacao(l.situacao, l.andamento), forma_nome: FORMAS[l.forma] || '' }]));
 }
 
 async function lerTitulo(codigo, t = null) {
-	const [p] = await b.consultar(`SELECT p.CODIGO AS codigo, p.FILIAL AS filial, p.VALOR AS valor, DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, p.VALOR_PAGO AS valor_pago,
+	const api = await convenioApi.instalada(t);
+	const [p] = await b.consultar(`SELECT ${api ? `IFNULL(${sqlAndamento()}, '')` : "''"} AS andamento, p.CODIGO AS codigo, p.FILIAL AS filial, p.VALOR AS valor, DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, p.VALOR_PAGO AS valor_pago,
 			p.FORNECEDOR AS fornecedor, TRIM(f.CNPJ) AS cnpj, TRIM(f.RAZAO_SOCIAL) AS razao,
 			IFNULL(pt.SITUACAO, 'NE') AS situacao, IFNULL(pt.CODIGO_BARRAS, '') AS codigo_barras, IFNULL(pt.LINHA_DIGITAVEL, '') AS linha_digitavel,
 			IFNULL(pt.BOLETO_VALOR, 0) AS boleto_valor, DATE_FORMAT(pt.BOLETO_VENCIMENTO, '%Y-%m-%d') AS boleto_vencimento,
 			IFNULL(pt.BENEFICIARIO_DOC, '') AS beneficiario_doc, IFNULL(pt.BENEFICIARIO_NOME, '') AS beneficiario_nome, IFNULL(pt.FORMA, '') AS forma,
 			IFNULL(pt.MOTIVO, '') AS motivo, IFNULL(pt.CANCELAR, 'N') AS cancelar, DATE_FORMAT(pt.DATA_AGENDADA, '%Y-%m-%d') AS data_agendada
-		FROM ${FIN()}.ct_pagar p LEFT JOIN ${FIN()}.pagamento_titulo pt ON pt.PAGAR_ID = p.CODIGO LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = p.FORNECEDOR
+		FROM ${FIN()}.ct_pagar p LEFT JOIN ${FIN()}.pagamento_titulo pt ON pt.PAGAR_ID = p.CODIGO ${api ? SQL_ANDAMENTO_JOIN() : ''} LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = p.FORNECEDOR
 		WHERE p.CODIGO = :c`, { c: Number(codigo) || 0 }, t);
 	if (!p) return null;
-	return { ...p, valor: b.r2(p.valor), boleto_valor: b.r2(p.boleto_valor), situacao_nome: SITUACOES_TITULO[p.situacao] || p.situacao, forma_nome: FORMAS[p.forma] || '' };
+	return { ...p, valor: b.r2(p.valor), boleto_valor: b.r2(p.boleto_valor), situacao_nome: nomeSituacao(p.situacao, p.andamento), forma_nome: FORMAS[p.forma] || '' };
 }
 
 /**
@@ -878,7 +951,7 @@ async function salvarBoleto(codigo, { linha, beneficiario_doc, beneficiario_nome
 }
 
 async function historicoTitulo(codigo) {
-	return b.consultar(`SELECT i.ID AS id, i.REMESSA_ID AS remessa_id, r.NSA AS nsa, r.NOME_ARQUIVO AS nome_arquivo, r.SITUACAO AS remessa_situacao, i.MOVIMENTO AS movimento,
+	return b.consultar(`SELECT i.ID AS id, i.REMESSA_ID AS remessa_id, GREATEST(r.NSA, 0) AS nsa, r.NOME_ARQUIVO AS nome_arquivo, r.SITUACAO AS remessa_situacao, i.MOVIMENTO AS movimento,
 			i.FORMA AS forma, DATE_FORMAT(i.DATA_PAGAMENTO, '%Y-%m-%d') AS data_pagamento, i.VALOR AS valor, i.SITUACAO AS situacao, i.MENSAGEM AS mensagem,
 			i.AUTENTICACAO AS autenticacao, DATE_FORMAT(i.DATA_REAL, '%Y-%m-%d') AS data_real, i.VALOR_REAL AS valor_real,
 			DATE_FORMAT(r.GERADA_EM, '%Y-%m-%d %H:%i:%s') AS gerada_em
@@ -961,9 +1034,15 @@ async function rotinaDiaria({ usuario = 0, condicaoFilial = '' } = {}) {
 				resumo.remessas += 1;
 				resumo.geradas.push(r.remessa);
 				await avisar(usuarios, {
-					titulo: `Remessa de pagamento ${r.remessa.nome_arquivo} ${r.remessa.situacao === 'L' ? 'pronta para enviar' : 'aguardando liberação'}`,
+					titulo: `Remessa de pagamento ${r.remessa.nome_arquivo} ${r.remessa.situacao === 'L' ? (r.remessa.canal_api ? 'liberada para o banco' : 'pronta para enviar') : 'aguardando liberação'}`,
 					mensagem: `${conv.conta_nome}: ${r.remessa.qtd} pagamento(s), R$ ${b.moeda(r.remessa.valor)}.`,
 				});
+			}
+			if (conv.canal === 'API') {
+				// Cancela no banco os alterados depois do envio e envia o que já está liberado
+				const envio = require('./envio_api');
+				await envio.cancelar({ convenio: conv.id, condicaoFilial });
+				await envio.enviarPendentes(conv.id, { usuario });
 			}
 			const c = await cancelarEnvio({ convenio: conv.id, usuario, condicaoFilial });
 			for (const rc of c.remessas) {
@@ -989,9 +1068,9 @@ async function rotinaDiaria({ usuario = 0, condicaoFilial = '' } = {}) {
 }
 
 module.exports = {
-	ErroRemessa, FORMAS, SITUACOES_TITULO, SITUACOES_REMESSA, SITUACOES_ITEM, TIPOS_PIX, TIPOS_CONTA,
+	ErroRemessa, FORMAS, BANCOS, CANAIS, ANDAMENTOS, limiteConferir, PREFIXO_API, SITUACOES_TITULO, SITUACOES_REMESSA, SITUACOES_ITEM, TIPOS_PIX, TIPOS_CONTA,
 	listarConvenios, lerConvenio, salvarConvenio, excluirConvenio, listarFeriados, salvarFeriado, excluirFeriado,
-	titulos, semInterno, gerar, listarRemessas, lerRemessa, itensDaRemessa, liberar, arquivo, descartar, cancelarEnvio,
+	titulos, semInterno, gerar, listarRemessas, lerRemessa, itensDaRemessa, remessaDoItem, canaisDosTitulos, liberar, arquivo, descartar, cancelarEnvio,
 	importarRetorno, listarRetornos, situacoes, lerTitulo, salvarBoleto, historicoTitulo, lerDadosFornecedor, salvarDadosFornecedor,
-	problemaChavePix, rotinaDiaria, _internos: { montarPagamento, inferirTipoPix, chavePixNormalizada, documentoValido },
+	problemaChavePix, rotinaDiaria, aplicarSituacao, resumoVazio, empresaDoConvenio, usuariosRemessa, avisar, _internos: { montarPagamento, inferirTipoPix, chavePixNormalizada, documentoValido },
 };

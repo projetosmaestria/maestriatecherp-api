@@ -9,7 +9,7 @@ const { emUso, referenciaBloqueada } = require('../../utils/usos');
 const filtros = require('./estrategia_filtros');
 
 /*
- * CRM e BI > Configurações > Status de oportunidades (1049, código do SAX Web: no desktop a tela
+ * CRM > Configurações > Status de oportunidades (1049, código do SAX Web: no desktop a tela
  * TFRM_ConsultaStatusOportunidade não tinha permissão): tabela status_oportunidade_crm do banco principal.
  *
  * Cada status tem nome, cor (TColor do Delphi: inteiro 0x00BBGGRR, como no cadastro de Status) e a situação interna

@@ -3,7 +3,7 @@ var verificarjwt = require('../../middlewares/verificarjwt');
 var c = require('../../controllers/crm/lead_historico');
 
 /*
- * CRM e BI > Histórico de leads (443 - Histórico de Leads): consulta das notas e do histórico automático de todos os
+ * CRM > Histórico de leads (443 - Histórico de Leads): consulta das notas e do histórico automático de todos os
  * leads. Permissão 443.01 conferida no controller; a visibilidade dos leads (191.11, 191.12 e a empresa da estratégia)
  * vale em todos os endpoints.
  */

@@ -1,5 +1,5 @@
 /*
- * Devoluções de venda nos painéis de vendas do CRM e BI (SAX Web).
+ * Devoluções de venda nos painéis de vendas do BI (SAX Web).
  *
  * Os painéis somam as notas não canceladas das transações com "Gerar BI" (transacoes.GERAR_BI = 'S'). As devoluções
  * de venda do período são descontadas, como no relatório "Vendas/Custos/Lucros - Produtos" do desktop

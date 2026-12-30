@@ -227,19 +227,21 @@ async function avisarValidade(reg) {
 		WHERE ID = :id AND (AVISO_VALIDADE_EM IS NULL OR AVISO_VALIDADE_EM < DATE_SUB(VALIDADE, INTERVAL ${DIAS_AVISO_VALIDADE} DAY))`, { id: reg.ID });
 	if (!gravou) return;
 	limparCache();
+	const quando = dias === 0 ? 'vence hoje' : `vence em ${dias} ${dias === 1 ? 'dia' : 'dias'} (${validade.split('-').reverse().join('/')})`;
+	await avisarSupervisores(reg.ID, 'Token da API perto de vencer',
+		`O token de integração "${reg.DESCRICAO || reg.ID}" ${quando}. Gere um novo token e atualize a integração antes do vencimento.`);
+}
+
+/** Aviso no sino de todos os supervisores ativos, com o link do token. */
+async function avisarSupervisores(id, titulo, mensagem) {
 	const notificacao = require('../../utils/notificacao');
 	const supervisores = await b.consultar(`SELECT CODIGO FROM ${b.PUB()}.cad_vend WHERE SUPERVISOR = 'S' AND ATIVO = 'S' AND IFNULL(INTEGRACAO, 'N') <> 'S'`);
-	const quando = dias === 0 ? 'vence hoje' : `vence em ${dias} ${dias === 1 ? 'dia' : 'dias'} (${validade.split('-').reverse().join('/')})`;
 	for (const s of supervisores) {
-		await notificacao.criar(s.CODIGO, {
-			tipo: 'TOKEN_API', titulo: 'Token da API perto de vencer',
-			mensagem: `O token de integração "${reg.DESCRICAO || reg.ID}" ${quando}. Gere um novo token e atualize a integração antes do vencimento.`,
-			link: `param/api_parameters/view/${reg.ID}`, registroTabela: 'parametro_api_sax', registroId: reg.ID,
-		});
+		await notificacao.criar(s.CODIGO, { tipo: 'TOKEN_API', titulo, mensagem, link: `param/api_parameters/view/${id}`, registroTabela: 'parametro_api_sax', registroId: id });
 	}
 }
 
 module.exports = {
 	ErroToken, LIMITE_PADRAO, LIMITE_TROCA_IP, VALIDADE_JWT_SEGUNDOS, DIAS_TOKEN_ANTERIOR, DIAS_AVISO_VALIDADE,
-	hash, disponivel, porTexto, porId, limparCache, lerListaIps, ipPermitido, normalizarIp, limitar, limitarTroca, conferir, emitir, registrarUso,
+	hash, disponivel, porTexto, porId, limparCache, lerListaIps, ipPermitido, normalizarIp, limitar, limitarTroca, conferir, emitir, registrarUso, avisarSupervisores,
 };

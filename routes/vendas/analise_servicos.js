@@ -7,11 +7,11 @@ var analise = require("../../controllers/vendas/analise_servicos");
 router.get('/opcoes', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Vendas'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Vendedores do escopo do usuário (permissões 394), serviços e grupos de serviço para os filtros da análise de serviços (CRM e BI).` */
+        /* #swagger.description = `Vendedores do escopo do usuário (permissões 394), serviços e grupos de serviço para os filtros da análise de serviços (BI).` */
     analise.opcoes(req, res);
 });
 
-/* GET Análise de serviços faturados (CRM e BI > Vendas e Faturamento > Serviços) */
+/* GET Análise de serviços faturados (BI > Vendas e Faturamento > Serviços) */
 router.get('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Vendas'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

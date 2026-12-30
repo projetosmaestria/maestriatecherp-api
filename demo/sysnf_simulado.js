@@ -16,10 +16,13 @@
 //   GET  /api/v1/consultar-sefaz?chave=               situação na "SEFAZ" (217 quando não consta)
 //   POST /api/v1/cancelar/:numero                     cancelamento
 //   GET  /api/v1/sefaz/status?uf=&cnpj=&modelo=nfe|nfce   situação da SEFAZ (107, ou o cStat configurado)
+//   GET  /api/v1/nfe/:chave/sefaz                     situação e cartas de correção (chave desconhecida = autorizada há 5 dias, sem cartas)
+//   POST /api/v1/nfe/:chave/cce                       carta de correção (sequência automática, devolve o procEventoNFe)
 //   POST /api/v1/nfe/inutilizar e /api/v1/nfce/inutilizar   inutilização de numeração (homologada, 102; repetida, 563)
 // Controle dos testes:
 //   POST /_simular/configurar { modo: autorizar|rejeitar|pendente, contingencia: true|false (false = rota nova não existe) }
 //   POST /_simular/configurar { sefaz: { nfe: '107'|'108'|'109'|'sem_resposta', nfce: ... }, sysnf_antigo: true }   situação da SEFAZ (antigo = ignora o modelo)
+//   POST /_simular/carta { chave, situacao, autorizada_em, cartas: [...], erro: 'recusar'|'sem_resposta'|null }   NF-e da carta de correção
 //   GET  /_simular/estado      notas e chamadas
 //   POST /_simular/xml { chave, xml }   XML devolvido para a chave
 //   POST /_simular/limpar
@@ -89,6 +92,7 @@ function criar() {
 	const notas = new Map(); // chave → { chave, numero, serie, cnpj, situacao, xml, contingencia }
 	const chamadas = [];
 	const inutilizadas = new Set();
+	const cartas = new Map(); // chave → { situacao, autorizada_em, cartas, erro }
 	const xmls = new Map(); // chave → XML informado pelo teste
 	const conf = { modo: 'autorizar', contingencia: true };
 	let protocolo = 141260000012345;
@@ -108,6 +112,9 @@ function criar() {
 		return k + (resto < 2 ? 0 : 11 - resto);
 	};
 
+	const notaDaCarta = (chave) => cartas.get(chave) || { situacao: 'autorizada', autorizada_em: new Date(Date.now() - 5 * 86400000).toISOString(), cartas: [], erro: null };
+	const semAspas = (t) => String(t || '').replace(/[&<>]/g, ' ');
+
 	const servidor = http.createServer((req, res) => {
 		let corpo = '';
 		req.on('data', (d) => { corpo += d; });
@@ -121,14 +128,31 @@ function criar() {
 			let m;
 			if (p === '/_simular/configurar') { Object.assign(conf, j); return json(200, conf); }
 			if (p === '/_simular/estado') return json(200, { conf, notas: [...notas.values()].map(({ xml, ...n }) => n), chamadas });
-			if (p === '/_simular/limpar') { notas.clear(); inutilizadas.clear(); xmls.clear(); chamadas.length = 0; return json(200, {}); }
+			if (p === '/_simular/limpar') { notas.clear(); inutilizadas.clear(); xmls.clear(); cartas.clear(); chamadas.length = 0; return json(200, {}); }
 			if (p === '/_simular/xml') { xmls.set(String(j.chave), String(j.xml || '')); return json(200, {}); }
+			if (p === '/_simular/carta') { cartas.set(String(j.chave), { ...notaDaCarta(String(j.chave)), ...j }); return json(200, {}); }
 			if (!req.headers['x-api-key']) return json(401, { sucesso: false, erro: 'X-API-Key ausente' });
 
 			if ((m = p.match(/^\/api\/v1\/emitentes\/(\d+)\/nfce$/))) return json(200, { sucesso: true, ambiente: 'homologacao' });
 			if ((m = p.match(/^\/api\/v1\/emitentes\/(\d+)\/nfce\/contingencia$/))) {
 				if (!conf.contingencia) return json(404, { erro: 'Rota não encontrada', sucesso: false });
 				return json(200, { sucesso: true, ambiente: 'homologacao', tp_amb: '2', uf: 'PR', qrcode_url: QR_URL, url_chave: URL_CHAVE, versao_qrcode: '2', resp_tec: { cnpj: '11222333000181', contato: 'Suporte Demo', email: 'suporte@demo.com.br', fone: '4433334444' } });
+			}
+			if ((m = p.match(/^\/api\/v1\/nfe\/(\d{44})\/(sefaz|cce)$/)) && !conf.sysnf_antigo) {
+				const chave = m[1];
+				const n = notaDaCarta(chave);
+				if (n.situacao === 'nao_consta') return json(404, { sucesso: false, codigo: 'nao_consta', erro: 'A SEFAZ não tem uma NF-e com esta chave.', cStat: '217' });
+				if (n.situacao === 'sem_resposta') return json(503, { sucesso: false, codigo: 'sefaz_sem_resposta', erro: 'Tempo esgotado ao falar com a SEFAZ' });
+				const proxima = 1 + Math.max(0, ...n.cartas.map((c) => c.sequencia));
+				if (m[2] === 'sefaz') return json(200, { sucesso: true, chave_acesso: chave, ambiente: 'homologacao', situacao: n.situacao, cStat: '100', protocolo: '141260000000010', data_autorizacao: n.autorizada_em, cartas: n.cartas, proxima_sequencia: proxima });
+				if (n.situacao !== 'autorizada') return json(409, { sucesso: false, codigo: 'situacao_invalida', erro: `NF-e ${chave} está '${n.situacao}'.` });
+				if (n.erro === 'recusar') return json(400, { sucesso: false, codigo: 'cce_recusada', erro: '501 - Rejeicao: Prazo de envio da carta de correcao superior ao previsto', cStat: '501' });
+				if (n.erro === 'repetida') return json(400, { sucesso: false, codigo: 'cce_recusada', erro: '573 - Rejeicao: Duplicidade de Evento', cStat: '573' });
+				if (n.erro === 'sem_resposta') return json(400, { sucesso: false, codigo: 'cce_recusada', erro: 'Tempo esgotado ao falar com a SEFAZ' });
+				const c = { sequencia: proxima, correcao: j.correcao, protocolo: String(protocolo += 1), data: new Date().toISOString() };
+				cartas.set(chave, { ...n, cartas: [...n.cartas, c] });
+				const xml = `<?xml version="1.0" encoding="UTF-8"?><procEventoNFe xmlns="${NS_NFE}" versao="1.00"><evento versao="1.00"><infEvento Id="ID110110${chave}${String(proxima).padStart(2, '0')}"><tpAmb>2</tpAmb><chNFe>${chave}</chNFe><dhEvento>${c.data}</dhEvento><tpEvento>110110</tpEvento><nSeqEvento>${proxima}</nSeqEvento><detEvento versao="1.00"><descEvento>Carta de Correcao</descEvento><xCorrecao>${semAspas(j.correcao)}</xCorrecao></detEvento></infEvento></evento><retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><cStat>135</cStat><chNFe>${chave}</chNFe><nSeqEvento>${proxima}</nSeqEvento><dhRegEvento>${c.data}</dhRegEvento><nProt>${c.protocolo}</nProt></infEvento></retEvento></procEventoNFe>`;
+				return json(200, { sucesso: true, chave_acesso: chave, sequencia: proxima, protocolo: c.protocolo, cStat: '135', mensagem: '135 - Evento registrado e vinculado a NF-e', ambiente: 'homologacao', xml });
 			}
 			if ((m = p.match(/^\/api\/v1\/(nfe|nfce)\/inutilizar$/)) && req.method === 'POST') {
 				if (conf.modo === 'pendente') { res.destroy(); return undefined; }

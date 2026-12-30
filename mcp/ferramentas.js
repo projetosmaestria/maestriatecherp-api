@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { escolher } = require('./limpeza');
+const { restricaoDoAviso } = require('./permissoes');
 
 /*
  * Ferramentas de consulta do assistente de IA. Cada uma chama endpoints da API (mcp/rotas.js) e devolve só os campos
@@ -7,7 +8,8 @@ const { escolher } = require('./limpeza');
  * ela responde, as unidades e o que os filtros significam.
  *
  *   { nome, titulo, descricao, entrada (campos zod), executar(consultar, argumentos) }
- *   consultar(caminho, parametros) devolve o JSON da API como o usuário da conexão.
+ *   consultar(caminho, parametros) devolve o JSON da API como o usuário da conexão, com `restricoes` quando algo ficou de fora
+ *   (services/parametro/assistente_acesso.js). A ferramenta sempre repassa esse campo.
  */
 const LIMITE_PADRAO = 20;
 const LIMITE_MAXIMO = 50;
@@ -23,11 +25,18 @@ const PAGINA = {
 const paginar = ({ limite, pagina }) => ({ limit: limite, offset: (pagina - 1) * limite });
 const ordem = (campo, sentido = 'asc') => [{ campo, ordem: sentido }];
 
-/** { total, pagina, ha_mais, ...extras, registros } a partir da resposta { total, data } da API. */
+const comRestricoes = (r) => (r && r.restricoes && r.restricoes.length ? { restricoes: r.restricoes } : {});
+const nadaAparece = (r) => !!(r && r.restricoes && r.restricoes.some((x) => x.nada_aparece));
+
+/**
+ * { restricoes, total, pagina, ha_mais, ...extras, registros } a partir da resposta { total, data } da API. Se o usuário não
+ * pode ver nenhum registro, sai sem total nem somas: "R$ 0,00" pareceria uma resposta.
+ */
 function lista(resposta, { limite, pagina }, formatar, extras = {}) {
 	const linhas = resposta.data || [];
 	const total = Number(resposta.total) || 0;
-	return { total, pagina, ha_mais: pagina * limite < total, ...extras, registros: linhas.map(formatar) };
+	if (!total && nadaAparece(resposta)) return { ...comRestricoes(resposta), registros: [] };
+	return { ...comRestricoes(resposta), total, pagina, ha_mais: pagina * limite < total, ...extras, registros: linhas.map(formatar) };
 }
 
 const nomeEmpresa = (f) => (f && typeof f === 'object' ? f.nome_fantasia || f.nome_reduz || f.razao_social : f);
@@ -35,10 +44,10 @@ const nomeEmpresa = (f) => (f && typeof f === 'object' ? f.nome_fantasia || f.no
 const LISTAS = [
 	{
 		nome: 'buscar_clientes', titulo: 'Clientes',
-		descricao: 'Procura clientes por nome, nome fantasia, CPF/CNPJ, cidade ou código. Use para descobrir o código do cliente antes de consultar o detalhe ou os títulos dele.',
-		entrada: { texto: busca('Nome, documento, cidade ou código.'), estado: z.string().regex(/^[A-Z]{2}$/).optional().describe('UF.'), incluir_inativos: z.boolean().default(false), ...PAGINA },
+		descricao: 'Procura clientes por nome, nome fantasia, CPF/CNPJ, cidade ou código. Use para descobrir o código do cliente antes de consultar o detalhe ou os títulos dele. Se a pessoa falar dos clientes dela ("meus clientes", "minha carteira", "que clientes eu tenho"), use somente_meus.',
+		entrada: { texto: busca('Nome, documento, cidade ou código.'), estado: z.string().regex(/^[A-Z]{2}$/).optional().describe('UF.'), somente_meus: z.boolean().default(false).describe('Só os clientes em que o usuário é o vendedor.'), incluir_inativos: z.boolean().default(false), ...PAGINA },
 		async executar(consultar, a) {
-			const r = await consultar('/cliente', { texto: a.texto, estado: a.estado, ativo: a.incluir_inativos ? '' : 'S', ordem: ordem('nome'), ...paginar(a) });
+			const r = await consultar('/cliente', { meus: a.somente_meus ? '1' : '', texto: a.texto, estado: a.estado, ativo: a.incluir_inativos ? '' : 'S', ordem: ordem('nome'), ...paginar(a) });
 			return lista(r, a, (c) => escolher(c, ['codigo', 'nome', 'apelido', 'doc', 'cidade', 'estado', 'telefone', 'celular', 'email', 'vendedor_nome', 'rede_grupo_nome', 'ativo', 'bloqueado']));
 		},
 	},
@@ -81,7 +90,7 @@ const LISTAS = [
 			return lista(r, a, (t) => ({
 				...escolher(t, ['codigo', 'documento', 'parcela', 'empresa', 'cliente_codigo', 'cliente_nome', 'valor', 'valor_pago', 'acrescimos', 'vencimento', 'data_lancamento', 'data_pagamento', 'situacao', 'numero_nf']),
 				vendedor: t.vendedor && t.vendedor.nome,
-			}), { soma_valor: r.soma_valor, aviso: r.aviso });
+			}), { soma_valor: r.soma_valor });
 		},
 	},
 	{
@@ -103,7 +112,7 @@ const LISTAS = [
 					...escolher(t, ['codigo', 'documento', 'parcela', 'valor', 'valor_pago', 'acrescimos', 'vencimento', 'data_lancamento', 'data_pagamento']),
 					empresa: nomeEmpresa(t.filial), fornecedor_codigo: f.codigo, fornecedor: f.nome_fantasia || f.razao_social,
 				};
-			}, { soma_valor: r.soma_valor, aviso: r.aviso });
+			}, { soma_valor: r.soma_valor });
 		},
 	},
 	{
@@ -199,8 +208,9 @@ const PAINEIS = [
 				modelo = modelos[0].codigo;
 			}
 			const d = await consultar(`/dre_modelo/${encodeURIComponent(modelo)}/apurar`, { de: a.mes_inicial, ate: a.mes_final, regime: a.regime, filial: a.empresa });
+			if (nadaAparece(d)) return { ...comRestricoes(d), modelo: escolher(d.modelo, ['codigo', 'nome']), linhas: [] };
 			return {
-				modelo: escolher(d.modelo, ['codigo', 'nome']), regime: d.filtros && d.filtros.regime, meses: d.periodos,
+				...comRestricoes(d), modelo: escolher(d.modelo, ['codigo', 'nome']), regime: d.filtros && d.filtros.regime, meses: d.periodos,
 				linhas: (d.linhas || []).map((l) => escolher(l, ['nome', 'sinal', 'valores', 'percentuais', 'acumulado', 'percentual_acumulado'])), avisos: d.avisos,
 			};
 		},
@@ -210,14 +220,23 @@ const PAINEIS = [
 		descricao: 'Faturamento pelas notas emitidas no período (até dois anos), em reais, agrupado por vendedor, cliente, mês, produto etc. O campo resumo traz o total geral. Por padrão considera só as saídas de venda; as devoluções ficam de fora (consulte-as com operacao "devolucoes").',
 		entrada: {
 			data_inicial: z.iso.date().describe('Início do período (AAAA-MM-DD)'), data_final: z.iso.date().describe('Fim do período (AAAA-MM-DD)'),
-			agrupar: z.enum(AGRUPAR).default('mes'), operacao: z.enum(['vendas', 'devolucoes', 'todas']).default('vendas').describe('"todas" inclui compras e transferências: as entradas subtraem.'), empresa, ...PAGINA,
+			agrupar: z.enum(AGRUPAR).default('mes').describe('centro_custo exige a permissão 146.01.'), operacao: z.enum(['vendas', 'devolucoes', 'todas']).default('vendas').describe('"todas" inclui compras e transferências: as entradas subtraem.'), empresa,
+			cliente: z.number().int().positive().optional().describe('Código do cliente (buscar_clientes).'),
+			transacoes: z.array(z.string().regex(/^\d{1,4}\/\d{1,6}$/)).max(50).optional().describe('Só estas transações, no formato empresa/código (ex.: "1/10"). Para descobrir, consulte antes com agrupar "transacao" e use o campo codigo.'),
+			...PAGINA,
 		},
 		async executar(consultar, a) {
 			const operacao = { vendas: { tipo_transacao: 'V', ent_sai: 'S' }, devolucoes: { tipo_transacao: 'D' }, todas: {} }[a.operacao];
-			const r = await consultar('/resumo_faturamentos', { data_inicial: a.data_inicial, data_final: a.data_final, agrupar: a.agrupar, ...operacao, filial: a.empresa, ...paginar(a) });
+			const r = await consultar('/resumo_faturamentos', { data_inicial: a.data_inicial, data_final: a.data_final, agrupar: a.agrupar, ...operacao, filial: a.empresa, cliente: a.cliente, transacoes: (a.transacoes || []).join(','), ...paginar(a) });
 			const campos = ['notas', 'quantidade', 'produtos', 'servicos', 'desc_prod', 'desc_serv', 'total', 'total_nf', 'participacao'];
 			return lista(r, a, (l) => escolher(l, ['codigo', 'nome', 'sub', ...campos]), { agrupamento: r.agrupamento, resumo: escolher(r.resumo, campos) });
 		},
+	},
+	{
+		nome: 'meu_acesso', titulo: 'Meu acesso',
+		descricao: 'Quem está conectado, as empresas liberadas (com o código usado no filtro empresa) e, para cada consulta, se está liberada, o que fica de fora e como liberar. Use para responder "o que eu posso ver?", "por que não aparece?" e para descobrir o código de uma empresa.',
+		entrada: {},
+		executar: async (consultar) => escolher(await consultar('/assistentes/meu_acesso'), ['colaborador', 'empresas', 'consultas']),
 	},
 	{
 		nome: 'meus_avisos', titulo: 'Meus avisos',
@@ -248,6 +267,19 @@ const DETALHES = {
 };
 const DA_SOLICITACAO = ['codigo', 'data', 'empresa', 'solicitante_nome', 'descricao', 'referencia', 'unidade', 'quantidade', 'data_expec_receb', 'data_prevista', 'justificativa_urgencia', 'urgente', 'observacao', 'situacao_nome', 'motivo_rejeicao', 'estoque', 'ultima_compra', 'compra', 'atendimento'];
 
+/** Os blocos que o usuário não pode ver ({ bloqueado, mensagem }) viram restrições, no mesmo formato das listagens. */
+function detalhe(resposta, campos) {
+	const restricoes = [...(resposta.restricoes || [])];
+	const saida = {};
+	for (const [campo, valor] of Object.entries(escolher(resposta, campos))) {
+		if (valor && valor.bloqueado === true) restricoes.push(restricaoDoAviso(campo, valor.mensagem));
+		else saida[campo] = valor;
+	}
+	// O financeiro só dos próprios títulos já está nas restrições
+	if (saida.financeiro) saida.financeiro = { ...saida.financeiro, so_os_seus: undefined };
+	return { ...comRestricoes({ restricoes }), ...saida };
+}
+
 const DETALHE = {
 	nome: 'detalhar_registro', titulo: 'Detalhe de um registro',
 	descricao: 'Detalhe de um registro pelo código devolvido nas outras ferramentas: cliente (com a posição financeira e as compras), fornecedor, produto (preços e estoque por setor), título, venda (orçamento, OS ou pedido, com itens e parcelas), compra, solicitação ou ordem de produção.',
@@ -257,7 +289,7 @@ const DETALHE = {
 	},
 	async executar(consultar, a) {
 		const [caminho, campos] = DETALHES[a.tipo];
-		return escolher(await consultar(caminho.replace(':id', encodeURIComponent(a.codigo))), campos || DA_SOLICITACAO);
+		return detalhe(await consultar(caminho.replace(':id', encodeURIComponent(a.codigo))), campos || DA_SOLICITACAO);
 	},
 };
 

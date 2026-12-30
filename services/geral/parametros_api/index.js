@@ -6,6 +6,7 @@
  *   catalogo.js  recursos/métodos, situações, opções e as listas filhas
  *   regras.js    regras puras (token, situações, pedido da tela, colunas, resumo para log)
  *   consulta.js  leituras (listagem, um parâmetro, opções da tela e do faturamento)
+ *   segredo.js   token de integração cifrado, para um supervisor poder vê-lo de novo
  *   gravacao.js  incluir/alterar e excluir, em transação
  */
 module.exports = {

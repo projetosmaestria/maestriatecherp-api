@@ -1,4 +1,4 @@
-// CRM e BI > Configurações > Status de oportunidades: conversão da cor gravada pelo desktop (TColor 0x00BBGGRR) para
+// CRM > Configurações > Status de oportunidades: conversão da cor gravada pelo desktop (TColor 0x00BBGGRR) para
 // o #rrggbb da tela e de volta (as cores não podem trocar de canal).
 const { corHex, hexCor } = require('../../controllers/crm/status_oportunidade');
 

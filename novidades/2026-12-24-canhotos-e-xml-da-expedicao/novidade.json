@@ -1,0 +1,9 @@
+{
+  "titulo": "Expedição: canhotos das notas e recuperação dos XML",
+  "descricao": "Duas ações novas no menu \"Mais ações\" da expedição:\n- Canhotos das notas (PDF): imprime os canhotos de todas as notas da expedição, vários por página, na ordem de entrega, para o cliente assinar. Notas canceladas não entram.\n- Recuperar XML das notas: procura e guarda o XML de cada nota da expedição de uma só vez e mostra o resultado nota por nota.\nOnde fica: Venda e Faturamento > Separação e entrega > Expedição, no menu \"Mais ações\" de cada expedição.\nPermissões: 356.05 (Mapas de entrega, Relatórios) para os canhotos e 033.20 (Gerenciador de faturamentos, Nota Fiscal Eletrônica) para recuperar os XML.",
+  "modulo": 1,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-expedicao/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

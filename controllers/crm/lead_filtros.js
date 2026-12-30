@@ -7,7 +7,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const regras = require('./lead_regras');
 
 /*
- * Filtro avançado e colunas da grid de CRM e BI > Leads (191 - CRM Lista de Leads; untLeads.pas do SAX desktop).
+ * Filtro avançado e colunas da grid de CRM > Leads (191 - CRM Lista de Leads; untLeads.pas do SAX desktop).
  * Apelidos da listagem (controllers/crm/lead.js): l = lead (crm_lead), est = estratégia, fa = fase e si = situação
  * (cad_status), ev = evento (crm_eventos), md = mídia do evento, ven = vendedor, ope = operador, cap = captador e
  * cad = quem cadastrou (cad_vend), ind = lead que indicou. Mantenha CAMPOS e COLUNAS alinhados ao incluir campos no

@@ -3,7 +3,7 @@ var verificarjwt = require('../../middlewares/verificarjwt');
 var c = require('../../controllers/crm/estrategia');
 
 /*
- * CRM e BI > Cadastros > Estratégias (194). As permissões de gravação são conferidas no controller.
+ * CRM > Cadastros > Estratégias (194). As permissões de gravação são conferidas no controller.
  */
 var router = express.Router();
 

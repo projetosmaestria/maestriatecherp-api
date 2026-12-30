@@ -10,9 +10,14 @@ router.get('/opcoes', verificarjwt, (req, res) => {
 	   #swagger.description = 'Valores aceitos pelo banco (API de integração, forma, tipos, D/C), padrões do tipo novo e permissões do usuário.' */
 	tipo.opcoes(req, res);
 });
+router.get('/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Tipos de Lançamento de Comissão Marketplace']
+	   #swagger.description = 'Campos do filtro avançado (tipo, opções e operadores) e os filtros prontos da tela.' */
+	tipo.filtros(req, res);
+});
 router.get('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Tipos de Lançamento de Comissão Marketplace']
-	   #swagger.description = 'Tipos de lançamento (texto, ativo S/N, forma_lancamento, layout, ordem, offset, limit -1 = todos).' */
+	   #swagger.description = 'Tipos de lançamento (texto, ativo S/N, forma_lancamento, layout, avancado (filtro avançado, JSON), somente_total=1 (só a contagem), ordem, offset, limit -1 = todos).' */
 	tipo.index(req, res);
 });
 router.get('/:id', verificarjwt, (req, res) => {

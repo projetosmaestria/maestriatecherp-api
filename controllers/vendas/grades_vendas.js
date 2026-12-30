@@ -5,7 +5,7 @@ const dev = require('./devolucoes_bi');
 const { condicoes, consultar, iso, n, r2, pri, pub } = comum;
 
 /*
- * CRM e BI > Vendas e Faturamento > Segmentação de grade (SAX Web), no formato da página "Grade" do Power BI comercial.
+ * BI > Vendas e Faturamento > Segmentação de grade (SAX Web), no formato da página "Grade" do Power BI comercial.
  *
  *   GET /grades_vendas?data_inicial=&data_final=&filial=&escopo=&vendedor=&marca=&grupo=&pareto=80&somente_grades=S&grade=G12
  *

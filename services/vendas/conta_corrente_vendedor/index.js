@@ -17,6 +17,6 @@ const gravacao = require('./gravacao');
 
 module.exports = {
 	tabelas, regras, catalogo,
-	usuarioDaTela: consulta.usuarioDaTela, opcoes: consulta.opcoes, vendedores: consulta.vendedores, vendedor: consulta.conferirVendedor, listar: consulta.listar, detalhe: consulta.detalhe,
+	usuarioDaTela: consulta.usuarioDaTela, opcoes: consulta.opcoes, filtros: consulta.filtros, vendedores: consulta.vendedores, vendedor: consulta.conferirVendedor, listar: consulta.listar, detalhe: consulta.detalhe,
 	gravar: gravacao.gravar, excluir: gravacao.excluir, aplicar: gravacao.aplicar,
 };

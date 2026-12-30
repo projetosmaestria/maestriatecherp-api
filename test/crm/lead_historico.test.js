@@ -1,5 +1,5 @@
 /*
- * CRM e BI > Histórico de leads (controllers/crm/lead_historico.js, 443), sem banco: o sq_principal responde por um
+ * CRM > Histórico de leads (controllers/crm/lead_historico.js, 443), sem banco: o sq_principal responde por um
  * roteador de SQL. Cobre a permissão (403 com o caminho), os filtros da tela, a visibilidade dos leads (191.11, 191.12
  * e a empresa da estratégia), o filtro avançado (aplicado e 422 inválido), a ordenação, as colunas extras, o total e a
  * mensagem RTF convertida em texto.

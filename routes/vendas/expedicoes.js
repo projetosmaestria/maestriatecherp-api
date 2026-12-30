@@ -54,6 +54,11 @@ router.get('/:id/impressao', verificarjwt, (req, res) => {
 	   #swagger.description = 'Dados do romaneio e da planilha de roteirização: a expedição e as notas na ordem de entrega, com endereço, telefone, observações e janela de entrega. Exige 356.01.' */
 	expedicoes.impressao(req, res);
 });
+router.get('/:id/canhotos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Expedição']
+	   #swagger.description = 'Dados dos canhotos das notas não canceladas da expedição, na ordem de entrega: emitente, destinatário, número, série, emissão e valor. Exige 356.05.' */
+	expedicoes.canhotos(req, res);
+});
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Expedição']
 	   #swagger.description = `Nova expedição ({ responsavel, vendedor, transportadora, veiculo, caracteristica_peso, caracteristica_volume,

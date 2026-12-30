@@ -33,6 +33,9 @@ const GUARDAR_MS = 3 * 24 * 60 * 60 * 1000;
 // Consulta paginada do protocolo: no máximo 3 por minuto (uma a cada 21 s, com folga)
 const INTERVALO_CONSULTA_MS = 21 * 1000;
 const ESPERA_LIMITE_MS = 61 * 1000;
+// Páginas do extrato (GET /statement/transactions/openfinance): uma a cada 2 s, no máximo 30 por minuto somando as contas.
+// A TecnoSpeed não documenta o limite desta consulta e já bloqueou a conta por excesso de requisições (23/11/2026)
+const INTERVALO_PAGINA_MS = 2 * 1000;
 
 const arquivo = () => process.env.OPEN_FINANCE_PROTOCOLOS_ARQUIVO || path.join(__dirname, '..', '..', 'dados', 'open_finance_protocolos.json');
 
@@ -186,7 +189,7 @@ function aguardarVez(chaveFila, intervaloMs = INTERVALO_CONSULTA_MS) {
 }
 
 module.exports = {
-	INTERVALO_PROTOCOLO_MS, ESPERA_LIMITE_MS, INTERVALO_CONSULTA_MS, HORARIOS_AUTOMATICOS, PAUSA_MS,
+	INTERVALO_PROTOCOLO_MS, ESPERA_LIMITE_MS, INTERVALO_CONSULTA_MS, INTERVALO_PAGINA_MS, HORARIOS_AUTOMATICOS, PAUSA_MS,
 	ultimoProtocolo, registrarProtocolo, liberadoEm, meiaNoiteSeguinte, situacaoSincronizacao, mensagemAguardar, isoBrasilia,
 	tempoPausa, registrarFalha, pausa, horarioAutomatico, quandoTexto,
 	ehLimiteProtocolo, ehLimitePorMinuto, aguardarVez,

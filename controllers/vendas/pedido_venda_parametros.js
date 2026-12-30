@@ -283,5 +283,5 @@ async function avisoOrcamentoAberto(req, cliente, codigo) {
 }
 
 module.exports = {
-	COLUNAS_SISTEMA, COLUNAS_EMPRESA, DATA_VAZIA, sistema, empresa, regrasTela, visibilidade, visivel, preencherPadroes, validar, avisoOrcamentoAberto, sim,
+	COLUNAS_SISTEMA, COLUNAS_EMPRESA, DATA_VAZIA, sistema, empresa, regrasTela, modo, visibilidade, visivel, preencherPadroes, validar, avisoOrcamentoAberto, sim,
 };

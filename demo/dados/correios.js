@@ -8,7 +8,7 @@ const u = require('./util');
 const PRONTAS = [[99267, 1.2], [99263, 2.5], [99260, 3.4]];
 const NOTAS = [...PRONTAS.map(([c]) => c), 99266];
 const EMBALAGENS = [['002', 16, 24, 32, 0, 'S'], ['002', 30, 40, 50, 0, 'N'], ['001', 0, 0, 0, 0, 'N'], ['003', 0, 0, 60, 12, 'N']];
-const ACESSO = { usuario: 'correios-demo', senha: 'senha-ficticia', cartao: '0000000001' };
+const ACESSO = { usuario: 'correios-demo', senha: 'senha-ficticia', cartao: '0000000001', contrato: '9912000001' };
 
 async function limpar() {
   const T = u.T;
@@ -21,9 +21,9 @@ async function limpar() {
 
 async function gerar(ctx) {
   const T = u.T;
-  await u.sql(`UPDATE ${T('principal', 'empresas')} SET ID_CORREIO_API = ?, SENHA_CORREIO_API = ?, CORREIO_NUMERO_CARTAO_POSTAGEM = ?, TOKEN_CORREIO_API = '', VALIDADE_TOKEN_CORREIO_API = NULL,
+  await u.sql(`UPDATE ${T('principal', 'empresas')} SET ID_CORREIO_API = ?, SENHA_CORREIO_API = ?, CORREIO_NUMERO_CARTAO_POSTAGEM = ?, TOKEN_CORREIO_API = '', VALIDADE_TOKEN_CORREIO_API = NULL, CORREIO_NUMERO_CONTRATO = ?,
     CORREIO_NOME_REMETENTE = 'Loja Demonstração Ltda', CORREIO_LOGRADOURO_REMETENTE = 'Avenida Brasil', CORREIO_NUMERO_REMETENTE = '1500', CORREIO_COMPLEMENTO_REMETENTE = 'Sala 2',
-    CORREIO_BAIRRO_REMETENTE = 'Centro', CORREIO_CIDADE_REMETENTE = 'Maringá', CORREIO_ESTADO_REMETENTE = 'PR', CORREIO_CEP_ORIGEM = '87013000' WHERE FILIAL = 1`, [ACESSO.usuario, ACESSO.senha, ACESSO.cartao]);
+    CORREIO_BAIRRO_REMETENTE = 'Centro', CORREIO_CIDADE_REMETENTE = 'Maringá', CORREIO_ESTADO_REMETENTE = 'PR', CORREIO_CEP_ORIGEM = '87013000' WHERE FILIAL = 1`, [ACESSO.usuario, ACESSO.senha, ACESSO.cartao, ACESSO.contrato]);
   for (const e of EMBALAGENS) {
     await u.sql(`INSERT IGNORE INTO ${T('principal', 'embalagens_correios_empresa')} (EMPRESA_ID, TIPO_EMBALAGEM, ALTURA, LARGURA, COMPRIMENTO, DIAMETRO, PADRAO) VALUES (1, ?, ?, ?, ?, ?, ?)`, e);
   }

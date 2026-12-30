@@ -1,0 +1,9 @@
+{
+  "titulo": "BI: planejamento estratégico",
+  "descricao": "O módulo BI ganhou o Planejamento estratégico: os indicadores que a diretoria, a gerência, a supervisão e a operação acompanham, numa tela só, com a meta de cada mês e a situação de cada um (na meta, em atenção ou fora da meta).\nO mapa mostra como o resultado de um nível depende do outro: clique num indicador para ver a cadeia dele, o responsável, a evolução dos últimos 12 meses, como ele é calculado e de onde vem. Ninguém digita o realizado: os valores saem dos lançamentos que o sistema já recebe.\nNo detalhe, o simulador \"E se este indicador melhorar?\" estima o efeito de uma melhoria nos indicadores de cima. É só na tela, nada é gravado.\nEm Metas e indicadores, cada empresa escolhe quais indicadores acompanha, quem responde por cada um, a meta de cada mês e os pesos de influência.\nPara começar, escolha o tipo de sistema da empresa em Parâmetros e Configurações > Empresas > Parâmetros da empresa > Regras das telas. Já têm modelo de indicadores: Indústria, Distribuição e atacado e Serviços por assinatura.\nOnde fica: BI > Painéis > Planejamento estratégico.",
+  "modulo": 14,
+  "data_inicio": "2026-12-28",
+  "data_fim": "2027-01-27",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-planejamento-estrategico/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -5,6 +5,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
 const servico = require('../../services/vendas/meta_venda');
+const painelVendedores = require('../../services/vendas/painel_vendedores');
 
 /*
  * Venda e Faturamento > Cadastros > Metas de vendas (TFRM_ConsultaMetasVendas / TFRM_CadastroMetasVendas do desktop):
@@ -33,10 +34,6 @@ const PERMISSOES = {
 };
 // Faturamento > Consultas > 033.17: sem ela o dashboard mostra só as vendas do próprio vendedor (como no desktop)
 const VER_OUTROS_VENDEDORES = '033.17';
-// Dashboard de vendedores (Dashboard gerencial > Vendedores, 721.01): as mesmas travas da tela
-const DASHBOARD_VENDEDORES = '721.01';
-const VER_TODOS_DEPARTAMENTOS = '017.83'; // qualquer departamento e vendedor
-const VER_VENDEDORES_DO_DEPARTAMENTO = ['017.13', '001.18']; // outros vendedores do próprio departamento
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 393 - Metas de Vendas';
 
 const ROTULOS = {
@@ -212,19 +209,11 @@ module.exports.dashboardMetas = async function (req, res) {
  * próprio vendedor; sem 017.83, só o departamento do usuário.
  */
 module.exports.periodo = async function (req, res) {
-	const pode = async (codigo) => helper.verificarPermissao(codigo, req.userId);
-	if (!(await pode(DASHBOARD_VENDEDORES)) && !(await pode(PERMISSOES.dashboard[0]))) {
-		return res.status(403).json({
-			message: 'Você não tem permissão para ver as metas do Dashboard de vendedores.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Dashboard Gerencial &gt; Vendedores &gt; Marcar Visualizar (721.01)</small>',
-			permissao: DASHBOARD_VENDEDORES,
-		});
-	}
+	const negado = await painelVendedores.semAcesso(req, 'ver as metas do Dashboard de vendedores');
+	if (negado) return res.status(403).json(negado);
 	try {
-		const todos = await pode(VER_TODOS_DEPARTAMENTOS);
-		let doDepartamento = todos;
-		for (const c of VER_VENDEDORES_DO_DEPARTAMENTO) if (!doDepartamento) doDepartamento = await pode(c);
 		const ctx = {
-			usuario: Number(req.userId) || 0, vendedorRestrito: !doDepartamento, departamentoRestrito: !todos,
+			...(await painelVendedores.travas(req)),
 			filiais: await filiais.condicao(req, 'CN.FILIAL'), filiaisMeta: await filiaisDaMeta(req),
 			empresaLiberada: (codigo) => filiais.liberada(req, codigo),
 		};

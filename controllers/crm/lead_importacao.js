@@ -9,7 +9,7 @@ const regras = require('./lead_regras');
 const lead = require('./lead');
 
 /*
- * CRM e BI > Leads, Etapa 4b (decisão 23 de docs/crm/01_leads_levantamento.md):
+ * CRM > Leads, Etapa 4b (decisão 23 de docs/crm/01_leads_levantamento.md):
  *
  * - Importação por planilha (untLeads.pas, aba de importação; claLeads.pas TListaLeads.GravarLeads): o front lê o
  *   arquivo XLSX/CSV e manda as linhas já ligadas aos campos; aqui cada linha é validada, procurada entre os leads

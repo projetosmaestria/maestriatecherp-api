@@ -23,7 +23,7 @@ router.get('/lista', verificarjwt, (req, res) => {
 router.get('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Vendas'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `CRM e BI > Reativação de clientes: carteira, ativos, em risco, inativos, nunca compraram, valor que deixou de comprar, reativados no período, clientes por faixa de dias, evolução mensal (12 meses) e inativos por vendedor, UF, cidade, rede/grupo e segmento. Compra = nota de saída não cancelada até hoje, só nas empresas liberadas. Filtros: filial, vendedor, estado, cidade, rede, segmento, situacao (ativos, todos, bloqueados), avancado (filtro avançado de clientes), periodo_reativados (30, 90, 180, 365). Exige 394.01; valores com 394.04.` */
+        /* #swagger.description = `CRM > Reativação de clientes: carteira, ativos, em risco, inativos, nunca compraram, valor que deixou de comprar, reativados no período, clientes por faixa de dias, evolução mensal (12 meses) e inativos por vendedor, UF, cidade, rede/grupo e segmento. Compra = nota de saída não cancelada até hoje, só nas empresas liberadas. Filtros: filial, vendedor, estado, cidade, rede, segmento, situacao (ativos, todos, bloqueados), avancado (filtro avançado de clientes), periodo_reativados (30, 90, 180, 365). Exige 394.01; valores com 394.04.` */
     reativacao.painel(req, res);
 });
 

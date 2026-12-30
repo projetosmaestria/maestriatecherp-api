@@ -6,14 +6,15 @@
  *   catalogo.js  colunas da grid
  *   consulta.js  empresas ativas, lista guardada com o faturamento no SAX, prévia com a conferência e XML
  *   ../qive      cliente da API da Qive, memória das consultas e empresas ativas (comuns às telas da Qive)
- * O "Faturar selecionados" continua no SAX desktop: ele grava a nota de entrada pela tela de NF do desktop, que o
- * SAX Web ainda não tem. A prévia mostra o que impediria o faturamento (os cadastros que o desktop confere).
+ *   lancamento.js  "Faturar selecionados": os CT-e viram notas de frete (services/compra/documento_recebido/cte.js)
  */
 const tabelas = require('./tabelas');
 const regras = require('./regras');
 const catalogo = require('./catalogo');
 const consulta = require('./consulta');
+const lancamento = require('./lancamento');
 
 module.exports = {
 	tabelas, regras, catalogo, opcoes: consulta.opcoes, listar: consulta.listar, detalhe: consulta.detalhe, xml: consulta.xml, memoria: consulta.memoria,
+	conferirLancamento: lancamento.conferir, lancar: lancamento.lancar,
 };

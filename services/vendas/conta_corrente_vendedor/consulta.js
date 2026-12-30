@@ -1,5 +1,7 @@
 const b = require('../../financeiro/baixa/banco');
 const regras = require('./regras');
+const catalogo = require('./catalogo');
+const filtroLista = require('../filtro_lista');
 const t = require('./tabelas');
 
 /*
@@ -90,6 +92,9 @@ async function opcoes(usuario) {
 	};
 }
 
+/** Catálogo do filtro avançado para a tela (`daTela` = opcoes()). */
+const filtros = (daTela) => filtroLista.paraTela(catalogo.campos(banco()), catalogo.opcoes(daTela.empresas), catalogo.ATALHOS);
+
 const FROM_LISTA = (bd) => `FROM ${bd.PRI}.lancamento_conta_corrente lcc
 	LEFT JOIN ${bd.PRI}.cad_nf nf ON nf.CODIGO = lcc.FATURAMENTO_ID
 	LEFT JOIN ${bd.PUB}.cad_clie cc ON nf.CLI_FOR = 'C' AND cc.CODIGO = nf.CODIGO_CLI_FOR
@@ -145,7 +150,11 @@ async function listar(q, usuario) {
 	const vend = await conferirVendedor(usuario, f.vendedor);
 	const departamento = f.vendedor ? null : departamentoRestrito(usuario);
 	const bd = banco();
-	const { sql, params } = regras.condicoes(f, { departamento, banco: bd });
+	const { sql, params } = filtroLista.aplicar(regras.condicoes(f, { departamento, banco: bd }), q.avancado, catalogo.campos(bd));
+	if (filtroLista.somenteTotal(q)) {
+		const [cont] = await b.consultar(`SELECT COUNT(*) AS n ${FROM_LISTA(bd)} WHERE ${sql}`, params);
+		return { total: Number(cont.n) };
+	}
 	const data = regras.expressaoData(f);
 	const [anterior, todas] = await Promise.all([
 		saldoAnterior(f, departamento),
@@ -241,4 +250,4 @@ async function notas(bd, onde, params) {
 	return linhas.map((n) => ({ ...n, codigo: Number(n.codigo), valor_frete: r2(n.valor_frete), total: r2(n.total), pedido: Number(n.pedido) || 0 }));
 }
 
-module.exports = { usuarioDaTela, vendedor, vendedores, conferirVendedor, conferirAcesso, opcoes, listar, lancamento, detalhe, departamentoRestrito };
+module.exports = { usuarioDaTela, vendedor, vendedores, conferirVendedor, conferirAcesso, opcoes, filtros, listar, lancamento, detalhe, departamentoRestrito };

@@ -10,7 +10,7 @@ const { comum } = require('./painel_vendas');
 const filtrosCliente = require('../geral/cliente_filtros');
 
 /*
- * CRM e BI > Vendas e Faturamento > Reativação de clientes (SAX Web). Decisões de 23/11/2026 em
+ * CRM > Vendas e Faturamento > Reativação de clientes (SAX Web). Decisões de 23/11/2026 em
  * docs/clientes/reativacao.md.
  *
  *   GET /clientes_reativacao/opcoes   empresas liberadas, vendedores da carteira, redes, segmentos e os dias de risco/inativo

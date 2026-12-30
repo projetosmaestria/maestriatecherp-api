@@ -1,6 +1,8 @@
 const http = require('http');
 const https = require('https');
 const acesso = require('./acesso');
+const bancoEmpresa = require('../utils/banco_empresa');
+const { semHtml } = require('./limpeza');
 
 /*
  * Chama a própria API (endereço local, mesma porta) como o usuário da conexão. Assim a consulta do assistente passa pelo
@@ -16,13 +18,9 @@ class ErroApi extends Error {
 	}
 }
 
-/** Mensagem da API sem o HTML dos avisos da tela. */
-const semHtml = (t) => String(t || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '')
-	.replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-
 function mensagemDoErro(status, corpo) {
 	if (status === 401) return 'O acesso ao SAX Web não vale mais. Conecte o assistente de novo.';
-	if (status === 404) return 'Registro não encontrado, ou de uma empresa que não está liberada para o usuário.';
+	if (status === 404) return 'Registro não encontrado, ou fora do que o usuário pode ver (empresa, vendedor ou origem). Confira em meu_acesso.';
 	if (status >= 500) return 'O SAX Web não conseguiu responder agora. Tente de novo em instantes.';
 	return semHtml(corpo && (corpo.message || corpo.mensagem)) || 'O SAX Web recusou a consulta.';
 }
@@ -34,8 +32,9 @@ function consultar(usuario, caminho, parametros = {}) {
 	}
 	const seguro = process.env.MODE === 'HTTPS';
 	const headers = { 'x-access-token': acesso.emitirInterno(usuario), accept: 'application/json' };
-	// Banco único (demo): a API exige o token de aplicação junto com o do usuário
-	if (process.env.MCP_TOKEN_API) headers['token-api-sax'] = process.env.MCP_TOKEN_API;
+	// Banco único: a API exige o token de aplicação junto com o do usuário (o do .env no demo; o da central no cliente)
+	const tokenApi = bancoEmpresa.multiEmpresa() ? process.env.MCP_TOKEN_API : usuario.tokenApi || process.env.MCP_TOKEN_API;
+	if (tokenApi) headers['token-api-sax'] = tokenApi;
 
 	return new Promise((resolve, reject) => {
 		const falha = () => reject(new ErroApi(503, mensagemDoErro(503)));
@@ -66,4 +65,4 @@ function consultar(usuario, caminho, parametros = {}) {
 	});
 }
 
-module.exports = { consultar, ErroApi, semHtml };
+module.exports = { consultar, ErroApi };

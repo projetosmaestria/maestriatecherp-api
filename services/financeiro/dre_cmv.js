@@ -11,7 +11,7 @@ const { ErroDre, ultimoDia } = require('./dre_calculo');
  *   - quantidade convertida pela unidade padrão de entrada do produto (QUANTIDADE / FATOR_QTDE da unid_prod com
  *     PADR_ENT = 'S'; sem ela, fator 1 — o desktop deixava o item de fora);
  *   - notas das transações de venda escolhidas, pela data de saída/entrada da nota — só transações com "Gerar BI"
- *     (transacoes.GERAR_BI = 'S', a mesma marca dos painéis de vendas do CRM e BI; decisão de 25/11/2026): a lista
+ *     (transacoes.GERAR_BI = 'S', a mesma marca dos painéis de vendas do BI; decisão de 25/11/2026): a lista
  *     padrão são as de saída com a marca, e uma transação escolhida sem a marca não entra;
  *   - custo médio (CUSTO_MEDIO) ou último custo (ULT_CUSTO) gravado no item.
  * Das mesmas linhas (itens de produto das mesmas notas, menos as devoluções) sai também a variável calculada "frete"
@@ -28,11 +28,15 @@ const { ErroDre, ultimoDia } = require('./dre_calculo');
  *     a devolução fica de fora; sem a nota de origem, é abatida (chamado 52519, 21/12/2026);
  *   - só as empresas liberadas para o usuário (Colaboradores > Liberação de filial).
  * Variável com lista própria de transações (dre_variavel.TRANSACOES_MODO = 'L', decisão de 26/11/2026): entram só as
- * transações escolhidas nela, com ou sem "Gerar BI" (saídas de venda, prestação, devolução de compra ou outra), ignorando o filtro de
- * transações da tela; calcular(req, filtros, { lista: true }). Nela, a devolução só é abatida quando a nota de devolução
- * aponta a nota de venda devolvida (cad_nf.NF_DEVOLVIDA, gravado pelo desktop ao devolver a partir da nota, NF.pas) e
- * essa nota é de uma transação da lista; a devolução sem a nota de origem não entra (contada em
- * notas_devolucao_sem_origem, para o aviso). Decisão de 26/11/2026 (opção 3).
+ * transações escolhidas nela, com ou sem "Gerar BI" (saídas de venda, prestação, devolução de compra ou outra, e a
+ * devolução de venda, que é entrada), ignorando o filtro de transações da tela; calcular(req, filtros, { lista: true }).
+ * Nela, a devolução só é abatida quando a nota de devolução aponta a nota de venda devolvida (cad_nf.NF_DEVOLVIDA,
+ * gravado pelo desktop ao devolver a partir da nota, NF.pas) e essa nota é de uma transação da lista; a devolução sem
+ * a nota de origem não entra (contada em notas_devolucao_sem_origem, para o aviso). Decisão de 26/11/2026 (opção 3).
+ * Transação de devolução de venda escolhida na lista (28/12/2026): soma o valor de todas as notas dela, com ou sem a
+ * nota de origem, como as demais (para abater, a variável entra subtraindo no bloco do modelo), e as notas dela deixam
+ * de ser abatidas pela venda de origem na mesma variável. A mesma devolução abatida numa variável (pela origem) e
+ * somada em outra (pela transação) é avisada no DRE: devolucoesRepetidas().
  * O CMV não é filtrado por centro de custo nem por projeto (as notas não têm esses vínculos; o desktop também não filtra).
  */
 
@@ -53,8 +57,11 @@ const fator = () => `IFNULL(NULLIF((SELECT MAX(UP.FATOR_QTDE) FROM \`${P()}_publ
 function condicoes({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca, devolucaoPelaOrigem }, lado) {
 	const pares = transacoes.map((t) => `(${Number(t.filial) | 0}, ${Number(t.codigo) | 0})`).join(', ') || '(-1, -1)';
 	// Lista própria da variável: as transações escolhidas valem com ou sem "Gerar BI"
-	const venda = `((CN.FILIAL, CN.TRANSACAO) IN (${pares})${exigirMarca ? " AND T.GERAR_BI = 'S'" : ''} AND ${lado} = 'S')`;
 	const ehDevolucao = `(T.TIPO = 'D' AND ${lado} = 'E')`;
+	// Lista própria: a transação de devolução de venda escolhida soma as notas dela, como as de saída
+	const venda = `((CN.FILIAL, CN.TRANSACAO) IN (${pares})${exigirMarca ? " AND T.GERAR_BI = 'S'" : ''} AND ${devolucaoPelaOrigem ? `(${lado} = 'S' OR ${ehDevolucao})` : `${lado} = 'S'`})`;
+	// ...e as notas dela não são abatidas de novo pela venda de origem, nem contadas como sem origem
+	const foraDaLista = `(CN.FILIAL, CN.TRANSACAO) NOT IN (${pares})`;
 	// Lista própria: só a devolução da nota de venda de uma transação da lista (pela nota devolvida)
 	// Modo "Gerar BI": a devolução de uma venda que não entra (ex.: "VENDA ENTRE LOJAS" sem a marca) fica de fora; sem a
 	// nota de origem, continua sendo abatida (chamado 52519)
@@ -62,8 +69,8 @@ function condicoes({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca,
 		         WHERE IFNULL(CN.NF_DEVOLVIDA, 0) > 0 AND NV.CODIGO = CN.NF_DEVOLVIDA
 		           AND NOT ((NV.FILIAL, NV.TRANSACAO) IN (${pares})${exigirMarca ? " AND IFNULL(TV.GERAR_BI, 'N') = 'S'" : ''}))`;
 	const devolucao = !descontarDevolucoes ? '(1 = 0)'
-		: devolucaoPelaOrigem ? `(${ehDevolucao} AND (NO.FILIAL, NO.TRANSACAO) IN (${pares}))` : `(${ehDevolucao} AND ${origemConta})`;
-	const semOrigem = descontarDevolucoes && devolucaoPelaOrigem ? `(${ehDevolucao} AND NO.CODIGO IS NULL)` : '(1 = 0)';
+		: devolucaoPelaOrigem ? `(${ehDevolucao} AND ${foraDaLista} AND (NO.FILIAL, NO.TRANSACAO) IN (${pares}))` : `(${ehDevolucao} AND ${origemConta})`;
+	const semOrigem = descontarDevolucoes && devolucaoPelaOrigem ? `(${ehDevolucao} AND ${foraDaLista} AND NO.CODIGO IS NULL)` : '(1 = 0)';
 	const filtroFilial = filiaisLista === null ? '' : `AND CN.FILIAL IN (${filiaisLista.length ? filiaisLista.map((f) => Number(f) | 0).join(',') : '-1'})`;
 	return { venda, devolucao, semOrigem, filtroFilial };
 }
@@ -140,30 +147,61 @@ async function transacoesDeVenda(filiaisLista) {
 }
 
 /**
- * Tipos de transação que a variável pode escolher na lista própria, todos de saída: a devolução de saída é a de compra
- * (a de venda é entrada e já é abatida pela nota de venda de origem). A escolhida soma como as demais; para abater, a
- * variável entra subtraindo no bloco do modelo.
+ * Tipos de transação de saída que a variável pode escolher na lista própria: a devolução de saída é a de compra. Entra
+ * também a devolução de venda (tipo D de entrada): ver podeEntrarNaLista(). A escolhida soma como as demais; para
+ * abater, a variável entra subtraindo no bloco do modelo.
  */
 const TIPOS_DA_LISTA = { V: 'Venda', P: 'Prestação', D: 'Devolução', O: 'Outra' };
+const LISTA_TIPOS = Object.keys(TIPOS_DA_LISTA).map((t) => `'${t}'`).join(', ');
+
+/** A transação ({ tipo, ent_sai }) pode ser escolhida: as de saída dos tipos acima e a devolução de venda (entrada). */
+const podeEntrarNaLista = (t) => !!t && ((t.ent_sai === 'S' && !!TIPOS_DA_LISTA[t.tipo]) || (t.ent_sai === 'E' && t.tipo === 'D'));
+
+/** Nome do tipo na lista: a devolução diz de quê ("Devolução de venda" na entrada, "Devolução de compra" na saída). */
+const nomeDoTipo = (t) => (t.tipo === 'D' ? `Devolução de ${t.ent_sai === 'E' ? 'venda' : 'compra'}` : TIPOS_DA_LISTA[t.tipo] || t.tipo);
 
 /**
- * Transações de saída de venda, prestação, devolução (de compra) ou outra (com ou sem "Gerar BI", ativas e inativas) das empresas
- * permitidas, com o nome da empresa: opções da lista própria da variável calculada.
+ * Transações de saída de venda, prestação, devolução (de compra) ou outra e as de devolução de venda (entrada), com ou
+ * sem "Gerar BI", ativas e inativas, das empresas permitidas, com o nome da empresa: opções da lista própria da
+ * variável calculada.
  */
 async function transacoesParaEscolha(filiaisLista) {
 	const filtro = filiaisLista === null ? '' : `AND T.FILIAL IN (${filiaisLista.length ? filiaisLista.map((f) => Number(f) | 0).join(',') : '-1'})`;
-	return consultar(`SELECT T.FILIAL filial, T.CODIGO codigo, TRIM(T.NOME) nome, T.TIPO tipo, IFNULL(T.ATIVA, 'S') ativa,
+	return consultar(`SELECT T.FILIAL filial, T.CODIGO codigo, TRIM(T.NOME) nome, T.TIPO tipo, T.ENT_SAI ent_sai, IFNULL(T.ATIVA, 'S') ativa,
 			IFNULL(T.GERAR_BI, 'N') gerar_bi, TRIM(COALESCE(NULLIF(TRIM(E.NOME_FANTASIA), ''), E.RAZAO_SOCIAL)) empresa
 		FROM transacoes T LEFT JOIN empresas E ON E.FILIAL = T.FILIAL
-		WHERE T.ENT_SAI = 'S' AND T.TIPO IN (${Object.keys(TIPOS_DA_LISTA).map((t) => `'${t}'`).join(', ')}) ${filtro}
+		WHERE ((T.ENT_SAI = 'S' AND T.TIPO IN (${LISTA_TIPOS})) OR (T.ENT_SAI = 'E' AND T.TIPO = 'D')) ${filtro}
 		ORDER BY T.FILIAL, T.NOME`, {});
 }
 
-/** A lista própria só tem transações de devolução (de compra)? */
+/** A lista própria só tem transações de devolução (de compra ou de venda)? */
 async function soDevolucoes(transacoes) {
 	const pares = transacoes.map((t) => `(${Number(t.filial) | 0}, ${Number(t.codigo) | 0})`).join(', ');
 	const [r] = await consultar(`SELECT COUNT(*) outras FROM transacoes WHERE (FILIAL, CODIGO) IN (${pares}) AND TIPO <> 'D'`, {});
 	return !!r && Number(r.outras) === 0;
+}
+
+/**
+ * Notas de devolução de venda do período contadas duas vezes entre duas variáveis de lista própria: abatidas na lista
+ * `vendas` (a nota de venda de origem é de uma transação dela) e somadas na lista `devolucoes` (a transação da nota de
+ * devolução foi escolhida nela). vendas/devolucoes: [{ filial, codigo }]; devolve a quantidade de notas.
+ */
+async function devolucoesRepetidas({ vendas, devolucoes, filiaisLista, inicio, fim }) {
+	const pares = (lista) => lista.map((t) => `(${Number(t.filial) | 0}, ${Number(t.codigo) | 0})`).join(', ');
+	if (!vendas.length || !devolucoes.length) return 0;
+	const filtroFilial = filiaisLista === null ? '' : `AND CN.FILIAL IN (${filiaisLista.length ? filiaisLista.map((f) => Number(f) | 0).join(',') : '-1'})`;
+	const [r] = await consultar(`SELECT COUNT(DISTINCT CN.CODIGO) notas
+		  FROM cad_nf CN
+		  JOIN transacoes T ON T.CODIGO = CN.TRANSACAO AND T.FILIAL = CN.FILIAL
+		  JOIN cad_nf NO ON NO.CODIGO = CN.NF_DEVOLVIDA AND CN.NF_DEVOLVIDA > 0
+		 WHERE CN.DATA_SAIDA_ENTRADA BETWEEN :inicio AND :fim
+		   AND IFNULL(CN.CANCELADA, 'N') <> 'S'
+		   AND T.TIPO = 'D' AND T.ENT_SAI = 'E'
+		   AND (CN.FILIAL, CN.TRANSACAO) IN (${pares(devolucoes)})
+		   AND (CN.FILIAL, CN.TRANSACAO) NOT IN (${pares(vendas)})
+		   AND (NO.FILIAL, NO.TRANSACAO) IN (${pares(vendas)})
+		   ${filtroFilial}`, { inicio, fim });
+	return r ? Number(r.notas) || 0 : 0;
 }
 
 /**
@@ -243,10 +281,10 @@ async function calcular(req, filtros, { lista: daVariavel = false } = {}) {
 	// Lista própria: devoluções do período sem a nota de venda de origem (não abatidas em nenhuma variável de lista)
 	if (daVariavel) {
 		const semOrigem = Object.values(resultado.periodos).reduce((s, p) => s + p.notas_devolucao_sem_origem, 0);
-		// Lista só de devoluções de compra: não há venda a abater, e o aviso não se aplica
+		// Lista só de devoluções (de compra ou de venda): não há venda a abater, e o aviso não se aplica
 		resultado.devolucoes_sem_origem = semOrigem && await soDevolucoes(transacoes) ? 0 : semOrigem;
 	}
 	return resultado;
 }
 
-module.exports = { sqlCmv, sqlServicos, calcular, transacoesDeVenda, transacoesParaEscolha, TIPOS_DA_LISTA, empresasDaApuracao, CAMPO_DA_VARIAVEL };
+module.exports = { sqlCmv, sqlServicos, calcular, transacoesDeVenda, transacoesParaEscolha, TIPOS_DA_LISTA, podeEntrarNaLista, nomeDoTipo, devolucoesRepetidas, empresasDaApuracao, CAMPO_DA_VARIAVEL };

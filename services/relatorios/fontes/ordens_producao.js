@@ -112,7 +112,7 @@ module.exports = {
 	condicoes: () => ['p.CODIGO > 0'],
 	de: (precisa = new Set()) => `${PROD()}.producoes p
 	${prod.JUNCAO_PRODUTO()}
-	${Object.keys(JUNCOES).filter((k) => [...precisa].flat().includes(k)).map((k) => JUNCOES[k]()).join('\n	')}`,
+	${prod.juncoes(precisa, JUNCOES)}`,
 	campos, filtros,
 	listas: (req) => prod.listasDaTela(req, tela.catalogo, filtros()),
 	acesso: prod.acesso('424.01'),

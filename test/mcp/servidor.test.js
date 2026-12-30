@@ -1,11 +1,20 @@
 /* Rota /mcp (mcp/index.js): chave MCP_LIGADO, desafio 401, protocolo anterior e erros da API. A API é simulada. */
 jest.mock('../../mcp/cliente_api', () => ({ ...jest.requireActual('../../mcp/cliente_api'), consultar: jest.fn() }));
+// A conexão 7 é do colaborador 7; a 13 foi cancelada
+jest.mock('../../mcp/conexoes', () => {
+	const { ErroConexao } = require('../../mcp/acesso');
+	return {
+		naEmpresa: (cnpj, fn) => fn(null), registrar: jest.fn(),
+		conferir: jest.fn(async (id) => { if (id === 13) throw new ErroConexao('Esta conexão foi cancelada ou venceu.'); return { id, codigo: id, assistente: 'CLAUDE' }; }),
+	};
+});
 jest.mock('../../utils/banco_empresa', () => ({ ...jest.requireActual('../../utils/banco_empresa'), multiEmpresa: () => false }));
 const express = require('express');
 const request = require('supertest');
 const mcp = require('../../mcp');
 const { emitirConexao } = require('../../mcp/acesso');
 const api = require('../../mcp/cliente_api');
+const conexoes = require('../../mcp/conexoes');
 
 // O teste do limite faz 61 consultas: os 5 s padrão podem não bastar com o servidor de testes carregado
 jest.setTimeout(30000);
@@ -17,7 +26,7 @@ function subir(ligado = 'S') {
 	mcp.montar(app);
 	return app;
 }
-const enviar = (app, method, params, token = emitirConexao({ codigo: 7 })) => {
+const enviar = (app, method, params, token = emitirConexao({ id: 7 })) => {
 	const r = request(app).post('/mcp').set('accept', 'application/json, text/event-stream');
 	if (token) r.set('authorization', `Bearer ${token}`);
 	return r.send({ jsonrpc: '2.0', id: 1, method, params });
@@ -25,11 +34,24 @@ const enviar = (app, method, params, token = emitirConexao({ codigo: 7 })) => {
 /** Resultado em JSON ou no evento SSE. */
 const ler = (r) => JSON.parse(r.headers['content-type'].includes('event-stream') ? r.text.split('\n').find((l) => l.startsWith('data: {')).slice(6) : r.text).result;
 
-beforeEach(() => { process.env.SECRET = 'segredo'; api.consultar.mockReset(); jest.spyOn(console, 'error').mockImplementation(() => {}); });
+beforeEach(() => { Object.assign(process.env, { SECRET: 'segredo', MCP_URL_PUBLICA: 'https://api.exemplo.com.br', MCP_URL_SAXWEB: 'https://sax.exemplo.com.br/web' }); conexoes.registrar.mockClear(); api.consultar.mockReset(); jest.spyOn(console, 'error').mockImplementation(() => {}); });
 afterEach(() => { jest.restoreAllMocks(); delete process.env.MCP_LIGADO; });
 
 test('desligado (padrão): a rota não existe', async () => {
 	expect((await enviar(subir(''), 'tools/list', {})).status).toBe(404);
+});
+
+test('ligado sem os endereços públicos: continua desligado', async () => {
+	for (const url of ['', 'http://api.exemplo.com.br', 'https://api.exemplo.com.br/api']) {
+		process.env.MCP_URL_PUBLICA = url;
+		expect((await enviar(subir(), 'tools/list', {})).status).toBe(404);
+	}
+});
+
+test('conexão cancelada: 401 com o motivo', async () => {
+	const r = await enviar(subir(), 'tools/list', {}, emitirConexao({ id: 13 }));
+	expect(r).toMatchObject({ status: 401, body: { message: 'Esta conexão foi cancelada ou venceu.' } });
+	expect(r.headers['www-authenticate']).toContain('resource_metadata="https://api.exemplo.com.br/.well-known/oauth-protected-resource/mcp"');
 });
 
 test('sem token ou com token inválido: 401 com WWW-Authenticate', async () => {
@@ -43,7 +65,7 @@ test('sem token ou com token inválido: 401 com WWW-Authenticate', async () => {
 
 test('lista as ferramentas, todas marcadas como só leitura', async () => {
 	const { tools } = ler(await enviar(subir(), 'tools/list', {}));
-	expect(tools).toHaveLength(13);
+	expect(tools).toHaveLength(14);
 	for (const t of tools) expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
 });
 
@@ -53,6 +75,8 @@ test('consulta como o usuário da conexão', async () => {
 	expect(JSON.parse(r.content[0].text)).toMatchObject({ total: 1, registros: [{ codigo: 3, nome: 'Loja', doc: '***.***.359-**' }] });
 	expect(api.consultar.mock.calls[0][0]).toMatchObject({ codigo: 7 });
 	expect(api.consultar.mock.calls[0][1]).toBe('/cliente');
+	expect(conexoes.registrar.mock.calls[0][0]).toMatchObject({ conexao: { id: 7, codigo: 7 }, ferramenta: 'buscar_clientes', resultado: 'SUCESSO', registros: 1 });
+	expect(JSON.stringify(conexoes.registrar.mock.calls[0][0])).not.toContain('Loja');
 });
 
 test('recusa da API vira erro da ferramenta; falha interna não mostra detalhes', async () => {
@@ -67,7 +91,7 @@ test('recusa da API vira erro da ferramenta; falha interna não mostra detalhes'
 test('60 consultas por minuto por usuário', async () => {
 	api.consultar.mockResolvedValue({ total: 0, data: [] });
 	const app = subir();
-	const token = emitirConexao({ codigo: 99 });
+	const token = emitirConexao({ id: 99 });
 	let ultima;
 	for (let i = 0; i < 61; i++) ultima = ler(await enviar(app, 'tools/call', { name: 'buscar_clientes', arguments: {} }, token));
 	expect(ultima.isError).toBe(true);

@@ -3,6 +3,7 @@ const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const parametrosCliente = require('../../utils/parametros_cliente');
+const assistente = require('../../mcp/enderecos');
 const { ASSUNTOS, todos, UFS_BRASIL, problemasDeComissao } = require('../../utils/parametros_catalogo');
 const parametrosWeb = require('../../utils/parametros_web');
 const parametrosRanque = require('../../utils/parametros_ranque');
@@ -13,6 +14,7 @@ const crmParametros = require('../../services/parametro/crm_parametros');
 const notaDebitoParametros = require('../../services/vendas/nota_debito_antecipacao/parametros');
 const pedagogicoParametros = require('../../services/parametro/pedagogico_parametros');
 const documentoParametros = require('../../services/parametro/documento_parametros');
+const perfilNegocio = require('../../services/parametro/perfil_negocio');
 const modulosCliente = require('../../utils/modulos_cliente');
 const parametrosCadastro = require('../../services/fiscal/darf_cbs/parametros');
 
@@ -308,7 +310,9 @@ async function valoresWeb(cat, listaFiliais) {
 	const crm = await crmParametros.ler(cat, listaFiliais);
 	const pedagogico = await pedagogicoParametros.ler(cat, listaFiliais);
 	const documento = await documentoParametros.ler(cat, listaFiliais);
+	const perfil = await perfilNegocio.ler(cat, listaFiliais);
 	return (filial) => ({
+		...perfil(filial),
 		...crm(filial),
 		...pedagogico(filial),
 		...documento(filial),
@@ -506,6 +510,8 @@ module.exports.empresa = async function (req, res) {
 			assuntos: await pedagogicoParametros.comOpcoes(await pedagogicoParametros.semAssuntoSeAusente(await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTipoRecebimento(await parametrosCadastro.comOpcoes(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), filial, web(filial)), filial, web(filial)), { ...linha, ...web(filial) }), filial, web(filial))), web(filial)),
 			filial: linha.filial, nome: linha.nome || linha.razao_social,
 			valores: semSegredos(cat, normalizar(cat, { ...linha, ...web(filial) })), filial_login: login ? login.filial : null,
+			// Endereço que a pessoa cola no Claude ou no ChatGPT (null: assistentes de IA desligados neste servidor)
+			assistente_endereco: assistente.ligado() ? assistente.recurso() : null,
 		});
 	} catch (erro) {
 		console.error('Parâmetros da empresa:', erro);
@@ -594,7 +600,7 @@ module.exports.gravarEmpresa = async function (req, res) {
 		const pedagogico = Object.fromEntries(Object.entries(valores).filter(([k]) => pedagogicoParametros.ehPedagogico(cat[k])));
 		// Os da NF-e e do CT-e vão para param_nfe e param_cte (uma linha por empresa)
 		const documento = Object.fromEntries(Object.entries(valores).filter(([k]) => documentoParametros.ehDocumento(cat[k])));
-		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !documentoParametros.ehDocumento(cat[k]) && !ehWeb(cat[k]) && !ehStatusLista(cat[k]) && !crmParametros.ehCrm(cat[k]) && !pedagogicoParametros.ehPedagogico(cat[k])));
+		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !documentoParametros.ehDocumento(cat[k]) && !ehWeb(cat[k]) && !ehStatusLista(cat[k]) && !crmParametros.ehCrm(cat[k]) && !perfilNegocio.ehPerfil(cat[k]) && !pedagogicoParametros.ehPedagogico(cat[k])));
 		const colunasWeb = await parametrosCliente.colunasExistentes('empresa_parametros', Object.keys(web));
 		Object.keys(desktop).filter((c) => !colunas.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro não existe nesta base`));
 		Object.keys(web).filter((c) => !colunasWeb.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
@@ -664,11 +670,14 @@ module.exports.gravarEmpresa = async function (req, res) {
 			else problemas.push(...(await pedagogicoParametros.problemas(cat, pedagogico, antes)));
 		}
 		problemas.push(...(await documentoParametros.problemas(cat, documento)));
+		problemas.push(...(await perfilNegocio.problemas(cat, valores)));
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
 		await crmParametros.gravar(cat, crm, filial);
 		await pedagogicoParametros.gravar(cat, pedagogico, filial);
 		await documentoParametros.gravar(cat, documento, filial);
+		// Tipo de sistema: grava o perfil de negócio e ajusta a coluna do desktop (empresas.SISTEMA)
+		await perfilNegocio.gravar(cat, valores, filial);
 		// Troca a lista da empresa (o mesmo que o POST /empresa_parametros faz com status_separacao/status_conferencia)
 		for (const [k, v] of Object.entries(listasStatus)) await statusEmpresa.gravar(cat[k].tabela, filial, listaCodigos(v));
 		if (Object.keys(desktop).length) {

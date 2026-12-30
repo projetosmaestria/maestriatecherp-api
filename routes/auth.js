@@ -53,6 +53,13 @@ router.get('/acesso', verificarjwt, (req, res) => {
 	auth.acesso(req, res);
 });
 
+/* POST registro_acesso: grava no log do sistema a entrada no SAX Web (login ou troca de empresa) */
+router.post('/registro_acesso', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Login']
+	   #swagger.description = 'Grava no log do sistema (o mesmo do desktop) a entrada do usuário logado no SAX Web, com data, hora e IP. Corpo: { troca: true } quando a entrada foi pela troca de empresa do cabeçalho. Chamado pelo SAX Web logo depois do login. Responde { ok: true }; uma falha ao gravar o log não é devolvida.' */
+	auth.registrarAcesso(req, res);
+});
+
 /* GET modulos */
 router.get('/modulos', verificarjwt, (req, res) => {
 	auth.modulos(req, res);

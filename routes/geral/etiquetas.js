@@ -5,7 +5,8 @@ var etiquetas = require('../../controllers/geral/etiquetas');
 
 /*
  * Etiquetas do SAX Web (controllers/geral/etiquetas.js, docs/etiquetas/02_fase1_api.md). Permissões conferidas no
- * controller: modelos 085.02/.03/.04 (exportar a configuração 085.01, importar 085.02); geração de pedido/caixa 322.01 ou 017.27, de faturamento 112.01 ou 033.11.
+ * controller: modelos 085.02/.03/.04 (exportar a configuração 085.01, importar 085.02); geração de pedido/caixa 322.01 ou 017.27, de faturamento 112.01 ou 033.11,
+ * de ordem de serviço 017.27, de recebimento 151.01 e da produção (entrada, apontamento e ordem) 400.08.
  */
 
 router.get('/gabaritos', verificarjwt, (req, res) => {
@@ -15,7 +16,7 @@ router.get('/gabaritos', verificarjwt, (req, res) => {
 });
 router.get('/catalogo/:origem', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Etiquetas']
-	// #swagger.description = 'Variáveis da origem (PEDIDO, FATURAMENTO, CAIXA) por grupo, com exemplo; restritas sem permissão vêm com bloqueado e mensagem.'
+	// #swagger.description = 'Variáveis da origem (PEDIDO, FATURAMENTO, CAIXA, ENDERECO, CLIENTE, PRODUTO, GRADE, SERIE_LOTE, VEICULO, ORDEM_SERVICO, RECEBIMENTO, ENTRADA, APONTAMENTO, ORDEM_PRODUCAO) por grupo, com exemplo; restritas sem permissão vêm com bloqueado e mensagem.'
 	etiquetas.catalogo(req, res);
 });
 router.get('/modelos', verificarjwt, (req, res) => {
@@ -64,7 +65,7 @@ router.post('/modelos/:id/copiar', verificarjwt, (req, res) => {
 });
 router.post('/gerar', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Etiquetas']
-	// #swagger.description = 'PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. Mala direta de produtos (origem PRODUTO): uma linha por registro (o mesmo produto pode repetir), com id (produto), copias, quantidade, dados_adicionais, tabela, unidade, lote, referencia e documento: { origem: ORCAMENTO | PEDIDO | FATURAMENTO | LOTE_MONTAGEM, id, item } (tabela, unidade e referência da linha de documento vêm do item), setor (local do produto) e filial; até 2.000 linhas. Mala direta de grades (GRADE) e de séries/lotes (SERIE_LOTE): uma linha por registro, com id (grade ou série/lote), copias, quantidade, dados_adicionais e documento: { origem, id, item }; mala direta de veículos (VEICULO): id do veículo e copias. O modelo do DANFE simplificado marca a nota como impressa. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.'
+	// #swagger.description = 'PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. Mala direta de produtos (origem PRODUTO): uma linha por registro (o mesmo produto pode repetir), com id (produto), copias, quantidade, dados_adicionais, tabela, unidade, lote, referencia e documento: { origem: ORCAMENTO | PEDIDO | FATURAMENTO | LOTE_MONTAGEM, id, item } (tabela, unidade e referência da linha de documento vêm do item), setor (local do produto) e filial; até 2.000 linhas. Mala direta de grades (GRADE) e de séries/lotes (SERIE_LOTE): uma linha por registro, com id (grade ou série/lote), copias, quantidade, dados_adicionais e documento: { origem, id, item }; mala direta de veículos (VEICULO): id do veículo e copias. Ordem de serviço (ORDEM_SERVICO, 017.27), título a receber (RECEBIMENTO, 151.01), entrada e apontamento da operação e ordem de produção (ENTRADA, APONTAMENTO e ORDEM_PRODUCAO, 400.08): id do registro e copias; registro de empresa não liberada ou sem acesso não é encontrado. O modelo do DANFE simplificado marca a nota como impressa. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.'
 	etiquetas.gerar(req, res);
 });
 router.post('/previa', verificarjwt, (req, res) => {
@@ -79,7 +80,7 @@ router.post('/calibracao', verificarjwt, (req, res) => {
 });
 router.get('/documentos/:origem', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Etiquetas']
-	// #swagger.description = 'Documentos para a tela de geração: ids=1,2,3, setor (local do produto), incluir_faturadas=S (caixas). Itens, volumes e caixas.'
+	// #swagger.description = 'Documentos para a tela de geração: ids=1,2,3, setor (local do produto), incluir_faturadas=S (caixas). Itens, volumes e caixas; ordem de serviço, recebimento, entrada, apontamento e ordem de produção trazem o resumo do registro.'
 	etiquetas.documentos(req, res);
 });
 router.get('/emissoes', verificarjwt, (req, res) => {

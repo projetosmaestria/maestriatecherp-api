@@ -1,0 +1,9 @@
+{
+  "titulo": "Etiquetas de ordem de serviço, recebimentos e produção",
+  "descricao": "Agora dá para imprimir etiquetas de ordens de serviço, de títulos a receber e da produção: entradas da operação, apontamentos e ordens de produção.\nCada tipo já vem com um modelo pronto. Se quiser outro tamanho ou outras informações, copie o modelo em Parâmetros e Configurações > Modelos e textos > Configurações de etiquetas.\nOnde imprimir:\n- Ordens de serviço: marque as ordens e use o botão Etiquetas, ou o menu Mais ações.\n- Recebimentos: marque os títulos e use Cobrança > Etiquetas, ou o Mais ações do título.\n- Ordens de produção: marque as ordens e use o botão Etiquetas, ou Mais ações > Etiquetas com modelo.\n- Operações/Apontamentos: Mais ações > Etiquetas das entradas ou Etiquetas dos apontamentos.\nPermissões: 017.27 para ordens de serviço, 151.01 para recebimentos e 400.08 para a produção.",
+  "modulo": 0,
+  "data_inicio": "2026-12-24",
+  "data_fim": "2027-01-23",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-configuracoes-de-etiquetas/",
+  "imagens": ["1.png", "2.png"]
+}

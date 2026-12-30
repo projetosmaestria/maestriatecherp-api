@@ -14,6 +14,7 @@ Decisões aprovadas em 23/12/2026 (Rodney). Base no SAX desktop: `uFrmParametroI
 
 ## Regras
 
+- **Registros de venda:** orçamento, ordem de serviço e pedido. Faturado por completo ou baixado não gera link: a cobrança é pelo título, em Recebimentos (`docs/ordem_servico/01_relatorio_e_link.md`).
 - **Tipo de recebimento do link:** o do título, se gerar link; senão, um tipo da mesma empresa que gere. No orçamento/pedido, o tipo
   do crédito, da configuração.
 - **Vários títulos:** baixa direta de todos, ou parte pelo link e o restante parcelado (vencimento em dia útil, centavos na última parcela,

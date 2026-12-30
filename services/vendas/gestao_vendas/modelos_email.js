@@ -3,6 +3,9 @@ const { ErroBaixa } = b;
 const t = require('./tabelas');
 const regras = require('./modelo_email_regras');
 const { hoje } = require('./cadastro_simples');
+const listagem = require('../../../utils/listagem_sql');
+const { ErroFiltro } = require('../../../utils/filtro_avancado');
+const filtros = require('./modelos_email_filtros');
 
 /*
  * Configuração Modelo Email (TFRM_ConsultaConfiguracaoModelosEmail / TFRM_CadastroConfiguracaoModeloEmail do desktop):
@@ -18,6 +21,7 @@ const { hoje } = require('./cadastro_simples');
  * - a descrição é gravada como o usuário digitou, sem forçar maiúsculas.
  */
 
+const NAO_ENCONTRADO = 'Modelo de e-mail não encontrado (ou de uma empresa não liberada para você).';
 const DATA = (col) => `IF(${col} IS NULL OR ${col} = '0000-00-00', '', DATE_FORMAT(${col}, '%Y-%m-%d'))`;
 
 function paraTela(l, { comConteudo = false } = {}) {
@@ -33,26 +37,57 @@ const COLUNAS = `m.ID id, TRIM(m.DESCRICAO) descricao, m.LIG_ID_FILIAL empresa, 
 	${DATA('m.DATA_CADASTRO')} data_cadastro`;
 const fonte = () => `FROM ${b.PRI()}.configuracao_modelo_email m LEFT JOIN ${b.PRI()}.empresas e ON e.FILIAL = m.LIG_ID_FILIAL`;
 
+const COM_TAGS = ['tags', 'tags_sem_valor'];
+
+function prepararPagina(q) {
+	try {
+		return listagem.preparar(q, {
+			campos: filtros.campos(), colunas: filtros.colunas(), permitido: () => true, ordenacoes: filtros.ORDENACOES, padrao: 'm.DESCRICAO, m.ID', desempate: 'm.ID',
+		});
+	} catch (erro) {
+		if (erro instanceof ErroFiltro) throw new ErroBaixa(422, erro.message);
+		throw erro;
+	}
+}
+
+/** texto (descrição ou código), destinatario, empresa, avancado, colunas, ordem, offset, limit (-1 = exportação), somente_total. */
 async function listar(q = {}, ctx) {
+	const pagina = prepararPagina(q);
 	const partes = ['m.ID <> 0'];
-	const params = {};
+	const params = { ...pagina.valores };
 	const dest = String(q.destinatario || '').toUpperCase();
 	if (t.DESTINATARIOS[dest]) { partes.push('m.TIPO_DESTINATARIO = :dest'); params.dest = dest; }
 	const txt = String(q.texto || '').trim();
-	if (txt) { partes.push('m.DESCRICAO LIKE :txt'); params.txt = `%${txt}%`; }
+	if (txt) {
+		partes.push('(m.DESCRICAO LIKE :txt OR m.ID = :codigo)');
+		Object.assign(params, { txt: `%${listagem.literalLike(txt)}%`, codigo: listagem.inteiro(txt) || -1 });
+	}
 	if (Number(q.empresa)) { partes.push('m.LIG_ID_FILIAL = :empresa'); params.empresa = Number(q.empresa); }
-	const where = `${partes.join(' AND ')} ${ctx.filiais || ''}`;
-	const limite = Number(q.limit) === -1 ? `LIMIT ${t.LIMITES.exportacao}` : `LIMIT ${Math.min(Math.max(parseInt(q.limit, 10) || 50, 1), 500)} OFFSET ${Math.max(parseInt(q.offset, 10) || 0, 0)}`;
-	const [[c], linhas] = await Promise.all([
-		b.consultar(`SELECT COUNT(*) total ${fonte()} WHERE ${where}`, params),
-		b.consultar(`SELECT ${COLUNAS} ${fonte()} WHERE ${where} ORDER BY m.DESCRICAO, m.ID ${limite}`, params),
-	]);
-	return { total: Number(c.total) || 0, data: linhas.map((l) => paraTela(l)) };
+	const where = `${partes.join(' AND ')} ${ctx.filiais || ''}${pagina.condicao}`;
+	const contar = b.consultar(`SELECT COUNT(*) total ${fonte()} WHERE ${where}`, params);
+	if (String(q.somente_total) === '1') return { total: Number((await contar)[0].total) || 0 };
+
+	// O texto só é lido quando a grid mostra alguma coluna de tags
+	const comTags = String(q.colunas || '').split(',').some((c) => COM_TAGS.includes(c.trim()));
+	const [[c], linhas] = await Promise.all([contar, b.consultar(`SELECT ${COLUNAS}${pagina.extras}${comTags ? ', m.CONFIGURACAO configuracao' : ''} ${fonte()} WHERE ${where}
+		ORDER BY ${pagina.ordem} LIMIT ${pagina.limit} OFFSET ${pagina.offset}`, params)]);
+	return {
+		total: Number(c.total) || 0,
+		data: linhas.map((l) => {
+			const r = paraTela(l);
+			if (l.col_tamanho !== undefined) r.col_tamanho = Number(l.col_tamanho) || 0;
+			if (comTags) {
+				const texto = regras.deCp1252(l.configuracao);
+				Object.assign(r, { tags: regras.quantidade(texto), tags_sem_valor: regras.semValor(texto) });
+			}
+			return r;
+		}),
+	};
 }
 
 async function ler(id, ctx, tr = null, { travar = false } = {}) {
 	const [l] = await b.consultar(`SELECT ${COLUNAS}, m.CONFIGURACAO configuracao ${fonte()} WHERE m.ID = :id ${ctx.filiais || ''}${travar ? ' FOR UPDATE' : ''}`, { id: Number(id) || 0 }, tr);
-	if (!l) throw new ErroBaixa(404, 'Modelo de e-mail não encontrado (ou de uma empresa não liberada para você).');
+	if (!l) throw new ErroBaixa(404, NAO_ENCONTRADO);
 	const r = paraTela(l, { comConteudo: true });
 	return { ...r, tags_sem_valor: regras.semValor(r.configuracao) };
 }
@@ -95,10 +130,26 @@ async function salvar(id, body, ctx) {
 	});
 }
 
-async function excluir(id, ctx) {
+/** Exclui os modelos, tudo ou nada: se algum não puder ser lido, nenhum sai. */
+async function excluir(ids, ctx) {
+	const codigos = [...new Set([].concat(ids).map(Number).filter((n) => Number.isInteger(n) && n > 0))].sort((x, y) => x - y);
+	if (!codigos.length) throw new ErroBaixa(422, 'Escolha os modelos para excluir.');
 	return b.emTransacao(ctx.tr || null, async (tr) => {
-		const antes = await ler(id, ctx, tr, { travar: true });
-		await b.executar(`DELETE FROM ${b.PRI()}.configuracao_modelo_email WHERE ID = :id`, { id: antes.id }, tr);
+		const antes = [];
+		const faltam = [];
+		for (const id of codigos) {
+			try {
+				antes.push(await ler(id, ctx, tr, { travar: true }));
+			} catch (erro) {
+				if (!(erro instanceof ErroBaixa) || erro.status !== 404) throw erro;
+				faltam.push(id);
+			}
+		}
+		if (faltam.length) {
+			if (codigos.length === 1) throw new ErroBaixa(404, NAO_ENCONTRADO);
+			throw new ErroBaixa(409, `Nenhum modelo foi excluído: não encontrado ou de empresa não liberada para você (código ${faltam.join(', ')}). Desmarque e exclua os demais.`);
+		}
+		await b.executar(`DELETE FROM ${b.PRI()}.configuracao_modelo_email WHERE ID IN (:ids)`, { ids: codigos }, tr);
 		return { antes };
 	});
 }

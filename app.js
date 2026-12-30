@@ -37,7 +37,7 @@
     // Empresa (banco) de cada requisição: JWT, /cnpj/<cnpj>/... ou header x-empresa (ver middlewares/identificar_empresa.js)
     app.use(require('./middlewares/identificar_empresa'));
 
-    // Assistentes de IA (servidor MCP em /mcp): só com MCP_LIGADO=S (mcp/index.js)
+    // Assistentes de IA: o servidor MCP (/mcp) só com MCP_LIGADO=S; /mcp/remoto, chamado pela API central, sempre (mcp/index.js)
     require('./mcp').montar(app);
 
     const endpoints = require('./endpoints')
@@ -87,6 +87,8 @@
         // Google Agenda: só com GOOGLE_AGENDA_AGENDADO=S (services/vendas/agenda/google/cron.js: a cada 5 min)
         require('./services/vendas/agenda/google/cron').iniciarCron();
         require('./services/compras/avaliacao_fornecedor/cron').iniciarCron();
+        // BI > Planejamento estratégico: foto diária dos indicadores, às 02:20 (services/bi/planejamento/cron.js)
+        require('./services/bi/planejamento/cron').iniciarCron();
         // Cartões corporativos: compras pelos títulos com o tipo de pagamento do cartão (services/financeiro/cartao_corporativo/cron.js)
         require('./services/financeiro/cartao_corporativo/cron').iniciarCron();
         // ProJuris: só com PROJURIS_AGENDADO=S (services/financeiro/projuris/cron.js)
