@@ -15259,7 +15259,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/ICMS/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 034.02.",
+        "description": "Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/ICMS/simular, obrigatório para o contador). credito_presumido: { codigo (8 ou 10 letras e números), percentual (até 100) }, os dois ou nenhum; ainda não preenche a nota. 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 034.02.",
         "responses": {
           "default": {
             "description": ""
@@ -15306,7 +15306,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Regra completa (404 se é de empresa não liberada ao usuário; transacoes.ocultas = quantas transações são de empresas não liberadas): operação, emitente, destinatário (UFs), origens, cidades, transações, produtos, CNAEs, ICMS, ICMS/ST, presumido, DIFAL e dados adicionais. Exige 034.01.",
+        "description": "Regra completa (404 se é de empresa não liberada ao usuário; transacoes.ocultas = quantas transações são de empresas não liberadas): operação, emitente, destinatário (UFs), origens, cidades, transações, produtos, CNAEs, ICMS, ICMS/ST, presumido, crédito presumido (credito_presumido: { codigo, percentual }), DIFAL e dados adicionais. Exige 034.01.",
         "parameters": [
           {
             "name": "id",
@@ -15325,7 +15325,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 034.03.",
+        "description": "Altera a regra (mesmo corpo do POST; sem credito_presumido, o gravado é mantido). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 034.03.",
         "parameters": [
           {
             "name": "id",
@@ -51801,7 +51801,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lote contábil de uma baixa de pagamentos: ?cod_baixa= ou ?titulo= (título já pago). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.",
+        "description": "Lote contábil de uma baixa de pagamentos: ?cod_baixa= ou ?titulo= (título já pago); com ?titulo=&criacao=1, o lote da criação do título (sem baixa: estrutura com CONTAB_CRIACAO_PAGAR, total = valor do título, competência do título, data de hoje e a conta contábil do plano financeiro no débito; permissão 115.02 ou 115.03). A sugestão traz historico_padrao (o histórico padrão da conta movimento, quando há). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.",
         "responses": {
           "default": {
             "description": ""
@@ -51812,7 +51812,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Grava o lote contábil da baixa: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.",
+        "description": "Grava o lote contábil da baixa: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico, historico_id }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). historico_id é o histórico padrão do lançamento (422 se não existir): sem texto, vale a descrição dele; com \"Imprimir descrição\", ela vem antes do texto. Com { titulo, criacao: true } grava o lote da criação do título (total = valor do título; um por título; permissão 115.02 ou 115.03). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.",
         "responses": {
           "default": {
             "description": ""
@@ -51838,7 +51838,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lote contábil de uma baixa de recebimentos: ?cod_baixa= ou ?titulo= (título já recebido). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_RECEBER e CONTAB_BAIXA_RECEBER) ou em título de locação com a integração imobiliária; senão a sugestão: competência, total, histórico, débito (conta contábil da conta movimento), títulos da baixa e os lotes já gravados. Permissão 102.08.",
+        "description": "Lote contábil de uma baixa de recebimentos: ?cod_baixa= ou ?titulo= (título já recebido); com ?titulo=&criacao=1, o lote da criação do título (sem baixa: estrutura com CONTAB_CRIACAO_RECEBER, total = valor do título, competência do título, data de hoje e a conta contábil do plano financeiro no crédito; permissão 102.02 ou 102.03). A sugestão traz historico_padrao (o histórico padrão da conta movimento, quando há). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_RECEBER e CONTAB_BAIXA_RECEBER) ou em título de locação com a integração imobiliária; senão a sugestão: competência, total, histórico, débito (conta contábil da conta movimento), títulos da baixa e os lotes já gravados. Permissão 102.08.",
         "responses": {
           "default": {
             "description": ""
@@ -51849,7 +51849,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Grava o lote contábil da baixa de recebimentos: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa, mesmo com vários títulos). Com { recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 102.08.",
+        "description": "Grava o lote contábil da baixa de recebimentos: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico, historico_id }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa, mesmo com vários títulos). historico_id é o histórico padrão do lançamento (422 se não existir): sem texto, vale a descrição dele; com \"Imprimir descrição\", ela vem antes do texto. Com { titulo, criacao: true } grava o lote da criação do título (total = valor do título; um por título; permissão 102.02 ou 102.03). Com { recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 102.08.",
         "responses": {
           "default": {
             "description": ""
@@ -135345,6 +135345,32 @@
         "tags": [
           "Geral"
         ]
+      }
+    },
+    "/baixa_titulos/pagar/contabil/historicos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Históricos padrão da contabilidade para os lançamentos do lote: ?texto=&limit=&offset= (descrição, código relacional ou código). Responde { total, data: [{ id, descricao, cod_relacional, imprimir_descricao }] }. Permissão 115.07 (com criacao=1, 115.02 ou 115.03).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/baixa_titulos/receber/contabil/historicos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Históricos padrão da contabilidade para os lançamentos do lote de recebimentos: ?texto=&limit=&offset=. Responde { total, data: [{ id, descricao, cod_relacional, imprimir_descricao }] }. Permissão 102.08 (com criacao=1, 102.02 ou 102.03).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     }
   },
