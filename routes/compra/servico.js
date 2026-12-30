@@ -6,6 +6,7 @@ var servico = require("../../controllers/compra/servico");
 /* GET servicos (listagem antiga, usada pela venda) */
 router.get('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Serviços'] */
+	/* #swagger.description = `Serviços cadastrados (listagem antiga; para procurar, prefira GET /servico/busca). O token de integração exige a 013.01.` */
 	servico.index(req, res);
 });
 

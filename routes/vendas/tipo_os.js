@@ -5,6 +5,8 @@ var tipo_os = require("../../controllers/vendas/tipo_os");
 
 /* GET tipo_os */
 router.get('/', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Tipos de OS, para o campo tipo_os da ordem de serviço do cliente (POST /pedidos_venda com tipo 3).` */
     tipo_os.index(req, res);
 });
 

@@ -96,10 +96,10 @@ async function seguirComoIntegracao(req, res, next, { reg, forma }) {
 
     contexto.executar({ userId, supervisor: req.supervisor, restrito: false, acessadoPor: null, integracao: req.integracao }, async () => {
         try {
-            if (rota.codigo && !(await helper.verificarPermissao(rota.codigo, userId))) {
+            if (rota.codigos.length && !(await temAlguma(rota.codigos, userId))) {
                 return res.status(403).json({
                     auth: false, codigo: 'sem_permissao', permissao: rota.codigo,
-                    message: `O usuário de integração "${reg.V_NOME || userId}" não tem a permissão ${rota.codigo} (${rota.recurso}). Libere em Cadastros > Colaboradores > Permissões de acesso.`,
+                    message: `O usuário de integração "${reg.V_NOME || userId}" não tem a permissão ${rota.codigos.join(' ou ')} (${rota.recurso}). Libere em Cadastros > Colaboradores > Permissões de acesso.`,
                 });
             }
             integracao.registrarUso(reg, req.ip, forma);
