@@ -253,6 +253,14 @@ Toda entrega com **tela nova, funcionalidade nova ou recurso novo** cria, no mes
 - O teste `test/geral/novidade_catalogo.test.js` (no `npm test`) reprova pasta fora do padrão.
 - As empresas também cadastram novidades à mão em Parâmetros e Configurações > Novidades (supervisor ou acesso restrito, rota `/novidade`). Ali as novidades da Xkey (origem `X`) são só para consulta.
 
+## Post e vídeo na wiki (obrigatório em toda tela nova)
+
+Toda tela nova sai com o post de ajuda na wiki (skill `post-wiki` do `saxweb-ia`) **e** com o vídeo de tutorial (skill `video-wiki`), que já traz o projeto do vídeo e o áudio de fundo padrão.
+
+- O vídeo é publicado no YouTube, na conta projetosxkey@gmail.com (canal Projetos XKEY), e incorporado no **topo** do post; o passo a passo escrito continua embaixo.
+- **Nunca** envie o MP4 para a mídia da wiki: consome o espaço do servidor.
+- Alteração que muda o que o vídeo mostra pede vídeo novo na mesma entrega, além da revisão do post.
+
 ## Documentação da API: atualizada a cada alteração (obrigatório)
 
 Toda alteração na API que cria, remove ou muda um endpoint (caminho, método, parâmetros, corpo, respostas, permissão ou o que ele faz) atualiza a documentação **na mesma entrega**:
