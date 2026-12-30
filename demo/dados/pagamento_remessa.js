@@ -2,6 +2,7 @@
 // pagamento "Remessa Sicredi", fornecedores com chave PIX, conta Itaú (TED), conta Sicredi (crédito) e sem dados, títulos
 // prontos (PIX, TED, boleto, crédito), pendentes (sem dados, vencido, boleto com valor diferente, aguardando aprovação),
 // uma remessa enviada com retorno (agendado, pago com baixa, recusado), uma aguardando liberação e um cancelamento.
+// Depois, a conta Sicoob fictícia no canal API (demo/sicoob_pagamentos_simulado.js), com um pagamento em cada situação.
 // Tudo pela API demo, para o histórico ter as alterações reais. Tudo fictício. Reexecutável sobre bancos recém-criados.
 const u = require('./util');
 const boleto = require('../../services/financeiro/remessa_pagamento/boleto');
@@ -96,6 +97,83 @@ async function gerar(ctx) {
 	// Feriado municipal de exemplo
 	await u.api('POST', '/pagamento_remessa/feriados', { data: `${u.dia(0).slice(0, 4)}-12-08`, descricao: 'Imaculada Conceição (feriado municipal de exemplo)', filial: 0 });
 	ctx.contagem['pagamentos por remessa'] = 3;
+	await gerarSicoob(ctx);
 }
 
-module.exports = { gerar };
+const SIMULADOR = process.env.PAGAMENTO_SICOOB_URL || `http://127.0.0.1:${process.env.PORTA_SICOOB_PAG || 3112}`;
+const simular = (acao, corpo = {}) => fetch(`${SIMULADOR}/_simular/${acao}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+
+/** Conta Sicoob fictícia no canal API: pagos, agendado, recusado, aguardando assinatura, conferir no banco e na fila. */
+async function gerarSicoob(ctx) {
+	const T = u.T;
+	const [col] = await u.sql(`SHOW COLUMNS FROM ${T('financeiro', 'pagamento_titulo')} LIKE 'AGUARDA_ASSINATURA'`);
+	if (!col) { ctx.avisos.push('Pagamentos pela API do Sicoob: rode o script_pagamento_sicoob_api.sql na demo.'); return; }
+	try { await simular('limpar'); } catch (e) { ctx.avisos.push('Pagamentos pela API do Sicoob: suba o simulador (demo/subir.sh).'); return; }
+	const conta = await u.inserir('financeiro', 'ct_mvto', [{ FILIAL: 1, NOME: 'Sicoob Matriz (pagamentos)', BANCO: '756-0', AGENCIA: '3021-4', CONTA: '20458-7', TITULAR: 'Comercial Exemplo Ltda', TIPO_CONTA: 'B', ATIVA: 'S' }]);
+	const [mt] = await u.sql(`SELECT IFNULL(MAX(CODIGO), 0) + 1 AS c FROM ${T('financeiro', 'tip_rece')}`);
+	await u.inserir('financeiro', 'tip_rece', [{ FILIAL: 1, CODIGO: mt.c, NOME: 'Pagamento Sicoob' }]);
+	const a1 = require('../../services/fiscal/dfe/certificado').gerarFicticio({ razao: 'COMERCIAL EXEMPLO LTDA' });
+	const conv = await u.api('POST', '/pagamento_remessa/convenios', {
+		conta_id: conta, tipos: [mt.c], liberacao: 'M', horario_corte: '23:59', canal: 'API', ambiente: 'PRODUCAO', client_id: 'cliente-demo-sicoob-pagamentos',
+		a1_origem: 'PROPRIO', a1_arquivo: a1.pfx.toString('base64'), a1_senha: a1.senha,
+	});
+	await u.api('POST', `/pagamento_remessa/convenios/${conv.id}/testar`);
+
+	const base = { ATIVO: 'S', TIPO: 'F' };
+	const colunas = new Set((await u.sql(`SHOW COLUMNS FROM ${T('publico', 'cad_forn')}`)).map((c) => c.Field));
+	const fornecedor = async (nome, dados, extra = {}) => {
+		const linha = { ...base, RAZAO_SOCIAL: `${nome} Ltda`, NOME_FANTASIA: nome, CNPJ: u.cnpj(), CHAVE_PIX: '', BANCO: '', AGENCIA: '', CONTA: '', ...dados };
+		const id = await u.inserir('publico', 'cad_forn', [Object.fromEntries(Object.entries(linha).filter(([k]) => colunas.has(k)))]);
+		await u.api('PUT', `/pagamento_remessa/fornecedor/${id}`, { tipo_conta: 'CC', ...extra });
+		return id;
+	};
+	const fPix = await fornecedor('Embalagens Horizonte', { CHAVE_PIX: 'financeiro@horizonte.exemplo.com.br' }, { pix_tipo: 'EMAIL' });
+	const fTed = await fornecedor('Metalúrgica Aurora', { BANCO: '341-7', AGENCIA: '0113', CONTA: '38214-9' });
+	const fSicoob = await fornecedor('Transportes Vale Verde', { BANCO: '756-0', AGENCIA: '3021-4', CONTA: '77120-3' });
+	const fBol = await fornecedor('Papelaria Central', {});
+	const fDigital = await fornecedor('Estúdio Criativo Lume', { BANCO: '077-9', AGENCIA: '0001', CONTA: '5512340-8' }, { tipo_conta: 'PG' });
+
+	const [cc] = await u.sql(`SELECT CENTRO_CUSTO, DEPART FROM ${T('financeiro', 'ct_pagar')} WHERE CENTRO_CUSTO > 0 LIMIT 1`);
+	const titulo = async (forn, doc, valor, venc) => u.inserir('financeiro', 'ct_pagar', [{
+		FILIAL: 2, DOCUMENTO: doc, FORNECEDOR: forn, VALOR: valor, VENCIMENTO: venc, DATA_LANCAMENTO: u.dia(-3), TIPO_PAGAMENTO: mt.c, CENTRO_CUSTO: (cc && cc.CENTRO_CUSTO) || 0,
+		DEPART: (cc && cc.DEPART) || 0, PARCELA: 1, LIBERADO_PAGAMENTO: 'S', HISTORICO: 'Título de exemplo do pagamento pela API do Sicoob', COMPETENCIA: `${u.dia(0).slice(5, 7)}/${u.dia(0).slice(0, 4)}`,
+	}]);
+	const boletoDo = async (t, valor, venc) => u.api('PUT', `/pagamento_remessa/titulo/${t}/boleto`, { linha: boleto.codigoBarrasParaLinhaDigitavel(codigoBarras('237', valor, venc, `33812860082677135770000${String(t % 100).padStart(2, '0')}`)) });
+	const hoje = u.dia(0);
+	const depois = util(5);
+	const remessa = async (codigos) => (await u.api('POST', '/pagamento_remessa/gerar', { convenio: conv.id, codigos, pagar_hoje: true })).remessa.id;
+
+	// 1ª remessa: PIX e transferência pagos hoje, TED e boleto agendados (assinados pelo responsável)
+	const t1 = await titulo(fPix, 'NF 2201/1', 2640, hoje);
+	const t2 = await titulo(fSicoob, 'CT 918', 1375.8, hoje);
+	const t3 = await titulo(fTed, 'NF 5540/2', 8920, depois);
+	const t4 = await titulo(fBol, 'NF 310/1', 486.9, depois);
+	await boletoDo(t4, 486.9, depois);
+	const r1 = await remessa([t1, t2, t3, t4]);
+	await u.api('POST', `/pagamento_remessa/${r1}/liberar`);
+	await simular('assinar');
+	await u.api('POST', `/pagamento_remessa/${r1}/consultar`);
+
+	// 2ª: PIX recusado pelo responsável
+	const r2 = await remessa([await titulo(fPix, 'NF 2219/1', 310, hoje)]);
+	await u.api('POST', `/pagamento_remessa/${r2}/liberar`);
+	await simular('recusar', { motivo: 'Recusado pelo responsável no aplicativo.' });
+	await u.api('POST', `/pagamento_remessa/${r2}/consultar`);
+
+	// 3ª: aguardando assinatura (PIX por dados bancários e TED), na fila (PIX de outro dia) e sem resposta do banco (boleto)
+	const t7 = await titulo(fBol, 'NF 344/1', 1290, depois);
+	await boletoDo(t7, 1290, depois);
+	const r3 = await remessa([await titulo(fDigital, 'NF 77/1', 1850, hoje), await titulo(fTed, 'NF 5601/1', 4400, depois), await titulo(fPix, 'NF 2305/1', 990.5, depois)]);
+	await u.api('POST', `/pagamento_remessa/${r3}/liberar`);
+	const r4 = await remessa([t7]);
+	await simular('falhar', { vezes: 1, status: 503 });
+	await u.api('POST', `/pagamento_remessa/${r4}/liberar`);
+	await u.sql(`UPDATE ${T('financeiro', 'pagamento_remessa_item')} SET ATUALIZADO_EM = DATE_SUB(ATUALIZADO_EM, INTERVAL 10 MINUTE) WHERE REMESSA_ID = ?`, [r4]);
+
+	// 4ª: aguardando a liberação do Financeiro, e um título pronto para enviar
+	await remessa([await titulo(fPix, 'NF 2318/1', 1725, util(3))]);
+	await titulo(fTed, 'NF 5633/1', 2980, util(6));
+	ctx.contagem['pagamentos pela API do Sicoob'] = 5;
+}
+
+module.exports = { gerar, gerarSicoob };

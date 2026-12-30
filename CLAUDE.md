@@ -217,6 +217,9 @@ remessa CNAB 240 (`services/financeiro/remessa_pagamento/`, documentação em `d
 recusa a baixa e a exclusão do título (gatilhos de `ct_pagar` em `scripts_banco/script_ct_pagar_gatilhos.sql`); a baixa vem
 do retorno do banco por `baixa.baixarPeloRetornoBancario` (conexão com `@pagamento_retorno = 1`).
 
+- **Canal API (Sicoob)**: a remessa vai direto ao banco (`envio_api.js`; "Canal API" em `docs/pagamento_remessa.md`). Envio
+  sem resposta fica "Conferir no banco" e **nunca** é reenviado sozinho: não solte `CHAVE_ENVIO` sem a certeza de que o
+  banco não recebeu. PIX e transferência entre contas só saem no dia do pagamento (não têm cancelamento).
 - Gatilho novo em `ct_pagar` vai no `script_ct_pagar_gatilhos.sql` (o MySQL 5.6 aceita um por momento/evento; ali ficam a
   alçada e a remessa juntas). Não recrie os gatilhos de `ct_pagar` em outro script.
 - Código novo que baixa ou exclui título a pagar trata o erro do gatilho (SQLSTATE 45000) como 409 com a mensagem dele.

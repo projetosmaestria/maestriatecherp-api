@@ -1,0 +1,9 @@
+{
+  "titulo": "Pagamentos a fornecedores pelo Sicoob, sem arquivo",
+  "descricao": "Pagamentos por remessa agora atende também o Sicoob, e sem arquivo: o SAX Web fala direto com o banco.\nVão pelo Sicoob boleto, PIX, TED e transferência entre contas do Sicoob. Depois de liberado o lote, boleto e TED ficam agendados no banco; PIX e transferência saem no dia do pagamento. O responsável pela conta assina no aplicativo do Sicoob, como já faz hoje.\nA situação de cada pagamento é consultada sozinha a cada 10 minutos: aguardando assinatura, agendado, pago ou recusado. O título pago é baixado automaticamente na conta, e o sino avisa quando algo depende de você.\nSe o banco não responder a um envio, o título fica como \"Conferir no banco\" e não é enviado de novo sozinho, para não pagar duas vezes.\nPara usar, é preciso liberar os pagamentos no portal do Sicoob: fale com o suporte da Xkey.\nOnde fica: Financeiro > Pagamentos > Pagamentos por remessa.",
+  "modulo": 3,
+  "data_inicio": "2026-12-30",
+  "data_fim": "2027-01-29",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pagamentos-por-remessa/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
