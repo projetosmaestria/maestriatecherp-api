@@ -2,7 +2,8 @@
 //   - módulo Contábil liberado e a estrutura contábil integrando a baixa do contas a pagar;
 //   - plano de contas contábil fictício e enxuto (ativo, passivo e despesas), com as contas analíticas usadas no lote;
 //   - competências do ano atual abertas na empresa 1 e dezembro do ano anterior encerrado (caso de bloqueio);
-//   - Banco do Brasil (conta 4) e Caixa da loja (conta 1) ligados às contas contábeis de bancos e caixa.
+//   - Banco do Brasil (conta 4) e Caixa da loja (conta 1) ligados às contas contábeis de bancos e caixa;
+//   - a criação do título também contabilizada (pagamentos e recebimentos) e um histórico padrão no Banco do Brasil.
 // Reexecutável: só grava o que ainda não existe.
 const u = require('./util');
 
@@ -38,6 +39,8 @@ async function gerar(ctx) {
   } else {
     await u.sql(`UPDATE ${T('principal', 'contabil_estrutura')} SET INTEGRAR_CONTAS_PAGAR = 'S', CONTAB_BAIXA_PAGAR = 'S'`);
   }
+  // Lote na criação do título (pagamentos e recebimentos) e na baixa dos recebimentos: a tela pergunta depois de cadastrar o título
+  await u.sql(`UPDATE ${T('principal', 'contabil_estrutura')} SET INTEGRAR_CONTAS_RECEBER = 'S', CONTAB_BAIXA_RECEBER = 'S', CONTAB_CRIACAO_PAGAR = 'S', CONTAB_CRIACAO_RECEBER = 'S'`);
   for (const [codigo, cod, nome, anaSin, nivel, tipo, dc] of PLANO) {
     const [x] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('principal', 'plano_contabil')} WHERE CODIGO = ?`, [codigo]);
     if (!x.qtd) {
@@ -60,6 +63,13 @@ async function gerar(ctx) {
   }
   await u.sql(`UPDATE ${T('financeiro', 'ct_mvto')} SET LIG_ID_CONTA_CONTABIL = 9005 WHERE CODIGO = 4 AND IFNULL(LIG_ID_CONTA_CONTABIL, 0) = 0`);
   await u.sql(`UPDATE ${T('financeiro', 'ct_mvto')} SET LIG_ID_CONTA_CONTABIL = 9004 WHERE CODIGO = 1 AND IFNULL(LIG_ID_CONTA_CONTABIL, 0) = 0`);
+  // Histórico padrão do Banco do Brasil (pagamento e recebimento): vem sugerido no primeiro lançamento do lote da baixa
+  const [hist] = await u.sql(`SELECT MIN(ID_HISTORICO) id FROM ${T('principal', 'contabil_historico')}`);
+  const [despesa] = await u.sql(`SELECT MIN(ID_HISTORICO) id FROM ${T('principal', 'contabil_historico')} WHERE DESCRICAO LIKE 'Despesas%'`);
+  if (hist && hist.id) {
+    await u.sql(`UPDATE ${T('financeiro', 'ct_mvto')} SET LIG_ID_HISTORICO_PAGAR = ? WHERE CODIGO = 4 AND IFNULL(LIG_ID_HISTORICO_PAGAR, 0) = 0`, [(despesa && despesa.id) || hist.id]);
+    await u.sql(`UPDATE ${T('financeiro', 'ct_mvto')} SET LIG_ID_HISTORICO = ? WHERE CODIGO = 4 AND IFNULL(LIG_ID_HISTORICO, 0) = 0`, [hist.id]);
+  }
   const [plano] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('principal', 'plano_contabil')} WHERE ANA_SIN = 'A'`);
   ctx.contagem.baixa_pagar_contabil = { contas_analiticas: plano.qtd, competencias: comps.length };
 }
