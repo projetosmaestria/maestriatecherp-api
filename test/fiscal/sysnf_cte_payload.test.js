@@ -137,11 +137,12 @@ describe('montarCorpo', () => {
 		expect(norm('0').docAnt).toBeUndefined();
 	});
 
-	test('vTotDFe soma IBS e CBS a partir de 2027, no horário de Brasília', () => {
+	test('vTotDFe soma IBS e CBS a partir de 01/03/2027 (NT 2027.001), no horário de Brasília', () => {
 		const ibscbs = { SITUACAO_TRIBUTARIA_IBSCBS: '000', CLASSIFICACAO_TRIBUTARIA_IBSCBS: '000001', VALOR_BASE_CALCULO: 1500, VALOR_IBS_ESTADUAL: 1.5, VALOR_IBS_MUNICIPAL: 0, VALOR_CBS: 13.5 };
 		const total = (agora) => p.montarCorpo({ ...dados({ ibscbs }), agora: new Date(agora) }).corpo.imp.vTotDFe;
-		expect(total('2027-01-01T02:59:00Z')).toBe(1500);
-		expect(total('2027-01-01T03:00:00Z')).toBe(1515);
+		expect(total('2027-01-01T03:00:00Z')).toBe(1500);
+		expect(total('2027-03-01T02:59:00Z')).toBe(1500);
+		expect(total('2027-03-01T03:00:00Z')).toBe(1515);
 	});
 
 	test('substituto: observação da substituição e indAlteraToma só quando o tomador muda', () => {
