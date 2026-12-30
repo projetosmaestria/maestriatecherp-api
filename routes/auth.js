@@ -26,7 +26,7 @@ router.post('/restrito', (req, res) => {
 /* POST xkey: login pelo e-mail e senha da Xkey (saxwebv2) com o colaborador vinculado (cad_vend.XKEY_USUARIO_ID); sem login */
 router.post('/xkey', (req, res) => {
 	/* #swagger.tags = ['Login']
-	   #swagger.description = 'Login pelo usuário da Xkey: { email, senha }. Uma empresa: mesma resposta do POST /auth. Várias: { escolher, chave, empresas } (entrada pelo POST /auth/xkey/empresa). Sem colaborador vinculado ou bloqueado: { auth: false, sem_vinculo: true }. 503 com { fora_do_ar: true } quando a única empresa é de servidor próprio e a API dela não responde.' */
+	   #swagger.description = 'Login pelo usuário da Xkey: { email, senha }. Uma empresa: mesma resposta do POST /auth. Várias: { escolher, chave, empresas } (entrada pelo POST /auth/xkey/empresa); em cada empresa e no login direto, contador: true quando o acesso é o de contador. Sem colaborador vinculado ou bloqueado: { auth: false, sem_vinculo: true }. 503 com { fora_do_ar: true } quando a única empresa é de servidor próprio e a API dela não responde.' */
 	auth.xkey(req, res);
 });
 
