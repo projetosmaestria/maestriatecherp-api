@@ -19,7 +19,8 @@ marcando a coleta no rastreio do pedido.
 | Rodapé "Dados do faturamento" | sim, com busca de fornecedor e vendedor; emitente e embarcador sugeridos pelo CNPJ do arquivo |
 | Gravar: cad_nf, mvto_cte, ct_pagar | sim, numa transação só |
 | Nota referenciada (fatur_refer) e coleta no rastreio com histórico | sim |
-| AnyMarket (pendência RASTREIO_TRANSPORTADORA) e fila da API SAX (RASTREIO_PEDIDO) | sim |
+| AnyMarket (pendência RASTREIO_TRANSPORTADORA) | sim |
+| Fila da API SAX (RASTREIO_PEDIDO) | não: só a API do desktop a lia, e ela saiu de uso (30/12/2026) |
 | Relatório do final (importados e já existentes) | sim — painel de resultado com impressão |
 | Registros 323/324 (ocorrências e complementos de entrega) | ignorados, como no desktop |
 

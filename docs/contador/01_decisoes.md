@@ -446,3 +446,23 @@ Entregas: **1** API; **2** tela, com a abertura direta no item, exportação, no
 - Mudança de permissão no cliente aparece em até 10 min, ou no Atualizar.
 - Empresa retirada do usuário na Xkey sai da lista na próxima entrada (até 12 horas). O vínculo no banco do cliente vale na hora.
 - Servidor próprio que não respondeu na entrada só é tentado de novo com outra entrada (`refazer_entrada`).
+
+### Entrega 2: tela (SAX Web `accounting/office_panel`)
+
+- Aparece no menu só para quem entrou pela conta Xkey, pode trocar de empresa e é contador em alguma delas. Aberta pelo endereço por
+  outro usuário, mostra um aviso.
+- `POST /auth/xkey` passa a dizer em quais empresas o acesso é de contador (`contador` em cada item de `empresas` e no login direto;
+  não vai no token). É o que liga o menu e o atalho na escolha da empresa. API de cliente anterior não informa e conta como não.
+- `App\Libraries\PainelEscritorio` guarda a chave na sessão do servidor, ligada à conta, e a mantém na troca de empresa. Sair e a
+  inatividade apagam. As células saem prontas de lá, iguais na tela e na exportação.
+- A tela consulta de novo até todas as empresas responderem. Busca e filtros rápidos são feitos no navegador.
+- O clique usa a troca de empresa do cabeçalho com um destino da lista `PainelEscritorio::DESTINOS`, com o mês e a empresa no filtro.
+- Colunas guardadas no navegador (`colunasLocais` de `helpers/colunas_grid.js`).
+- Corrigido junto: `GET /auth`, que o login consulta para ler as permissões, faltava nas rotas do contador
+  (`utils/contador_rotas.js`). Sem ela, o contador não concluía o login pela conta Xkey.
+
+### Limites conhecidos da entrega 2
+
+- Quem atende um cliente só não tem o painel: a tela inicial do Contábil já mostra o mês dele.
+- Quem já estava logado antes da atualização precisa sair e entrar de novo para o painel aparecer.
+- Testado com a Xkey simulada, inclusive servidor próprio e API antiga. Falta testar com uma conta Xkey real.

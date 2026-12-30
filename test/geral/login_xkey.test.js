@@ -33,7 +33,7 @@ jest.mock('../../databases/sq_publico', () => ({
 			return banco.cad_vend.filter((c) => c.xkey).map((c) => ({ codigo: c.codigo, nome: c.nome, apelido: c.apelido, xkey: c.xkey }));
 		}
 		if (/FROM cad_vend WHERE CODIGO = :codigo/.test(sql)) {
-			return banco.cad_vend.filter((c) => c.codigo === r.codigo).map((c) => ({ codigo: c.codigo, nome: c.nome, apelido: c.apelido, supervisor: 'N', bloqueado: c.bloqueado, cpf: '' }));
+			return banco.cad_vend.filter((c) => c.codigo === r.codigo).map((c) => ({ codigo: c.codigo, nome: c.nome, apelido: c.apelido, supervisor: 'N', bloqueado: c.bloqueado, cpf: '', tipo_acesso: c.tipo_acesso || null, valido_ate: null }));
 		}
 		if (/UPDATE cad_vend SET XKEY_USUARIO_ID/.test(sql)) {
 			mockExecutados.push({ sql, r });
@@ -302,6 +302,21 @@ describe('servidor próprio (url_node): a API do cliente confere o vínculo e fa
 		expect(recebido.pop()).toEqual({ chave: 'chave-do-cliente', cnpj: '33000167000101' });
 		// a filial sem url_node na Xkey usa o endereço da API do cliente que respondeu
 		expect(res.corpo).toMatchObject({ auth: true, api: 'https://api.cliente.com.br/' });
+	});
+
+	test('contador: a escolha e o login direto dizem em quais empresas o acesso é de contador, sem ir no token; API antiga do cliente conta como não', async () => {
+		mockBancos.alfa.cad_vend[0].tipo_acesso = 'CONTADOR';
+		for (const [contador, esperado] of [[true, true], [undefined, false]]) {
+			rotas({ cliente: async () => respostaXkey(200, { ...LOGIN_GAMA, contador }) });
+			const res = respostaExpress();
+			await auth.xkey({ body: { email: 'maria@cliente.com.br', senha: 'segredo' } }, res);
+			expect(res.corpo.empresas.map((e) => [e.cnpj, e.contador])).toEqual([['11222333000181', true], ['60746948000112', esperado]]);
+		}
+		rotas({ cliente: async () => respostaXkey(200, { auth: false, sem_vinculo: true }) });
+		const res = respostaExpress();
+		await auth.xkey({ body: { email: 'maria@cliente.com.br', senha: 'segredo' } }, res);
+		expect(res.corpo).toMatchObject({ auth: true, contador: true });
+		expect(jwt.verify(res.corpo.token, process.env.SECRET).contador).toBeUndefined();
 	});
 
 	test('só a do cliente com uma empresa: entra direto com a resposta do cliente', async () => {

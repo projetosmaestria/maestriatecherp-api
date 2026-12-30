@@ -4,15 +4,16 @@ const regras = require('./regras');
 const consulta = require('./consulta');
 const integracao = require('../token_integracao');
 const segredo = require('./segredo');
+const demander = require('./demander');
 const rotas = require('../../../utils/token_api_rotas');
 
 /*
- * Gravações dos Parâmetros da API, numa transação só: o registro principal (parametro_api_sax) e as listas filhas,
- * que são apagadas e gravadas de novo, como TParametroAPISAX.Salvar do desktop. Antes de gravar confere o token
- * (formato e repetição), os códigos das listas e as transações/séries/planos/setores do faturamento.
+ * Gravações dos Parâmetros da API, numa transação só. Antes de gravar confere o token (formato e repetição), o usuário
+ * de integração e a empresa da Demander. As colunas e listas que só a API do desktop usava (fila, situações,
+ * faturamento de pedido de compra, liberações) não são alteradas aqui: valem as do SAX desktop.
  *
  * Erros: ErroParametroApi(status, mensagem, { erros }) — 404 não encontrado, 409 conflito (token repetido, parâmetro
- * da fila), 422 dados da tela.
+ * 1), 422 dados da tela.
  */
 
 class ErroParametroApi extends Error {
@@ -24,74 +25,6 @@ class ErroParametroApi extends Error {
 }
 
 const recusar = (status, mensagem, erros) => { throw new ErroParametroApi(status, mensagem, erros && erros.length ? { erros } : undefined); };
-
-/** Códigos que não existem nos cadastros, por lista. */
-async function conferirListas(listas, t, problemas) {
-	for (const [nome, codigos] of Object.entries(listas)) {
-		const itens = await consulta.comNomes(nome, codigos, t);
-		const faltando = itens.filter((i) => !i.existe).map((i) => i.codigo);
-		if (faltando.length) problemas.push(`${c.LISTAS[nome].rotulo}: não encontrado(s) ${faltando.join(', ')}.`);
-	}
-}
-
-/** Transação, série, plano e setor de cada linha do faturamento (conforme os combos do desktop). */
-async function conferirFaturamento(faturamento, t, problemas) {
-	const planos = [...new Set(faturamento.flatMap((f) => [f.plano, f.plano_venda]).filter(Boolean))];
-	const setores = [...new Set(faturamento.flatMap((f) => [f.setor, f.setor_venda]).filter(Boolean))];
-	const [linhasPlano, linhasSetor] = await Promise.all([
-		planos.length ? b.consultar(`SELECT CODIGO AS codigo, TIPO AS tipo, ATIVO AS ativo FROM ${b.PRI()}.plano_financeiro WHERE CODIGO IN (:planos)`, { planos }, t) : [],
-		setores.length ? b.consultar(`SELECT CODIGO AS codigo FROM ${b.PRI()}.setores WHERE CODIGO IN (:setores)`, { setores }, t) : [],
-	]);
-	const plano = new Map(linhasPlano.map((p) => [Number(p.codigo), p]));
-	const setor = new Set(linhasSetor.map((s) => Number(s.codigo)));
-	const empresas = new Set((await consulta.comNomes('empresas', [...new Set(faturamento.map((f) => f.empresa))], t)).filter((e) => e.existe).map((e) => e.codigo));
-
-	for (const [i, f] of faturamento.entries()) {
-		const linha = `Faturamento de pedido de compra, linha ${i + 1}`;
-		if (!empresas.has(f.empresa)) { problemas.push(`${linha}: empresa ${f.empresa} não encontrada.`); continue; }
-		const ops = await consulta.opcoesFaturamento(f.empresa, t);
-		const lado = (lista, transacao, serie, rotulo) => {
-			const tr = lista.find((x) => x.codigo === transacao);
-			if (!tr) problemas.push(`${linha}: a transação de ${rotulo} ${transacao} não é uma transação de ${rotulo} ativa da empresa ${f.empresa}.`);
-			else if (!tr.series.some((s) => Number(s.codigo) === serie)) problemas.push(`${linha}: a série ${serie} não pertence à transação de ${rotulo} ${transacao}.`);
-		};
-		const conferirPlano = (codigo, rotulo) => {
-			const p = plano.get(codigo);
-			if (!p) problemas.push(`${linha}: plano financeiro de ${rotulo} ${codigo} não encontrado.`);
-			else if (p.tipo !== 'O') problemas.push(`${linha}: o plano financeiro de ${rotulo} ${codigo} é totalizador; escolha um operacional.`);
-			else if (p.ativo === 'N') problemas.push(`${linha}: o plano financeiro de ${rotulo} ${codigo} está inativo.`);
-		};
-		lado(ops.compra, f.transacao, f.serie, 'compra');
-		conferirPlano(f.plano, 'compra');
-		if (!setor.has(f.setor)) problemas.push(`${linha}: setor de compra ${f.setor} não encontrado.`);
-		if (f.faturar_venda) {
-			lado(ops.venda, f.transacao_venda, f.serie_venda, 'venda');
-			conferirPlano(f.plano_venda, 'venda');
-			if (!setor.has(f.setor_venda)) problemas.push(`${linha}: setor de venda ${f.setor_venda} não encontrado.`);
-		}
-	}
-}
-
-/** Regrava as listas da fila e o faturamento (as listas de liberação antigas ficam como estão, para a API do desktop). */
-async function gravarFilhas(id, dados, t) {
-	for (const tabela of [...c.LISTAS_EDITAVEIS.map((l) => c.LISTAS[l].tabela), 'parametro_api_sax_pedido_compra']) {
-		await b.executar(`DELETE FROM ${b.PRI()}.${tabela} WHERE PARAMETRO_API_SAX_ID = :id`, { id }, t);
-	}
-	for (const nome of c.LISTAS_EDITAVEIS) {
-		const def = c.LISTAS[nome];
-		const codigos = dados.listas[nome];
-		if (!codigos.length) continue;
-		const valores = codigos.map((_, i) => `(:id, :c${i})`).join(', ');
-		await b.executar(`INSERT INTO ${b.PRI()}.${def.tabela} (PARAMETRO_API_SAX_ID, ${def.coluna}) VALUES ${valores}`,
-			Object.fromEntries([['id', id], ...codigos.map((cod, i) => [`c${i}`, cod])]), t);
-	}
-	for (const f of dados.faturamento) {
-		await b.executar(`INSERT INTO ${b.PRI()}.parametro_api_sax_pedido_compra (PARAMETRO_API_SAX_ID, EMPRESA_ID, TRANSACAO_ID, SERIE_ID,
-			PLANO_FINANCEIRO_ID, SETOR_ID, FATURAR_PEDIDO_VENDA, TRANSACAO_VENDA_ID, SERIE_VENDA_ID, PLANO_FINANCEIRO_VENDA_ID, SETOR_VENDA_ID)
-			VALUES (:id, :empresa, :transacao, :serie, :plano, :setor, :faturar, :transacao_venda, :serie_venda, :plano_venda, :setor_venda)`,
-		{ id, ...f, faturar: f.faturar_venda ? 'S' : 'N' }, t);
-	}
-}
 
 /** O colaborador escolhido precisa ser de integração. */
 async function conferirColaborador(codigo, t, problemas) {
@@ -115,13 +48,13 @@ function colunasDoToken(token, tipo, cifrado) {
 
 /**
  * Inclui (id = 0) ou altera um parâmetro. Devolve { id, novo, antes, depois, logs }; antes/depois são resumos sem
- * token nem senha em claro.
+ * token nem senha em claro. req: quem grava (a empresa da Demander precisa estar entre as que ele vê).
  */
-async function salvar(id, pedido) {
+async function salvar(id, pedido, req = null) {
 	const novo = !id;
 	const cifrado = novo && await segredo.disponivel();
 	const resultado = await b.emTransacao(async (t) => {
-		const atual = novo ? null : await consulta.ler(id, { t, travar: true, nomes: false });
+		const atual = novo ? null : await consulta.ler(id, { t, travar: true });
 		if (!novo && !atual) recusar(404, `Parâmetro da API ${id} não encontrado.`);
 
 		const { dados, problemas } = regras.normalizar(pedido, { novo, tipoAtual: atual ? atual.tipo : null });
@@ -133,13 +66,14 @@ async function salvar(id, pedido) {
 				if (repetido) recusar(409, `Este token já é usado pelo parâmetro ${repetido.ID}. Gere um novo token.`);
 			}
 			await conferirColaborador(dados.colaborador_id, t, problemas);
-			await conferirListas(dados.listas, t, problemas);
-			await conferirFaturamento(dados.faturamento, t, problemas);
+			if (dados.empresa_demander && !(await demander.empresasAtivas(req)).some((e) => e.codigo === dados.empresa_demander)) {
+				problemas.push(`Empresa dos pedidos da Demander: a empresa ${dados.empresa_demander} não tem a integração Demander ativa ou não está liberada para você.`);
+			}
 		}
 		if (problemas.length) recusar(422, problemas.length === 1 ? problemas[0] : 'Corrija os dados do parâmetro.', problemas);
 
 		const colunas = regras.paraColunas(dados);
-		if (novo) Object.assign(colunas, { TIPO: dados.tipo, ...colunasDoToken(tokenNovo, dados.tipo, cifrado) });
+		if (novo) Object.assign(colunas, c.PADROES_DESKTOP, { TIPO: dados.tipo, ...colunasDoToken(tokenNovo, dados.tipo, cifrado) });
 		const nomes = Object.keys(colunas);
 		let codigo = id;
 		if (novo) {
@@ -147,14 +81,18 @@ async function salvar(id, pedido) {
 		} else {
 			await b.executar(`UPDATE ${b.PRI()}.parametro_api_sax SET ${nomes.map((n) => `${n} = :${n}`).join(', ')} WHERE ID = :ID_ATUAL`, { ...colunas, ID_ATUAL: id }, t);
 		}
-		await gravarFilhas(codigo, dados, t);
+		if (dados.empresa_demander !== undefined) await demander.gravarEmpresa(codigo, dados.empresa_demander, t);
+
+		// O que não veio no pedido ficou como estava
+		const depois = { ...dados, usuario: dados.usuario === undefined ? (atual || {}).usuario : dados.usuario, empresas: (atual || {}).empresas };
+		if (dados.empresa_demander !== undefined) depois.empresas = dados.empresa_demander ? [dados.empresa_demander] : null;
 
 		return {
 			id: codigo, novo,
 			// Token de integração novo: vai nesta resposta; depois, só por lerToken (quando ver_depois)
 			token: novo && dados.tipo === 'INTEGRACAO' ? tokenNovo : undefined,
 			ver_depois: !!colunas.TOKEN_CIFRADO,
-			antes: regras.resumo(atual), depois: regras.resumo(dados),
+			antes: regras.resumo(atual), depois: regras.resumo(depois),
 			senha_alterada: dados.senha !== undefined,
 			logs: [[novo ? '1' : '2', regras.textoLog(codigo, dados.descricao)]],
 		};
@@ -221,7 +159,7 @@ async function converter(id, pedido, { podeConceder, filiaisDeQuemConverte, supe
 		const [atual] = await b.consultar(`SELECT * FROM ${b.PRI()}.parametro_api_sax WHERE ID = :id FOR UPDATE`, { id }, t);
 		if (!atual) recusar(404, `Parâmetro da API ${id} não encontrado.`);
 		if (atual.TIPO === 'INTEGRACAO') recusar(409, 'Este token já é de integração.');
-		if (id === 1) recusar(409, 'O parâmetro 1 é o da fila de integração e do SAX Web: ele continua como token de aplicação.');
+		if (id === 1) recusar(409, 'O parâmetro 1 é o do SAX Web e do aplicativo: ele continua como token de aplicação.');
 
 		let colaborador = Number(pedido.colaborador_id) || 0;
 		let criado = false;
@@ -274,12 +212,12 @@ async function novoColaborador(nome) {
 	return b.emTransacao(async (t) => ({ codigo: await criarColaborador(nome, t) }));
 }
 
-/** Exclui o parâmetro e todas as listas filhas (o desktop deixava as filhas órfãs). O da fila (ID 1) não sai. */
+/** Exclui o parâmetro e todas as listas filhas (o desktop deixava as filhas órfãs). O 1 (SAX Web e aplicativo) não sai. */
 async function excluir(id) {
 	return b.emTransacao(async (t) => {
-		const atual = await consulta.ler(id, { t, travar: true, nomes: false });
+		const atual = await consulta.ler(id, { t, travar: true });
 		if (!atual) recusar(404, `Parâmetro da API ${id} não encontrado.`);
-		if (id === 1) recusar(409, 'O parâmetro 1 é o usado pela fila de integração do SAX e não pode ser excluído. Para bloquear o acesso, desmarque Ativo.');
+		if (id === 1) recusar(409, 'O parâmetro 1 é o usado pelo SAX Web e pelo aplicativo e não pode ser excluído. Para bloquear o acesso, desmarque Ativo.');
 		// Só as tabelas filhas que existem nesta base (centro de custo e setor antigos não existem em todas)
 		const existentes = new Set((await b.consultar(`SELECT TABLE_NAME AS nome FROM information_schema.TABLES WHERE TABLE_SCHEMA = :banco AND TABLE_NAME IN (:tabelas)`,
 			{ banco: b.PRI(), tabelas: c.TABELAS_FILHAS }, t)).map((x) => x.nome));

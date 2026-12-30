@@ -2,13 +2,10 @@
  * Aviso às integrações depois que o estoque de um produto num setor mudou — o mesmo que o SAX desktop faz no fim
  * de AjustEstSetor (_Shared/FuncoesProdutos.pas): uma pendência em pendencias_integracao para cada integração de
  * e-commerce/marketplace que a empresa usa (regras de uFuncoesIntegracoes.pas: integração ativa, estoque ligado,
- * produto marcado para a integração e, em algumas, setor de estoque da integração) e a fila da API SAX
- * (fila_api_sax, parametro_api_sax 1 com FILA_ATIVA = 'S' e o setor entre os setores da fila).
+ * produto marcado para a integração e, em algumas, setor de estoque da integração).
+ * A fila da API do desktop (fila_api_sax) não é alimentada: só aquela API a lia, e ela saiu de uso.
  *
  * Diferenças conscientes em relação ao desktop:
- *   - fila_api_sax: o desktop compara o código da linha de prod_setor com o setor da fila (engano que faz quase nunca
- *     enfileirar); aqui vale o setor. Uma linha por produto ainda não consumida (o índice único da tabela não
- *     impede repetição com DATA_CONSUMO nula).
  *   - MKX: o desktop tenta enviar na hora e só grava a pendência se falhar; aqui grava a pendência direto.
  *   - VirtueMart: o desktop usa a empresa do login; aqui, todas as empresas com a integração ativa.
  *   - Loja Integrada: o desktop compara o setor da integração usando o código da empresa no lugar do código da
@@ -196,28 +193,15 @@ const INTEGRACOES = [
 	},
 ];
 
-async function filaApiSax(c) {
-	const [param] = await c.q(`SELECT FILA_ATIVA FROM ${c.PRI}.parametro_api_sax WHERE ID = 1`);
-	if (!param || param.FILA_ATIVA !== 'S') return 0;
-	const [setor] = await c.q(`SELECT 1 ok FROM ${c.PRI}.parametro_api_sax_setor_estoque_fila f JOIN ${c.PRI}.setores s ON s.CODIGO = f.SETOR_ESTOQUE_ID
-		WHERE f.PARAMETRO_API_SAX_ID = 1 AND f.SETOR_ESTOQUE_ID = :setor LIMIT 1`);
-	if (!setor) return 0;
-	await c.exec(`INSERT INTO ${c.PRI}.fila_api_sax (DATA_OCORRENCIA, OBJETO, OBJETO_ID, DATA_CONSUMO)
-		SELECT NOW(), 'ESTOQUE_PRODUTO', :produto, NULL FROM DUAL
-		WHERE NOT EXISTS (SELECT 1 FROM ${c.PRI}.fila_api_sax WHERE OBJETO = 'ESTOQUE_PRODUTO' AND OBJETO_ID = :produto
-			AND (DATA_CONSUMO IS NULL OR DATA_CONSUMO = '1899-12-30 00:00:00'))`);
-	return 1;
-}
-
 /**
  * Enfileira os avisos de estoque. alvos = [{ produto, setor, ps (prod_setor.CODIGO) }]; seq = instância Sequelize da
  * empresa (a da transação); prefixo = prefixo do banco (lido antes, porque roda depois do commit).
- * Devolve { pendencias, fila }.
+ * Devolve { pendencias }.
  */
 async function avisar(seq, prefixo, alvos) {
 	const PRI = `${prefixo}_principal`;
 	const PUB = `${prefixo}_publico`;
-	const resultado = { pendencias: 0, fila: 0 };
+	const resultado = { pendencias: 0 };
 	if (!alvos.length) return resultado;
 	const tabPri = await tabelasExistentes(seq, PRI);
 	const tabPub = await tabelasExistentes(seq, PUB);
@@ -248,9 +232,6 @@ async function avisar(seq, prefixo, alvos) {
 			} catch (erro) {
 				console.error(`[estoque] aviso à integração ${integracao.api} (produto ${c.produto}, setor ${c.setor}):`, erro.message);
 			}
-		}
-		if (existe('principal.parametro_api_sax') && existe('principal.fila_api_sax')) {
-			try { resultado.fila += await filaApiSax(c); } catch (erro) { console.error(`[estoque] fila_api_sax (produto ${c.produto}):`, erro.message); }
 		}
 	}
 	return resultado;

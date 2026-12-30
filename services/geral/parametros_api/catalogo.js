@@ -1,10 +1,8 @@
 /*
- * O que a tela Parâmetros da API configura (SAX desktop: _Shared/api/uFrmParametrosAPISAX.pas): as situações de pedido,
- * a identificação de produto, as opções da fila e o faturamento de pedido de compra. Os recursos com as permissões
- * GET/POST/PUT/DELETE e as listas de empresas, marcas, fornecedores, setores e centros de custo continuam no banco só
- * para a API do desktop (api-sax): na API do SAX Web valem as permissões e restrições do usuário (do login ou, nos
- * tokens de integração, do colaborador de integração). RECURSOS/METODOS servem à conversão em token de integração
- * (utils/token_api_rotas.js EQUIVALENCIA).
+ * Catálogo dos Parâmetros da API. A API do desktop (ServiceAPI/api-sax) saiu de uso: o que só ela lia (situações de
+ * pedido, identificação de produto, fila de integração, faturamento de pedido de compra e as listas de liberação) não
+ * aparece mais no SAX Web e fica no banco como o desktop (uFrmParametrosAPISAX.pas) gravou. RECURSOS/METODOS servem à
+ * conversão em token de integração (utils/token_api_rotas.js EQUIVALENCIA).
  */
 
 const METODOS = ['GET', 'POST', 'PUT', 'DELETE'];
@@ -33,53 +31,18 @@ const PREFIXOS = RECURSOS.flatMap((g) => g.recursos.map((r) => r.prefixo));
 /** Todas as colunas de permissão (136). */
 const COLUNAS_PERMISSAO = PREFIXOS.flatMap((p) => METODOS.map((m) => `${p}_${m}`));
 
-/** Situações de pedido (gravadas como "EA","AI" em SITUACOES_PEDIDO_COMPRA/VENDA). */
-const SITUACOES = [
-	['EA', 'Em aberto'], ['AP', 'Aprovado parcial'], ['AI', 'Aprovado integral'], ['FP', 'Faturado parcial'],
-	['FI', 'Faturado integral'], ['BM', 'Baixa manual'], ['RE', 'Reprovado'], ['CA', 'Cancelado'],
-].map(([codigo, nome]) => ({ codigo, nome }));
+/** Tabelas filhas apagadas junto com o parâmetro (inclui a antiga parametro_api_sax_setor, que o desktop não limpava). */
+const TABELAS_FILHAS = ['empresas', 'marca', 'fornecedor', 'setor_estoque', 'centro_custo', 'setor_estoque_fila', 'tabela_preco', 'pedido_compra', 'setor']
+	.map((nome) => `parametro_api_sax_${nome}`);
 
-const IDENTIFICACOES = [
-	['CODIGO', 'Código'], ['CODIGO_BARRAS', 'Código de barras'], ['IDENTIFICACAO_1', 'Identificação 1'], ['IDENTIFICACAO_2', 'Identificação 2'],
-].map(([codigo, nome]) => ({ codigo, nome }));
-
-const PEDIDO_FILA = [
-	['IMPORTACAO', 'Pedidos cadastrados pela importação'], ['SAX', 'Pedidos cadastrados pelo SAX'], ['TODOS', 'Todos os pedidos'],
-].map(([codigo, nome]) => ({ codigo, nome }));
-
-const PRODUTO_FILA = [
-	['DESTACADO', 'Produtos destacados (site)'], ['NAO_DESTACADO', 'Produtos não destacados (site)'], ['TODOS', 'Todos os produtos'],
-].map(([codigo, nome]) => ({ codigo, nome }));
-
-/*
- * Listas de liberação: tabela filha, coluna do código e de onde vem o nome. "todos" é a coluna S/N do registro
- * principal que libera tudo (a lista só vale com ela desmarcada). banco: principal ou publico.
- */
-const LISTAS = {
-	empresas: { tabela: 'parametro_api_sax_empresas', coluna: 'EMPRESA_ID', todos: 'PERMITIR_TODAS_EMPRESAS', rotulo: 'Empresas',
-		banco: 'principal', origem: 'empresas', codigo: 'FILIAL', nome: "COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NULLIF(TRIM(NOME_REDUZ), ''), TRIM(RAZAO_SOCIAL))" },
-	marcas: { tabela: 'parametro_api_sax_marca', coluna: 'MARCA_ID', todos: 'PERMITIR_TODAS_MARCAS', rotulo: 'Marcas',
-		banco: 'publico', origem: 'cad_pmar', codigo: 'CODIGO', nome: 'TRIM(DESCRICAO)' },
-	fornecedores: { tabela: 'parametro_api_sax_fornecedor', coluna: 'FORNECEDOR_ID', todos: 'PERMITIR_TODOS_FORNECEDORES', rotulo: 'Fornecedores',
-		banco: 'publico', origem: 'cad_forn', codigo: 'CODIGO', nome: "COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), TRIM(RAZAO_SOCIAL))" },
-	setores: { tabela: 'parametro_api_sax_setor_estoque', coluna: 'SETOR_ESTOQUE_ID', todos: 'PERMITIR_TODOS_SETORES', rotulo: 'Setores de estoque',
-		banco: 'principal', origem: 'setores', codigo: 'CODIGO', nome: 'TRIM(NOME)' },
-	centros_custo: { tabela: 'parametro_api_sax_centro_custo', coluna: 'CENTRO_CUSTO_ID', todos: 'PERMITIR_TODOS_CENTROS_CUSTO', rotulo: 'Centros de custo',
-		banco: 'principal', origem: 'centro_custo', codigo: 'CODIGO', nome: 'TRIM(NOME)' },
-	setores_fila: { tabela: 'parametro_api_sax_setor_estoque_fila', coluna: 'SETOR_ESTOQUE_ID', rotulo: 'Setores de estoque da fila',
-		banco: 'principal', origem: 'setores', codigo: 'CODIGO', nome: 'TRIM(NOME)' },
-	tabelas_preco: { tabela: 'parametro_api_sax_tabela_preco', coluna: 'TABELA_PRECO_ID', rotulo: 'Tabelas de preço da fila',
-		banco: 'publico', origem: 'tab_precos', codigo: 'CODIGO', nome: 'TRIM(DESCRICAO)' },
+/** Colunas que só o desktop usa: um token novo nasce com os mesmos padrões dele; ao alterar, ficam como estão. */
+const PADROES_DESKTOP = {
+	FILA_ATIVA: 'N', PEDIDO_FILA: 'TODOS', PRODUTO_FILA: 'DESTACADO', ATUALIZAR_DADOS_CLIENTE_PEDIDO: 'S', IDENTIFICACAO_PRODUTO: 'CODIGO',
+	SITUACOES_PEDIDO_COMPRA: '"AI"', SITUACOES_PEDIDO_VENDA: '"AI"',
 };
 
-/** Tabelas filhas apagadas junto com o parâmetro (inclui a antiga parametro_api_sax_setor, que o desktop não limpava). */
-const TABELAS_FILHAS = [...Object.values(LISTAS).map((l) => l.tabela), 'parametro_api_sax_pedido_compra', 'parametro_api_sax_setor'];
-
-/** Listas que a tela ainda grava (configuração da fila); as demais ficam como estão no banco. */
-const LISTAS_EDITAVEIS = ['setores_fila', 'tabelas_preco'];
-
-const LIMITES = { descricao: 100, usuario: 100, senha: 100, token: 51, itens: 2000, limite_minuto: 10000, limite_padrao: 120, ips: 1000, dias_direto: 90 };
+const LIMITES = { descricao: 100, usuario: 100, senha: 100, token: 51, limite_minuto: 10000, limite_padrao: 120, ips: 1000, dias_direto: 90 };
 
 module.exports = {
-	METODOS, RECURSOS, PREFIXOS, COLUNAS_PERMISSAO, SITUACOES, IDENTIFICACOES, PEDIDO_FILA, PRODUTO_FILA, LISTAS, LISTAS_EDITAVEIS, TABELAS_FILHAS, LIMITES,
+	METODOS, RECURSOS, PREFIXOS, COLUNAS_PERMISSAO, TABELAS_FILHAS, PADROES_DESKTOP, LIMITES,
 };
