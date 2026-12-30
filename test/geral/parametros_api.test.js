@@ -68,14 +68,14 @@ beforeEach(() => {
 });
 
 describe('catálogo', () => {
-	test('34 recursos, 136 colunas de permissão (só para a API do desktop e a conversão) e as 7 listas, 2 editáveis', () => {
+	test('34 recursos e 136 colunas de permissão (para a conversão), tabelas filhas da exclusão e padrões do desktop', () => {
 		expect(c.PREFIXOS).toHaveLength(34);
 		expect(new Set(c.PREFIXOS).size).toBe(34);
 		expect(c.COLUNAS_PERMISSAO).toHaveLength(136);
 		expect(c.COLUNAS_PERMISSAO).toContain('RASTREIO_NOTA_FISCAL_DELETE');
-		expect(Object.keys(c.LISTAS)).toEqual(['empresas', 'marcas', 'fornecedores', 'setores', 'centros_custo', 'setores_fila', 'tabelas_preco']);
-		expect(c.TABELAS_FILHAS).toEqual(expect.arrayContaining(['parametro_api_sax_pedido_compra', 'parametro_api_sax_setor']));
-		expect(c.LISTAS_EDITAVEIS).toEqual(['setores_fila', 'tabelas_preco']);
+		expect(c.TABELAS_FILHAS).toHaveLength(9);
+		expect(c.TABELAS_FILHAS).toEqual(expect.arrayContaining(['parametro_api_sax_empresas', 'parametro_api_sax_pedido_compra', 'parametro_api_sax_setor']));
+		expect(c.PADROES_DESKTOP).toMatchObject({ FILA_ATIVA: 'N', SITUACOES_PEDIDO_VENDA: '"AI"' });
 	});
 });
 
@@ -92,22 +92,16 @@ describe('regras', () => {
 		expect(regras.mascararToken('')).toBe('');
 	});
 
-	test('situações: leitura e gravação como o desktop', () => {
-		expect(regras.lerSituacoes('"EA","AI"')).toEqual(['EA', 'AI']);
-		expect(regras.lerSituacoes('"XX", "ca"')).toEqual(['CA']);
-		expect(regras.formatarSituacoes(['AI', 'EA', 'AI'])).toBe('"EA","AI"');
-		expect(regras.formatarSituacoes(c.SITUACOES.map((s) => s.codigo))).toHaveLength(39);
-		expect(regras.formatarSituacoes([])).toBe('');
-	});
-
-	test('pedido mínimo de um novo: gera token, descrição como digitada e padrões do desktop', () => {
+	test('pedido mínimo de um novo: gera token e mantém a descrição como digitada', () => {
 		const { dados, problemas } = regras.normalizar({ descricao: ' Loja virtual ' }, { novo: true });
 		expect(problemas).toEqual([]);
 		expect(dados.descricao).toBe('Loja virtual');
 		expect(dados.tipo).toBe('APLICACAO');
 		expect(dados.token).toHaveLength(51);
-		expect(dados).toMatchObject({ ativo: 'S', fila_ativa: 'N', pedido_fila: 'TODOS', produto_fila: 'DESTACADO', atualizar_cliente: 'S', identificacao: 'CODIGO' });
+		expect(dados).toMatchObject({ ativo: 'S' });
 		expect(dados.senha).toBeUndefined();
+		expect(dados.usuario).toBeUndefined();
+		expect(dados.empresa_demander).toBeUndefined();
 		expect(dados).not.toHaveProperty('permissoes');
 		expect(dados).not.toHaveProperty('permitir');
 	});
@@ -128,42 +122,34 @@ describe('regras', () => {
 		expect(regras.normalizar({ descricao: 'X', tipo: 'APLICACAO', colaborador_id: 7 }, { novo: false, tipoAtual: 'INTEGRACAO' }).dados.tipo).toBe('INTEGRACAO');
 	});
 
-	test('problemas: descrição, token inválido, códigos inválidos e faturamento incompleto/repetido', () => {
-		const { problemas } = regras.normalizar({
-			token: 'curto', listas: { setores_fila: [1, 'x'] },
-			faturamento: [{ empresa: 1, transacao: 2, serie: 3, plano: 4, setor: 5, faturar_venda: true }, { empresa: 1, transacao: 2 }],
-		}, { novo: true });
-		expect(problemas).toEqual(expect.arrayContaining([
-			'Informe a descrição.', expect.stringMatching(/51 caracteres/), 'Setores de estoque da fila: há códigos inválidos na lista.',
-			expect.stringMatching(/linha 1: informe transação de venda, série de venda, plano financeiro de venda, setor de venda/),
-			expect.stringMatching(/linha 2: informe série de compra, plano financeiro de compra, setor de compra/),
-			expect.stringMatching(/empresa 1 aparece mais de uma vez/),
-		]));
+	test('problemas: descrição, token e empresa da Demander inválidos', () => {
+		const { problemas } = regras.normalizar({ token: 'curto', empresa_demander: 'x' }, { novo: true });
+		expect(problemas).toEqual(['Informe a descrição.', expect.stringMatching(/51 caracteres/), 'Empresa dos pedidos da Demander: código inválido.']);
 	});
 
-	test('senha: vazia mantém, preenchida troca, limpar apaga; listas da fila sem repetir', () => {
+	test('senha: vazia mantém, preenchida troca, limpar apaga', () => {
 		const base = { descricao: 'X' };
 		expect(regras.normalizar({ ...base, senha: '  ' }, { novo: false }).dados.senha).toBeUndefined();
 		expect(regras.normalizar({ ...base, senha: 'nova' }, { novo: false }).dados.senha).toBe('nova');
 		expect(regras.normalizar({ ...base, senha: 'x', limpar_senha: 'S' }, { novo: false }).dados.senha).toBeNull();
-		const listas = regras.normalizar({ ...base, listas: { tabelas_preco: [2, '2', { codigo: 3 }], marcas: [5] } }, { novo: false }).dados.listas;
-		expect(listas).toEqual({ setores_fila: [], tabelas_preco: [2, 3] });
 	});
 
-	test('colunas: sem as 136 permissões nem o token, situações entre aspas e senha só quando muda', () => {
-		const { dados } = regras.normalizar({ descricao: 'X', permissoes: { PRODUTO: { GET: true } }, situacoes_venda: ['AI', 'EA'] }, { novo: false, tipoAtual: 'APLICACAO' });
-		const col = regras.paraColunas(dados);
-		expect(c.COLUNAS_PERMISSAO.some((k) => k in col)).toBe(false);
-		expect(col).not.toHaveProperty('TOKEN');
-		expect(col).not.toHaveProperty('PERMITIR_TODAS_EMPRESAS');
-		expect(col.SITUACOES_PEDIDO_VENDA).toBe('"EA","AI"');
-		expect(col).not.toHaveProperty('PASSWORD');
-		expect(col).toMatchObject({ COLABORADOR_ID: null, VALIDADE: null, LIMITE_MINUTO: null, IPS_PERMITIDOS: null });
+	test('colunas: nada do que só a API do desktop usava, mesmo vindo no pedido; usuário e senha só quando vêm', () => {
+		const antigo = { fila_ativa: 'S', pedido_fila: 'SAX', situacoes_venda: ['AI', 'EA'], identificacao: 'CODIGO', faturamento: [{ empresa: 1 }], listas: { setores_fila: [1] }, permissoes: { PRODUTO: { GET: true } } };
+		const { dados, problemas } = regras.normalizar({ descricao: 'X', ...antigo }, { novo: false, tipoAtual: 'APLICACAO' });
+		expect(problemas).toEqual([]);
+		expect(regras.paraColunas(dados)).toEqual({
+			DESCRICAO: 'X', ATIVO: 'S', COLABORADOR_ID: null, VALIDADE: null, ACEITA_TOKEN_DIRETO_ATE: null, LIMITE_MINUTO: null, IPS_PERMITIDOS: null,
+		});
+		const comAcesso = regras.normalizar({ descricao: 'X', usuario: 'demander', senha: 's', empresa_demander: 0 }, { novo: false }).dados;
+		expect(regras.paraColunas(comAcesso)).toMatchObject({ USERNAME: 'demander', PASSWORD: 's' });
+		expect(comAcesso.empresa_demander).toBe(0);
+		expect(regras.paraColunas(regras.normalizar({ descricao: 'X', usuario: ' ' }, { novo: false }).dados).USERNAME).toBeNull();
 	});
 
 	test('linha do banco para a tela, sem a senha nem o token completo', () => {
-		const d = regras.deColunas({ ID: 2, DESCRICAO: 'APP', TOKEN, PASSWORD: 'segredo', PRODUTO_FILA: 'TODOS', SITUACOES_PEDIDO_COMPRA: '"AI"', TIPO: 'APLICACAO' });
-		expect(d).toMatchObject({ id: 2, tipo: 'APLICACAO', possui_senha: true, produto_fila: 'TODOS', situacoes_compra: ['AI'], mascarado: 'AAAAAA…1b1c', pode_mostrar: true });
+		const d = regras.deColunas({ ID: 2, DESCRICAO: 'APP', TOKEN, PASSWORD: 'segredo', TIPO: 'APLICACAO' });
+		expect(d).toMatchObject({ id: 2, tipo: 'APLICACAO', possui_senha: true, mascarado: 'AAAAAA…1b1c', pode_mostrar: true });
 		expect(JSON.stringify(d)).not.toContain('segredo');
 		expect(JSON.stringify(d)).not.toContain(TOKEN);
 		const i = regras.deColunas({ ID: 3, TOKEN: null, TOKEN_PREFIXO: 'Ab12Cd34', TIPO: 'INTEGRACAO', COLABORADOR_ID: 7, VALIDADE: new Date(2026, 11, 31) });
@@ -187,68 +173,62 @@ describe('regras', () => {
 
 describe('consulta', () => {
 	test('listagem filtra por texto/ativo/tipo e mascara o token', async () => {
-		banco([['COUNT(*)', [{ total: 1 }]], ['FROM dp_principal.parametro_api_sax p', [{ ID: 1, DESCRICAO: 'E-COMMERCE', TOKEN, ATIVO: 'S', FILA_ATIVA: 'S', TIPO: 'APLICACAO' }]]]);
+		banco([['COUNT(*)', [{ total: 1 }]], ['FROM dp_principal.parametro_api_sax p', [{ ID: 1, DESCRICAO: 'E-COMMERCE', TOKEN, ATIVO: 'S', TIPO: 'APLICACAO' }]]]);
 		const r = await servico.listar({ texto: 'loja', ativo: 'S', tipo: 'APLICACAO', limit: 500 });
 		expect(r.total).toBe(1);
-		expect(r.data[0]).toMatchObject({ id: 1, descricao: 'E-COMMERCE', tipo: 'APLICACAO', mascarado: 'AAAAAA…1b1c', ativo: 'S', fila_ativa: 'S', fila_integracao: true });
+		expect(r.data[0]).toMatchObject({ id: 1, descricao: 'E-COMMERCE', tipo: 'APLICACAO', mascarado: 'AAAAAA…1b1c', ativo: 'S', principal: true });
 		expect(JSON.stringify(r)).not.toContain(TOKEN);
-		const [sql, rep] = b.consultar.mock.calls[1];
+		const [sql, rep] = b.consultar.mock.calls[2];
 		expect(sql).toMatch(/LIMIT 100 OFFSET 0/);
 		expect(sql).toMatch(/TOKEN_HASH = SHA2\(:exato, 256\)/);
 		expect(rep).toEqual({ exato: 'loja', parte: '%loja%', ativo: 'S', tipo: 'APLICACAO' });
 	});
 
-	test('listagem: filtro avançado, coluna escolhida e só o total', async () => {
-		// A coluna escolhida também tem COUNT(*): a consulta dos dados (com ORDER BY) vem primeiro
-		banco([['ORDER BY', [{ ID: 5, TIPO: 'INTEGRACAO', TOKEN_PREFIXO: 'Ab12Cd34', col_faturamento: 2 }]], ['COUNT(*)', [{ total: 3 }]]]);
+	test('listagem: filtro avançado, ordem e só o total; coluna que saiu é ignorada', async () => {
+		banco([['ORDER BY', [{ ID: 5, TIPO: 'INTEGRACAO', TOKEN_PREFIXO: 'Ab12Cd34' }]], ['COUNT(*)', [{ total: 3 }]]]);
 		const avancado = JSON.stringify({ op: 'E', itens: [{ campo: 'tipo', operador: 'em', valor: ['INTEGRACAO'] }] });
 		expect(await servico.listar({ avancado, somente_total: '1' })).toEqual({ total: 3 });
-		const r = await servico.listar({ avancado, colunas: 'codigo,faturamento', ordem: JSON.stringify([{ campo: 'faturamento', ordem: 'desc' }]) });
-		expect(r.data[0]).toMatchObject({ mascarado: 'Ab12Cd34…', col_faturamento: 2 });
+		const r = await servico.listar({ avancado, colunas: 'codigo,faturamento,fila_ativa', ordem: JSON.stringify([{ campo: 'validade', ordem: 'desc' }]) });
+		expect(r.data[0]).toMatchObject({ mascarado: 'Ab12Cd34…' });
 		const sql = b.consultar.mock.calls[b.consultar.mock.calls.length - 1][0];
-		expect(sql).toMatch(/`col_faturamento`/);
-		expect(sql).toMatch(/ORDER BY `col_faturamento` DESC, p\.ID/);
+		expect(sql).toMatch(/ORDER BY p\.VALIDADE DESC, p\.ID/);
+		expect(sql).not.toMatch(/faturamento|FILA_ATIVA/);
 		await expect(servico.listar({ avancado: '{"op":"E","itens":[{"campo":"senha","operador":"igual","valor":"x"}]}' })).rejects.toThrow();
 	});
 
-	test('opções do faturamento: compra/venda com as séries da transação', async () => {
-		banco([
-			['FROM dp_principal.transacoes T', [
-				{ CODIGO: 10, NOME: 'COMPRA', ENT_SAI: 'E', TIPO: 'C', PLANO: 40, PLANO_NOME: 'COMPRAS', SETOR: 2, SERIE1: 5, SERIE2: 6 },
-				{ CODIGO: 20, NOME: 'VENDA', ENT_SAI: 'S', TIPO: 'V', PLANO: null, SETOR: 3, SERIE1: 7 },
-			]],
-			['FROM dp_principal.series', [{ codigo: 5, nome: 'NF-E' }, { codigo: 7, nome: 'NFC-E' }]],
-			['FROM dp_principal.setores', [{ codigo: 2, nome: 'LOJA' }]],
-		]);
-		const r = await servico.opcoesFaturamento(1);
-		expect(r.compra).toEqual([{ codigo: 10, nome: 'COMPRA', plano: 40, plano_nome: 'COMPRAS', setor: 2, series: [{ codigo: 5, nome: 'NF-E' }] }]);
-		expect(r.venda[0].plano).toBe(0);
-		expect(r.venda[0].series).toEqual([{ codigo: 7, nome: 'NFC-E' }]);
-		expect(r.setores).toHaveLength(1);
+	const DEMANDER = ['integracao_demander', [{ codigo: 1, nome: 'LOJA' }, { codigo: 3, nome: 'FILIAL' }]];
+	const filtros = require('../../services/geral/parametros_api/filtros');
+
+	test('usuário da Demander: coluna e filtro só com a integração ativa em empresa liberada', async () => {
+		const temUsuario = async (req) => (await filtros.catalogo(req)).campos.some((x) => x.campo === 'usuario');
+		banco([]);
+		expect(await temUsuario({ supervisor: 'S' })).toBe(false);
+		banco([DEMANDER]);
+		expect(await temUsuario({ supervisor: 'S' })).toBe(true);
+		expect(await temUsuario({ userId: 2, _filiaisPermitidas: [2] })).toBe(false);
+		expect((await filtros.permitido({ supervisor: 'S' }))('usuario', filtros.colunas().usuario)).toBe(true);
+	});
+
+	test('opções: empresas da Demander liberadas ao usuário; base sem a integração: nenhuma', async () => {
+		banco([DEMANDER]);
+		expect((await servico.opcoes({ userId: 2, _filiaisPermitidas: [3] })).demander).toEqual({ empresas: [{ codigo: 3, nome: 'FILIAL' }] });
+		b.consultar.mockRejectedValue(new Error("Table 'x.integracao_demander' doesn't exist"));
+		expect((await servico.opcoes(null)).demander).toEqual({ empresas: [] });
+	});
+
+	test('um parâmetro: empresas null = todas, ou as da lista', async () => {
+		banco([['WHERE ID = :id', [{ ID: 2, PERMITIR_TODAS_EMPRESAS: 'S' }]]]);
+		expect((await servico.ler(2)).empresas).toBeNull();
+		banco([['parametro_api_sax_empresas', [{ codigo: 1 }, { codigo: 3 }]], ['WHERE ID = :id', [{ ID: 2, PERMITIR_TODAS_EMPRESAS: 'N' }]]]);
+		expect((await servico.ler(2)).empresas).toEqual([1, 3]);
 	});
 });
 
 describe('gravação', () => {
-	const cadastros = (extra = []) => banco([
-		...extra,
-		['TOKEN_HASH = :h OR TOKEN = :token', []],
-		['FROM dp_principal.empresas', (rep) => rep.codigos.map((codigo) => ({ codigo, nome: `EMPRESA ${codigo}` }))],
-		['FROM dp_publico.tab_precos', (rep) => rep.codigos.filter((x) => x !== 99).map((codigo) => ({ codigo, nome: 'TABELA' }))],
-		['FROM dp_principal.transacoes T', [
-			{ CODIGO: 10, NOME: 'COMPRA', ENT_SAI: 'E', TIPO: 'C', SERIE1: 5 },
-			{ CODIGO: 20, NOME: 'VENDA', ENT_SAI: 'S', TIPO: 'V', SERIE1: 7 },
-		]],
-		['FROM dp_principal.series WHERE', [{ codigo: 5, nome: 'S5' }, { codigo: 7, nome: 'S7' }]],
-		['FROM dp_principal.plano_financeiro WHERE CODIGO IN', [{ codigo: 40, tipo: 'O', ativo: 'S' }, { codigo: 41, tipo: 'T', ativo: 'S' }]],
-		['FROM dp_principal.setores WHERE CODIGO IN', [{ codigo: 2 }]],
-	]);
-	const pedido = (mais = {}) => ({
-		descricao: 'Loja', token: TOKEN, listas: { tabelas_preco: [3] },
-		faturamento: [{ empresa: 1, transacao: 10, serie: 5, plano: 40, setor: 2, faturar_venda: true, transacao_venda: 20, serie_venda: 7, plano_venda: 40, setor_venda: 2 }],
-		...mais,
-	});
+	const cadastros = (extra = []) => banco([...extra, ['TOKEN_HASH = :h OR TOKEN = :token', []], ['integracao_demander', [{ codigo: 1, nome: 'LOJA' }]]]);
+	const pedido = (mais = {}) => ({ descricao: 'Loja', token: TOKEN, ...mais });
 
-	test('novo: insere o principal com o hash, regrava as listas da fila e o faturamento, numa transação', async () => {
+	test('novo: insere o principal com o hash e os padrões do desktop, sem mexer nas listas', async () => {
 		cadastros();
 		const r = await servico.salvar(0, pedido());
 		expect(b.emTransacao).toHaveBeenCalled();
@@ -256,18 +236,25 @@ describe('gravação', () => {
 		expect(r.token).toBeUndefined();
 		const [sqlIns, cols] = b.inserir.mock.calls[0];
 		expect(sqlIns).toMatch(/INSERT INTO dp_principal.parametro_api_sax \(/);
-		expect(cols).toMatchObject({ TOKEN, TIPO: 'APLICACAO', DESCRICAO: 'Loja', TOKEN_HASH: integracao.hash(TOKEN), TOKEN_PREFIXO: TOKEN.slice(0, 8) });
+		expect(cols).toMatchObject({ TOKEN, TIPO: 'APLICACAO', DESCRICAO: 'Loja', TOKEN_HASH: integracao.hash(TOKEN), TOKEN_PREFIXO: TOKEN.slice(0, 8), ...c.PADROES_DESKTOP });
 		expect(cols).not.toHaveProperty('PERMITIR_TODAS_EMPRESAS');
-		const sqls = b.executar.mock.calls.map(([s]) => s);
-		expect(sqls.filter((s) => s.startsWith('DELETE'))).toHaveLength(3);
-		expect(sqls.some((s) => s.includes('parametro_api_sax_empresas'))).toBe(false);
-		expect(sqls).toEqual(expect.arrayContaining([
-			expect.stringMatching(/INSERT INTO dp_principal.parametro_api_sax_tabela_preco \(PARAMETRO_API_SAX_ID, TABELA_PRECO_ID\) VALUES \(:id, :c0\)/),
-			expect.stringMatching(/INSERT INTO dp_principal.parametro_api_sax_pedido_compra/),
-		]));
-		const [, repFat] = b.executar.mock.calls.find(([s]) => s.includes('parametro_api_sax_pedido_compra ('));
-		expect(repFat).toMatchObject({ id: 9, empresa: 1, transacao: 10, serie: 5, faturar: 'S', transacao_venda: 20, serie_venda: 7 });
+		expect(b.executar).not.toHaveBeenCalled();
 		expect(JSON.stringify(r.depois)).not.toContain(TOKEN);
+	});
+
+	test('empresa da Demander: uma só, todas (0) e recusa a que não tem a integração', async () => {
+		cadastros();
+		const r = await servico.salvar(0, pedido({ usuario: 'demander', senha: 's', empresa_demander: 1 }));
+		const chamadas = () => b.executar.mock.calls.map(([s, rep]) => [s, rep]);
+		expect(chamadas()[0]).toEqual([expect.stringMatching(/SET PERMITIR_TODAS_EMPRESAS/), { id: 9, todas: 'N' }]);
+		expect(chamadas()[2]).toEqual([expect.stringMatching(/INSERT INTO dp_principal.parametro_api_sax_empresas/), { id: 9, empresa: 1 }]);
+		expect(r.depois).toMatchObject({ usuario: 'demander', empresas: '1' });
+		b.executar.mockClear();
+		expect((await servico.salvar(0, pedido({ empresa_demander: 0 }))).depois.empresas).toBe('Todas');
+		expect(chamadas()).toHaveLength(2);
+		b.inserir.mockClear();
+		await expect(servico.salvar(0, pedido({ empresa_demander: 8 }))).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/empresa 8 não tem a integração Demander ativa/) });
+		expect(b.inserir).not.toHaveBeenCalled();
 	});
 
 	test('novo de integração: confere o usuário, gera o token e, sem a coluna TOKEN_CIFRADO, grava só o hash', async () => {
@@ -286,15 +273,18 @@ describe('gravação', () => {
 	});
 
 	test('alterar: trava, atualiza sem mexer na senha nem no token e registra o antes', async () => {
-		cadastros([['FROM dp_principal.parametro_api_sax WHERE ID = :id FOR UPDATE', [{ ID: 2, DESCRICAO: 'APP', TOKEN, PASSWORD: 'x', TIPO: 'APLICACAO' }]]]);
-		const r = await servico.salvar(2, pedido({ faturamento: [] }));
-		const [sqlUp, rep] = b.executar.mock.calls.find(([s]) => s.startsWith('UPDATE'));
+		cadastros([['FROM dp_principal.parametro_api_sax WHERE ID = :id FOR UPDATE', [{ ID: 2, DESCRICAO: 'APP', TOKEN, PASSWORD: 'x', USERNAME: 'demander', PERMITIR_TODAS_EMPRESAS: 'S', TIPO: 'APLICACAO' }]]]);
+		const r = await servico.salvar(2, pedido({ fila_ativa: 'N', faturamento: [] }));
+		expect(b.executar).toHaveBeenCalledTimes(1);
+		const [sqlUp, rep] = b.executar.mock.calls[0];
+		expect(sqlUp).not.toMatch(/FILA|SITUACOES|IDENTIFICACAO|USERNAME|EMPRESAS/);
 		expect(sqlUp).toMatch(/WHERE ID = :ID_ATUAL/);
 		expect(sqlUp).not.toMatch(/PASSWORD/);
 		expect(sqlUp).not.toMatch(/ TOKEN = |TOKEN_HASH/);
 		expect(rep.ID_ATUAL).toBe(2);
 		expect(r).toMatchObject({ id: 2, novo: false, senha_alterada: false, logs: [['2', 'PARAMETRO MaestriaTech API 2/Loja']] });
 		expect(r.antes.descricao).toBe('APP');
+		expect(r.depois).toMatchObject({ usuario: r.antes.usuario, empresas: r.antes.empresas });
 	});
 
 	test('alterar um inexistente: 404', async () => {
@@ -306,26 +296,6 @@ describe('gravação', () => {
 		cadastros([['TOKEN_HASH = :h OR TOKEN = :token', [{ ID: 1 }]]]);
 		await expect(servico.salvar(0, pedido())).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/parâmetro 1/) });
 		expect(b.inserir).not.toHaveBeenCalled();
-	});
-
-	test('códigos inexistentes, série fora da transação e plano totalizador: 422 com a lista', async () => {
-		cadastros();
-		const p = pedido({ listas: { tabelas_preco: [3, 99] }, faturamento: [{ empresa: 1, transacao: 10, serie: 7, plano: 41, setor: 8 }] });
-		const erro = await servico.salvar(0, p).catch((e) => e);
-		expect(erro.status).toBe(422);
-		expect(erro.detalhes.erros).toEqual([
-			'Tabelas de preço da fila: não encontrado(s) 99.',
-			'Faturamento de pedido de compra, linha 1: a série 7 não pertence à transação de compra 10.',
-			'Faturamento de pedido de compra, linha 1: o plano financeiro de compra 41 é totalizador; escolha um operacional.',
-			'Faturamento de pedido de compra, linha 1: setor de compra 8 não encontrado.',
-		]);
-		expect(b.inserir).not.toHaveBeenCalled();
-	});
-
-	test('transação de venda usada como compra é recusada', async () => {
-		cadastros();
-		const erro = await servico.salvar(0, pedido({ faturamento: [{ empresa: 1, transacao: 20, serie: 7, plano: 40, setor: 2 }] })).catch((e) => e);
-		expect(erro.message).toMatch(/transação de compra 20 não é uma transação de compra ativa da empresa 1/);
 	});
 
 	test('excluir apaga as filhas que existem na base (inclusive a antiga de setores) e o principal', async () => {
@@ -424,9 +394,9 @@ describe('gravação', () => {
 		await expect(servico.converter(1, {}, { podeConceder: async () => true, supervisor: true })).rejects.toMatchObject({ status: 409 });
 	});
 
-	test('o parâmetro 1 (fila de integração) não é excluído', async () => {
+	test('o parâmetro 1 (MaestriaTech e aplicativo) não é excluído', async () => {
 		banco([['FOR UPDATE', [{ ID: 1, DESCRICAO: 'E-COMMERCE', TOKEN }]]]);
-		await expect(servico.excluir(1)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/fila de integração/) });
+		await expect(servico.excluir(1)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/SAX Web e pelo aplicativo/) });
 		expect(b.executar).not.toHaveBeenCalled();
 	});
 });

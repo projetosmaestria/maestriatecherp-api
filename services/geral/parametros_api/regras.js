@@ -45,20 +45,6 @@ function dataHora(v) {
 	return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
 }
 
-const CODIGOS_SITUACAO = c.SITUACOES.map((s) => s.codigo);
-
-/** '"EA","AI"' → ['EA', 'AI'] (só códigos conhecidos, na ordem do desktop). */
-const lerSituacoes = (texto) => {
-	const achados = new Set(String(texto || '').toUpperCase().match(/[A-Z]{2}/g) || []);
-	return CODIGOS_SITUACAO.filter((s) => achados.has(s));
-};
-
-/** ['AI', 'EA'] → '"EA","AI"' (vazio quando nenhuma, como o desktop). */
-const formatarSituacoes = (lista) => {
-	const marcadas = new Set(lista);
-	return CODIGOS_SITUACAO.filter((s) => marcadas.has(s)).map((s) => `"${s}"`).join(',');
-};
-
 const sn = (v) => (v === true || v === 'S' || v === 's' || v === 1 || v === '1' || v === 'true' ? 'S' : 'N');
 const ehS = (v) => sn(v) === 'S';
 const texto = (v) => String(v ?? '').trim();
@@ -66,45 +52,11 @@ const inteiro = (v) => {
 	const n = Number(v);
 	return Number.isInteger(n) && n > 0 ? n : 0;
 };
-const umDe = (valor, lista, padrao) => (lista.some((i) => i.codigo === valor) ? valor : padrao);
-
-/** Códigos inteiros positivos, sem repetir; os inválidos vão para "invalidos". */
-function codigos(lista) {
-	const validos = [];
-	const invalidos = [];
-	for (const v of Array.isArray(lista) ? lista : []) {
-		const n = inteiro(typeof v === 'object' && v ? v.codigo : v);
-		if (!n) invalidos.push(v);
-		else if (!validos.includes(n)) validos.push(n);
-	}
-	return { validos, invalidos };
-}
-
-/** Uma linha do faturamento de pedido de compra; problemas com o número da linha. */
-function linhaFaturamento(l, i, problemas) {
-	const n = i + 1;
-	const f = {
-		empresa: inteiro(l.empresa), transacao: inteiro(l.transacao), serie: inteiro(l.serie), plano: inteiro(l.plano), setor: inteiro(l.setor),
-		faturar_venda: ehS(l.faturar_venda),
-	};
-	const faltam = [['empresa', 'empresa'], ['transacao', 'transação de compra'], ['serie', 'série de compra'], ['plano', 'plano financeiro de compra'], ['setor', 'setor de compra']]
-		.filter(([k]) => !f[k]).map(([, r]) => r);
-	if (f.faturar_venda) {
-		Object.assign(f, { transacao_venda: inteiro(l.transacao_venda), serie_venda: inteiro(l.serie_venda), plano_venda: inteiro(l.plano_venda), setor_venda: inteiro(l.setor_venda) });
-		faltam.push(...[['transacao_venda', 'transação de venda'], ['serie_venda', 'série de venda'], ['plano_venda', 'plano financeiro de venda'], ['setor_venda', 'setor de venda']]
-			.filter(([k]) => !f[k]).map(([, r]) => r));
-	} else {
-		Object.assign(f, { transacao_venda: null, serie_venda: null, plano_venda: null, setor_venda: null });
-	}
-	if (faltam.length) problemas.push(`Faturamento de pedido de compra, linha ${n}: informe ${faltam.join(', ')}.`);
-	return f;
-}
-
 /**
  * Pedido da tela → { dados, problemas }. A senha só muda quando vem preenchida (ou com limpar_senha). O token não é
  * alterado por aqui (só por "Gerar novo token"); num parâmetro novo de aplicação pode vir digitado (ou é gerado).
- * Permissões por recurso e as listas de empresas, marcas, fornecedores, setores e centros de custo não são mais
- * gravadas pela tela: na API valem as permissões e restrições do usuário (as colunas ficam para a API do desktop).
+ * O usuário e a senha (Basic Auth) e a empresa são o acesso da Demander: sem o campo no pedido, ficam como estão. O que
+ * só a API do desktop usava (fila, situações, faturamento, liberações) não é lido nem gravado.
  */
 function normalizar(pedido, { novo, tipoAtual = null }) {
 	const p = pedido && typeof pedido === 'object' ? pedido : {};
@@ -123,27 +75,18 @@ function normalizar(pedido, { novo, tipoAtual = null }) {
 		if (!TOKEN_VALIDO.test(token)) problemas.push('O token deve ter 51 caracteres: 25 letras ou números, um ponto e mais 25 letras ou números. Use Gerar token.');
 	}
 
-	const usuario = texto(p.usuario);
-	if (usuario.length > L.usuario) problemas.push(`O usuário do Basic Auth tem no máximo ${L.usuario} caracteres.`);
+	const usuario = p.usuario === undefined ? undefined : texto(p.usuario);
+	if (usuario && usuario.length > L.usuario) problemas.push(`O usuário da Demander tem no máximo ${L.usuario} caracteres.`);
 	let senha;
 	if (ehS(p.limpar_senha)) senha = null;
 	else if (texto(p.senha)) senha = texto(p.senha);
-	if (senha && senha.length > L.senha) problemas.push(`A senha do Basic Auth tem no máximo ${L.senha} caracteres.`);
+	if (senha && senha.length > L.senha) problemas.push(`A senha da Demander tem no máximo ${L.senha} caracteres.`);
 
-	const listas = {};
-	for (const nome of c.LISTAS_EDITAVEIS) {
-		const def = c.LISTAS[nome];
-		const { validos, invalidos } = codigos((p.listas || {})[nome]);
-		if (invalidos.length) problemas.push(`${def.rotulo}: há códigos inválidos na lista.`);
-		if (validos.length > L.itens) problemas.push(`${def.rotulo}: no máximo ${L.itens} itens.`);
-		listas[nome] = validos;
-	}
-
-	const faturamento = (Array.isArray(p.faturamento) ? p.faturamento : []).map((l, i) => linhaFaturamento(l || {}, i, problemas));
-	const vistas = new Set();
-	for (const f of faturamento) {
-		if (f.empresa && vistas.has(f.empresa)) problemas.push(`Faturamento de pedido de compra: a empresa ${f.empresa} aparece mais de uma vez.`);
-		vistas.add(f.empresa);
+	// Empresa dos pedidos da Demander: 0 = todas as empresas; ausente = como está
+	let empresa;
+	if (p.empresa_demander !== undefined && p.empresa_demander !== null) {
+		empresa = inteiro(p.empresa_demander);
+		if (!empresa && Number(p.empresa_demander) !== 0) problemas.push('Empresa dos pedidos da Demander: código inválido.');
 	}
 
 	// Segurança (vale para os tokens de integração)
@@ -167,32 +110,24 @@ function normalizar(pedido, { novo, tipoAtual = null }) {
 	if (ipsTexto.length > L.ips) problemas.push(`IPs permitidos: no máximo ${L.ips} caracteres.`);
 
 	const dados = {
-		descricao, tipo, token, usuario: usuario || null, senha,
+		descricao, tipo, token, senha,
+		usuario: usuario === undefined ? undefined : usuario || null,
+		empresa_demander: empresa,
 		ativo: sn(p.ativo ?? 'S'),
-		fila_ativa: sn(p.fila_ativa),
-		pedido_fila: umDe(p.pedido_fila, c.PEDIDO_FILA, 'TODOS'),
-		produto_fila: umDe(p.produto_fila, c.PRODUTO_FILA, 'DESTACADO'),
-		atualizar_cliente: sn(p.atualizar_cliente ?? 'S'),
-		identificacao: umDe(p.identificacao, c.IDENTIFICACOES, 'CODIGO'),
-		situacoes_compra: lerSituacoes(Array.isArray(p.situacoes_compra) ? p.situacoes_compra.join(',') : p.situacoes_compra),
-		situacoes_venda: lerSituacoes(Array.isArray(p.situacoes_venda) ? p.situacoes_venda.join(',') : p.situacoes_venda),
 		colaborador_id: tipo === 'INTEGRACAO' ? colaborador : null,
 		validade, direto_ate: direto, limite_minuto: limite, ips_permitidos: ipsTexto || null,
-		listas,
-		faturamento,
 	};
 	return { dados, problemas };
 }
 
-/** Dados normalizados → colunas de parametro_api_sax (a senha só entra quando muda; o token, só na inclusão). */
+/** Dados normalizados → colunas de parametro_api_sax (usuário e senha só entram quando vêm no pedido; o token, só na inclusão). */
 function paraColunas(d) {
 	const colunas = {
-		DESCRICAO: d.descricao, USERNAME: d.usuario, ATIVO: d.ativo, FILA_ATIVA: d.fila_ativa, PEDIDO_FILA: d.pedido_fila,
-		PRODUTO_FILA: d.produto_fila, ATUALIZAR_DADOS_CLIENTE_PEDIDO: d.atualizar_cliente, IDENTIFICACAO_PRODUTO: d.identificacao,
-		SITUACOES_PEDIDO_COMPRA: formatarSituacoes(d.situacoes_compra), SITUACOES_PEDIDO_VENDA: formatarSituacoes(d.situacoes_venda),
+		DESCRICAO: d.descricao, ATIVO: d.ativo,
 		COLABORADOR_ID: d.colaborador_id, VALIDADE: d.validade, ACEITA_TOKEN_DIRETO_ATE: d.direto_ate,
 		LIMITE_MINUTO: d.limite_minuto, IPS_PERMITIDOS: d.ips_permitidos,
 	};
+	if (d.usuario !== undefined) colunas.USERNAME = d.usuario;
 	if (d.senha !== undefined) colunas.PASSWORD = d.senha;
 	return colunas;
 }
@@ -203,10 +138,7 @@ function deColunas(r) {
 		id: r.ID, descricao: r.DESCRICAO || '', tipo: r.TIPO || 'APLICACAO',
 		mascarado: r.TOKEN ? mascararToken(r.TOKEN) : mascararPrefixo(r.TOKEN_PREFIXO), pode_mostrar: !!(r.TOKEN || r.TOKEN_CIFRADO),
 		usuario: r.USERNAME || '', possui_senha: !!r.PASSWORD,
-		ativo: sn(r.ATIVO ?? 'S'), fila_ativa: sn(r.FILA_ATIVA), pedido_fila: umDe(r.PEDIDO_FILA, c.PEDIDO_FILA, 'TODOS'),
-		produto_fila: umDe(r.PRODUTO_FILA, c.PRODUTO_FILA, 'DESTACADO'), atualizar_cliente: sn(r.ATUALIZAR_DADOS_CLIENTE_PEDIDO ?? 'S'),
-		identificacao: umDe(r.IDENTIFICACAO_PRODUTO, c.IDENTIFICACOES, 'CODIGO'),
-		situacoes_compra: lerSituacoes(r.SITUACOES_PEDIDO_COMPRA), situacoes_venda: lerSituacoes(r.SITUACOES_PEDIDO_VENDA),
+		ativo: sn(r.ATIVO ?? 'S'),
 		colaborador_id: r.COLABORADOR_ID ? Number(r.COLABORADOR_ID) : null,
 		validade: data(r.VALIDADE), direto_ate: data(r.ACEITA_TOKEN_DIRETO_ATE),
 		limite_minuto: r.LIMITE_MINUTO ? Number(r.LIMITE_MINUTO) : null, ips_permitidos: r.IPS_PERMITIDOS || '',
@@ -221,21 +153,19 @@ const textoLog = (id, descricao) => `PARAMETRO MaestriaTech API ${id}/${descrica
 const ROTULO_TIPO = { APLICACAO: 'Aplicação', INTEGRACAO: 'Integração' };
 const dataBr = (v) => (v ? String(v).slice(0, 10).split('-').reverse().join('/') : '');
 
+/** Empresas do acesso da Demander, para o log. */
+const textoEmpresas = (empresas) => (empresas === undefined ? undefined : (empresas === null ? 'Todas' : empresas.join(', ') || 'Nenhuma'));
+
 /** Resumo para a auditoria: o que mudou, sem token nem senha em claro. */
 function resumo(d) {
 	if (!d) return null;
-	const lista = (nome) => (d.listas && d.listas[nome] ? d.listas[nome].join(', ') : '');
 	return {
-		descricao: d.descricao, tipo: ROTULO_TIPO[d.tipo] || d.tipo, usuario: d.usuario || '', ativo: d.ativo, fila_ativa: d.fila_ativa,
-		pedido_fila: d.pedido_fila, produto_fila: d.produto_fila, atualizar_cliente: d.atualizar_cliente, identificacao: d.identificacao,
-		situacoes_compra: d.situacoes_compra.join(', '), situacoes_venda: d.situacoes_venda.join(', '),
+		descricao: d.descricao, tipo: ROTULO_TIPO[d.tipo] || d.tipo, usuario: d.usuario || '', empresas: textoEmpresas(d.empresas), ativo: d.ativo,
 		colaborador: d.colaborador_id || '', validade: dataBr(d.validade), direto_ate: dataBr(d.direto_ate),
 		limite_minuto: d.limite_minuto || '', ips_permitidos: d.ips_permitidos || '',
-		setores_fila: lista('setores_fila'), tabelas_preco: lista('tabelas_preco'),
-		faturamento: (d.faturamento || []).map((f) => `${f.empresa}: ${f.transacao}/${f.serie}${f.faturar_venda ? ` + venda ${f.transacao_venda}/${f.serie_venda}` : ''}`).join('; '),
 	};
 }
 
 module.exports = {
-	novoToken, TOKEN_VALIDO, TIPOS, ROTULO_TIPO, mascararToken, mascararPrefixo, lerSituacoes, formatarSituacoes, normalizar, paraColunas, deColunas, textoLog, resumo, sn, data, dataHora,
+	novoToken, TOKEN_VALIDO, TIPOS, ROTULO_TIPO, mascararToken, mascararPrefixo, normalizar, paraColunas, deColunas, textoLog, resumo, sn, data, dataHora,
 };

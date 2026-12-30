@@ -120,7 +120,7 @@ const semColuna = (erro) => /Unknown column 'XKEY_USUARIO_ID'/i.test(String((err
 /**
  * Colaborador vinculado ao usuário da Xkey no banco da empresa atual (null sem vínculo ou sem a coluna). Inativo ou sem
  * acesso ao sistema conta como bloqueado: o login por usuário e senha também não deixa entrar. Contador com o prazo
- * vencido também.
+ * vencido também. `contador`: o acesso dele nesta empresa é o de contador (atalho do Painel do escritório no login).
  */
 async function colaboradorDoUsuario(usuarioId) {
 	const publico = require('../../databases/sq_publico');
@@ -131,7 +131,8 @@ async function colaboradorDoUsuario(usuarioId) {
 		if (!c) return null;
 		const { ativo, acesso, ...dados } = c;
 		const barrado = sn(c.bloqueado, 'N') || !sn(ativo, 'N') || !sn(acesso, 'N');
-		return { ...dados, bloqueado: barrado || acessoContador.vencido(await acessoContador.lerAgora(c.codigo)) };
+		const doContador = await acessoContador.lerAgora(c.codigo);
+		return { ...dados, bloqueado: barrado || acessoContador.vencido(doContador), contador: doContador.contador };
 	} catch (erro) {
 		if (semColuna(erro)) return null;
 		throw erro;

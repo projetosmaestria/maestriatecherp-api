@@ -310,13 +310,12 @@ describe('importação', () => {
 		expect(falso.gravados(/fatur_refer/)).toHaveLength(1);
 	});
 
-	test('AnyMarket com "Atualizar pedido com CONEMB": pendência e fila da MaestriaTech API', async () => {
+	test('AnyMarket com "Atualizar pedido com CONEMB": pendência, sem alimentar a fila da API do desktop', async () => {
 		falso.quando(/integracao_anymarket/, [{ ok: 1 }]);
-		falso.quando(/parametro_api_sax/, [{ ok: 1 }]);
 		const r = await servico.importar(req(), arquivo(), { dados: DADOS });
-		expect(r.importados[0].notas[0].rastreio.integracoes).toEqual(['ANYMARKET:RASTREIO_TRANSPORTADORA', 'API_SAX:RASTREIO_PEDIDO']);
+		expect(r.importados[0].notas[0].rastreio.integracoes).toEqual(['ANYMARKET:RASTREIO_TRANSPORTADORA']);
 		expect(falso.gravados(/pendencias_integracao/)[0].repl).toMatchObject({ id: expect.any(Number), filial: 1 });
-		expect(falso.gravados(/fila_api_sax/)).toHaveLength(1);
+		expect(falso.gravados(/fila_api_sax/)).toHaveLength(0);
 	});
 
 	test('emitente sem cadastro: grava o conhecimento com o fornecedor escolhido, sem vincular notas', async () => {

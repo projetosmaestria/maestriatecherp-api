@@ -7,7 +7,7 @@ var parametros = require('../../controllers/geral/parametros_api');
 
 router.get('/opcoes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
-	   #swagger.description = 'Catálogo da tela: <b>recursos</b> (grupos com prefixo e rótulo), <b>metodos</b>, <b>situacoes</b> de pedido, <b>identificacoes</b> de produto, opções da fila (<b>pedido_fila</b>, <b>produto_fila</b>), <b>listas</b>, <b>limites</b> e <b>empresas</b>. Exige 470.01.' */
+	   #swagger.description = 'Catálogo da tela: <b>tipos</b> de token, <b>limites</b>, <b>rotas</b> que um token de integração pode acessar, <b>ver_depois</b> e <b>demander.empresas</b> (empresas com a integração Demander ativa, liberadas ao usuário). Exige 470.01.' */
 	parametros.opcoes(req, res);
 });
 
@@ -29,12 +29,6 @@ router.post('/colaborador_integracao', verificarjwt, (req, res) => {
 	parametros.novoColaborador(req, res);
 });
 
-router.get('/faturamento/:empresa', verificarjwt, (req, res) => {
-	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
-	   #swagger.description = 'Opções do faturamento de pedido de compra da empresa: <b>compra</b> (transações de entrada tipo C) e <b>venda</b> (saída tipo V), ativas, cada uma com { codigo, nome, plano, setor, series }, e os <b>setores</b> da empresa. Exige 470.01.' */
-	parametros.faturamento(req, res);
-});
-
 router.get('/token', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
 	   #swagger.description = 'Gera um token novo (25 letras/números + &quot;.&quot; + 25), sem gravar. Exige 470.01.' */
@@ -53,7 +47,7 @@ router.get('/', verificarjwt, (req, res) => {
 
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
-	   #swagger.description = 'Um parâmetro: dados, <b>tipo</b>, <b>mascarado</b> (o completo só por POST /:id/token, quando <b>pode_mostrar</b> e <b>pode_ver</b>), <b>colaborador</b> (integração), segurança (validade, limite, IPs, token direto), último uso, <b>possui_senha</b> (a senha não é devolvida), <b>listas</b> e <b>itens</b> da fila e <b>faturamento</b>. Exige 470.01.' */
+	   #swagger.description = 'Um parâmetro: dados, <b>tipo</b>, <b>mascarado</b> (o completo só por POST /:id/token, quando <b>pode_mostrar</b> e <b>pode_ver</b>), <b>colaborador</b> (integração), segurança (validade, limite, IPs, token direto), último uso, e o acesso da Demander: <b>usuario</b>, <b>possui_senha</b> (a senha não é devolvida) e <b>empresas</b> (null = todas). Exige 470.01.' */
 	parametros.ver(req, res);
 });
 
@@ -83,13 +77,13 @@ router.post('/', verificarjwt, (req, res) => {
 
 router.put('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
-	   #swagger.description = 'Altera o parâmetro. Corpo: <code>{ descricao, ativo: &quot;S&quot;|&quot;N&quot;, colaborador_id (integração), validade, direto_ate, limite_minuto, ips_permitidos, usuario, senha (vazia mantém a atual), limpar_senha, fila_ativa, pedido_fila, produto_fila, atualizar_cliente, identificacao, situacoes_compra: [&quot;AI&quot;], situacoes_venda, listas: { setores_fila, tabelas_preco }, faturamento: [{ empresa, transacao, serie, plano, setor, faturar_venda, transacao_venda, serie_venda, plano_venda, setor_venda }] }</code>. O token muda só por /:id/novo_token. As listas da fila e o faturamento são regravados. 422 com <b>erros</b> quando há dados inválidos, 409 com token repetido. Exige 470.03.' */
+	   #swagger.description = 'Altera o parâmetro. Corpo: <code>{ descricao, ativo: &quot;S&quot;|&quot;N&quot;, colaborador_id (integração), validade, direto_ate, limite_minuto, ips_permitidos, usuario, senha (vazia mantém a atual), limpar_senha, empresa_demander (código; 0 = todas) }</code>. Usuário, senha e empresa são o acesso da Demander (pronta entrega) e, ausentes, ficam como estão. O token muda só por /:id/novo_token. 422 com <b>erros</b> quando há dados inválidos, 409 com token repetido. Exige 470.03.' */
 	parametros.alterar(req, res);
 });
 
 router.delete('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
-	   #swagger.description = 'Exclui o parâmetro e as listas dele. O parâmetro 1 (fila de integração) não é excluído (409). Exige 470.04.' */
+	   #swagger.description = 'Exclui o parâmetro e as listas dele. O parâmetro 1 (SAX Web e aplicativo) não é excluído (409). Exige 470.04.' */
 	parametros.excluir(req, res);
 });
 

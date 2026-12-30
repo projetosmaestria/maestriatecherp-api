@@ -1,4 +1,5 @@
 const { catalogoPublico } = require('../../../utils/filtro_avancado');
+const demander = require('./demander');
 const bancoEmpresa = require('../../../utils/banco_empresa');
 
 /*
@@ -9,7 +10,6 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
 
 const PUB = () => bancoEmpresa.banco('publico');
 const USUARIO_INTEGRACAO = () => `(SELECT TRIM(COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO)) FROM ${PUB()}.cad_vend v WHERE v.CODIGO = p.COLABORADOR_ID)`;
-const FATURAMENTO = '(SELECT COUNT(*) FROM parametro_api_sax_pedido_compra f WHERE f.PARAMETRO_API_SAX_ID = p.ID)';
 const COM_IPS = "IF(TRIM(IFNULL(p.IPS_PERMITIDOS, '')) = '', 'N', 'S')";
 
 const TIPOS = [{ valor: 'APLICACAO', texto: 'Aplicação (com login de usuário)' }, { valor: 'INTEGRACAO', texto: 'Integração (usuário de integração)' }];
@@ -30,9 +30,7 @@ function campos() {
 		ultimo_uso: { rotulo: 'Último uso', grupo: 'Uso', tipo: 'data', sql: 'DATE(p.ULTIMO_USO)' },
 		ultima_forma: { rotulo: 'Forma do último uso', grupo: 'Uso', tipo: 'lista', valorTexto: true, sql: 'p.ULTIMA_FORMA' },
 		ultimo_ip: { rotulo: 'IP do último uso', grupo: 'Uso', tipo: 'texto', sql: 'p.ULTIMO_IP' },
-		usuario: { rotulo: 'Usuário do Basic Auth', grupo: 'Fila e API do desktop', tipo: 'texto', sql: 'p.USERNAME' },
-		fila_ativa: { rotulo: 'Fila ativa', grupo: 'Fila e API do desktop', tipo: 'sn', sql: "IFNULL(p.FILA_ATIVA, 'N')" },
-		faturamento: { rotulo: 'Empresas no faturamento de pedido de compra', grupo: 'Fila e API do desktop', tipo: 'numero', sql: FATURAMENTO },
+		usuario: { rotulo: 'Usuário da Demander', grupo: 'Integração', demander: true, tipo: 'texto', sql: 'p.USERNAME' },
 	};
 }
 
@@ -50,9 +48,7 @@ function colunas() {
 		limite_minuto: { rotulo: 'Limite por minuto', grupo: 'Segurança', tipo: 'numero', dado: 'limite_minuto', ordem: 'limite_minuto' },
 		ips_permitidos: { rotulo: 'IPs permitidos', grupo: 'Segurança', tipo: 'texto', dado: 'ips_permitidos', ordem: false },
 		ultimo_ip: { rotulo: 'IP do último uso', grupo: 'Uso', tipo: 'texto', dado: 'ultimo_ip', ordem: false },
-		usuario: { rotulo: 'Usuário do Basic Auth', grupo: 'Fila e API do desktop', tipo: 'texto', dado: 'usuario', ordem: false },
-		fila_ativa: { rotulo: 'Fila', grupo: 'Fila e API do desktop', tipo: 'fila', dado: 'fila_ativa', ordem: false },
-		faturamento: { rotulo: 'Empresas no faturamento', grupo: 'Fila e API do desktop', tipo: 'numero', sql: FATURAMENTO },
+		usuario: { rotulo: 'Usuário da Demander', grupo: 'Integração', demander: true, tipo: 'texto', dado: 'usuario', ordem: false },
 	};
 }
 
@@ -69,8 +65,10 @@ const ATALHOS = [
 	{ nome: 'Integração sem restrição de IP', definicao: { op: 'E', itens: [{ campo: 'tipo', operador: 'em', valor: ['INTEGRACAO'] }, { campo: 'com_ips', operador: 'nao' }] } },
 ];
 
-async function permitido() {
-	return () => true;
+/** O usuário da Demander só aparece com essa integração ativa. */
+async function permitido(req) {
+	const comDemander = (await demander.empresasAtivas(req)).length > 0;
+	return (chave, item) => !(item && item.demander) || comDemander;
 }
 
 /** GET /parametros_api/filtros — campos, operadores, opções das listas e filtros prontos. */

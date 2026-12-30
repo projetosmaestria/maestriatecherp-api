@@ -181,9 +181,9 @@ async function entrar(req, res) {
 /*
  * Resposta do login com o colaborador já conferido: página inicial, token com a empresa (banco) e os dados do usuário
  * sem credenciais. Usada pelo login por usuário e senha (entrar) e pelo login pelo usuário da Xkey (xkey).
- * `extra` vai junto no token e na resposta (ex.: { xkey: { id, email } }).
+ * `extra` vai junto no token e na resposta (ex.: { xkey: { id, email } }); `soResposta`, só na resposta.
  */
-async function responderComUsuario(req, res, usuario, empresaReq, extra = {}) {
+async function responderComUsuario(req, res, usuario, empresaReq, extra = {}, soResposta = {}) {
     {
         delete usuario.senha
         // Supervisor sempre como 'S'/'N' (o desktop pode gravar com espaço ou minúscula)
@@ -210,7 +210,7 @@ async function responderComUsuario(req, res, usuario, empresaReq, extra = {}) {
         const empresa = empresaReq ? { cnpj: empresaReq.cnpj, prefixo: empresaReq.prefixo, ip: empresaReq.ip } : null;
         const opcoesToken = process.env.JWT_EXPIRACAO ? { expiresIn: process.env.JWT_EXPIRACAO } : {};
         const token = jwt.sign(empresa ? { ...dadosUsuario, ...extra, empresa } : { ...dadosUsuario, ...extra }, process.env.SECRET, opcoesToken)
-        return res.json({ auth: true, token: token, usuario: dadosUsuario, empresa: empresa ? { cnpj: empresa.cnpj, prefixo: empresa.prefixo } : null, ...extra });
+        return res.json({ auth: true, token: token, usuario: dadosUsuario, empresa: empresa ? { cnpj: empresa.cnpj, prefixo: empresa.prefixo } : null, ...extra, ...soResposta });
     }
 }
 
@@ -232,11 +232,11 @@ function erroLogin(res, erro, onde) {
 }
 
 /** Entra na empresa com o colaborador (no banco dela) e responde como o login de sempre, com o nome da empresa. */
-function entrarComColaborador(req, res, empresa, codigo, xkey, nomeEmpresa) {
+function entrarComColaborador(req, res, empresa, { codigo, contador = false }, xkey, nomeEmpresa) {
     return loginXkey.naEmpresa(empresa, async () => {
         const usuario = await Colaborador.findOne({ where: { codigo } });
         if (!usuario) return recusa(res, 403, MSG_SEM_VINCULO, { sem_vinculo: true });
-        return responderComUsuario(req, res, usuario, empresa, { xkey: { id: xkey.id, email: xkey.email }, empresa_nome: nomeEmpresa || empresa.nome || empresa.cnpj });
+        return responderComUsuario(req, res, usuario, empresa, { xkey: { id: xkey.id, email: xkey.email }, empresa_nome: nomeEmpresa || empresa.nome || empresa.cnpj }, { contador });
     });
 }
 
@@ -249,7 +249,7 @@ async function opcoesDeEntrada(usuario, lista, corpo) {
     const remoto = corpo.remoto === true;
     const r = await loginXkey.acessosDoUsuario(usuario, lista, { remoto, cnpjs: corpo.cnpjs });
     const opcoes = r.acessos.map((a) => ({
-        tipo: 'local', cnpj: a.empresa.cnpj, nome: a.nome, colaborador: String(a.colaborador.apelido || a.colaborador.nome || '').trim(), acesso: a,
+        tipo: 'local', cnpj: a.empresa.cnpj, nome: a.nome, colaborador: String(a.colaborador.apelido || a.colaborador.nome || '').trim(), contador: a.colaborador.contador === true, acesso: a,
     }));
     let bloqueado = r.bloqueados.length > 0;
     // Empresas cuja API (servidor próprio) não respondeu: sem outra opção, o login avisa o servidor fora do ar, não "sem vínculo"
@@ -266,12 +266,12 @@ async function opcoesDeEntrada(usuario, lista, corpo) {
             if (rr.auth && rr.empresa && rr.empresa.cnpj) {
                 const cnpj = empresas.normalizarCnpj(rr.empresa.cnpj);
                 const { status, ...resposta } = rr;
-                opcoes.push({ tipo: 'remoto', cnpj, nome: nomeDe(cnpj) || rr.empresa_nome || cnpj, api: grupo.api, resposta,
+                opcoes.push({ tipo: 'remoto', cnpj, nome: nomeDe(cnpj) || rr.empresa_nome || cnpj, api: grupo.api, resposta, contador: rr.contador === true,
                     colaborador: String((rr.usuario && (rr.usuario.apelido || rr.usuario.nome)) || '').trim() });
             } else if (rr.escolher && Array.isArray(rr.empresas)) {
                 for (const e of rr.empresas) {
                     const cnpj = empresas.normalizarCnpj(e.cnpj);
-                    opcoes.push({ tipo: 'remoto', cnpj, nome: e.nome || nomeDe(cnpj) || cnpj, colaborador: String(e.colaborador || ''), api: grupo.api, chave: rr.chave });
+                    opcoes.push({ tipo: 'remoto', cnpj, nome: e.nome || nomeDe(cnpj) || cnpj, colaborador: String(e.colaborador || ''), contador: e.contador === true, api: grupo.api, chave: rr.chave });
                 }
             } else if (rr.bloqueado) {
                 bloqueado = true;
@@ -289,7 +289,7 @@ async function opcoesDeEntrada(usuario, lista, corpo) {
  */
 async function entrarNaOpcao(req, res, opcao, xkey) {
     if (opcao.tipo === 'local') {
-        return entrarComColaborador(req, res, opcao.acesso.empresa, opcao.acesso.colaborador.codigo, xkey, opcao.nome);
+        return entrarComColaborador(req, res, opcao.acesso.empresa, opcao.acesso.colaborador, xkey, opcao.nome);
     }
     let resposta = opcao.resposta;
     if (!resposta) {
@@ -336,7 +336,7 @@ module.exports.xkey = async function (req, res) {
         return res.json({
             auth: false, escolher: true, chave,
             usuario: { nome: usuario.nome, email: usuario.email },
-            empresas: opcoes.map((o) => ({ cnpj: o.cnpj, nome: o.nome, colaborador: o.colaborador })),
+            empresas: opcoes.map((o) => ({ cnpj: o.cnpj, nome: o.nome, colaborador: o.colaborador, contador: o.contador })),
         });
     } catch (erro) {
         return erroLogin(res, erro, 'Erro no login');
@@ -361,7 +361,7 @@ module.exports.xkeyEmpresa = async function (req, res) {
         const colaborador = await loginXkey.naEmpresa(empresa, () => loginXkey.colaboradorDoUsuario(chave.xkey.id));
         if (!colaborador) return recusa(res, 403, MSG_SEM_VINCULO, { sem_vinculo: true });
         if (colaborador.bloqueado) return recusa(res, 403, MSG_BLOQUEADO);
-        return await entrarComColaborador(req, res, empresa, colaborador.codigo, chave.xkey, empresa.nome);
+        return await entrarComColaborador(req, res, empresa, colaborador, chave.xkey, empresa.nome);
     } catch (erro) {
         return erroLogin(res, erro, 'Erro ao entrar na empresa escolhida');
     }

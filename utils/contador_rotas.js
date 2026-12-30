@@ -27,6 +27,7 @@ const BLOQUEADA = { GET: NEGADA, POST: NEGADA, PUT: NEGADA, DELETE: NEGADA };
 /** [caminho, métodos]. O caminho vale para ele e para tudo abaixo; com '$' no fim, só para ele; ':id' = um código. */
 const ROTAS = [
 	// Sessão e recursos comuns das telas
+	['/auth$', consulta(LIVRE)], // as permissões dele mesmo: o login do SAX Web e do aplicativo consulta antes de abrir a sessão
 	['/auth/acesso$', consulta(LIVRE)],
 	['/auth/registro_acesso$', { POST: LIVRE }],
 	['/notificacao', tela(LIVRE)],

@@ -1,0 +1,9 @@
+{
+  "titulo": "Marcar todas as permissões de uma vez",
+  "descricao": "Na tela de permissões, a coluna Conceder ganhou a chave Todas no cabeçalho. Com um clique ela marca ou desmarca todas as permissões do item aberto na árvore (por exemplo, 001 - Cadastro de clientes), sem precisar ligar uma por uma.\nQuando só parte das permissões do item está concedida, a chave fica no meio.\nAs permissões dos outros itens não mudam, e nada é gravado antes de clicar em Salvar.\nOnde fica: Cadastros gerais > Colaboradores > Permissões de acesso e Cadastros gerais > Grupos de usuários > Permissões de acesso.",
+  "modulo": 1,
+  "data_inicio": "2026-12-30",
+  "data_fim": "2027-01-29",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-grupos-de-usuarios/",
+  "imagens": ["1.png", "2.png"]
+}

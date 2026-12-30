@@ -49,7 +49,7 @@ async function anyMarketAtivo(nota, t) {
 	}
 }
 
-/** Pendência do AnyMarket (RASTREIO_TRANSPORTADORA) e fila da API SAX (RASTREIO_PEDIDO), como o desktop. */
+/** Pendência do AnyMarket (RASTREIO_TRANSPORTADORA), como o desktop. A fila da API do desktop (fora de uso) não é alimentada. */
 async function avisarIntegracoes(rastreioId, nota, t) {
 	if (!(await anyMarketAtivo(nota, t))) return [];
 	const geradas = [];
@@ -57,17 +57,6 @@ async function avisarIntegracoes(rastreioId, nota, t) {
 		VALUES (:id, 'RASTREIO_TRANSPORTADORA', 'ANYMARKET', :agora, :filial, 20, '', 0, '')
 		ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { id: rastreioId, agora: agora(), filial: nota.filial }, t);
 	geradas.push('ANYMARKET:RASTREIO_TRANSPORTADORA');
-	try {
-		const [fila] = await b.consultar(`SELECT 1 ok FROM ${b.PRI()}.parametro_api_sax WHERE ID = 1 AND FILA_ATIVA = 'S'`, {}, t);
-		if (fila) {
-			await b.executar(`INSERT INTO ${b.PRI()}.fila_api_sax (DATA_OCORRENCIA, OBJETO, OBJETO_ID, DATA_CONSUMO)
-				SELECT :agora, 'RASTREIO_PEDIDO', :id, NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM ${b.PRI()}.fila_api_sax
-				  WHERE OBJETO = 'RASTREIO_PEDIDO' AND OBJETO_ID = :id AND (DATA_CONSUMO IS NULL OR DATA_CONSUMO = '1899-12-30 00:00:00'))`, { id: rastreioId, agora: agora() }, t);
-			geradas.push('API_SAX:RASTREIO_PEDIDO');
-		}
-	} catch (erro) {
-		if (!/doesn't exist|Unknown column/i.test(String(erro.message))) throw erro;
-	}
 	return geradas;
 }
 

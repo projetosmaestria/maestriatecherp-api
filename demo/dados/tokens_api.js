@@ -28,7 +28,7 @@ async function usuarioIntegracao(nome, permissoes, filiais) {
 async function criarIntegracao(descricao, colaborador, extras = {}) {
   // A resposta traz o token uma única vez (o banco guarda só o hash)
   const r = await u.api('POST', '/parametros_api/', {
-    descricao, tipo: 'INTEGRACAO', ativo: 'S', colaborador_id: colaborador, situacoes_compra: ['AI'], situacoes_venda: ['AI'], ...extras,
+    descricao, tipo: 'INTEGRACAO', ativo: 'S', colaborador_id: colaborador, ...extras,
   });
   return { id: Number(r.id), token: r.token };
 }
@@ -59,10 +59,9 @@ async function gerar(ctx) {
   await usar(mktToken.token, { direto: true });
   await u.api('PUT', `/parametros_api/${mktToken.id}`, {
     descricao: 'Marketplace Exemplo', ativo: 'S', colaborador_id: mkt, validade: dia(10), ips_permitidos: '200.150.10.20', direto_ate: dia(60),
-    situacoes_compra: ['AI'], situacoes_venda: ['AI'],
   });
 
-  const antigo = await u.api('POST', '/parametros_api/', { descricao: 'ERP antigo Exemplo', tipo: 'APLICACAO', ativo: 'S', situacoes_compra: ['AI'], situacoes_venda: ['AI'] });
+  const antigo = await u.api('POST', '/parametros_api/', { descricao: 'ERP antigo Exemplo', tipo: 'APLICACAO', ativo: 'S' });
   await u.sql(`UPDATE ${u.T('principal', 'parametro_api_sax')} SET CLIENTE_GET = 'S', CLIENTE_POST = 'S', CLIENTE_PUT = 'S', PRODUTO_GET = 'S' WHERE ID = ?`, [Number(antigo.id)])
     .catch(() => {});
 

@@ -15,7 +15,8 @@ const { cpfValido, cnpjValido, crtDaEmpresa, CST_IBSCBS_COM_VALORES } = require(
  *   - IE só para CNPJ (o desktop mandava o RG da pessoa física como IE do remetente);
  *   - CT-e anterior vai em docAnt e só repete em infOutros quando não há outro documento (a SEFAZ exige infDoc na subcontratação
  *     e no redespacho, rejeição 693, e o proíbe no redespacho intermediário, 694); substituído vai em infCteSub;
- *   - vTotDFe em todo CT-e (NT 2026.004) e, a partir de 2027, com o IBS e a CBS somados (rejeição 365);
+ *   - vTotDFe em todo CT-e (NT 2026.004) e, a partir de 01/03/2027, com o IBS e a CBS somados (rejeição 365; a NT 2027.001
+ *     manteve a regra de 2026, sem somar, até 28/02/2027);
  *   - indAlteraToma quando o substituto muda o tomador, e a observação da substituição em xObs (o desktop só a gravava);
  *   - sem infTribFed (vPIS/vCOFINS), que saiu do leiaute 4.00;
  *   - unidade da carga fora das seis do leiaute é convertida quando é conhecida (PC, BR, RL → UNIDADE; TO → TON) e recusada
@@ -248,10 +249,13 @@ function conferirDados(d) {
 	return erros;
 }
 
-/** Total do documento: o da prestação em 2026 e, a partir de 2027, mais o IBS e a CBS (NT 2026.004, rejeição 365). */
+/** Início da soma do IBS e da CBS no total do documento (NT 2027.001: a regra de 2026 vale até 28/02/2027 23:59). */
+const INICIO_IBSCBS_NO_TOTAL = '2027-03-01';
+
+/** Total do documento: o da prestação até 28/02/2027 e, a partir de 01/03/2027, mais o IBS e a CBS (NT 2026.004, rejeição 365). */
 function totalDoDocumento(vTPrest, ibsCbs, emissao) {
 	const g = ibsCbs && ibsCbs.gIBSCBS;
-	if (!g || int(String(emissao).slice(0, 4)) < 2027) return vTPrest;
+	if (!g || String(emissao).slice(0, 10) < INICIO_IBSCBS_NO_TOTAL) return vTPrest;
 	return r2(vTPrest + num(g.vIBS) + num(g.gCBS && g.gCBS.vCBS));
 }
 
