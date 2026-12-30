@@ -12,11 +12,10 @@ const { respondeuFiltroInvalido } = require('../../utils/listagem_cadastro');
  * Parâmetros > Parâmetros da API (470 - API SAX; desktop uFrmConsultaParametroAPISAX/uFrmParametrosAPISAX).
  * Só a parte HTTP: permissões, respostas, auditoria e log do desktop. As regras ficam em services/geral/parametros_api.
  *
- *   GET    /parametros_api/opcoes                 catálogo da tela (tipos, situações, opções, rotas de integração) e empresas
+ *   GET    /parametros_api/opcoes                 catálogo da tela (tipos, limites, rotas de integração, empresas com a Demander)
  *   GET    /parametros_api/filtros                campos do filtro avançado e filtros prontos
  *   GET    /parametros_api/colaboradores_integracao  usuários de integração (para escolher o do token)
  *   POST   /parametros_api/colaborador_integracao    cria um usuário de integração (470.02 + 003.02)
- *   GET    /parametros_api/faturamento/:empresa   transações/séries/setores do faturamento de pedido de compra
  *   GET    /parametros_api/token                  um token novo (não grava)
  *   GET    /parametros_api/                       listagem (token mascarado; filtro avançado, colunas e ordem)
  *   GET    /parametros_api/:id                    um parâmetro completo (sem a senha e sem o token)
@@ -46,12 +45,9 @@ const CAMINHO_COLABORADOR = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor
 const LOG = {
 	tabela: 'parametro_api_sax', entidade: 'Parâmetro da API',
 	rotulos: {
-		descricao: 'Descrição', tipo: 'Tipo do token', usuario: 'Usuário (Basic Auth)', ativo: 'Ativo', fila_ativa: 'Fila ativa', pedido_fila: 'Pedidos da fila',
-		produto_fila: 'Produtos da fila', atualizar_cliente: 'Atualizar dados do cliente', identificacao: 'Identificar produtos',
-		situacoes_compra: 'Situações de pedido de compra', situacoes_venda: 'Situações de pedido de venda',
+		descricao: 'Descrição', tipo: 'Tipo do token', usuario: 'Usuário da Demander', empresas: 'Empresa dos pedidos da Demander', ativo: 'Ativo',
 		colaborador: 'Usuário de integração', validade: 'Validade', direto_ate: 'Token direto aceito até',
 		limite_minuto: 'Limite por minuto', ips_permitidos: 'IPs permitidos',
-		setores_fila: 'Setores da fila', tabelas_preco: 'Tabelas de preço da fila', faturamento: 'Faturamento de pedido de compra',
 	},
 };
 
@@ -89,13 +85,7 @@ async function gravarLogs(req, logs) {
 }
 
 module.exports.opcoes = rota('acessar', 'carregar a tela de parâmetros da API', async (req, res) => {
-	res.json(await parametros.opcoes());
-});
-
-module.exports.faturamento = rota('acessar', 'carregar as transações da empresa', async (req, res) => {
-	const empresa = idDe(req.params.empresa);
-	if (!empresa) return res.status(422).json({ message: 'Informe a empresa.' });
-	res.json(await parametros.opcoesFaturamento(empresa));
+	res.json(await parametros.opcoes(req));
 });
 
 /*
@@ -213,9 +203,9 @@ module.exports.ver = rota('acessar', 'carregar o parâmetro da API', async (req,
 const gravar = (novo) => async (req, res) => {
 	const id = novo ? 0 : idDe(req.params.id);
 	if (!novo && !id) return res.status(404).json({ message: 'Parâmetro da API não encontrado.' });
-	const r = await parametros.salvar(id, req.body || {});
+	const r = await parametros.salvar(id, req.body || {}, req);
 	const depois = r.senha_alterada ? { ...r.depois, senha: 'alterada' } : r.depois;
-	await auditoria.registrar(req, { ...LOG, rotulos: { ...LOG.rotulos, senha: 'Senha (Basic Auth)' }, registroId: r.id, acao: novo ? 'I' : 'A', antes: r.antes, depois });
+	await auditoria.registrar(req, { ...LOG, rotulos: { ...LOG.rotulos, senha: 'Senha da Demander' }, registroId: r.id, acao: novo ? 'I' : 'A', antes: r.antes, depois });
 	await gravarLogs(req, r.logs);
 	const resposta = { message: novo ? 'Parâmetro da API cadastrado com sucesso!' : 'Parâmetro da API alterado com sucesso!', id: r.id };
 	// Token de integração novo: vai nesta resposta (depois, só por POST /:id/token)
