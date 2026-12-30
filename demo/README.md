@@ -364,6 +364,7 @@ nas 30 telas (só coincidências genéricas: nomes de bancos do catálogo, de es
 | `MONITOR_CBS_DEMO=S` (em `subir.sh`) | Monitor da CBS do Acesso restrito sem a Xkey: entra com o apelido e a senha do supervisor do banco demo (`Demonstração` / `Demo@2026`) e mostra a empresa do banco (docs/fiscal/monitor_cbs.md) |
 | `demander_simulado.js` | simulador da exportação de dados da Demander (porta 3083, subido por `subir.sh`): devolve o arquivo dos pedidos (registros 16, 17 e 18) e respeita o token; rotas `/_simulador/*` para incluir, alterar e cancelar pedidos. Usado pela tela Integrações > Demander e por `dados/demander.js` |
 | `correios_simulado.js` | simulador da API dos Correios (porta 3101, subido por `subir.sh`): acesso, pré-postagem, PDF da etiqueta (demora na primeira busca, como o PPN-288), declaração de conteúdo e preço |
+| `sicoob_pagamentos_simulado.js` | simulador das APIs de pagamento do Sicoob (porta 3112, subido por `subir.sh`): PIX, boleto, TED e transferência entre contas; rotas `/_simular/*` para assinar, recusar, liquidar e falhar (inclusive perder a conexão depois de gravar) |
 | `sessao.sh`, `sessao.php`, `token.js`, `token_mcp.js` | sessão logada no front, JWT dos colaboradores fictícios e token de conexão do assistente de IA |
 | `sem-cron.js` | desliga as rotinas agendadas na API demo |
 | `gerar_dados.js`, `dados/*.js` | gerador dos dados fictícios |

@@ -217,6 +217,9 @@ remessa CNAB 240 (`services/financeiro/remessa_pagamento/`, documentação em `d
 recusa a baixa e a exclusão do título (gatilhos de `ct_pagar` em `scripts_banco/script_ct_pagar_gatilhos.sql`); a baixa vem
 do retorno do banco por `baixa.baixarPeloRetornoBancario` (conexão com `@pagamento_retorno = 1`).
 
+- **Canal API (Sicoob)**: a remessa vai direto ao banco (`envio_api.js`; "Canal API" em `docs/pagamento_remessa.md`). Envio
+  sem resposta fica "Conferir no banco" e **nunca** é reenviado sozinho: não solte `CHAVE_ENVIO` sem a certeza de que o
+  banco não recebeu. PIX e transferência entre contas só saem no dia do pagamento (não têm cancelamento).
 - Gatilho novo em `ct_pagar` vai no `script_ct_pagar_gatilhos.sql` (o MySQL 5.6 aceita um por momento/evento; ali ficam a
   alçada e a remessa juntas). Não recrie os gatilhos de `ct_pagar` em outro script.
 - Código novo que baixa ou exclui título a pagar trata o erro do gatilho (SQLSTATE 45000) como 409 com a mensagem dele.
@@ -252,6 +255,14 @@ Toda entrega com **tela nova, funcionalidade nova ou recurso novo** cria, no mes
 - A API copia as pastas para a tabela `novidade` (banco público, `services/geral/novidade.js`) ao abrir cada empresa. O modal mostra só o que o usuário ainda não viu (`novidade_visualizacao`). Alterar uma pasta não volta a mostrá-la a quem já viu.
 - O teste `test/geral/novidade_catalogo.test.js` (no `npm test`) reprova pasta fora do padrão.
 - As empresas também cadastram novidades à mão em Parâmetros e Configurações > Novidades (supervisor ou acesso restrito, rota `/novidade`). Ali as novidades da Xkey (origem `X`) são só para consulta.
+
+## Post e vídeo na wiki (obrigatório em toda tela nova)
+
+Toda tela nova sai com o post de ajuda na wiki (skill `post-wiki` do `saxweb-ia`) **e** com o vídeo de tutorial (skill `video-wiki`), que já traz o projeto do vídeo e o áudio de fundo padrão.
+
+- O vídeo é publicado no YouTube, na conta projetosxkey@gmail.com (canal Projetos XKEY), e incorporado no **topo** do post; o passo a passo escrito continua embaixo.
+- **Nunca** envie o MP4 para a mídia da wiki: consome o espaço do servidor.
+- Alteração que muda o que o vídeo mostra pede vídeo novo na mesma entrega, além da revisão do post.
 
 ## Documentação da API: atualizada a cada alteração (obrigatório)
 

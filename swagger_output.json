@@ -28360,7 +28360,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Gera a remessa de um convênio: { convenio, codigos? (títulos escolhidos: todos têm de estar prontos, senão 422 com as pendências), pagar_hoje? (inclui vencidos com pagamento hoje) }. Sem codigos, leva todos os prontos. Exige 1024.02.",
+        "description": "Gera a remessa de um convênio . Sem codigos, leva todos os prontos. Exige 1024.02.",
         "parameters": [
           {
             "name": "body",
@@ -28389,12 +28389,7 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
+        "security": []
       }
     },
     "/pagamento_remessa/cancelar": {
@@ -28402,7 +28397,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Gera a remessa de cancelamento (999) dos pagamentos já enviados ao banco: { codigos: [títulos] }. Título em remessa ainda não enviada: 409 (descarte a remessa). Exige 1024.05.",
+        "description": "Cancela pagamentos já enviados ao banco: { codigos: [títulos] }. Canal por arquivo: gera a remessa de cancelamento (999). Canal API: cancela na hora o que está na fila e o boleto ou a TED agendados (<code>cancelados</code>, <code>erros_api</code>); PIX e transferência já enviados não têm cancelamento. Título em remessa ainda não enviada: 409 (descarte a remessa). Exige 1024.05.",
         "parameters": [
           {
             "name": "body",
@@ -28420,6 +28415,9 @@
         "responses": {
           "201": {
             "description": "Created"
+          },
+          "409": {
+            "description": "Conflict"
           },
           "422": {
             "description": "Unprocessable Entity"
@@ -28541,7 +28539,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Novo convênio: { conta_id, convenio, nsa?, liberacao (M|A), horario_corte (HH:MM), canal (IB|VAN), versao_arquivo, versao_lote, finalidade_ted, ativo, tipos: [códigos de tipo de pagamento] }. Exige 1024.06.",
+        "description": "Novo convênio: { conta_id, convenio, nsa?, liberacao (M|A), horario_corte (HH:MM), canal (IB|VAN no Sicredi, API no Sicoob), versao_arquivo, versao_lote, finalidade_ted, ativo, tipos: [códigos de tipo de pagamento] }. No canal API, também: ambiente (PRODUCAO|TESTES), client_id, a1_origem (PROPRIO|COBRANCA|EMPRESA), a1_arquivo (.pfx em base64) e a1_senha, gravados cifrados e nunca devolvidos. Exige 1024.06.",
         "responses": {
           "200": {
             "description": "OK"
@@ -28603,6 +28601,81 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pagamento_remessa/convenios/{id}/testar": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Testa a conexão do convênio do canal API: autentica em cada API de pagamento do banco, sem movimentar nada. Devolve { ok, apis: [{ api, nome, ok, mensagem }] }. Exige 1024.06.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pagamento_remessa/item/{id}/conferir": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Pagamento enviado pela API que ficou sem resposta do banco (<code>Conferir no banco</code>), conferido no extrato: { pago (S|N), data (quando pago) }. S dá baixa no título; N devolve o título para envio. Exige 1024.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "req": {
+                  "example": "any"
+                },
+                "data": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
           }
         },
         "security": [
@@ -28842,7 +28915,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Libera o lote (remessa aguardando liberação). 409 se algum título mudou depois de gerada. Exige 1024.03.",
+        "description": "Libera o lote (remessa aguardando liberação); no canal API, já envia ao banco o que pode ir hoje e devolve <code>envio</code> com o resultado. 409 se algum título mudou depois de gerada. Exige 1024.03.",
         "parameters": [
           {
             "name": "id",
@@ -28854,6 +28927,66 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pagamento_remessa/{id}/enviar": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Canal API: envia agora ao banco o que está liberado na remessa e ainda não foi. PIX e transferência entre contas só no dia do pagamento; boleto e TED são agendados. Exige 1024.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pagamento_remessa/{id}/consultar": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Canal API: consulta no banco a situação dos pagamentos da remessa (agendado, pago com baixa automática, recusado, aguardando assinatura). Exige 1024.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
           }
         },
         "security": [

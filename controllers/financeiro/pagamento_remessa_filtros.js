@@ -14,15 +14,18 @@ const SITUACOES = [
 	{ valor: 'G', texto: 'Aguardando liberação' }, { valor: 'L', texto: 'Liberada para envio' }, { valor: 'E', texto: 'Enviada ao banco' },
 	{ valor: 'R', texto: 'Com retorno' }, { valor: 'D', texto: 'Descartada' },
 ];
+const CANAIS = [{ valor: 'ARQUIVO', texto: 'Arquivo' }, { valor: 'API', texto: 'API do banco' }];
+const SQL_CANAL = "IF(r.NOME_ARQUIVO LIKE 'API-%', 'API', 'ARQUIVO')";
 const TIPOS = [{ valor: 'I', texto: 'Pagamentos' }, { valor: 'C', texto: 'Cancelamento' }];
 
 function campos() {
 	return {
 		codigo: { rotulo: 'Código da remessa', grupo: 'Remessa', tipo: 'numero', sql: 'r.ID' },
-		nsa: { rotulo: 'Número do arquivo (NSA)', grupo: 'Remessa', tipo: 'numero', sql: 'r.NSA' },
+		nsa: { rotulo: 'Número do arquivo (NSA)', grupo: 'Remessa', tipo: 'numero', sql: 'GREATEST(r.NSA, 0)' },
 		nome_arquivo: { rotulo: 'Nome do arquivo', grupo: 'Remessa', tipo: 'texto', sql: 'r.NOME_ARQUIVO' },
 		tipo: { rotulo: 'Tipo (pagamentos ou cancelamento)', grupo: 'Remessa', tipo: 'lista', valorTexto: true, sql: 'r.TIPO' },
 		situacao: { rotulo: 'Situação', grupo: 'Remessa', tipo: 'lista', valorTexto: true, sql: 'r.SITUACAO' },
+		canal: { rotulo: 'Canal (arquivo ou API do banco)', grupo: 'Remessa', tipo: 'lista', valorTexto: true, sql: SQL_CANAL },
 		gerada_em: { rotulo: 'Data de geração', grupo: 'Remessa', tipo: 'data', sql: 'DATE(r.GERADA_EM)' },
 		enviada_em: { rotulo: 'Data de envio', grupo: 'Remessa', tipo: 'data', sql: 'DATE(r.ENVIADA_EM)' },
 		automatica: { rotulo: 'Gerada pela rotina automática', grupo: 'Remessa', tipo: 'sn', sql: "IF(r.GERADA_POR = 0, 'S', 'N')" },
@@ -48,6 +51,7 @@ function colunas() {
 		valor: { rotulo: 'Valor', grupo: 'Remessa', tipo: 'moeda', padrao: true, dado: 'valor', ordem: 'valor' },
 		retorno: { rotulo: 'Retorno do banco', grupo: 'Retorno', tipo: 'retorno', padrao: true, dado: 'pagos' },
 		situacao: { rotulo: 'Situação', grupo: 'Remessa', tipo: 'situacao_remessa', padrao: true, fixa: true, dado: 'situacao_nome', ordem: 'situacao' },
+		canal: { rotulo: 'Canal', grupo: 'Remessa', tipo: 'texto', sql: "IF(r.NOME_ARQUIVO LIKE 'API-%', 'API do banco', 'Arquivo')" },
 		gerada_por: { rotulo: 'Gerada por', grupo: 'Remessa', tipo: 'texto', dado: 'gerada_por_nome' },
 		liberada_em: { rotulo: 'Liberada em', grupo: 'Remessa', tipo: 'data_hora', dado: 'liberada_em' },
 		liberada_por: { rotulo: 'Liberada por', grupo: 'Remessa', tipo: 'texto', dado: 'liberada_por_nome' },
@@ -73,7 +77,7 @@ async function permitido() {
 /** GET /pagamento_remessa/filtros */
 async function catalogo(req, res) {
 	try {
-		const opcoes = { situacao: SITUACOES, tipo: TIPOS };
+		const opcoes = { situacao: SITUACOES, tipo: TIPOS, canal: CANAIS };
 		const lista = catalogoPublico(campos(), await permitido(req)).map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c));
 		res.json({ campos: lista, atalhos: ATALHOS });
 	} catch (erro) {

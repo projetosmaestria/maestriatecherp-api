@@ -8,16 +8,17 @@ const { ErroCobranca } = require('./comum');
  * aceito em localhost (simuladores do ambiente demo e dos testes).
  *
  * Segurança: chamada a um banco de verdade só com COBRANCA_BANCARIA_LIBERADO=S no .env da API (os servidores de
- * teste têm cópia de bases de clientes com credenciais reais: sem a liberação, só o simulador responde).
+ * teste têm cópia de bases de clientes com credenciais reais: sem a liberação, só o simulador responde). O pagamento a
+ * fornecedores tem a sua própria chave (`liberacao`: PAGAMENTO_BANCARIO_LIBERADO): liberar os boletos não libera pagar.
  */
 
 const TEMPO_LIMITE_MS = Number(process.env.COBRANCA_TEMPO_LIMITE_MS) || 30000;
 const local = (host) => /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(host);
 
-function liberado(url) {
+function liberado(url, variavel = 'COBRANCA_BANCARIA_LIBERADO') {
 	const u = new URL(url);
 	if (local(u.hostname)) return true;
-	return String(process.env.COBRANCA_BANCARIA_LIBERADO || '').toUpperCase() === 'S';
+	return String(process.env[variavel] || '').toUpperCase() === 'S';
 }
 
 // Limite de chamadas: intervalo mínimo entre chamadas da mesma chave (ex.: "756|incluir|<convênio>")
@@ -36,9 +37,9 @@ async function aguardarVez(chave, porSegundo) {
  *              cert, key, ca, passphrase, limite: { chave, porSegundo } })
  * Devolve { status, corpo (texto), json (ou null), cabecalhos }. Falha de rede: ErroCobranca 502 com transitorio = true.
  */
-async function requisicao({ url, metodo = 'GET', cabecalhos = {}, corpo = null, form = null, cert = null, key = null, ca = null, passphrase = null, limite = null }) {
-	if (!liberado(url)) {
-		throw new ErroCobranca(503, 'As chamadas ao banco estão desligadas neste servidor (COBRANCA_BANCARIA_LIBERADO). Use o simulador ou fale com o suporte da Xkey.', { transitorio: false });
+async function requisicao({ url, metodo = 'GET', cabecalhos = {}, corpo = null, form = null, cert = null, key = null, ca = null, passphrase = null, limite = null, liberacao = 'COBRANCA_BANCARIA_LIBERADO' }) {
+	if (!liberado(url, liberacao)) {
+		throw new ErroCobranca(503, `As chamadas ao banco estão desligadas neste servidor (${liberacao}). Use o simulador ou fale com o suporte da MaestriaTech.`, { transitorio: false });
 	}
 	await aguardarVez(limite && limite.chave, limite && limite.porSegundo);
 	const u = new URL(url);
@@ -70,7 +71,7 @@ async function requisicao({ url, metodo = 'GET', cabecalhos = {}, corpo = null, 
 			});
 		});
 		req.on('timeout', () => req.destroy(Object.assign(new Error('tempo esgotado'), { code: 'ETIMEDOUT' })));
-		req.on('error', (erro) => reject(new ErroCobranca(502, `Banco indisponível (${erro.code || erro.message}).`, { transitorio: true, tempoEsgotado: erro.code === 'ETIMEDOUT' })));
+		req.on('error', (erro) => reject(new ErroCobranca(502, `Banco indisponível (${erro.code || erro.message}).`, { transitorio: true, tempoEsgotado: erro.code === 'ETIMEDOUT', codigoRede: erro.code || '' })));
 		if (dados !== null) req.write(dados);
 		req.end();
 	});
