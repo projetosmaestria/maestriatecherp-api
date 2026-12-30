@@ -5,20 +5,21 @@ const db_financeiro = require('../../databases/sq_financeiro');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const servico = require('../../services/financeiro/remessa_pagamento');
+const envioApi = require('../../services/financeiro/remessa_pagamento/envio_api');
 const filtros = require('./pagamento_remessa_filtros');
 
 /*
- * Financeiro > Pagamentos > Pagamentos por remessa (rota /pagamento_remessa; permissão 1024): remessas CNAB 240 de
- * pagamento a fornecedor (Sicredi), títulos a enviar, retorno do banco e convênios. Regras em
- * services/financeiro/remessa_pagamento/index.js. Também: boleto do título (Pagamentos, 115.03) e dados de pagamento do
+ * Financeiro > Pagamentos > Pagamentos por remessa (rota /pagamento_remessa; permissão 1024): remessas de pagamento a
+ * fornecedor (arquivo CNAB 240 no Sicredi, API no Sicoob), títulos a enviar, retorno do banco e convênios. Regras em
+ * services/financeiro/remessa_pagamento/index.js (e envio_api.js, o canal API). Também: boleto do título (Pagamentos, 115.03) e dados de pagamento do
  * fornecedor (Fornecedores, 002.03).
  */
 
 const PERM = {
 	consultar: ['1024.01', 'Consultar (1024.01)', 'consultar os pagamentos por remessa'],
 	gerar: ['1024.02', 'Gerar remessa (1024.02)', 'gerar ou descartar remessas de pagamento'],
-	liberar: ['1024.03', 'Liberar e baixar o arquivo (1024.03)', 'liberar e baixar o arquivo da remessa'],
-	retorno: ['1024.04', 'Importar retorno (1024.04)', 'importar o retorno do banco'],
+	liberar: ['1024.03', 'Liberar e baixar o arquivo (1024.03)', 'liberar a remessa e enviá-la ao banco'],
+	retorno: ['1024.04', 'Importar retorno (1024.04)', 'importar o retorno ou consultar o banco'],
 	cancelar: ['1024.05', 'Cancelar envio ao banco (1024.05)', 'cancelar pagamentos enviados ao banco'],
 	convenios: ['1024.06', 'Configurar convênios (1024.06)', 'configurar os convênios de pagamento'],
 	relatorios: ['1024.07', 'Relatórios (1024.07)', 'emitir relatórios das remessas'],
@@ -59,8 +60,9 @@ const LOG_CONVENIO = {
 	rotulos: {
 		conta_id: 'Conta movimento', convenio: 'Código do convênio', nsa: 'Último número de arquivo', liberacao: 'Liberação do lote', horario_corte: 'Horário de corte',
 		canal: 'Canal', versao_arquivo: 'Versão do layout (arquivo)', versao_lote: 'Versão do layout (lote)', finalidade_ted: 'Finalidade da TED', ativo: 'Situação', tipos: 'Tipos de pagamento',
+		ambiente: 'Ambiente', a1_origem: 'Certificado A1', a1_titular: 'Titular do certificado', a1_validade: 'Validade do certificado', possui_client_id: 'client_id informado',
 	},
-	ignorar: ['id', 'conta_nome', 'filial', 'conta_banco', 'conta_agencia', 'conta_numero', 'banco', 'tipos_nomes'],
+	ignorar: ['id', 'conta_nome', 'filial', 'conta_banco', 'conta_agencia', 'conta_numero', 'banco', 'banco_nome', 'canal_nome', 'tipos_nomes', 'a1_enviado', 'a1_documento', 'ultima_consulta', 'ultima_mensagem'],
 };
 const LOG_REMESSA = {
 	tabela: 'pagamento_remessa', entidade: 'Remessa de pagamento',
@@ -136,6 +138,25 @@ exports.ler = async (req, res) => {
 	}
 };
 
+// O envio de muitos pagamentos passa do tempo da tela (o banco aceita 1 ou 2 por segundo): depois disso segue sozinho
+const ESPERA_ENVIO_MS = 20000;
+
+/** Envia ao banco o que está liberado na remessa (canal API). Erro não desfaz a liberação: volta em `erro`. */
+async function enviarAoBanco(req, rem) {
+	let fim;
+	const espera = new Promise((ok) => { fim = setTimeout(() => ok({ em_andamento: true }), ESPERA_ENVIO_MS); });
+	const envio = envioApi.enviarPendentes(rem.convenio_id, { remessa: rem.id, usuario: req.userId, req })
+		.then((r) => ({ ...envioApi.contar(r), detalhes: detalhesDoEnvio(r) }))
+		.catch((e) => {
+			if (!(e instanceof servico.ErroRemessa)) console.error('[Pagamentos por remessa] envio pela API:', e);
+			return { erro: e instanceof servico.ErroRemessa ? e.message : 'Não foi possível enviar agora. A rotina tenta de novo em alguns minutos.' };
+		});
+	const r = await Promise.race([envio, espera]);
+	clearTimeout(fim);
+	return r;
+}
+const detalhesDoEnvio = (r) => [...r.recusados, ...r.conferir, ...r.nao_enviados, ...r.erros].slice(0, 50).map((x) => ({ codigo: x.codigo, mensagem: x.mensagem }));
+
 /** POST /pagamento_remessa/gerar — { convenio, codigos?, pagar_hoje? } */
 exports.gerar = async (req, res) => {
 	try {
@@ -148,6 +169,8 @@ exports.gerar = async (req, res) => {
 		});
 		if (!r.remessa) return res.status(422).json({ message: 'Nenhum título pronto para enviar neste convênio.' });
 		await auditoria.registrar(req, { ...LOG_REMESSA, registroId: r.remessa.id, acao: 'I', depois: r.remessa, descricao: `${r.remessa.nome_arquivo}, ${r.remessa.qtd} pagamento(s)` });
+		// Convênio da API que libera ao gerar: segue direto para o banco
+		if (r.remessa.canal_api && r.remessa.situacao === 'L') r.envio = await enviarAoBanco(req, { id: r.remessa.id, convenio_id: Number(req.body.convenio) });
 		res.status(201).json(r);
 	} catch (erro) {
 		responderErro(res, erro, 'gerar a remessa');
@@ -161,9 +184,79 @@ exports.liberar = async (req, res) => {
 		if (!await remessaLiberada(req, res, idDe(req.params.id))) return;
 		const r = await servico.liberar(idDe(req.params.id), req.userId);
 		await auditoria.registrar(req, { ...LOG_REMESSA, registroId: r.depois.id, acao: 'A', antes: r.antes, depois: r.depois, descricao: r.depois.nome_arquivo });
-		res.json(r.depois);
+		if (!r.depois.canal_api) return res.json(r.depois);
+		const envio = await enviarAoBanco(req, r.depois);
+		res.json({ ...await servico.lerRemessa(r.depois.id), envio });
 	} catch (erro) {
 		responderErro(res, erro, 'liberar a remessa');
+	}
+};
+
+/** POST /pagamento_remessa/:id/enviar — canal API: envia agora o que está liberado e ainda não foi (o banco estava fora, por exemplo). */
+exports.enviar = async (req, res) => {
+	try {
+		if (!await exigir(req, res, PERM.liberar)) return;
+		const rem = await remessaLiberada(req, res, idDe(req.params.id));
+		if (!rem) return;
+		if (!rem.canal_api) return res.status(409).json({ message: 'Esta remessa vai por arquivo: baixe o arquivo e envie pelo banco.' });
+		if (!['L', 'E', 'R'].includes(rem.situacao)) return res.status(409).json({ message: `A remessa está "${rem.situacao_nome}": libere o lote antes de enviar.` });
+		const envio = await enviarAoBanco(req, rem);
+		const depois = await servico.lerRemessa(rem.id);
+		await auditoria.registrar(req, { ...LOG_REMESSA, registroId: rem.id, acao: 'A', antes: rem, depois, descricao: `${rem.nome_arquivo} enviada pela API do banco` });
+		res.json({ ...depois, envio });
+	} catch (erro) {
+		responderErro(res, erro, 'enviar a remessa ao banco');
+	}
+};
+
+/** POST /pagamento_remessa/:id/consultar — canal API: pergunta ao banco a situação dos pagamentos da remessa. */
+exports.consultar = async (req, res) => {
+	try {
+		if (!await exigir(req, res, PERM.retorno)) return;
+		const rem = await remessaLiberada(req, res, idDe(req.params.id));
+		if (!rem) return;
+		if (!rem.canal_api) return res.status(409).json({ message: 'Esta remessa vai por arquivo: importe o retorno do banco.' });
+		req.origemAuditoria = 'API BANCO';
+		const r = await envioApi.consultar(rem.convenio_id, { remessa: rem.id, forcar: true, req });
+		res.json({ ...await servico.lerRemessa(rem.id), consulta: { ...envioApi.contar(r), detalhes: detalhesDoEnvio(r) } });
+	} catch (erro) {
+		responderErro(res, erro, 'consultar o banco');
+	}
+};
+
+/** POST /pagamento_remessa/item/:id/conferir — { pago: 'S'|'N', data? }: pagamento sem resposta do banco, conferido no extrato. */
+exports.conferir = async (req, res) => {
+	try {
+		if (!await exigir(req, res, PERM.retorno)) return;
+		const pago = req.body && req.body.pago;
+		if (!['S', 'N'].includes(pago)) return res.status(422).json({ message: 'Informe se o pagamento saiu ou não na conta.' });
+		const [remessa] = await servico.remessaDoItem(idDe(req.params.id));
+		if (!remessa) return res.status(404).json({ message: 'Pagamento não encontrado.' });
+		if (!await remessaLiberada(req, res, remessa)) return;
+		const { item, resumo } = await envioApi.resolver(idDe(req.params.id), { pago: pago === 'S', data: req.body.data });
+		await auditoria.registrar(req, {
+			...LOG_REMESSA, registroId: item.remessa, acao: 'A', antes: { situacao_nome: 'Conferir no banco' }, depois: { situacao_nome: pago === 'S' ? 'Pago (conferido no extrato)' : 'Não pago (conferido no extrato)' },
+			descricao: `título ${item.codigo}, conferido no extrato`,
+		});
+		for (const f of resumo.baixas) await auditarBaixa(req, f, 'baixa de pagamento conferido no extrato');
+		res.json({ ok: true, codigo: item.codigo });
+	} catch (erro) {
+		responderErro(res, erro, 'gravar a conferência');
+	}
+};
+
+const auditarBaixa = (req, f, descricao) => auditoria.registrar(req, {
+	tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: f.codigo, acao: 'A', antes: f.antes, depois: f.depois,
+	rotulos: { data_pagamento: 'Data de pagamento', valor_pago: 'Valor pago', juros: 'Juros', desconto: 'Desconto' }, descricao,
+});
+
+/** POST /pagamento_remessa/convenios/:id/testar — autentica nas APIs do banco, sem movimentar nada. */
+exports.testarConvenio = async (req, res) => {
+	try {
+		if (!await exigir(req, res, PERM.convenios)) return;
+		res.json(await envioApi.testar(idDe(req.params.id)));
+	} catch (erro) {
+		responderErro(res, erro, 'testar a conexão com o banco');
 	}
 };
 
@@ -199,13 +292,31 @@ exports.descartar = async (req, res) => {
 	}
 };
 
-/** POST /pagamento_remessa/cancelar — { codigos: [títulos] }: remessa de cancelamento dos pagamentos agendados. */
+/**
+ * POST /pagamento_remessa/cancelar — { codigos: [títulos] }: no canal por arquivo, gera a remessa de cancelamento; no
+ * canal API, cancela na hora (na fila ou agendado no banco). Devolve { remessas, titulos, ja_pedidos, cancelados, erros_api }.
+ */
 exports.cancelar = async (req, res) => {
 	try {
 		if (!await exigir(req, res, PERM.cancelar)) return;
 		const codigos = lista(req.body.codigos);
 		if (!codigos.length) return res.status(422).json({ message: 'Escolha os títulos cujo pagamento será cancelado no banco.' });
-		const r = await servico.cancelarEnvio({ codigos, usuario: req.userId, condicaoFilial: await filiais.condicao(req, 'p.FILIAL') });
+		const condicaoFilial = await filiais.condicao(req, 'p.FILIAL');
+		const situacoes = await servico.canaisDosTitulos(codigos);
+		const daApi = codigos.filter((c) => situacoes.get(c) === 'API');
+		const doArquivo = codigos.filter((c) => situacoes.get(c) !== 'API');
+		const r = doArquivo.length ? await servico.cancelarEnvio({ codigos: doArquivo, usuario: req.userId, condicaoFilial }) : { remessas: [], titulos: [], ja_pedidos: [] };
+		if (daApi.length) {
+			const feito = await envioApi.cancelar({ codigos: daApi, condicaoFilial });
+			const vistos = new Set([...feito.cancelados, ...feito.erros.map((e) => e.codigo)].map(Number));
+			for (const c of daApi) if (!vistos.has(c)) feito.erros.push({ codigo: c, mensagem: 'Está em remessa que ainda aguarda liberação (descarte a remessa) ou não está mais em andamento no banco.' });
+			for (const c of feito.cancelados) await auditoria.registrar(req, { tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: c, acao: 'A', antes: { envio: 'Enviado ao banco' }, depois: { envio: 'Envio cancelado' }, rotulos: { envio: 'Pagamento pelo banco' }, descricao: 'envio ao banco cancelado' });
+			if (!feito.cancelados.length && !r.remessas.length) {
+				const erros = feito.erros.map((e) => `Título ${e.codigo}: ${e.mensagem}`);
+				return res.status(409).json({ message: `Nada foi cancelado.<br>${erros.join('<br>')}`, erros });
+			}
+			Object.assign(r, { cancelados: feito.cancelados, erros_api: feito.erros });
+		}
 		for (const rem of r.remessas) await auditoria.registrar(req, { ...LOG_REMESSA, registroId: rem.id, acao: 'I', depois: rem, descricao: `${rem.nome_arquivo}: cancelamento de ${rem.qtd} pagamento(s)` });
 		res.status(201).json(r);
 	} catch (erro) {
@@ -220,10 +331,7 @@ exports.retorno = async (req, res) => {
 		const r = await servico.importarRetorno({ conteudo: req.body.conteudo, nome: req.body.nome, usuario: req.userId });
 		req.origemAuditoria = 'RETORNO BANCO';
 		for (const f of r.baixas) {
-			await auditoria.registrar(req, {
-				tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: f.codigo, acao: 'A', antes: f.antes, depois: f.depois,
-				rotulos: { data_pagamento: 'Data de pagamento', valor_pago: 'Valor pago', juros: 'Juros', desconto: 'Desconto' }, descricao: 'baixa pelo retorno do banco',
-			});
+			await auditarBaixa(req, f, 'baixa pelo retorno do banco');
 		}
 		const { baixas, ...resto } = r;
 		res.json(resto);
@@ -362,7 +470,7 @@ exports.salvarConvenio = async (req, res) => {
 		if (!await exigir(req, res, PERM.convenios)) return;
 		const id = req.params.id ? idDe(req.params.id) : 0;
 		const r = await servico.salvarConvenio({ ...req.body, id }, req.userId);
-		await auditoria.registrar(req, { ...LOG_CONVENIO, registroId: r.id, acao: id ? 'A' : 'I', antes: convenioLog(r.antes), depois: convenioLog(r.depois), descricao: r.depois.conta_nome });
+		await auditoria.registrar(req, { ...LOG_CONVENIO, registroId: r.id, acao: id ? 'A' : 'I', antes: convenioLog(r.antes), depois: convenioLog(r.depois), descricao: [r.depois.conta_nome, r.client_id_trocado && 'client_id trocado', r.a1_trocado && 'certificado trocado'].filter(Boolean).join(', ') });
 		res.status(id ? 200 : 201).json(r.depois);
 	} catch (erro) {
 		responderErro(res, erro, 'gravar o convênio');
