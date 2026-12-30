@@ -9,7 +9,8 @@ const rotasIntegracao = require('./token_api_rotas');
  *   'NNN.NN'     (ou lista: basta uma) exigida aqui, além da conferência do controller;
  *   NEGADA       nunca, mesmo com a permissão.
  *
- * Fora daqui valem as rotas dos tokens de integração (utils/token_api_rotas.js) que têm permissão: é por elas que a
+ * Fora daqui valem as rotas da lista de origem dos tokens de integração (ROTAS de utils/token_api_rotas.js, sem as de
+ * token_api_rotas_telas.js, que são só das integrações) que têm permissão: é por elas que a
  * empresa libera algo a mais (ex.: 115.01 para consultar o contas a pagar).
  * Tela nova do contador: acrescente a rota aqui, com a permissão da tela.
  */
@@ -180,7 +181,7 @@ function permissaoDaRota(metodo, caminho) {
 		return { permitido: true, codigos: valor === LIVRE ? [] : [].concat(valor) };
 	}
 	// Só as da lista de integração que têm permissão (as livres de lá não valem aqui)
-	const extra = rotasIntegracao.permissaoDaRota(m, p);
+	const extra = rotasIntegracao.permissaoDeOrigem(m, p);
 	return extra.permitido && extra.codigo ? { permitido: true, codigos: [extra.codigo] } : NAO;
 }
 

@@ -3,6 +3,7 @@ const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require('../../utils/filiais_usuario');
 const {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
 	registroParaAcao, podeVer, apelidoUsuario,
@@ -822,6 +823,11 @@ async function incluir(req, res, corpo, { antesDeGravar = null, depoisDeGravar =
 		const erros = [];
 		const permitidas = camposDoTipo(os, contrato);
 		const cab = lerCabecalho(corpo, permitidas, erros);
+		// Token de integração: só nas empresas da Liberação de filial do usuário dele (as telas já oferecem só as liberadas)
+		if (req.integracao && Number(cab.FILIAL) > 0 && !(await filiais.liberada(req, cab.FILIAL))) {
+			const message = `A empresa ${cab.FILIAL} não está liberada para o usuário de integração. Libere em Cadastros > Colaboradores > Liberação de filial.`;
+			return res.status(403).json({ codigo: 'empresa_nao_liberada', message, erros: [message] });
+		}
 		let regrasDoContrato = null;
 		if (contrato) {
 			regrasDoContrato = await require('./contrato_venda').parametros(cab.FILIAL);

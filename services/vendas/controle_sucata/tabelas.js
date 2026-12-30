@@ -23,7 +23,7 @@ const FAIXA_MAXIMA = 9999999.99;
 /** decimal(15,2) */
 const MAXIMO_LANCAMENTO = 9999999999999.99;
 
-/** Permissões. A 718.06 e a 718.08 são usadas pelo desktop, mas não estão no catálogo (no desktop só o supervisor tem). */
+/** Permissões. A 718.06 e a 718.08, conferidas também pelo desktop, entraram no catálogo por script_permissoes_sem_catalogo.sql. */
 const PERMISSOES = {
 	acessar: '718.01',
 	novo: '718.02',

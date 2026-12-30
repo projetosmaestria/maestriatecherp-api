@@ -6,6 +6,8 @@ var acoes = require("../../controllers/geral/veiculo_acoes");
 
 /* GET veiculos */
 router.get('/', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Veículos'] */
+	/* #swagger.description = `Veículos: <code>texto</code> (placa, frota, cliente, modelo ou código), <code>cliente_id</code>, <code>marca_id</code>, <code>combustivel</code>, <code>data_inicial</code> e <code>data_final</code> (cadastro), <code>ordem</code>, <code>offset</code> e <code>limit</code> (padrão 100; -1 = todos). Devolve { total, data }. O token de integração exige a 006.01.` */
     veiculos.index(req, res);
 });
 
@@ -24,12 +26,26 @@ router.get('/:id/contratos', verificarjwt, (req, res) => acoes.contratos(req, re
 /* GET veiculos */
 /* Prévia e "Mais ações" da listagem */
 router.get('/:id/resumo', verificarjwt, (req, res) => veiculos.resumo(req, res));
-router.get('/:id/ordens_servico', verificarjwt, (req, res) => acoes.ordensServico(req, res));
-router.post('/:id/ordens_servico', verificarjwt, (req, res) => acoes.incluirOrdemServico(req, res));
-router.get('/:id/ordens_servico/:os', verificarjwt, (req, res) => acoes.ordemServico(req, res));
+router.get('/:id/ordens_servico', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Veículos'] */
+	/* #swagger.description = `Ordens de serviço de manutenção do veículo, das mais recentes para as mais antigas, com itens, mecânico e fornecedor: <code>situacao</code> (ABERTO, EM EXECUCAO ou FINALIZADO), <code>offset</code> e <code>limit</code> (até 200). Exige 006.01.` */
+	acoes.ordensServico(req, res);
+});
+router.post('/:id/ordens_servico', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Veículos'] */
+	/* #swagger.description = `Nova ordem de serviço de manutenção do veículo: { data_ordem (padrão hoje), data_servico, data_execucao, situacao (ABERTO, EM EXECUCAO ou FINALIZADO; padrão ABERTO), contador (quilometragem ou horímetro), mecanico_id, fornecedor_id, observacoes, produtos: [{ produto_id, quantidade }], servicos: [{ servico_id, quantidade, observacao }] }, com ao menos um produto ou serviço. Datas em AAAA-MM-DD. Fora de ABERTO pede data_execucao; FINALIZADO pede o contador. Devolve { id, message }. Exige 006.03; 404 sem o veículo e 422 com a lista dos problemas. A ordem de serviço do cliente (venda) é o POST /pedidos_venda com tipo 3.` */
+	acoes.incluirOrdemServico(req, res);
+});
+router.get('/:id/ordens_servico/:os', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Veículos'] */
+	/* #swagger.description = `Uma ordem de serviço do veículo completa. Exige 006.01.` */
+	acoes.ordemServico(req, res);
+});
 router.put('/:id/ordens_servico/:os', verificarjwt, (req, res) => acoes.alterarOrdemServico(req, res));
 
 router.get('/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Veículos'] */
+	/* #swagger.description = `Cadastro completo do veículo pelo código. O token de integração exige a 006.01.` */
     veiculos.read(req, res);
 });
 

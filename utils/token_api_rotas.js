@@ -11,15 +11,21 @@
  *                → códigos de permissão, usados ao converter um token em token de integração: o colaborador criado
  *                recebe os códigos das colunas marcadas.
  *
- * Ao liberar uma rota nova para as integrações, acrescente-a aqui com as permissões da tela correspondente.
+ * ROTAS é a lista de origem (vale também para o contador, utils/contador_rotas.js). As demais telas ficam em
+ * utils/token_api_rotas_telas.js, só para os tokens de integração: rota nova entra lá, com a permissão da tela.
  */
+
+const { TELAS, FORA, NA_ROTA } = require('./token_api_rotas_telas');
 
 const LIVRE = true;
 
 const crud = (c) => ({ GET: `${c}.01`, POST: `${c}.02`, PUT: `${c}.03`, DELETE: `${c}.04` });
 const consulta = (codigo) => ({ GET: codigo });
 
-/** [prefixo, recurso, métodos] — o prefixo vale para ele mesmo e para tudo abaixo dele (/produto e /produto/10). */
+/**
+ * [prefixo, recurso, métodos] — o prefixo vale para ele mesmo e para tudo abaixo dele (/produto e /produto/10).
+ * Com '$' no fim, só para ele; ':id' = um código qualquer. Vale a entrada de caminho mais longo.
+ */
 const ROTAS = [
 	// Produtos
 	['/produto', 'Produtos', crud('009')],
@@ -70,30 +76,73 @@ const ROTAS = [
 	['/microrregiao', 'Microrregiões', { GET: LIVRE }],
 	// Acesso do próprio token
 	['/auth/acesso', 'Permissões do usuário da integração', { GET: LIVRE }],
-].map(([prefixo, recurso, metodos]) => ({ prefixo, recurso, metodos }));
+];
 
-// Mais longos primeiro: /auth/acesso antes de /auth, /cliente_contato antes de /cliente
-const ORDENADAS = [...ROTAS].sort((a, b) => b.prefixo.length - a.prefixo.length);
+const compilar = ([caminho, recurso, metodos], daTela = false) => {
+	const exato = caminho.endsWith('$');
+	const prefixo = exato ? caminho.slice(0, -1) : caminho;
+	return { prefixo, recurso, metodos, exato, daTela, regex: new RegExp(`^${prefixo.replace(/:id/g, '[^/]+')}${exato ? '$' : '(?:/|$)'}`) };
+};
+
+/** Linha de TELAS → métodos. Na gravação por lista, ter uma permissão da leitura também basta: a exata é a do controller. */
+function metodosDaTela(leitura, gravacao) {
+	const m = {};
+	if (leitura) m.GET = leitura;
+	if (Array.isArray(gravacao)) m.POST = m.PUT = [...new Set([...gravacao, ...(typeof leitura === 'string' && leitura !== NA_ROTA ? [leitura] : Array.isArray(leitura) ? leitura : [])])];
+	else if (gravacao && typeof gravacao === 'object') Object.assign(m, gravacao);
+	else if (gravacao) m.POST = m.PUT = gravacao;
+	return m;
+}
+
+// Mais longos primeiro: /auth/acesso antes de /auth, /cliente_contato antes de /cliente; no mesmo caminho, a exata e a de TELAS
+const ordenar = (lista) => [...lista].sort((a, b) => b.prefixo.length - a.prefixo.length || Number(b.exato) - Number(a.exato) || Number(b.daTela) - Number(a.daTela));
+const DE_ORIGEM = ordenar(ROTAS.map((r) => compilar(r)));
+const TODAS = ordenar([...DE_ORIGEM, ...TELAS.map(([caminho, recurso, leitura, gravacao]) => compilar([caminho, recurso, metodosDaTela(leitura, gravacao)], true))]);
 
 const METODO = { HEAD: 'GET', OPTIONS: 'GET', PATCH: 'PUT' };
 
-/**
- * Permissão de uma chamada: { permitido, codigo (null = livre), recurso }. caminho = req.originalUrl (sem o /cnpj/...).
- */
-function permissaoDaRota(metodo, caminho) {
+/** Caminho sem a query, decodificado e em minúsculas como o Express entende (ele não diferencia maiúsculas). */
+function normalizar(caminho) {
+	let p = String(caminho || '').split('?')[0];
+	try { p = decodeURIComponent(p); } catch (e) { return null; }
+	if (/[\\\0]|(^|\/)\.\.?(\/|$)/.test(p)) return null;
+	return p.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
+}
+// Os prefixos com maiúscula (/uploadsFotos, /searchFotos) valem como estão escritos e também em minúsculas
+const casa = (rota, p) => rota.regex.test(p) || rota.regex.test(p.toLowerCase());
+
+function resolver(lista, metodo, caminho) {
 	const m = METODO[String(metodo).toUpperCase()] || String(metodo).toUpperCase();
-	const p = String(caminho || '').split('?')[0].replace(/\/+$/, '') || '/';
-	const rota = ORDENADAS.find((r) => p === r.prefixo || p.startsWith(`${r.prefixo}/`));
-	if (!rota || rota.metodos[m] === undefined) return { permitido: false, codigo: null, recurso: rota ? rota.recurso : null };
+	const p = normalizar(caminho);
+	const rotas = p ? lista.filter((r) => casa(r, p)) : [];
+	const rota = rotas.find((r) => r.metodos[m] !== undefined);
+	if (!rota) return { permitido: false, codigo: null, codigos: [], recurso: rotas.length ? rotas[0].recurso : null };
 	const valor = rota.metodos[m];
-	return { permitido: true, codigo: valor === LIVRE ? null : valor, recurso: rota.recurso };
+	const codigos = valor === LIVRE || valor === NA_ROTA ? [] : [].concat(valor);
+	return { permitido: true, codigo: codigos[0] || null, codigos, recurso: rota.recurso, ...(valor === NA_ROTA ? { naRota: true } : {}) };
 }
 
-/** Lista para a tela e o manual: [{ prefixo, recurso, metodos: { GET: '009.01' | 'livre' } }]. */
-const listar = () => ROTAS.map((r) => ({
-	prefixo: r.prefixo, recurso: r.recurso,
-	metodos: Object.fromEntries(Object.entries(r.metodos).map(([m, v]) => [m, v === LIVRE ? 'livre' : v])),
-}));
+/**
+ * Permissão de uma chamada do token de integração: { permitido, codigo, codigos, recurso, naRota? }.
+ * codigos = basta uma (vazio = livre, ou conferida no controller com naRota). caminho = req.originalUrl (sem o /cnpj/...).
+ */
+const permissaoDaRota = (metodo, caminho) => resolver(TODAS, metodo, caminho);
+
+/** A mesma conta só com a lista de origem: é o que o contador, que é de fora da empresa, pode receber a mais. */
+const permissaoDeOrigem = (metodo, caminho) => resolver(DE_ORIGEM, metodo, caminho);
+
+/** Lista para a tela e o manual: [{ prefixo, recurso, metodos: { GET: '009.01' | '433.91 ou 009.01' | 'livre' | 'na rota' } }]. */
+function listar() {
+	const texto = (v) => (v === LIVRE ? 'livre' : v === NA_ROTA ? 'na rota' : [].concat(v).join(' ou '));
+	const linhas = new Map();
+	for (const r of [...TODAS].reverse()) {
+		const linha = linhas.get(r.prefixo) || { prefixo: r.prefixo, recurso: r.recurso, metodos: {} };
+		linha.recurso = r.recurso;
+		for (const [m, v] of Object.entries(r.metodos)) linha.metodos[m] = texto(v);
+		linhas.set(r.prefixo, linha);
+	}
+	return [...linhas.values()].sort((a, b) => a.prefixo.localeCompare(b.prefixo));
+}
 
 /** Colunas <RECURSO>_<MÉTODO> do desktop → códigos de permissão (recurso sem equivalente fica de fora). */
 const EQUIVALENCIA = {
@@ -147,4 +196,4 @@ function codigosDaLinha(linha, prefixos, metodos) {
 	return { codigos: [...codigos].sort(), todas: total > 0 && marcadas === total };
 }
 
-module.exports = { ROTAS, LIVRE, permissaoDaRota, listar, EQUIVALENCIA, codigosDaLinha };
+module.exports = { ROTAS: DE_ORIGEM, FORA, LIVRE, permissaoDaRota, permissaoDeOrigem, listar, EQUIVALENCIA, codigosDaLinha };

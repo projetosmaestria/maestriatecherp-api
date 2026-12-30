@@ -12358,7 +12358,10 @@
     },
     "/veiculos/": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas - Veículos"
+        ],
+        "description": "Veículos: <code>texto</code> (placa, frota, cliente, modelo ou código), <code>cliente_id</code>, <code>marca_id</code>, <code>combustivel</code>, <code>data_inicial</code> e <code>data_final</code> (cadastro), <code>ordem</code>, <code>offset</code> e <code>limit</code> (padrão 100; -1 = todos). Devolve { total, data }. O token de integração exige a 006.01.",
         "parameters": [
           {
             "name": "texto",
@@ -12435,10 +12438,7 @@
           "500": {
             "description": "Internal Server Error"
           }
-        },
-        "tags": [
-          "Geral"
-        ]
+        }
       },
       "post": {
         "description": "",
@@ -12684,7 +12684,10 @@
     },
     "/veiculos/{id}/ordens_servico": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas - Veículos"
+        ],
+        "description": "Ordens de serviço de manutenção do veículo, das mais recentes para as mais antigas, com itens, mecânico e fornecedor: <code>situacao</code> (ABERTO, EM EXECUCAO ou FINALIZADO), <code>offset</code> e <code>limit</code> (até 200). Exige 006.01.",
         "parameters": [
           {
             "name": "id",
@@ -12715,13 +12718,13 @@
           "404": {
             "description": "Not Found"
           }
-        },
-        "tags": [
-          "Geral"
-        ]
+        }
       },
       "post": {
-        "description": "",
+        "tags": [
+          "Vendas - Veículos"
+        ],
+        "description": "Nova ordem de serviço de manutenção do veículo: { data_ordem (padrão hoje), data_servico, data_execucao, situacao (ABERTO, EM EXECUCAO ou FINALIZADO; padrão ABERTO), contador (quilometragem ou horímetro), mecanico_id, fornecedor_id, observacoes, produtos: [{ produto_id, quantidade }], servicos: [{ servico_id, quantidade, observacao }] }, com ao menos um produto ou serviço. Datas em AAAA-MM-DD. Fora de ABERTO pede data_execucao; FINALIZADO pede o contador. Devolve { id, message }. Exige 006.03; 404 sem o veículo e 422 com a lista dos problemas. A ordem de serviço do cliente (venda) é o POST /pedidos_venda com tipo 3.",
         "parameters": [
           {
             "name": "id",
@@ -12734,15 +12737,15 @@
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Geral"
-        ]
+        }
       }
     },
     "/veiculos/{id}/ordens_servico/{os}": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas - Veículos"
+        ],
+        "description": "Uma ordem de serviço do veículo completa. Exige 006.01.",
         "parameters": [
           {
             "name": "id",
@@ -12764,10 +12767,7 @@
           "404": {
             "description": "Not Found"
           }
-        },
-        "tags": [
-          "Geral"
-        ]
+        }
       },
       "put": {
         "description": "",
@@ -12797,7 +12797,10 @@
     },
     "/veiculos/{id}": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas - Veículos"
+        ],
+        "description": "Cadastro completo do veículo pelo código. O token de integração exige a 006.01.",
         "parameters": [
           {
             "name": "id",
@@ -12816,10 +12819,7 @@
           "500": {
             "description": "Internal Server Error"
           }
-        },
-        "tags": [
-          "Geral"
-        ]
+        }
       },
       "put": {
         "description": "",
@@ -73340,7 +73340,7 @@
         "tags": [
           "Serviços"
         ],
-        "description": "",
+        "description": "Serviços cadastrados (listagem antiga; para procurar, prefira GET /servico/busca). O token de integração exige a 013.01.",
         "responses": {
           "200": {
             "description": "OK"
@@ -103352,7 +103352,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). <b>Preço de cada produto pelo serviço de preços</b> (POST /pedidos_venda/precos): <code>unitario</code> ausente = o preço do cliente; diferente dele exige 017.61; <code>tabela</code> do item diferente da do orçamento exige 017.36; líquido abaixo do mínimo (desconto máximo do produto/tabela/unidade ou da forma, promoção) exige 017.14 ou <code>liberacao</code> do supervisor (POST /pedidos_venda/liberacao_preco) — 422 com o que passou do limite. <b>Desconto máximo do vendedor</b> (parâmetro da empresa, vale também no PUT): acima dele, <code>finalizar</code> exige <code>autorizacao_desconto</code> (POST /pedidos_venda/autorizacao_desconto) — sem ela, 422 com <code>codigo</code>=autorizacao_desconto e os itens; salvar sem finalizar passa, com o <code>aviso</code>. <b>Impostos calculados pela API</b> (serviço de tributação, na mesma transação; os impostos do corpo são ignorados) e gravados em cad_orca, pro_orca, ser_orca e pro_orca_ibscbs/ser_orca_ibscbs; TOTAL_GERAL pela fórmula do desktop (com ICMS ST, FCP-ST, ICMS recolhido e retenções). Campos fiscais: <code>transacao</code> (código; com a transação padrão da empresa preenchida vale ela — GET /pedidos_venda/transacoes), <code>consumidor_final</code> (S/N; sem ele, o do cliente), <code>indicador_presenca</code> (código da NF-e 0–5 ou 9; gravado no índice do desktop), <code>tributos</code> (N = caixa \"Tributos\" desmarcada: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra), <code>subtr_irff</code>/<code>subtr_inss</code>/<code>subtr_issqn</code>/<code>subtr_csll</code>. Transação obrigatória para finalizar. A resposta traz <code>avisos_impostos</code>. <b>CRM</b>: <code>crm</code> (oportunidade), <code>evento</code>, <code>midia</code> e <code>campanha</code> (códigos conferidos, 422 se não existem; ausentes = 0 na inclusão e mantidos na alteração). <b>Unidade do produto</b>: <code>produtos[].unidade</code> (sigla) e/ou <code>produtos[].item_unid</code> precisam ser uma unidade do produto (422; unidade não fracionável só aceita quantidade inteira); o preço e pro_orca saem nessa unidade. Sem ela, a unidade de venda padrão (item novo) ou a gravada. Travas comerciais (não valem para contrato): cliente de outro vendedor exige 001.18; <code>data_validade</code> (orçamento) diferente da padrão ou da gravada exige 017.66; finalizar vencido exige 017.67; estoque insuficiente e bloqueio do cliente conforme os parâmetros (liberação 017.21). O que pode ser confirmado volta em 422 <code>codigo</code>=confirmar_travas com <code>confirmacoes</code> [{ chave, titulo, motivos, texto }]; mande de novo com <code>confirmacoes</code>: [\"credito\", \"vencido\", \"estoque\", \"custo\", \"margem\"]. Ao <b>finalizar</b> também: produto de custo médio zero (barra ou pede confirmação, conforme o parâmetro da empresa) e margem bruta abaixo do mínimo (017.38). Com o parâmetro ligado, cliente com orçamento em aberto vencido não recebe outro sem a 017.71. Unidade diferente da padrão de venda ou da gravada exige 017.65. <b>Endereço de entrega</b>: sem <code>entrega</code>, o de entrega do cadastro do cliente ou, sem ele, o principal; <code>entrega</code> { cep, endereco, numero, complemento, bairro, cidade, estado, codigo_ibge } diferente disso exige 017.32 (não vale para contrato).",
+        "description": "Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Com token de integração, a empresa (<code>filial_id</code>) precisa estar na Liberação de filial do usuário dele (403 empresa_nao_liberada). Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). <b>Preço de cada produto pelo serviço de preços</b> (POST /pedidos_venda/precos): <code>unitario</code> ausente = o preço do cliente; diferente dele exige 017.61; <code>tabela</code> do item diferente da do orçamento exige 017.36; líquido abaixo do mínimo (desconto máximo do produto/tabela/unidade ou da forma, promoção) exige 017.14 ou <code>liberacao</code> do supervisor (POST /pedidos_venda/liberacao_preco) — 422 com o que passou do limite. <b>Desconto máximo do vendedor</b> (parâmetro da empresa, vale também no PUT): acima dele, <code>finalizar</code> exige <code>autorizacao_desconto</code> (POST /pedidos_venda/autorizacao_desconto) — sem ela, 422 com <code>codigo</code>=autorizacao_desconto e os itens; salvar sem finalizar passa, com o <code>aviso</code>. <b>Impostos calculados pela API</b> (serviço de tributação, na mesma transação; os impostos do corpo são ignorados) e gravados em cad_orca, pro_orca, ser_orca e pro_orca_ibscbs/ser_orca_ibscbs; TOTAL_GERAL pela fórmula do desktop (com ICMS ST, FCP-ST, ICMS recolhido e retenções). Campos fiscais: <code>transacao</code> (código; com a transação padrão da empresa preenchida vale ela — GET /pedidos_venda/transacoes), <code>consumidor_final</code> (S/N; sem ele, o do cliente), <code>indicador_presenca</code> (código da NF-e 0–5 ou 9; gravado no índice do desktop), <code>tributos</code> (N = caixa \"Tributos\" desmarcada: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra), <code>subtr_irff</code>/<code>subtr_inss</code>/<code>subtr_issqn</code>/<code>subtr_csll</code>. Transação obrigatória para finalizar. A resposta traz <code>avisos_impostos</code>. <b>CRM</b>: <code>crm</code> (oportunidade), <code>evento</code>, <code>midia</code> e <code>campanha</code> (códigos conferidos, 422 se não existem; ausentes = 0 na inclusão e mantidos na alteração). <b>Unidade do produto</b>: <code>produtos[].unidade</code> (sigla) e/ou <code>produtos[].item_unid</code> precisam ser uma unidade do produto (422; unidade não fracionável só aceita quantidade inteira); o preço e pro_orca saem nessa unidade. Sem ela, a unidade de venda padrão (item novo) ou a gravada. Travas comerciais (não valem para contrato): cliente de outro vendedor exige 001.18; <code>data_validade</code> (orçamento) diferente da padrão ou da gravada exige 017.66; finalizar vencido exige 017.67; estoque insuficiente e bloqueio do cliente conforme os parâmetros (liberação 017.21). O que pode ser confirmado volta em 422 <code>codigo</code>=confirmar_travas com <code>confirmacoes</code> [{ chave, titulo, motivos, texto }]; mande de novo com <code>confirmacoes</code>: [\"credito\", \"vencido\", \"estoque\", \"custo\", \"margem\"]. Ao <b>finalizar</b> também: produto de custo médio zero (barra ou pede confirmação, conforme o parâmetro da empresa) e margem bruta abaixo do mínimo (017.38). Com o parâmetro ligado, cliente com orçamento em aberto vencido não recebe outro sem a 017.71. Unidade diferente da padrão de venda ou da gravada exige 017.65. <b>Endereço de entrega</b>: sem <code>entrega</code>, o de entrega do cadastro do cliente ou, sem ele, o principal; <code>entrega</code> { cep, endereco, numero, complemento, bairro, cidade, estado, codigo_ibge } diferente disso exige 017.32 (não vale para contrato).",
         "responses": {
           "default": {
             "description": ""
@@ -104011,7 +104011,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Inclui anexos { arquivos: [{ nome, descricao?, conteudo (base64) }] }: até 5 por vez e 20 por registro, PDF, JPG, PNG, Word, Excel ou texto, até 10 MB cada (menos se o banco aceitar pacotes menores). Exige 017.77 (orçamento/OS/contrato em aberto) ou 019.38 (pedido). 422 com os problemas.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -113084,7 +113084,10 @@
     },
     "/tipo_os/": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Tipos de OS, para o campo tipo_os da ordem de serviço do cliente (POST /pedidos_venda com tipo 3).",
         "responses": {
           "200": {
             "description": "OK"
@@ -113092,10 +113095,7 @@
           "500": {
             "description": "Internal Server Error"
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       },
       "put": {
         "description": "",
@@ -135874,6 +135874,9 @@
     },
     {
       "name": "Vendas - Tipos de OS"
+    },
+    {
+      "name": "Vendas - Veículos"
     },
     {
       "name": "Vendas - Xkey Marketplace"

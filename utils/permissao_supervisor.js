@@ -19,8 +19,8 @@ const EVENTOS_CUSTOS = item('338.01', '338 - Alterações de custos, preços e l
 const PARAMETROS_SISTEMA = item('076.01', '076 - Parâmetros do sistema', 'alterar os grupos de produtos por empresa');
 const CONSULTAR_EMPRESA = item('315.01', ITEM_EMPRESAS, 'consultar empresas', 'Consultar');
 const ALTERAR_EMPRESA = item('315.03', ITEM_EMPRESAS, 'atualizar empresas', 'Alterar');
-// O desktop confere a 715.01, que não está na árvore de permissões: na prática, só o supervisor passa
-const TABELAS_ESPELHO = { codigo: '715.01', acao: 'atualizar as tabelas espelho', orientacao: '<b>Peça a um supervisor</b> (permissão 715.01, que não aparece na árvore de permissões).' };
+// Fora do catálogo do desktop até script_permissoes_sem_catalogo.sql (30/12/2026)
+const TABELAS_ESPELHO = item('715.01', '715 - Atualizar tabelas espelho', 'atualizar as tabelas espelho');
 
 const negar = (res, permissao) => res.status(403).json({ message: `Você não tem permissão para ${permissao.acao}.<br><br>${permissao.orientacao}`, permissao: permissao.codigo });
 

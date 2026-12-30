@@ -292,3 +292,35 @@ describe('conta corrente do vendedor na gravação', () => {
 		expect(res.statusCode).toBe(200);
 	});
 });
+
+describe('token de integração: ordem de serviço do cliente (tipo 3) só nas empresas liberadas ao usuário dele', () => {
+	const integracao = { id: 5, descricao: 'Oficina' };
+	const liberar = (...empresas) => quando(/FROM teste_principal\.usuario_filial/, empresas.map((f) => ({ f })));
+	const os = () => corpo({ tipo: 3 });
+
+	test('empresa não liberada: 403 e nada gravado', async () => {
+		liberar(2);
+		const res = await pedir(gravacao.criar, { body: os(), integracao });
+		expect(res.statusCode).toBe(403);
+		expect(res.corpo).toMatchObject({ codigo: 'empresa_nao_liberada' });
+		expect(banco.gravacoes).toHaveLength(0);
+	});
+
+	test('empresa liberada, ou usuário supervisor: grava a OS', async () => {
+		liberar(1);
+		const res = await pedir(gravacao.criar, { body: os(), integracao });
+		expect(res.statusCode).toBe(201);
+		expect(insertCadOrca()[0].repl.TIPO).toBe('3');
+		liberar();
+		expect((await pedir(gravacao.criar, { body: os(), integracao, supervisor: 'S' })).statusCode).toBe(201);
+	});
+
+	test('sem a 017.05: 403 e nada gravado', async () => {
+		negadas = ['017.05'];
+		liberar(1);
+		const res = await pedir(gravacao.criar, { body: os(), integracao });
+		expect(res.statusCode).toBe(403);
+		expect(res.corpo.message).toMatch(/017\.05/);
+		expect(banco.gravacoes).toHaveLength(0);
+	});
+});

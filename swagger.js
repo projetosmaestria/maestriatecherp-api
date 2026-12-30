@@ -16,7 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const swaggerAutogen = require('swagger-autogen')();
-const { ROTAS, LIVRE } = require('./utils/token_api_rotas');
+const { permissaoDaRota } = require('./utils/token_api_rotas');
 
 const ARQUIVO_COMPLETO = 'swagger_output.json';
 const ARQUIVO_INTEGRACAO = 'swagger_integracao.json';
@@ -31,7 +31,7 @@ const AUTENTICACAO = `
 <p>Permissões: cada gravação confere a permissão do usuário (códigos de Cadastros &gt; Colaboradores &gt; Configurar Permissões) e responde 403 com o caminho para liberar; 409 quando o registro está em uso, 422 com a lista dos campos inválidos.</p>`;
 
 const GUIA_INTEGRACAO = `
-<p>Esta é a lista do que um <b>token de integração</b> pode chamar. Tudo o que não está aqui responde 403 <code>rota_nao_liberada</code> para o token. A lista completa da API (usada pelo SAX Web) está em <a href="/doc">/doc</a>.</p>
+<p>Esta é a lista do que um <b>token de integração</b> pode chamar: as consultas (GET), inclusões (POST) e alterações (PUT) de todas as telas, desde que o usuário de integração tenha a permissão indicada em cada endpoint. A exclusão (DELETE) só existe onde aparece aqui. O que não está aqui (login de usuários, tokens da API, implantação e páginas públicas) responde 403 <code>rota_nao_liberada</code>. A lista completa da API (usada pelo SAX Web) está em <a href="/doc">/doc</a>.</p>
 <h3>1. Criar o acesso</h3>
 <ol>
 <li>No SAX Web, em <b>Parâmetros &gt; Parâmetros da API</b>, clique em <b>Novo token</b>, deixe o tipo <b>Integração</b> e escolha ou crie o <b>usuário de integração</b> (um colaborador que não entra no sistema).</li>
@@ -57,7 +57,8 @@ x-access-token: &lt;acesso&gt;</pre>
 <tr><td>401 <code>sessao_expirada</code></td><td>O acesso de 1 hora venceu: troque de novo.</td></tr>
 <tr><td>403 <code>ip_nao_permitido</code></td><td>A chamada veio de um endereço fora da lista de IPs do token.</td></tr>
 <tr><td>403 <code>rota_nao_liberada</code></td><td>O endpoint não está liberado para tokens de integração.</td></tr>
-<tr><td>403 <code>sem_permissao</code></td><td>O usuário de integração não tem a permissão (a resposta traz o código, ex.: 002.01).</td></tr>
+<tr><td>403 <code>sem_permissao</code></td><td>O usuário de integração não tem a permissão (a resposta traz o código, ex.: 002.01; quando o endpoint aceita mais de uma, a mensagem lista todas).</td></tr>
+<tr><td>403 <code>empresa_nao_liberada</code></td><td>A empresa informada no orçamento ou na ordem de serviço não está na Liberação de filial do usuário de integração.</td></tr>
 <tr><td>409</td><td>O registro está em uso por outro cadastro ou movimento.</td></tr>
 <tr><td>422</td><td>Campos inválidos (a resposta lista todos).</td></tr>
 <tr><td>429 <code>limite_requisicoes</code></td><td>Passou do limite por minuto; o cabeçalho Retry-After diz em quantos segundos tentar de novo.</td></tr>
@@ -127,12 +128,16 @@ function organizarCompleto(doc) {
 	return doc;
 }
 
-const textoPermissao = (codigo) => (codigo === LIVRE ? 'livre (basta o token válido)' : `<b>${codigo}</b>`);
+const textoPermissao = ({ codigos, naRota }) => {
+	if (naRota) return 'a da tela, conferida na própria rota (sem ela, a resposta 403 diz qual é)';
+	if (!codigos.length) return 'livre (basta o token válido)';
+	if (codigos.length === 1) return `<b>${codigos[0]}</b>`;
+	return `uma destas: <b>${codigos.join('</b>, <b>')}</b> (a rota confere a exata da ação; sem ela, a resposta 403 diz qual é)`;
+};
 
 function documentoIntegracao(completo) {
 	const doc = baseDoc('SAX Web - API para integrações', GUIA_INTEGRACAO.trim());
 	doc.paths = {};
-	const ordenadas = [...ROTAS].sort((a, b) => b.prefixo.length - a.prefixo.length);
 	const usadas = new Set();
 	for (const [caminho, ops] of Object.entries(completo.paths)) {
 		if (caminho === '/auth/integracao' || caminho === '/auth/integracao/') {
@@ -154,16 +159,14 @@ function documentoIntegracao(completo) {
 			usadas.add('Demander (pronta entrega)');
 			continue;
 		}
-		const rota = ordenadas.find((r) => casa(caminho, r.prefixo));
-		if (!rota) continue;
 		for (const metodo of METODOS) {
 			const original = ops[metodo];
-			const codigo = rota.metodos[metodo.toUpperCase()] || (metodo === 'patch' && rota.metodos.PUT);
-			if (!original || !codigo) continue;
+			const rota = original && permissaoDaRota(metodo, caminho.replace(/\{[^}]+\}/g, '1'));
+			if (!rota || !rota.permitido) continue;
 			const op = JSON.parse(JSON.stringify(original));
 			op.tags = [rota.recurso];
 			op.summary = op.summary || `${ACAO[metodo]} - ${rota.recurso}`;
-			const permissao = `Permissão do usuário de integração: ${textoPermissao(codigo)}.`;
+			const permissao = `Permissão do usuário de integração: ${textoPermissao(rota)}.`;
 			op.description = op.description ? `${op.description}<br><br>${permissao}` : permissao;
 			op.security = [{ apiKeyAuth: [] }];
 			(doc.paths[caminho] = doc.paths[caminho] || {})[metodo] = op;
