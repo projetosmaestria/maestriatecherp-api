@@ -25,17 +25,17 @@ router.get('/busca/:lista', verificarjwt, (req, res) => {
 });
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de ICMS']
-	   #swagger.description = 'Regra completa (404 se é de empresa não liberada ao usuário; transacoes.ocultas = quantas transações são de empresas não liberadas): operação, emitente, destinatário (UFs), origens, cidades, transações, produtos, CNAEs, ICMS, ICMS/ST, presumido, DIFAL e dados adicionais. Exige 034.01.' */
+	   #swagger.description = 'Regra completa (404 se é de empresa não liberada ao usuário; transacoes.ocultas = quantas transações são de empresas não liberadas): operação, emitente, destinatário (UFs), origens, cidades, transações, produtos, CNAEs, ICMS, ICMS/ST, presumido, crédito presumido (credito_presumido: { codigo, percentual }), DIFAL e dados adicionais. Exige 034.01.' */
 	regra.read(req, res);
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de ICMS']
-	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/ICMS/simular, obrigatório para o contador). 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 034.02.' */
+	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Também recebe vigencia_inicio (AAAA-MM-DD, vazio = hoje) e simulacao (comprovante de POST /regra_imposto/ICMS/simular, obrigatório para o contador). credito_presumido: { codigo (8 ou 10 letras e números), percentual (até 100) }, os dois ou nenhum; ainda não preenche a nota. 201 gravada; 202 programada para a data ou aguardando aprovação. Recusa (409) a regra equivalente a outra. 422 com empresa ou transação de empresa não liberada ao usuário. Exige 034.02.' */
 	regra.create(req, res);
 });
 router.put('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Tributações - Regras de ICMS']
-	   #swagger.description = 'Altera a regra (mesmo corpo do POST). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 034.03.' */
+	   #swagger.description = 'Altera a regra (mesmo corpo do POST; sem credito_presumido, o gravado é mantido). 200 gravada; 202 programada ou aguardando aprovação; 409 se já há alteração pendente. 404 se a regra é de empresa não liberada ao usuário; as transações ocultas continuam na regra. Exige 034.03.' */
 	regra.update(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {

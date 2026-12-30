@@ -30,6 +30,7 @@ const PADROES = {
 	INVERTER_DESTINATARIO_EMITENTE: "'N'", INCIDENCIA_DIFAL: '100', SOMA_PIS_BASE_ICMS: "'N'", SOMA_COFINS_BASE_ICMS: "'N'", SOMA_II_BASE_ICMS: "'N'",
 	CALCULO_IMPORTACAO_BASE_ICMS: "'N'", SOMA_FRETE_BASE_ICMS: "'S'", DADOS_ADICIONAIS: 'NULL', ALIQUOTA_ICMS_MONOFASICO: '0', USAR_DESONERACAO: "'N'",
 	SOMAR_IPI_BASE_ICMS_PRESUMIDO: "'N'", BASE_CALCULO_ALIQUOTA_ICMSST: "'UNICA'", SOMAR_FCP_BASE_CALCULO_ICMSST: "'N'", CALCULO_IMPORTACAO_TOTAL_NF: "'N'",
+	CODIGO_CREDITO_PRESUMIDO: 'NULL', PERCENTUAL_CREDITO_PRESUMIDO: 'NULL',
 };
 
 const cacheEstrutura = bancoEmpresa.porEmpresa(() => ({ promessa: null }));
@@ -41,12 +42,13 @@ async function lerEstrutura(tr) {
 	const origem = linhas.find((l) => l.coluna === 'ORIGEM_CST');
 	return {
 		colunas: new Set(linhas.map((l) => l.coluna)),
+		creditoPresumido: ['CODIGO_CREDITO_PRESUMIDO', 'PERCENTUAL_CREDITO_PRESUMIDO'].every((c) => linhas.some((l) => l.coluna === c)),
 		// 2 bancos só aceitam UNICA/DUPLA na base do ST e 1 tem ORIGEM_CST de 1 caractere
 		basesSt: valoresEnum(tipo('BASE_CALCULO_ALIQUOTA_ICMSST')).filter((v) => t.BASES_ST[v]),
 		tamanhoOrigem: origem ? Number(origem.tamanho) || 18 : 18,
 	};
 }
-/** Estrutura do banco (lida uma vez por empresa): { colunas, basesSt, tamanhoOrigem }. */
+/** Estrutura do banco (lida uma vez por empresa): { colunas, creditoPresumido, basesSt, tamanhoOrigem }. */
 function estrutura(tr = null) {
 	const cache = cacheEstrutura();
 	if (!cache.promessa) cache.promessa = lerEstrutura(tr).catch((e) => { cache.promessa = null; throw e; });
@@ -263,6 +265,9 @@ async function bruta(codigo, tr = null, { travar = false } = {}) {
 	};
 }
 
+/** Crédito presumido gravado na regra, no formato da tela (vazio e zero = a regra não tem). */
+const creditoDaRegra = (c) => ({ codigo: String(c.CODIGO_CREDITO_PRESUMIDO || '').trim(), percentual: b.r2(c.PERCENTUAL_CREDITO_PRESUMIDO) });
+
 const dataIso = (v) => (v instanceof Date ? (Number.isNaN(v.getTime()) ? '' : v.toISOString().slice(0, 19).replace('T', ' ')) : String(v || ''));
 const dataValida = (v) => (!v || dataIso(v).startsWith('0000') ? '' : dataIso(v));
 
@@ -332,6 +337,7 @@ async function ler(codigo, tr = null, { filiais = null } = {}) {
 			calculo: c.CTM === 'C' ? 'C' : 'M',
 		},
 		presumido: { aliquota: n2(c.ALIQ_SUBTR), incidencia: n2(c.INCID_SUBTR), soma_ipi: sn(c.SOMAR_IPI_BASE_ICMS_PRESUMIDO) },
+		credito_presumido: creditoDaRegra(c),
 		difal: {
 			calcular: sn(c.CALCULAR_ALIQUOTA_DIFAL), aliquota: n2(c.ALIQUOTA_DIFAL),
 			incidencia: c.INCIDENCIA_DIFAL === null || c.INCIDENCIA_DIFAL === undefined ? 100 : n2(c.INCIDENCIA_DIFAL), base: c.BASE_CALCULO_ALIQUOTA_DIFAL === 'DUPLA' ? 'DUPLA' : 'UNICA',
@@ -391,4 +397,4 @@ async function proximoCodigo(tr) {
 	return maior + 1;
 }
 
-module.exports = { LIMITE_LISTA, estrutura, fonte, condicoes, visivel, listar, nomes, buscar, opcoesEmpresas, bruta, transacoesOcultas, ler, textos, usos, proximoCodigo };
+module.exports = { LIMITE_LISTA, estrutura, fonte, condicoes, visivel, listar, nomes, buscar, opcoesEmpresas, bruta, transacoesOcultas, creditoDaRegra, ler, textos, usos, proximoCodigo };

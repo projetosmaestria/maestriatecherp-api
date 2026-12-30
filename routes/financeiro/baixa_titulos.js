@@ -42,7 +42,7 @@ router.get('/pagar/credito', verificarjwt, (req, res) => {
 });
 router.get('/pagar/contabil', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Lote contábil de uma baixa de pagamentos: ?cod_baixa= ou ?titulo= (título já pago). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.' */
+	/* #swagger.description = 'Lote contábil de uma baixa de pagamentos: ?cod_baixa= ou ?titulo= (título já pago); com ?titulo=&criacao=1, o lote da criação do título (sem baixa: estrutura com CONTAB_CRIACAO_PAGAR, total = valor do título, competência do título, data de hoje e a conta contábil do plano financeiro no débito; permissão 115.02 ou 115.03). A sugestão traz historico_padrao (o histórico padrão da conta movimento, quando há). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_PAGAR e CONTAB_BAIXA_PAGAR) ou a sugestão: competência da empresa no mês, total, histórico, crédito (conta contábil da conta movimento) e os lotes já gravados. Permissão 115.07.' */
 	baixa.contabilPagar(req, res);
 });
 router.get('/pagar/contabil/contas', verificarjwt, (req, res) => {
@@ -50,14 +50,19 @@ router.get('/pagar/contabil/contas', verificarjwt, (req, res) => {
 	/* #swagger.description = 'Contas analíticas ativas do plano contábil para o lote da baixa: ?texto=&limit=&offset= (nome, código contábil ou reduzido). Permissão 115.07.' */
 	baixa.contasContabeis(req, res);
 });
+router.get('/pagar/contabil/historicos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Históricos padrão da contabilidade para os lançamentos do lote: ?texto=&limit=&offset= (descrição, código relacional ou código). Responde { total, data: [{ id, descricao, cod_relacional, imprimir_descricao }] }. Permissão 115.07 (com criacao=1, 115.02 ou 115.03).' */
+	baixa.historicosContabeis(req, res);
+});
 router.post('/pagar/contabil', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Grava o lote contábil da baixa: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.' */
+	/* #swagger.description = 'Grava o lote contábil da baixa: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico, historico_id }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa). historico_id é o histórico padrão do lançamento (422 se não existir): sem texto, vale a descrição dele; com "Imprimir descrição", ela vem antes do texto. Com { titulo, criacao: true } grava o lote da criação do título (total = valor do título; um por título; permissão 115.02 ou 115.03). Com { cod_baixa, recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 115.07.' */
 	baixa.gravarContabilPagar(req, res);
 });
 router.get('/receber/contabil', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Lote contábil de uma baixa de recebimentos: ?cod_baixa= ou ?titulo= (título já recebido). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_RECEBER e CONTAB_BAIXA_RECEBER) ou em título de locação com a integração imobiliária; senão a sugestão: competência, total, histórico, débito (conta contábil da conta movimento), títulos da baixa e os lotes já gravados. Permissão 102.08.' */
+	/* #swagger.description = 'Lote contábil de uma baixa de recebimentos: ?cod_baixa= ou ?titulo= (título já recebido); com ?titulo=&criacao=1, o lote da criação do título (sem baixa: estrutura com CONTAB_CRIACAO_RECEBER, total = valor do título, competência do título, data de hoje e a conta contábil do plano financeiro no crédito; permissão 102.02 ou 102.03). A sugestão traz historico_padrao (o histórico padrão da conta movimento, quando há). Devolve { integrar: false, motivo } sem a integração (módulo Contábil e estrutura contábil com INTEGRAR_CONTAS_RECEBER e CONTAB_BAIXA_RECEBER) ou em título de locação com a integração imobiliária; senão a sugestão: competência, total, histórico, débito (conta contábil da conta movimento), títulos da baixa e os lotes já gravados. Permissão 102.08.' */
 	baixa.contabilReceber(req, res);
 });
 router.get('/receber/contabil/contas', verificarjwt, (req, res) => {
@@ -65,9 +70,14 @@ router.get('/receber/contabil/contas', verificarjwt, (req, res) => {
 	/* #swagger.description = 'Contas analíticas ativas do plano contábil para o lote da baixa de recebimentos: ?texto=&limit=&offset=. Permissão 102.08.' */
 	baixa.contasContabeisReceber(req, res);
 });
+router.get('/receber/contabil/historicos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Históricos padrão da contabilidade para os lançamentos do lote de recebimentos: ?texto=&limit=&offset=. Responde { total, data: [{ id, descricao, cod_relacional, imprimir_descricao }] }. Permissão 102.08 (com criacao=1, 102.02 ou 102.03).' */
+	baixa.historicosContabeisReceber(req, res);
+});
 router.post('/receber/contabil', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Grava o lote contábil da baixa de recebimentos: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa, mesmo com vários títulos). Com { recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 102.08.' */
+	/* #swagger.description = 'Grava o lote contábil da baixa de recebimentos: { cod_baixa ou titulo, historico, lancamentos: [{ debito, credito, valor, historico, historico_id }] } (total = total da baixa, competência aberta, contas analíticas ativas; um lote por baixa, mesmo com vários títulos). historico_id é o histórico padrão do lançamento (422 se não existir): sem texto, vale a descrição dele; com "Imprimir descrição", ela vem antes do texto. Com { titulo, criacao: true } grava o lote da criação do título (total = valor do título; um por título; permissão 102.02 ou 102.03). Com { recusar: true } só registra no log que o usuário não contabilizou agora. Permissão 102.08.' */
 	baixa.gravarContabilReceber(req, res);
 });
 router.post('/', verificarjwt, (req, res) => {

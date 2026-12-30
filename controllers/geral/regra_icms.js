@@ -34,7 +34,7 @@ const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de ICMS. Atu
 const ROTULOS = {
 	descricao: 'Descrição', operacao: 'Operação', empresa: 'Empresa', emitente: 'Emitente', destinatario: 'Destinatário', origens: 'Origem da mercadoria',
 	destino: 'UFs e cidades', transacoes: 'Transações', produtos: 'Produtos', atividades: 'Atividades (CNAE)', icms: 'ICMS', st: 'ICMS/ST e presumido',
-	difal: 'DIFAL', opcoes: 'Opções da base', dados_adicionais: 'Dados adicionais',
+	credito_presumido: 'Crédito presumido', difal: 'DIFAL', opcoes: 'Opções da base', dados_adicionais: 'Dados adicionais',
 };
 const LOG = { tabela: 'regras_icms', entidade: 'Regra de ICMS', rotulos: ROTULOS };
 const t = servico.tabelas;
@@ -89,6 +89,7 @@ function paraLog(r) {
 		atividades: r.atividades.tipo === 'E' ? `Específicas: ${itensLog(r.atividades.itens.map((x) => ({ ...x, nome: `${x.nome} (CTM ${num(x.ctm)}%)` })))}` : tx.atividades,
 		icms: `${i.tratamento} - ${t.NOME_TRATAMENTO[i.tratamento] || ''}; alíquota ${i.mensal === 'S' ? 'mensal do Simples' : `${num(i.aliquota)}%`}; incidência ${num(i.incidencia)}%; recolhido ${num(i.recolhido)}%; diferimento ${num(i.diferimento)}%; credita ${simNao(i.creditar)}; desoneração ${simNao(i.desoneracao)}${i.monofasico ? `; monofásico R$ ${num(i.monofasico, 4)}` : ''}${i.justificativa ? `; justificativa: ${i.justificativa}` : ''}`.slice(0, 2000),
 		st: `alíquota ${num(st.aliquota)}%; incidência ${num(st.incidencia)}%; MVA ${num(st.mva)}% (${t.APLICACOES_MVA[st.aplicacao_mva].toLowerCase()}); ${t.CALCULOS_ST[st.calculo].toLowerCase()}; ${t.BASES_ST[st.base].toLowerCase()}; IPI na base ${simNao(st.soma_ipi)}; FCP na base ${simNao(st.soma_fcp)}; credita ${simNao(st.creditar)}; presumido ${num(r.presumido.aliquota)}% sobre ${num(r.presumido.incidencia)}%${st.justificativa ? `; justificativa: ${st.justificativa}` : ''}`.slice(0, 2000),
+		credito_presumido: r.credito_presumido.codigo ? `${r.credito_presumido.codigo}, ${num(r.credito_presumido.percentual)}%` : 'Não informado',
 		difal: r.difal.calcular === 'S' ? `pela alíquota ${num(r.difal.aliquota)}%, incidência ${num(r.difal.incidencia)}%, ${t.BASES_DIFAL[r.difal.base].toLowerCase()}` : 'Não calcula pela alíquota da regra',
 		opcoes: `subtrai desconto ${simNao(i.subtrai_desconto)}; frete na base ${simNao(i.frete_base)}; importação: PIS ${simNao(i.pis_base)}, COFINS ${simNao(i.cofins_base)}, II ${simNao(i.ii_base)}, cálculo ${simNao(i.calculo_importacao)}, total da NF = base ${simNao(i.total_nf_base)}`,
 		dados_adicionais: (r.dados_adicionais || '').slice(0, 2000),
@@ -121,6 +122,7 @@ module.exports.filtros = async function (req, res) {
 				bases_difal: t.BASES_DIFAL, calculos_st: t.CALCULOS_ST, aplicacoes_produto: t.APLICACOES_PRODUTO, listas_produto: t.LISTAS_PRODUTO,
 				aplicacoes_local: t.APLICACOES_LOCAL, aplicacoes_transacao: t.APLICACOES_TRANSACAO, aplicacoes_atividade: t.APLICACOES_ATIVIDADE,
 				tipos_produto: t.TIPOS_PRODUTO, origens: t.ORIGENS, marcas: t.MARCAS_JUSTIFICATIVA, uma_origem: e.tamanhoOrigem < 2,
+				credito_presumido: e.creditoPresumido,
 			},
 		});
 	} catch (erro) {

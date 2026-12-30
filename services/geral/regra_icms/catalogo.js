@@ -40,6 +40,8 @@ function campos() {
 		incidencia: { rotulo: 'Incidência do ICMS', grupo: 'ICMS', tipo: 'numero', sql: 'r.INCID_ICMS' },
 		mensal: { rotulo: 'ICMS mensal do Simples', grupo: 'ICMS', tipo: 'sn', sql: "IF(r.USAR_REGRA_MESAL = 1, 'S', 'N')" },
 		desoneracao: { rotulo: 'Usa desoneração', grupo: 'ICMS', tipo: 'sn', sql: "IF(r.USAR_DESONERACAO = 'S', 'S', 'N')" },
+		credito_presumido_codigo: { rotulo: 'Crédito presumido: código do benefício', grupo: 'Crédito presumido', tipo: 'texto', sql: 'r.CODIGO_CREDITO_PRESUMIDO' },
+		credito_presumido_percentual: { rotulo: 'Crédito presumido: percentual', grupo: 'Crédito presumido', tipo: 'numero', sql: 'r.PERCENTUAL_CREDITO_PRESUMIDO' },
 		aliquota_st: { rotulo: 'Alíquota do ICMS/ST', grupo: 'ICMS/ST e DIFAL', tipo: 'numero', sql: 'r.ALIQ_SUBST' },
 		mva: { rotulo: 'M.V.A.', grupo: 'ICMS/ST e DIFAL', tipo: 'numero', sql: 'r.MARG_SUBST' },
 		difal: { rotulo: 'Calcula o DIFAL pela alíquota', grupo: 'ICMS/ST e DIFAL', tipo: 'sn', sql: "IF(r.CALCULAR_ALIQUOTA_DIFAL = 'S', 'S', 'N')" },
@@ -94,6 +96,10 @@ function colunas() {
 		destinatario: { rotulo: 'Destinatário', grupo: 'Emitente e destinatário', tipo: 'texto', dado: 'texto_destinatario' },
 		st: { rotulo: 'ICMS/ST', grupo: 'ICMS/ST e DIFAL', tipo: 'texto', dado: 'texto_st' },
 		difal: { rotulo: 'DIFAL', grupo: 'ICMS/ST e DIFAL', tipo: 'texto', sql: "IF(r.CALCULAR_ALIQUOTA_DIFAL = 'S', CONCAT(FORMAT(r.ALIQUOTA_DIFAL, 2, 'pt_BR'), '%'), NULL)" },
+		credito_presumido: {
+			rotulo: 'Crédito presumido', grupo: 'ICMS', tipo: 'texto',
+			sql: "IF(r.CODIGO_CREDITO_PRESUMIDO <> '', CONCAT(CONVERT(r.CODIGO_CREDITO_PRESUMIDO USING utf8), ' - ', FORMAT(r.PERCENTUAL_CREDITO_PRESUMIDO, 2, 'pt_BR'), '%'), NULL)",
+		},
 		data_regra: { rotulo: 'Última alteração', grupo: 'Regra', tipo: 'data', sql: "IF(r.DATA_REGRA > '1900-01-01', DATE(r.DATA_REGRA), NULL)" },
 	};
 }
@@ -104,6 +110,7 @@ const ORDENACOES = () => ({ codigo: ['r.CODIGO'], descricao: ['r.DESCRICAO'], tr
 const ATALHOS = [
 	{ nome: 'Com substituição tributária', definicao: { op: 'E', itens: [{ campo: 'aliquota_st', operador: 'maior', valor: 0 }] } },
 	{ nome: 'Calculam o DIFAL', definicao: { op: 'E', itens: [{ campo: 'difal', operador: 'sim' }] } },
+	{ nome: 'Com crédito presumido', definicao: { op: 'E', itens: [{ campo: 'credito_presumido_percentual', operador: 'maior', valor: 0 }] } },
 	{ nome: 'Simples Nacional (CSOSN)', definicao: { op: 'E', itens: [{ campo: 'regime_emitente', operador: 'em', valor: ['S', 'SE'] }] } },
 	{ nome: 'Tributadas integralmente (CST 00)', definicao: { op: 'E', itens: [{ campo: 'tratamento', operador: 'em', valor: ['00'] }] } },
 	{ nome: 'Por produtos específicos', definicao: { op: 'E', itens: [{ campo: 'aplic_produto', operador: 'em', valor: ['E'] }] } },

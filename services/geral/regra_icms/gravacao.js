@@ -29,6 +29,7 @@ async function conferir(tr, nova, e, ocultas = []) {
 	if (e.colunas.has('BASE_CALCULO_ALIQUOTA_ICMSST') && !e.basesSt.includes(c.BASE_CALCULO_ALIQUOTA_ICMSST)) {
 		problemas.push(`Este banco ainda não aceita a base do ICMS/ST "${t.BASES_ST[c.BASE_CALCULO_ALIQUOTA_ICMSST]}". Atualize o MaestriaTech desktop ou use outra base.`);
 	}
+	if (c.CODIGO_CREDITO_PRESUMIDO && !e.creditoPresumido) problemas.push('Este banco ainda não guarda o crédito presumido na regra. Atualize o MaestriaTech desktop ou deixe o código e o percentual em branco.');
 	if (c.ORIGEM_CST.length > e.tamanhoOrigem) problemas.push('Este banco só guarda uma origem da mercadoria por regra. Escolha uma origem ou todas.');
 	if (c.FILIAL) {
 		const [emp] = await b.consultar(`SELECT FILIAL FROM ${b.PRI()}.empresas WHERE FILIAL = :f`, { f: c.FILIAL }, tr);
@@ -79,7 +80,9 @@ async function gravarListas(tr, codigo, nova) {
 async function montar(codigo, dados, { filiais = null, tr = null, travar = false } = {}) {
 	const gravada = codigo ? await consulta.bruta(codigo, tr, { travar }) : null;
 	if (codigo && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de ICMS ${codigo} não encontrada.`);
-	const corpo = dados && typeof dados === 'object' ? dados : {};
+	let corpo = dados && typeof dados === 'object' ? dados : {};
+	// Quem não conhece o crédito presumido (tela aberta antes da atualização, alteração já programada, integração) não o apaga
+	if (gravada && corpo.credito_presumido === undefined) corpo = { ...corpo, credito_presumido: consulta.creditoDaRegra(gravada.colunas) };
 	rf.conferirEmpresa(regras.inteiro(corpo.empresa), filiais, regras.erro);
 	const ocultas = consulta.transacoesOcultas(gravada, filiais);
 	return { gravada, ocultas, nova: regras.normalizar(rf.aplicarTransacoes(corpo, { ocultas, filiais, erro: regras.erro })) };
