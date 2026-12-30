@@ -17,8 +17,12 @@ const { acessoRecebimentos, tituloLiberado } = require('./contas_receber');
  */
 
 const PERMISSOES = {
-	R: { baixar: ['102.08', 'Recebimentos', '102 - Geral', 'Baixar'], estornar: ['102.09', 'Recebimentos', '102 - Geral', 'Estornar'] },
+	R: {
+		baixar: ['102.08', 'Recebimentos', '102 - Geral', 'Baixar'], estornar: ['102.09', 'Recebimentos', '102 - Geral', 'Estornar'],
+		novo: ['102.02', 'Recebimentos', '102 - Geral', 'Novo'], alterar: ['102.03', 'Recebimentos', '102 - Geral', 'Alterar'],
+	},
 	P: {
+		novo: ['115.02', 'Pagamentos', '115 - Geral', 'Novo'], alterar: ['115.03', 'Pagamentos', '115 - Geral', 'Alterar'],
 		baixar: ['115.07', 'Pagamentos', '115 - Geral', 'Baixar'], estornar: ['115.08', 'Pagamentos', '115 - Geral', 'Estornar'],
 		semAprovacao: ['115.15', 'Pagamentos', '115 - Geral', 'Baixar pagamento sem aprovação'],
 		alterarData: ['115.14', 'Pagamentos', '115 - Geral', 'Alterar data na Baixa de Pagamento'],
@@ -718,13 +722,27 @@ function codificarContabil(s) {
 	return s.integrar ? { ...s, titulo: s.titulo ? cod(s.titulo) : null, titulos: s.titulos.map((x) => ({ ...x, codigo: cod(x.codigo) })) } : s;
 }
 
-/** Baixa (cod_baixa) ou título baixado (titulo) do pedido. */
-const refContabil = (d) => ({ codBaixa: Number(d.cod_baixa) || 0, titulo: decod(d.titulo) });
+/** Baixa (cod_baixa) ou título baixado (titulo) do pedido; com `criacao`, o lote da criação do título (sem baixa). */
+const refContabil = (d) => ({ codBaixa: Number(d.cod_baixa) || 0, titulo: decod(d.titulo), criacao: [true, 'S', '1', 1, 'true'].includes(d.criacao) });
+
+/** Quem contabiliza: a baixa pede a permissão de baixar; a criação do título, a de incluir ou a de alterar. True = resposta enviada. */
+async function semPermissaoContabil(req, res, tipo, criacao) {
+	const p = PERMISSOES[tipo];
+	const nome = tipo === 'R' ? 'recebimentos' : 'pagamentos';
+	if (!criacao) {
+		if (await helper.verificarPermissao(p.baixar[0], req.userId)) return false;
+		semPermissao(res, p.baixar, `contabilizar baixas de ${nome}`);
+		return true;
+	}
+	if (await helper.verificarPermissao(p.novo[0], req.userId) || await helper.verificarPermissao(p.alterar[0], req.userId)) return false;
+	semPermissao(res, p.novo, `contabilizar a criação de ${nome}`);
+	return true;
+}
 
 /** Sugestão da baixa pedida, já conferindo a permissão de baixar e o acesso a cada título dela. Null = resposta enviada. */
 async function sugestaoComAcesso(req, res, tipo, ref) {
-	const p = PERMISSOES[tipo];
-	if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) { semPermissao(res, p.baixar, `contabilizar baixas de ${tipo === 'R' ? 'recebimentos' : 'pagamentos'}`); return null; }
+	if (await semPermissaoContabil(req, res, tipo, ref.criacao)) return null;
+	if (ref.criacao && !ref.titulo) { res.status(422).json({ message: 'Informe o título a contabilizar.' }); return null; }
 	if (!ref.codBaixa && !ref.titulo) { res.status(422).json({ message: 'Informe o código da baixa ou o título baixado.' }); return null; }
 	const s = await CONTABIL[tipo]().sugestao(ref);
 	const codigos = [...new Set([ref.titulo, ...(s.titulos || []).map((x) => Number(x.codigo))].filter((c) => c > 0))];
@@ -753,13 +771,24 @@ module.exports.contabilReceber = contabil('R');
 /** GET /baixa_titulos/(pagar|receber)/contabil/contas?busca=&limit=&offset= — contas analíticas ativas do plano contábil. */
 const contasDoPlano = (tipo) => async function (req, res) {
 	try {
-		const p = PERMISSOES[tipo];
-		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, tipo === 'R' ? 'baixar recebimentos' : 'baixar pagamentos');
+		if (await semPermissaoContabil(req, res, tipo, refContabil(req.query).criacao)) return;
 		res.json(await CONTABIL[tipo]().contas({ busca: req.query.texto || req.query.busca || '', limit: req.query.limit, offset: req.query.offset }));
 	} catch (erro) {
 		return responderErro(res, erro, 'listar as contas contábeis');
 	}
 };
+
+/** GET /baixa_titulos/(pagar|receber)/contabil/historicos?texto=&limit=&offset= — históricos padrão da contabilidade. */
+const historicosDoLote = (tipo) => async function (req, res) {
+	try {
+		if (await semPermissaoContabil(req, res, tipo, refContabil(req.query).criacao)) return;
+		res.json(await CONTABIL[tipo]().historicos({ busca: req.query.texto || req.query.busca || '', limit: req.query.limit, offset: req.query.offset }));
+	} catch (erro) {
+		return responderErro(res, erro, 'listar os históricos contábeis');
+	}
+};
+module.exports.historicosContabeis = historicosDoLote('P');
+module.exports.historicosContabeisReceber = historicosDoLote('R');
 module.exports.contasContabeis = contasDoPlano('P');
 module.exports.contasContabeisReceber = contasDoPlano('R');
 
@@ -774,11 +803,12 @@ const gravarContabil = (tipo) => async function (req, res) {
 		const s = await sugestaoComAcesso(req, res, tipo, ref);
 		if (!s) return;
 		if (d.recusar === true || d.recusar === 'S') {
-			await auditoria.logDesktop(req, '5', `NÃO GEROU ${s.historico || `O LOTE CONTÁBIL DA BAIXA ${ref.codBaixa || ref.titulo}`} POR OPÇÃO DO USUÁRIO`);
-			return res.json({ message: `Baixa sem lote contábil: o lançamento pode ser feito depois em ${tipo === 'R' ? 'Recebimentos' : 'Pagamentos'} > Mais ações > Gerar contabilidade.` });
+			await auditoria.logDesktop(req, '5', `NÃO GEROU ${s.historico || `O LOTE CONTÁBIL ${ref.criacao ? 'DO TÍTULO' : 'DA BAIXA'} ${ref.codBaixa || ref.titulo}`} POR OPÇÃO DO USUÁRIO`);
+			return res.json({ message: `${ref.criacao ? 'Título' : 'Baixa'} sem lote contábil: o lançamento pode ser feito depois em ${tipo === 'R' ? 'Recebimentos' : 'Pagamentos'} > Mais ações > Gerar contabilidade.` });
 		}
 		const r = await CONTABIL[tipo]().gravar(ref, d);
-		await auditoria.logDesktop(req, '5', `BAIXA ${tipo === 'R' ? 'RECEBER' : 'PAGAR'}/INTEGRAÇÃO CONTABILIDADE - Lote: ${r.id}; Documento: ${r.titulos.length > 1 ? 'BAIXA MÚLTIPLA' : (r.titulos[0].documento || r.titulos[0].codigo)}; Valor Pago: ${baixa.banco.moeda(r.total)}; Código Baixa: ${r.cod_baixa}`);
+		if (r.criacao) await auditoria.logDesktop(req, '5', `CRIAÇÃO ${tipo === 'R' ? 'RECEBER' : 'PAGAR'}/INTEGRAÇÃO CONTABILIDADE - Lote: ${r.id}; Documento: ${r.titulos[0].documento || r.titulos[0].codigo}; Valor: ${baixa.banco.moeda(r.total)}; Código: ${r.titulos[0].codigo}`);
+		else await auditoria.logDesktop(req, '5', `BAIXA ${tipo === 'R' ? 'RECEBER' : 'PAGAR'}/INTEGRAÇÃO CONTABILIDADE - Lote: ${r.id}; Documento: ${r.titulos.length > 1 ? 'BAIXA MÚLTIPLA' : (r.titulos[0].documento || r.titulos[0].codigo)}; Valor Pago: ${baixa.banco.moeda(r.total)}; Código Baixa: ${r.cod_baixa}`);
 		res.status(201).json({ message: `Lote contábil ${r.id} gravado (${r.lancamentos} lançamento(s), ${baixa.banco.moeda(r.total)}).`, id: r.id, total: r.total });
 	} catch (erro) {
 		return responderErro(res, erro, 'gravar o lote contábil');

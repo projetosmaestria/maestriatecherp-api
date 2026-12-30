@@ -23,6 +23,7 @@ const MAX_PERCENTUAL = 999.99; // DECIMAL(5,2)
 const MAX_MONOFASICO = 999.9999; // DECIMAL(7,4), R$ por unidade
 const MAX_PAUTA = 999999999;
 const MAX_ITENS = 5000;
+const FORMATO_BENEFICIO = /^([A-Z0-9]{8}|[A-Z0-9]{10})$/; // cCredPresumido da NF-e (o mesmo da nota de saída)
 const SEM_TIPOS = 'N'.repeat(t.TIPOS_PRODUTO.length);
 
 const erro = (status, mensagem, detalhes) => new b.ErroBaixa(status, mensagem, detalhes);
@@ -170,6 +171,20 @@ function condicoes(d, p) {
 	return { colunas, itens, ufs, atividades };
 }
 
+/**
+ * Crédito presumido (benefício fiscal da UF) da regra: código e percentual, os dois ou nenhum. Não é o "ICMS presumido"
+ * da subtração do ST (ALIQ_SUBTR/INCID_SUBTR). Vai no item da nota (CODIGO_ e PERCENTUAL_CREDITO_PRESUMIDO).
+ */
+function creditoPresumido(d, p) {
+	const c = d.credito_presumido || {};
+	const codigo = texto(c.codigo).toUpperCase();
+	const percentual = valor(c.percentual, 'Percentual do crédito presumido', p, { max: 100 });
+	if (codigo && !FORMATO_BENEFICIO.test(codigo)) p.push('Crédito presumido: o código do benefício deve ter 8 ou 10 letras e números, sem espaço.');
+	if (codigo && !(percentual > 0)) p.push('Crédito presumido: informe o percentual (maior que zero).');
+	if (!codigo && percentual > 0) p.push('Crédito presumido: informe o código do benefício.');
+	return { CODIGO_CREDITO_PRESUMIDO: codigo || null, PERCENTUAL_CREDITO_PRESUMIDO: codigo ? percentual : null };
+}
+
 /** ICMS, ICMS/ST, presumido, DIFAL e dados adicionais, conferidos pelo tratamento tributário (btnGravarClick). */
 function tributacao(d, regime, ufEmitente, p) {
 	const icms = d.icms || {};
@@ -244,7 +259,7 @@ function normalizar(d) {
 	if (!descricao) p.push('Informe a descrição.');
 	if (descricao.length > TAMANHO_DESCRICAO) p.push(`A descrição vai até ${TAMANHO_DESCRICAO} caracteres.`);
 	const cond = condicoes(d, p);
-	const colunas = { DESCRICAO: descricao, ...cond.colunas, ...tributacao(d, cond.colunas.REGIME_EMIT, cond.colunas.UF_EMIT, p) };
+	const colunas = { DESCRICAO: descricao, ...cond.colunas, ...tributacao(d, cond.colunas.REGIME_EMIT, cond.colunas.UF_EMIT, p), ...creditoPresumido(d, p) };
 	if (p.length) throw erro(422, p.join(' '), [...new Set(p)]);
 	return { colunas, itens: cond.itens, ufs: cond.ufs, atividades: cond.atividades };
 }
